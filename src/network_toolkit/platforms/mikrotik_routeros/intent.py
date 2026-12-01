@@ -185,6 +185,15 @@ def read_stp_mode(
     return read_replies(client, device, bridge_print(bridge), **run_options)
 
 
+VLAN_TABLE = menu_print("/interface/bridge/vlan")
+
+
+def read_vlan_membership(
+    client: NetworkaClient, device: str, port: str, vlan: int, **run_options: Any
+) -> dict[str, Reply]:
+    return read_replies(client, device, VLAN_TABLE, **run_options)
+
+
 def read_print(
     client: NetworkaClient,
     device: str,
@@ -565,6 +574,34 @@ def uptime_ns(evidence: Mapping[str, Any]) -> int:
         msg = "uptime is not a JSON number"
         raise ValueError(msg)
     return value
+
+
+def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
+    seen = False
+    modes = set()
+    for row in _rows(evidence, VLAN_TABLE, "bridge VLAN table"):
+        if _field(row, "disabled", bool, "VLAN row"):
+            continue
+        ids = _field(row, "vlan-ids", list, "VLAN row")
+        if not ids or not all(
+            isinstance(tag, str) and tag.isascii() and tag.isdecimal() for tag in ids
+        ):
+            msg = "invalid VLAN IDs in bridge VLAN table"
+            raise ValueError(msg)
+        vlans = [intent.vlan_id(int(tag)) for tag in ids]
+        for mode in ("tagged", "untagged"):
+            members = _field(row, f"current-{mode}", list, "VLAN row")
+            if not all(isinstance(member, str) for member in members):
+                msg = f"invalid current-{mode} in bridge VLAN table"
+                raise ValueError(msg)
+            if port in members:
+                seen = True
+                if vlan in vlans:
+                    modes.add(mode)
+    if not seen:
+        msg = f"{port} has no effective VLAN entries"
+        raise ValueError(msg)
+    return ", ".join(sorted(modes)) or "absent"
 
 
 def check_property(

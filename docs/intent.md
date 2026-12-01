@@ -201,6 +201,7 @@ Neutral checks compare only the fields named in `expected`.
 | --- | --- | --- | --- | --- |
 | `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge` | Yes | No |
 | `bridge_ports` | `bridge` | Ports of the bridge, as a sorted list | Yes | No |
+| `vlan_membership` | `port`, `vlan` (1 to 4094) | Effective egress membership: `tagged`, `untagged`, or `absent`. A port without usable VLAN entries produces `error`. | Yes | Yes |
 | `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No |
 | `stp_mode` | `bridge` | Spanning-tree protocol, `none` when off | Yes | No |
 | `mlag` | `bridge` | `connected`, `role` (`primary`, `secondary`), `state` (the platform's own word) | Yes | No |

@@ -57,6 +57,41 @@ def read_bond(
     }
 
 
+VLAN_TABLE = "bridge -j vlan show"
+
+
+def read_vlan_membership(
+    client: NetworkaClient, device: str, port: str, vlan: int, **run_options: Any
+) -> dict[str, Reply]:
+    return {VLAN_TABLE: intent.read(client, device, VLAN_TABLE, run_options)}
+
+
+def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
+    row = _one(
+        [r for r in _rows(evidence, VLAN_TABLE) if r.get("ifname") == port],
+        f"VLAN table row for {port}",
+    )
+    entries = row.get("vlans")
+    if not isinstance(entries, list) or not entries:
+        msg = f"{port} has no effective VLAN entries"
+        raise ValueError(msg)
+    modes = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            msg = f"{port} has an invalid VLAN entry"
+            raise ValueError(msg)
+        tag = intent.vlan_id(entry.get("vlan"))
+        flags = entry.get("flags", [])
+        if not isinstance(flags, list) or not all(
+            isinstance(flag, str) for flag in flags
+        ):
+            msg = f"{port} has invalid VLAN flags"
+            raise ValueError(msg)
+        if tag == vlan:
+            modes.add("untagged" if "Egress Untagged" in flags else "tagged")
+    return ", ".join(sorted(modes)) or "absent"
+
+
 def _one(values: list[Any], what: str) -> Any:
     if len(values) != 1:
         msg = f"expected one {what}, found {len(values)}"
