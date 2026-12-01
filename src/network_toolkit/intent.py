@@ -258,6 +258,13 @@ def mac(value: Any) -> str:
     return value
 
 
+def vlan_id(value: Any) -> int:
+    if type(value) is not int or not 1 <= value <= 4094:
+        msg = f"VLAN ID must be an integer from 1 to 4094, got {value!r}"
+        raise ValueError(msg)
+    return value
+
+
 def _normalizer(device_type: str, name: str) -> Callable[..., Any]:
     function = getattr(platform(device_type), name, None)
     if function is None:
@@ -280,6 +287,14 @@ def _pick(state: Mapping[str, Any], fields: Collection[str], what: str) -> dict:
         msg = f"{what} has no {', '.join(missing)}"
         raise ValueError(msg)
     return {name: state[name] for name in fields}
+
+
+def check_vlan_membership(
+    evidence: Mapping[str, Any], device_type: str, port: str, vlan: int, expected: str
+) -> IntentResult:
+    """Compare the effective egress tagging of a VLAN on a bridge port."""
+    normalize = _normalizer(device_type, "vlan_membership")
+    return compare(expected, lambda: normalize(evidence, port, vlan))
 
 
 def check_bridge_port(
@@ -534,6 +549,7 @@ PARAMS: dict[str, Callable[[Any], Any]] = {
     "bond": lambda v: name(v, "bond"),
     "member": lambda v: name(v, "member"),
     "port": lambda v: name(v, "port"),
+    "vlan": vlan_id,
     "interface": lambda v: name(v, "interface"),
     "vrf": lambda v: name(v, "vrf"),
     "dest": address,
@@ -635,6 +651,13 @@ _BOOL = (bool,)
 _STR = (str,)
 
 CHECKS: dict[str, Check] = {
+    "vlan_membership": Check(
+        ("port", "vlan"),
+        "read_vlan_membership",
+        lambda ev, dt, p, e: check_vlan_membership(ev, dt, p["port"], p["vlan"], e),
+        "vlan_membership",
+        _STR,
+    ),
     "bridge_port": Check(
         ("bridge", "port"),
         "read_bridge_port",
@@ -878,6 +901,13 @@ def validate(item: IntentItem) -> Check:
         for key, value in item.params.items():
             PARAMS[key](value)
         _expected(check.expected, item.expected)
+        if item.check == "vlan_membership" and item.expected not in (
+            "tagged",
+            "untagged",
+            "absent",
+        ):
+            msg = "expected VLAN membership must be tagged, untagged or absent"
+            raise ValueError(msg)
     except ValueError as error:
         msg = f"{item.where}: {error}"
         raise IntentError(msg) from None
