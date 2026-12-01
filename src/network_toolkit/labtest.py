@@ -874,11 +874,13 @@ def run_test(
             nodes = lab_power.resolve(client, the_lab, step.action)
             for node in nodes:
                 if the_lab.node(node).kind != "linux":
-                    lab_reboot.validate_target(client, the_lab, node, "Power loss")
+                    lab_reboot.validate_target(
+                        client, the_lab, node, "Power loss", power=True
+                    )
             plan = lab_power.layout(the_lab, nodes)
             for peer in {end.node for end in plan.peers}:
                 lab_reboot.validate_target(
-                    client, the_lab, peer, "Power loss neighbour"
+                    client, the_lab, peer, "Power loss neighbour", power=True
                 )
             power_layouts[step.action.target] = plan
         if isinstance(step.action, lab_faults.TrafficFault) and not step.action.clear:
@@ -1840,10 +1842,10 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
     ]:
         nodes = f"{event['switch']} ({', '.join(event['nodes'])})"
         rows = {
-            "power_off_start": f"taking down the data cables of {nodes} and stopping the RouterOS guests",
-            "power_off_observed": f"{nodes} RouterOS guests paused and all data cables down",
-            "power_on_start": f"resetting and resuming the RouterOS guests of {nodes}",
-            "power_on_observed": f"{nodes} RouterOS guests running and all data cables up",
+            "power_off_start": f"taking down the data cables of {nodes} and stopping the guests",
+            "power_off_observed": f"{nodes} guests paused and all data cables down",
+            "power_on_start": f"resetting and resuming the guests of {nodes}",
+            "power_on_observed": f"{nodes} guests running and all data cables up",
         }
         if name in rows:
             return "power", rows[name]

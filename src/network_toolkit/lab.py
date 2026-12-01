@@ -17,6 +17,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -74,6 +75,7 @@ class Qemu:
     tap: str
     qmp_host: str
     qmp_port: int
+    hmp: bool = False
 
 
 def point(text: str) -> Point:
@@ -151,7 +153,7 @@ class Lab:
         msg = f"{end} has no IPv4 address"
         raise LabError(msg)
 
-    def qemu(self, end: Point) -> Qemu | None:
+    def qemu(self, end: Point, *, cumulus: bool = False) -> Qemu | None:
         """The QEMU NIC behind `end`, or None when the node runs no QEMU.
 
         The interface and TAP must share a bridge or have reciprocal tc
@@ -164,6 +166,21 @@ class Lab:
             return None
         args = Path(f"/proc/{pid}/cmdline").read_bytes().decode().split("\0")
         netdevs, devices, qmp = qemu_layout(args)
+        hmp = cumulus and qmp is None
+        if cumulus:
+            # VX names its monitor net clients by netdev id, with no -device id.
+            devices.update(
+                {
+                    part.removeprefix("netdev="): part.removeprefix("netdev=")
+                    for flag, value in itertools.pairwise(args)
+                    if flag == "-device"
+                    for part in value.split(",")
+                    if part.startswith("netdev=")
+                    and part.removeprefix("netdev=") in netdevs
+                }
+            )
+            if hmp:
+                qmp = cumulus_monitor(args)
         master = self.link_state(end).get("master")
         members = []
         if master:
@@ -215,7 +232,7 @@ class Lab:
                 f"NICs {nics}, QEMU monitor {qmp}"
             )
             raise LabError(msg)
-        return Qemu(pid, nics[0], members[0], *qmp)
+        return Qemu(pid, nics[0], members[0], *qmp, hmp=hmp)
 
 
 def tc_redirects(filters: list[dict[str, Any]]) -> set[str]:
@@ -340,6 +357,93 @@ def qemu_layout(
     return netdevs, devices, qmp
 
 
+def cumulus_monitor(args: list[str]) -> tuple[str, int] | None:
+    """Find the TCP HMP chardev used by the Cumulus VX launcher."""
+    pairs = list(itertools.pairwise(args))
+    monitors = [
+        value.removeprefix("chardev:")
+        for flag, value in pairs
+        if flag == "-monitor" and value.startswith("chardev:")
+    ]
+    if len(monitors) != 1:
+        return None
+    for flag, value in pairs:
+        if flag != "-chardev" or not value.startswith("socket,"):
+            continue
+        options = dict(part.split("=", 1) for part in value.split(",") if "=" in part)
+        if options.get("id") != monitors[0] or options.get("server") != "on":
+            continue
+        host = {
+            "::": "::1",
+            "::1": "::1",
+            "0.0.0.0": "127.0.0.1",  # noqa: S104
+            "127.0.0.1": "127.0.0.1",
+        }.get(options.get("host", ""))
+        if host is not None and options.get("port", "").isdigit():
+            return host, int(options["port"])
+    return None
+
+
+def hmp_text(command: str, arguments: Mapping[str, Any]) -> str:
+    if command == "set_link":
+        nic = arguments["name"]
+        if not re.fullmatch(r"p[0-9]+", nic):
+            msg = f"Invalid Cumulus NIC {nic!r}"
+            raise ValueError(msg)
+        return f"set_link {nic} {'on' if arguments['up'] else 'off'}"
+    return {
+        "query-status": "info status",
+        "stop": "stop",
+        "system_reset": "system_reset",
+        "cont": "cont",
+    }[command]
+
+
+def hmp_result(reply: Mapping[str, Any]) -> str:
+    # HMP echoes the command using terminal redraw sequences before its reply.
+    raw = reply["hmp_output"]
+    if not isinstance(raw, str) or "\n" not in raw:
+        msg = "Missing QEMU human monitor command echo"
+        raise ValueError(msg)
+    return raw.split("\n", 1)[1].strip()
+
+
+def hmp_exchange(
+    host: str, port: int, command: str, arguments: Mapping[str, Any]
+) -> dict[str, Any]:
+    text = hmp_text(command, arguments)
+    with socket.create_connection((host, port), timeout=QMP_TIMEOUT_S) as conn:
+
+        def prompt() -> bytes:
+            data = bytearray()
+            deadline = time.monotonic() + QMP_TIMEOUT_S
+            while not data.endswith(b"(qemu) "):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or len(data) >= 65536:
+                    msg = "QEMU human monitor did not finish its reply"
+                    raise ValueError(msg)
+                conn.settimeout(remaining)
+                chunk = conn.recv(4096)
+                if not chunk:
+                    msg = "QEMU human monitor disconnected"
+                    raise ValueError(msg)
+                data.extend(chunk)
+            return bytes(data[:-7])
+
+        greeting = prompt()
+        if not greeting.startswith(b"QEMU "):
+            msg = "invalid QEMU human monitor greeting"
+            raise ValueError(msg)
+        conn.sendall(text.encode() + b"\r")
+        raw = prompt().decode()
+    reply = {"hmp_command": text, "hmp_output": raw}
+    output = hmp_result(reply)
+    if command != "query-status" and output:
+        msg = f"QEMU human monitor rejected {text}: {output}"
+        raise ValueError(msg)
+    return reply
+
+
 def qmp_command(
     qemu: Qemu, command: str, arguments: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -355,7 +459,8 @@ def qmp_command(
         try:
             with open(f"/proc/{qemu.pid}/ns/net") as netns:
                 os.setns(netns.fileno(), os.CLONE_NEWNET)  # type: ignore[attr-defined]
-            result = qmp_exchange(qemu.qmp_host, qemu.qmp_port, command, arguments)
+            send = hmp_exchange if qemu.hmp else qmp_exchange
+            result = send(qemu.qmp_host, qemu.qmp_port, command, arguments)
         except BaseException as error:
             reply.set_exception(error)
         else:

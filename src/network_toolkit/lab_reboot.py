@@ -21,10 +21,17 @@ if TYPE_CHECKING:
 
 # RouterOS accepted password logins spaced five seconds apart on the Small lab.
 POLL_S = 5
+GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "linux"}
+LINUX_UPTIME = "cat /proc/uptime"
 
 
 def validate_target(
-    client: NetworkaClient, topology: lab.Lab, switch: str, operation: str = "Reboot"
+    client: NetworkaClient,
+    topology: lab.Lab,
+    switch: str,
+    operation: str = "Reboot",
+    *,
+    power: bool = False,
 ) -> None:
     node = topology.node(switch)
     targets = resolve_named_targets(client.config, switch)
@@ -49,13 +56,18 @@ def validate_target(
         )
     )
     live_addresses = {endpoint.get("IPAddress") for endpoint in networks.values()}
+    platform = (
+        GUEST_PLATFORMS.get(node.kind)
+        if power
+        else ("mikrotik_routeros" if node.kind == "mikrotik_chr" else None)
+    )
     if (
-        node.kind != "mikrotik_chr"
-        or device.device_type != "mikrotik_routeros"
+        platform is None
+        or device.device_type != platform
         or device.host != node.address
         or node.address not in live_addresses
     ):
-        msg = f"{operation} target {switch!r} must be the RouterOS switch at its topology management address."
+        msg = f"{operation} target {switch!r} must be a supported switch at its topology management address."
         raise lab.LabError(msg)
 
 
@@ -135,6 +147,31 @@ def run(
         wait_recovered(client, session, switch, number, items, options, "reboot")
 
 
+def read_uptime(
+    client: NetworkaClient, switch: str, kind: str, options: Mapping[str, Any]
+) -> dict[str, Any]:
+    if kind == "nvidia_cumulusvx":
+        return {LINUX_UPTIME: intent.read(client, switch, LINUX_UPTIME, options)}
+    return routeros.read_uptime(client, switch, **options)
+
+
+def uptime_ns(reading: Mapping[str, Any], kind: str) -> int:
+    if kind == "nvidia_cumulusvx":
+        text = intent.reply_output(reading, LINUX_UPTIME)
+        uptime = text.split()[0] if text.split() else ""
+        seconds, sep, fraction = uptime.partition(".")
+        if (
+            not sep
+            or not seconds.isascii()
+            or not seconds.isdecimal()
+            or not (len(fraction) == 2 and fraction.isascii() and fraction.isdecimal())
+        ):
+            msg = "Invalid Linux uptime reply"
+            raise ValueError(msg)
+        return int(seconds) * 1_000_000_000 + int(fraction) * 10_000_000
+    return routeros.uptime_ns(reading)
+
+
 def wait_uptime(
     client: NetworkaClient,
     session: lab.Session,
@@ -152,12 +189,13 @@ def wait_uptime(
             port = client.devices[switch].port or client.config.general.port
             if not _ssh_ready(session.lab.node(switch).address, port):
                 continue
-            reading = routeros.read_uptime(client, switch, **options)
+            kind = session.lab.node(switch).kind
+            reading = read_uptime(client, switch, kind, options)
             observed = session.mark(
                 f"{operation}_uptime", switch=switch, number=number, uptime=reading
             )
             try:
-                after_ns = routeros.uptime_ns(reading)
+                after_ns = uptime_ns(reading, kind)
             except ValueError:
                 continue
             if _restarted(
@@ -203,6 +241,7 @@ def uptime_proof(
     switch: str,
     number: int,
     operation: str,
+    kind: str = "mikrotik_chr",
 ) -> tuple[int, int]:
     for event in events:
         if (
@@ -212,7 +251,7 @@ def uptime_proof(
         ):
             continue
         try:
-            after = routeros.uptime_ns(event["uptime"])
+            after = uptime_ns(event["uptime"], kind)
         except ValueError:
             continue
         elapsed = event["mono_ns"] - start["mono_ns"]
