@@ -255,18 +255,16 @@ def parse_topology(data: Mapping[str, Any]) -> Lab:
             )
             for name, node in data["nodes"].items()
         }
-        links = tuple(
-            (
-                Point(
-                    link["endpoints"]["a"]["node"], link["endpoints"]["a"]["interface"]
-                ),
-                Point(
-                    link["endpoints"]["z"]["node"], link["endpoints"]["z"]["interface"]
-                ),
-            )
-            for link in data.get("links", [])
-        )
-        return Lab(str(data["name"]), nodes, links)
+        links = []
+        for link in data.get("links", []):
+            endpoints = link["endpoints"]
+            a = endpoints["a"]
+            start = Point(a["node"], a["interface"])
+            if "z" not in endpoints and a.get("peer") == "dummy":
+                continue
+            z = endpoints["z"]
+            links.append((start, Point(z["node"], z["interface"])))
+        return Lab(str(data["name"]), nodes, tuple(links))
     except (KeyError, TypeError, AttributeError) as error:
         msg = f"{TOPOLOGY_DATA} lacks the expected field {error}"
         raise LabError(msg) from error
