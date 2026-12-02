@@ -6,14 +6,13 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import shutil
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from network_toolkit import intent, lab, lab_reboot
@@ -46,6 +45,7 @@ class Layout:
     far: tuple[lab.Point, ...]
     guests: Mapping[str, lab.Qemu]
     peers: Mapping[lab.Point, lab.Qemu]
+    containerlab: bool = False
 
 
 @dataclass
@@ -57,6 +57,8 @@ class Outage:
     nics: set[lab.Point] = field(default_factory=set)
     reset_pending: set[str] = field(default_factory=set)
     resume_pending: set[str] = field(default_factory=set)
+    start_pending: bool = False
+    containers_before: Mapping[str, Any] = field(default_factory=dict)
 
 
 def ends(
@@ -96,19 +98,10 @@ def resolve(
 
 
 def _nic(topology: lab.Lab, end: lab.Point) -> lab.Qemu:
-    cumulus = topology.node(end.node).kind == "nvidia_cumulusvx"
-    qemu = topology.qemu(end, cumulus=True) if cumulus else topology.qemu(end)
+    qemu = topology.qemu(end)
     if qemu is None:
         msg = f"{end} has no QEMU guest NIC"
         raise lab.LabError(msg)
-    if cumulus:
-        _need(
-            ipaddress.ip_address(qemu.qmp_host).is_loopback
-            and _cumulus_nic(end, qemu.nic)
-            and qemu.tap == f"tap{int(qemu.nic[1:])}",
-            f"{end} does not map to a Cumulus VX data NIC and loopback QEMU monitor",
-        )
-        return qemu
     _need(
         ipaddress.ip_address(qemu.qmp_host).is_loopback
         and re.fullmatch(r"nic[1-9]\d*", qemu.nic)
@@ -125,12 +118,28 @@ def layout(topology: lab.Lab, nodes: Sequence[str]) -> Layout:
     has no guest; its cables alone lose carrier.
     """
     own, far = ends(topology, nodes)
+    kinds = {topology.node(node).kind for node in nodes}
+    containerlab = "nvidia_cumulusvx" in kinds
+    if containerlab:
+        _need(
+            kinds == {"nvidia_cumulusvx"},
+            "Use a separate power action for Cumulus VX nodes",
+        )
+        _need(
+            shutil.which("containerlab"),
+            "Cumulus VX power actions need containerlab on PATH",
+        )
+        _need(
+            all(any(end.node == node for end in own) for node in nodes),
+            "Every Cumulus VX node in a power action needs a data cable",
+        )
+        return Layout(tuple(nodes), own, far, {}, {}, containerlab=True)
     guests = {}
     for node in nodes:
         cables = [end for end in own if end.node == node]
         _need(cables, f"{node} has no data cables in the lab")
         kind = topology.node(node).kind
-        if kind in lab_reboot.GUEST_PLATFORMS:
+        if kind == "mikrotik_chr":
             nics = [_nic(topology, end) for end in cables]
             _need(
                 len({(nic.pid, nic.qmp_host, nic.qmp_port) for nic in nics}) == 1,
@@ -145,31 +154,22 @@ def layout(topology: lab.Lab, nodes: Sequence[str]) -> Layout:
     peers = {}
     for end in far:
         kind = topology.node(end.node).kind
-        if kind in lab_reboot.GUEST_PLATFORMS:
+        if kind == "mikrotik_chr":
             peers[end] = _nic(topology, end)
         else:
-            _need(kind == "linux", f"{end} is not a supported power-loss neighbour")
+            _need(
+                kind in {"linux", "nvidia_cumulusvx"},
+                f"{end} is not a supported power-loss neighbour",
+            )
     return Layout(tuple(nodes), own, far, guests, peers)
 
 
-def _cumulus_nic(end: lab.Point, nic: str) -> bool:
-    match = re.fullmatch(r"eth([1-9][0-9]*)", end.interface)
-    return match is not None and nic == f"p{int(match[1]):02d}"
-
-
 def _interface(nic: str) -> str:
-    if nic.startswith("p"):
-        return f"swp{int(nic[1:])}"
     return f"ether{int(nic[3:]) + 1}"
 
 
 def _status(reply: Mapping[str, Any], *, running: bool) -> bool:
     expected = "running" if running else "paused"
-    if "hmp_output" in reply:
-        return (
-            _command(reply, "query-status", {})
-            and lab.hmp_result(reply) == f"VM status: {expected}"
-        )
     state = reply["reply"]["return"]
     return (
         _command(reply, "query-status", {})
@@ -179,10 +179,6 @@ def _status(reply: Mapping[str, Any], *, running: bool) -> bool:
 
 
 def _command(reply: Mapping[str, Any], execute: str, arguments: dict) -> bool:
-    if "hmp_output" in reply:
-        return reply.get("hmp_command") == lab.hmp_text(execute, arguments) and (
-            execute == "query-status" or lab.hmp_result(reply) == ""
-        )
     return (
         reply["request"]["execute"] == execute
         and reply["request"]["arguments"] == arguments
@@ -193,13 +189,6 @@ def _command(reply: Mapping[str, Any], execute: str, arguments: dict) -> bool:
 
 def _guest_carrier(evidence: Mapping[str, Any], nic: str) -> bool:
     interface = _interface(nic)
-    if nic.startswith("p"):
-        command = f"cat /sys/class/net/{interface}/carrier"
-        value = intent.reply_output(evidence, command).strip()
-        if value not in {"0", "1"}:
-            msg = f"Invalid carrier reply for {interface}"
-            raise ValueError(msg)
-        return value == "1"
     if routeros.ethernet_by_default_name(interface) in evidence:
         interface = routeros.ethernet_name(evidence, interface)
     return routeros.interface_up(evidence, interface)
@@ -264,6 +253,8 @@ class PowerActions:
         for target, outage in self.active.items():
             try:
                 self.restore(outage)
+                if outage.layout.containerlab:
+                    self._containers(outage.layout, running=True)
                 status = self._status(outage.layout)
                 for node, reply in status.items():
                     _need(_status(reply, running=True), f"{node} did not resume")
@@ -288,15 +279,17 @@ class PowerActions:
         """Set the guest NICs that face the powered nodes; return the replies in layout order."""
         wanted = set(ends)
         chosen = [end for end in plan.peers if end in wanted]
-        # The VX launcher provides a single HMP connection per guest.
-        locks = {plan.peers[end].pid: Lock() for end in chosen if plan.peers[end].hmp}
-
-        def set_link(end: lab.Point) -> dict[str, Any]:
-            nic = plan.peers[end]
-            with locks[nic.pid] if nic.hmp else nullcontext():
-                return lab.qmp_command(nic, "set_link", {"name": nic.nic, "up": up})
-
-        replies = _parallel([partial(set_link, end) for end in chosen])
+        replies = _parallel(
+            [
+                partial(
+                    lab.qmp_command,
+                    plan.peers[end],
+                    "set_link",
+                    {"name": plan.peers[end].nic, "up": up},
+                )
+                for end in chosen
+            ]
+        )
         return {str(end): reply for end, reply in zip(chosen, replies, strict=True)}
 
     def _status(self, plan: Layout) -> dict[str, Any]:
@@ -305,11 +298,11 @@ class PowerActions:
             for node, guest in plan.guests.items()
         }
 
-    def _read(self, plan: Layout) -> dict[str, Any]:
+    def _read(self, plan: Layout, own: Sequence[lab.Point]) -> dict[str, Any]:
         return {
             "flags": {
                 str(end): self.session.lab.link_state(end)["flags"]
-                for end in (*plan.own, *plan.far)
+                for end in (*own, *plan.far)
             },
             "carrier": {
                 str(end): self._read_carrier(end, nic)
@@ -318,9 +311,6 @@ class PowerActions:
         }
 
     def _read_carrier(self, end: lab.Point, nic: lab.Qemu) -> dict[str, Any]:
-        if nic.nic.startswith("p"):
-            command = f"cat /sys/class/net/{_interface(nic.nic)}/carrier"
-            return {command: intent.read(self.client, end.node, command, self.options)}
         default = _interface(nic.nic)
         command = routeros.ethernet_by_default_name(default)
         identity = {command: intent.read(self.client, end.node, command, self.options)}
@@ -333,9 +323,10 @@ class PowerActions:
     def _observe(self, plan: Layout, *, up: bool) -> dict[str, Any]:
         deadline = time.monotonic() + lab.CONFIRM_TIMEOUT_S
         peers = {end: nic.nic for end, nic in plan.peers.items()}
+        own = () if plan.containerlab and not up else plan.own
         while True:
-            reading = self._read(plan)
-            if _carrier(reading, plan.own, plan.far, peers, up=up):
+            reading = self._read(plan, own)
+            if _carrier(reading, own, plan.far, peers, up=up):
                 return reading
             _need(
                 time.monotonic() < deadline,
@@ -347,7 +338,7 @@ class PowerActions:
     def off(self, target: str, number: int) -> None:
         plan = self.layouts[target]
         uptime, before_ns = {}, {}
-        for node in plan.guests:
+        for node in plan.nodes if plan.containerlab else plan.guests:
             kind = self.session.lab.node(node).kind
             uptime[node] = lab_reboot.read_uptime(self.client, node, kind, self.options)
             before_ns[node] = lab_reboot.uptime_ns(uptime[node], kind)
@@ -360,6 +351,8 @@ class PowerActions:
             _need(_status(reply, running=True), f"{node} is not running")
         carrier_before = self._observe(plan, up=True)
         active = Outage(plan, number, before_ns)
+        if plan.containerlab:
+            active.containers_before = self._containers(plan, running=True)
         self.active[target] = active
         self.session.mark(
             "power_off_start",
@@ -369,8 +362,22 @@ class PowerActions:
             uptime=uptime,
             peers={str(end): nic.nic for end, nic in plan.peers.items()},
             status=status,
+            **({"containers": active.containers_before} if plan.containerlab else {}),
             **carrier_before,
         )
+        if plan.containerlab:
+            active.start_pending = True
+            command = self._lifecycle(plan, "stop")
+            self.session.mark(
+                "power_off_observed",
+                switch=target,
+                number=number,
+                nodes=list(plan.nodes),
+                command=command,
+                containers=self._containers(plan, running=False),
+                **self._observe(plan, up=False),
+            )
+            return
         # A command may succeed before an interrupt or a transport error reaches us.
         active.reset_pending.update(plan.guests)
         active.resume_pending.update(plan.guests)
@@ -397,9 +404,45 @@ class PowerActions:
             **reading,
         )
 
+    def _lifecycle(self, plan: Layout, operation: str) -> list[str]:
+        command = _lifecycle_command(self.session.lab.name, plan.nodes, operation)
+        lab.run(command, timeout=120)
+        return command
+
+    def _containers(self, plan: Layout, *, running: bool) -> dict[str, Any]:
+        topology = self.session.lab
+        names = [topology.node(node).container for node in plan.nodes]
+        rows = json.loads(lab.run(["docker", "inspect", *names]))
+        snapshots = {}
+        for node, name, row in zip(plan.nodes, names, rows, strict=True):
+            state = row["State"]
+            _need(
+                row["Name"] == f"/{name}"
+                and row["Config"]["Labels"].get("containerlab") == topology.name
+                and state["Running"] is running,
+                f"{node} did not show the expected container state in {topology.name}",
+            )
+            snapshots[node] = {
+                "id": row["Id"],
+                "pid": state["Pid"],
+                "started_at": state["StartedAt"],
+            }
+        if running:
+            self.session.lab = replace(
+                topology,
+                pids={**topology.pids, **{n: s["pid"] for n, s in snapshots.items()}},
+            )
+        return snapshots
+
     def restore(self, active: Outage) -> dict[str, Any]:
         """Always try every guest reset and resume and every cable, even after one failure."""
         plan = active.layout
+        if plan.containerlab:
+            if active.start_pending:
+                started = self._lifecycle(plan, "start")
+                active.start_pending = False
+                return {"command": started}
+            return {}
         errors = []
         replies: dict[str, Any] = {"facing": {}, "system_reset": {}, "cont": {}}
         for pending, command in (
@@ -451,9 +494,24 @@ class PowerActions:
             nodes=list(plan.nodes),
             opening=active.opening,
             status=status,
+            **(
+                {"containers": self._containers(plan, running=False)}
+                if plan.containerlab
+                else {}
+            ),
         )
         with lab_reboot._deadline(recovery_deadline_s, since_ns=dispatch["mono_ns"]):
             replies = self.restore(active)
+            if plan.containerlab:
+                containers = self._containers(plan, running=True)
+                _need(
+                    _container_cycle(
+                        active.containers_before, dispatch["containers"], containers
+                    ),
+                    "Containerlab did not restart the same nodes",
+                )
+                replies["containers"] = containers
+                self.client.close()
             status = self._status(plan)
             for node, reply in status.items():
                 _need(_status(reply, running=True), f"{node} did not resume")
@@ -467,8 +525,6 @@ class PowerActions:
                 **replies,
                 **reading,
             )
-            if any(guest.nic.startswith("p") for guest in plan.guests.values()):
-                self.client.close()
             lab_reboot.wait_uptime(
                 self.client,
                 self.session,
@@ -482,6 +538,30 @@ class PowerActions:
                 self.client, self.session, target, number, items, self.options, "power"
             )
         del self.active[target]
+
+
+def _lifecycle_command(name: str, nodes: Sequence[str], operation: str) -> list[str]:
+    return [
+        "containerlab",
+        operation,
+        "--name",
+        name,
+        *(part for node in nodes for part in ("--node", node)),
+    ]
+
+
+def _container_cycle(
+    before: Mapping[str, Any], stopped: Mapping[str, Any], after: Mapping[str, Any]
+) -> bool:
+    return before.keys() == stopped.keys() == after.keys() and all(
+        old["id"] == stopped[node]["id"] == new["id"]
+        and old["pid"] > 0
+        and stopped[node]["pid"] == 0
+        and new["pid"] > 0
+        and stopped[node]["started_at"] == old["started_at"] < new["started_at"]
+        for node, old in before.items()
+        for new in (after[node],)
+    )
 
 
 def _event(
@@ -544,6 +624,7 @@ def proof(
         nodes = tuple(start["nodes"])
         own, far = ends(topology, nodes)
         kinds = {node: topology.node(node).kind for node in nodes}
+        containerlab = set(kinds.values()) == {"nvidia_cumulusvx"}
         guests = [node for node in nodes if kinds[node] in lab_reboot.GUEST_PLATFORMS]
         peers = {lab.point(p): nic for p, nic in start["peers"].items()}
         # A group is resolved from the inventory, so replay can only check the nodes it names.
@@ -556,79 +637,74 @@ def proof(
             )
             and len(set(nodes)) == len(nodes)
             and all(
-                kind == "linux" or kind in lab_reboot.GUEST_PLATFORMS
+                kind in {"linux", "mikrotik_chr"} or containerlab
                 for kind in kinds.values()
             )
             and all(any(end.node == node for end in own) for node in nodes),
             "The saved power-loss nodes do not match the test",
         )
-        _need(
-            set(peers)
-            == {
-                end
-                for end in far
-                if topology.node(end.node).kind in lab_reboot.GUEST_PLATFORMS
-            }
-            and all(
-                _cumulus_nic(end, nic)
-                if topology.node(end.node).kind == "nvidia_cumulusvx"
-                else re.fullmatch(r"nic[1-9]\d*", nic)
-                for end, nic in peers.items()
-            ),
-            "The saved peer NICs do not cover the QEMU neighbours",
-        )
-        _need(
-            all(
-                set(e["status"]) == set(guests)
-                for e in (start, stopped, dispatch, powered)
+        if containerlab:
+            _need(
+                not peers
+                and all(
+                    set(event["containers"]) == set(nodes)
+                    for event in (start, stopped, dispatch, powered)
+                )
+                and stopped["containers"] == dispatch["containers"]
+                and _container_cycle(
+                    start["containers"], stopped["containers"], powered["containers"]
+                )
+                and stopped["command"]
+                == _lifecycle_command(topology.name, nodes, "stop")
+                and powered["command"]
+                == _lifecycle_command(topology.name, nodes, "start")
+                and _carrier(start, own, far, peers, up=True)
+                and _carrier(stopped, (), far, peers, up=False)
+                and _carrier(powered, own, far, peers, up=True),
+                "The saved Containerlab commands and link states do not prove a power cycle",
             )
-            and all(
+        else:
+            _need(
+                set(peers)
+                == {
+                    end for end in far if topology.node(end.node).kind == "mikrotik_chr"
+                }
+                and all(re.fullmatch(r"nic[1-9]\d*", nic) for nic in peers.values()),
+                "The saved peer NICs do not cover the RouterOS neighbours",
+            )
+            _need(
                 all(
-                    ("hmp_output" in e["status"][node])
-                    == ("hmp_output" in start["status"][node])
+                    set(e["status"]) == set(guests)
                     for e in (start, stopped, dispatch, powered)
                 )
-                and (
-                    "hmp_output" not in start["status"][node]
-                    or kinds[node] == "nvidia_cumulusvx"
-                )
-                and _status(start["status"][node], running=True)
-                and _status(stopped["status"][node], running=False)
-                and _status(dispatch["status"][node], running=False)
-                and _status(powered["status"][node], running=True)
                 and all(
-                    ("hmp_output" in e[key][node])
-                    == ("hmp_output" in start["status"][node])
-                    for e, key in (
-                        (stopped, "stop"),
-                        (powered, "system_reset"),
-                        (powered, "cont"),
-                    )
-                )
-                and _command(stopped["stop"][node], "stop", {})
-                and _command(powered["system_reset"][node], "system_reset", {})
-                and _command(powered["cont"][node], "cont", {})
-                for node in guests
-            ),
-            "The captured monitor replies do not show a paused guest followed by its reset",
-        )
-        _need(
-            _carrier(start, own, far, peers, up=True)
-            and _carrier(stopped, own, far, peers, up=False)
-            and _carrier(powered, own, far, peers, up=True)
-            and all(
-                set(e["facing"]) == {str(p) for p in peers}
+                    _status(start["status"][node], running=True)
+                    and _status(stopped["status"][node], running=False)
+                    and _status(dispatch["status"][node], running=False)
+                    and _status(powered["status"][node], running=True)
+                    and _command(stopped["stop"][node], "stop", {})
+                    and _command(powered["system_reset"][node], "system_reset", {})
+                    and _command(powered["cont"][node], "cont", {})
+                    for node in guests
+                ),
+                "The captured monitor replies do not show a paused guest followed by its reset",
+            )
+            _need(
+                _carrier(start, own, far, peers, up=True)
+                and _carrier(stopped, own, far, peers, up=False)
+                and _carrier(powered, own, far, peers, up=True)
                 and all(
-                    ("hmp_output" not in e["facing"][str(p)] or nic.startswith("p"))
-                    and _command(
-                        e["facing"][str(p)], "set_link", {"name": nic, "up": up}
+                    set(e["facing"]) == {str(p) for p in peers}
+                    and all(
+                        _command(
+                            e["facing"][str(p)], "set_link", {"name": nic, "up": up}
+                        )
+                        for p, nic in peers.items()
                     )
-                    for p, nic in peers.items()
-                )
-                for e, up in ((stopped, False), (powered, True))
-            ),
-            "The saved carrier reads do not show every data cable down and back up",
-        )
+                    for e, up in ((stopped, False), (powered, True))
+                ),
+                "The saved carrier reads do not show every data cable down and back up",
+            )
         held = (dispatch["mono_ns"] - stopped["mono_ns"]) / NS
         _need(
             start["mono_ns"]

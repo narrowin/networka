@@ -998,7 +998,17 @@ def _run_steps(
         extra.update(
             (test.flood.source, test.flood.receiver, *(str(p) for p in flood_members))
         )
-    pcaps = session.start_captures(sorted(test.ends() | set(cables) | extra))
+    capture_points = test.ends() | set(cables) | extra
+    stopped_nodes = {
+        node
+        for plan in power_layouts.values()
+        if plan.containerlab
+        for node in plan.nodes
+    }
+    if stopped_nodes & {lab.point(point).node for point in capture_points}:
+        msg = "Containerlab power actions need capture points outside the stopped nodes"
+        raise lab.LabError(msg)
+    pcaps = session.start_captures(sorted(capture_points))
     for stream in test.streams:
         session.start_stream(
             stream.ident,
@@ -1837,6 +1847,16 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "recovery",
             f"full lab state after reboot of {event['switch']}: {event['verdict']}",
         )
+    if name.startswith("power_") and "containers" in event:
+        nodes = ", ".join(event["nodes"])
+        rows = {
+            "power_off_start": f"stopping {nodes} with Containerlab",
+            "power_off_observed": f"{nodes} stopped and data cables down",
+            "power_on_start": f"starting {nodes} with Containerlab",
+            "power_on_observed": f"{nodes} running and data cables up",
+        }
+        if name in rows:
+            return "power", rows[name]
     if name.startswith("power_") and event.get("nodes", [event["switch"]]) != [
         event["switch"]
     ]:
