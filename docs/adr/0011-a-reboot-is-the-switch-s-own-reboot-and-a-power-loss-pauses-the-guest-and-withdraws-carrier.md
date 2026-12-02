@@ -2,8 +2,8 @@
 
 A reboot action sends the switch's own reboot command once over its session, `:execute {/system reboot}` on RouterOS.
 It proves a fresh boot by a lower uptime that fits within the time since dispatch, and then waits for every state check to pass within the step's recovery deadline.
-A power loss action pauses each named VM guest through its QEMU monitor and withdraws carrier on all its data cables; a Linux node keeps running with all its data cables down.
-At the end of the power loss Networka resets and resumes each guest, restores the cables, proves a fresh boot and waits for every state check.
+For RouterOS CHR, a power loss action pauses each named guest through its QEMU monitor and takes its data cables down. For Cumulus VX, Containerlab stops the node and keeps the cables for restoration. A Linux node keeps running while its data cables are down.
+At the end of the power loss Networka restores the nodes and cables, proves a fresh boot of each switch and waits for every state check.
 
 ## Why
 
@@ -20,5 +20,5 @@ On 2026-11-27 he kept both as separate tests: "No, I guess reboot is fine from t
 
 ## Consequences
 
-Power loss works only for VM guests behind a QEMU monitor, such as RouterOS CHR, and for Linux nodes.
+RouterOS CHR power loss uses the QEMU monitor. Cumulus VX power loss uses Containerlab stop and start because its stock launcher owns the QEMU monitor connection. Linux nodes keep running while their data cables are down.
 A recovery that misses its deadline stops the remaining steps with ERROR.

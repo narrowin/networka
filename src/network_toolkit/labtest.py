@@ -893,11 +893,13 @@ def run_test(
             nodes = lab_power.resolve(client, the_lab, step.action)
             for node in nodes:
                 if the_lab.node(node).kind != "linux":
-                    lab_reboot.validate_target(client, the_lab, node, "Power loss")
+                    lab_reboot.validate_target(
+                        client, the_lab, node, "Power loss", power=True
+                    )
             plan = lab_power.layout(the_lab, nodes)
             for peer in {end.node for end in plan.peers}:
                 lab_reboot.validate_target(
-                    client, the_lab, peer, "Power loss neighbour"
+                    client, the_lab, peer, "Power loss neighbour", power=True
                 )
             power_layouts[step.action.target] = plan
         if isinstance(step.action, lab_faults.TrafficFault) and not step.action.clear:
@@ -1018,7 +1020,17 @@ def _run_steps(
         extra.update(
             (test.flood.source, test.flood.receiver, *(str(p) for p in flood_members))
         )
-    pcaps = session.start_captures(sorted(test.ends() | set(cables) | extra))
+    capture_points = test.ends() | set(cables) | extra
+    stopped_nodes = {
+        node
+        for plan in power_layouts.values()
+        if plan.containerlab
+        for node in plan.nodes
+    }
+    if stopped_nodes & {lab.point(point).node for point in capture_points}:
+        msg = "Containerlab power actions need capture points outside the stopped nodes"
+        raise lab.LabError(msg)
+    pcaps = session.start_captures(sorted(capture_points))
     for stream in test.streams:
         session.start_stream(
             stream.ident,
@@ -1869,15 +1881,25 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "recovery",
             f"full lab state after reboot of {event['switch']}: {event['verdict']}",
         )
+    if name.startswith("power_") and "containers" in event:
+        nodes = ", ".join(event["nodes"])
+        rows = {
+            "power_off_start": f"stopping {nodes} with Containerlab",
+            "power_off_observed": f"{nodes} stopped and data cables down",
+            "power_on_start": f"starting {nodes} with Containerlab",
+            "power_on_observed": f"{nodes} running and data cables up",
+        }
+        if name in rows:
+            return "power", rows[name]
     if name.startswith("power_") and event.get("nodes", [event["switch"]]) != [
         event["switch"]
     ]:
         nodes = f"{event['switch']} ({', '.join(event['nodes'])})"
         rows = {
-            "power_off_start": f"taking down the data cables of {nodes} and stopping the RouterOS guests",
-            "power_off_observed": f"{nodes} RouterOS guests paused and all data cables down",
-            "power_on_start": f"resetting and resuming the RouterOS guests of {nodes}",
-            "power_on_observed": f"{nodes} RouterOS guests running and all data cables up",
+            "power_off_start": f"taking down the data cables of {nodes} and stopping the guests",
+            "power_off_observed": f"{nodes} guests paused and all data cables down",
+            "power_on_start": f"resetting and resuming the guests of {nodes}",
+            "power_on_observed": f"{nodes} guests running and all data cables up",
         }
         if name in rows:
             return "power", rows[name]

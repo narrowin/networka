@@ -553,6 +553,22 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
     return ports.pop() if ports else None
 
 
+def ethernet_by_default_name(default_name: str) -> str:
+    default_name = intent.name(default_name, "default Ethernet name")
+    return _JSON.format(
+        f'/interface/ethernet/print detail as-value where default-name="{default_name}"'
+    )
+
+
+def ethernet_name(evidence: Mapping[str, Any], default_name: str) -> str:
+    rows = _rows(evidence, ethernet_by_default_name(default_name), "Ethernet identity")
+    row = _one(rows, f"Ethernet interface with default name {default_name}")
+    if row.get("default-name") != default_name:
+        msg = f"Ethernet identity reply is not for {default_name}"
+        raise ValueError(msg)
+    return _field(row, "name", str, default_name)
+
+
 def interface_up(evidence: Mapping[str, Any], interface: str) -> bool:
     """`status` of the Ethernet monitor: `link-ok` is up, `no-link` is down."""
     rows = _rows(evidence, ethernet_monitor(interface), "Ethernet monitor")
