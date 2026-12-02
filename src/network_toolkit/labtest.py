@@ -35,6 +35,7 @@ import yaml
 from network_toolkit import (
     intent,
     lab,
+    lab_distribution,
     lab_faults,
     lab_flood,
     lab_mobile,
@@ -81,7 +82,15 @@ LAB_FIELDS = (("state", "streams"), ("switch_log",))
 STREAM_FIELDS = (("name", "from", "to"), ())
 STEP_FIELDS = (
     ("name", "hold_s", "max_outage_s", "expected"),
-    ("cable", "state", "action", "recovery_deadline_s", "log", "check_state"),
+    (
+        "cable",
+        "state",
+        "action",
+        "recovery_deadline_s",
+        "log",
+        "check_state",
+        "distribution",
+    ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
 RULE_FIELDS = (("switch", "text"), ())
@@ -149,6 +158,7 @@ class Step:
     log: tuple[Rule, ...]
     recovery_deadline_s: float = 0
     state_checks: tuple[StateCheck, ...] = ()
+    distribution: lab_distribution.Distribution | None = None
 
 
 @dataclass(frozen=True)
@@ -585,6 +595,14 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
         )
         if stream is not None and stream not in names:
             _fail(where, f"no stream named {stream!r} in {lab_path}")
+        distribution = None
+        if "distribution" in entry:
+            if not isinstance(action, Observe):
+                _fail(where, "distribution requires an observe step")
+            try:
+                distribution = lab_distribution.parse(entry["distribution"])
+            except (ValueError, lab.LabError) as error:
+                _fail(where, str(error))
         steps.append(
             Step(
                 step_name,
@@ -600,6 +618,7 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
                 _state_checks(entry["check_state"], f"{where}: check_state")
                 if "check_state" in entry
                 else (),
+                distribution,
             )
         )
     _fault_pairs(steps)
@@ -991,6 +1010,9 @@ def _run_steps(
 ) -> None:
     mobile = lab_mobile.Actions(session)
     extra = mobile.points(list(_mobile_actions(test.steps).values()))
+    for step in test.steps:
+        if step.distribution:
+            extra.update(step.distribution.points())
     flood_members = lab_flood.preflight(session, test.flood) if test.flood else ()
     if test.flood:
         extra.update(
@@ -1082,6 +1104,8 @@ def _run_steps(
                             or session.lab.ipv4(lab.point(stream.destination)),
                         )
                     faults.install(action, number, addresses)
+            if step.distribution:
+                lab_distribution.run(session, step.distribution, number)
             time.sleep(step.hold_s)
             if step.state_checks:
                 checks = [
@@ -1408,6 +1432,16 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     if completed or recovery_stopped:
         _traffic(test, folder, events, marks, result, log, part)
     if completed:
+        for number, step in enumerate(test.steps, 1):
+            if step.distribution:
+                proof = lab_distribution.proof(
+                    step.distribution, folder, events, number
+                )
+                result.setdefault("distribution", {})[step.name] = proof
+                part(
+                    proof["verdict"],
+                    f"{step.name}: {proof.get('reason', proof['verdict'])}",
+                )
         if test.watch:
             watch = lab_watch.proof(folder, events, test.watch)
             result["host_watch"] = watch
@@ -1967,6 +2001,20 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
         ]
     measured_steps = {s["name"]: s for s in result["steps"]}
     output += _report_traffic(test, result, measured_steps)
+    for step, proof in result.get("distribution", {}).items():
+        output += ["", f"## {_cell(step)}", "", f"**{_cell(proof['verdict'])}**"]
+        if "lost" in proof:
+            output.append(
+                f"- Destination capture · {proof['lost']} lost, {proof['duplicates']} duplicates."
+            )
+        for group in proof.get("groups", []):
+            for member in group["members"]:
+                share = member["share_percent"]
+                summary = f"{share:g}%" if share is not None else "idle"
+                output.append(
+                    f"- {_cell(member['point'])} · {member['flows']} flows, "
+                    f"{member['packets']} packets, {member['payload_bytes']} UDP payload bytes, {summary}."
+                )
     if watch := result.get("host_watch"):
         output += ["", "## Bridge host entries", "", f"**{_cell(watch['verdict'])}**"]
         for device, details in watch["devices"].items():
