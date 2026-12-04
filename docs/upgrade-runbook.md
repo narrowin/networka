@@ -120,8 +120,11 @@ qualification and the maintenance window. `apply` shows the exact group for
 approval, verifies the staged files, then prepares and reads back one-time
 schedules for a common instant. If any device clock is outside the configured
 limit or its offset cannot be verified, the batch stops before scheduling.
-Within the limit, Networka uses the shared time and reports each measured
-offset. The lead must exceed the clock limit by more than 20 seconds.
+Within the limit, Networka uses the shared time and saves each measured clock
+offset in `upgrade.json`. The lead must exceed the clock limit by more than 20
+seconds. An interactive terminal shows live progress on stderr, including the
+confirmed reboot time, current activity and device counts. Redirected stderr
+gets timestamped progress lines.
 It checks the new RouterOS boot and packages
 before applying RouterBOOT, including a second coordinated reboot where
 required. LACP, MLAG and STP need seconds to converge after a reboot, so
@@ -130,8 +133,8 @@ deadline of that reboot passes, and records the last result.
 RouterOS Scheduler must be available to the authorized account.
 
 Keep `upgrade.json` with the change record. It records device and batch
-verdicts, schedule replies, reconnect evidence, package state and RouterBOOT
-results. Exit `0` means pass, `1` means an observed mismatch, and `2` means
+verdicts, schedule replies, return and verification timestamps, package state
+and RouterBOOT results. Exit `0` means pass, `1` means an observed mismatch, and `2` means
 missing evidence or an operation error.
 
 If staging does not pass, fix the cause and stage again with a new record

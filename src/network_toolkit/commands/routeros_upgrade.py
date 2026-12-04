@@ -3,19 +3,296 @@
 from __future__ import annotations
 
 import json
+import sys
+import time
+from contextlib import contextmanager, nullcontext
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from queue import Empty, SimpleQueue
+from threading import Thread
+from typing import TYPE_CHECKING, Annotated
 
 import typer
+from rich.console import Console, Group
+from rich.live import Live
+from rich.text import Text
 
 from network_toolkit.api import routeros_upgrade
 from network_toolkit.client import NetworkaClient
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.exceptions import NetworkToolkitError
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 ConfigOption = Annotated[
     Path, typer.Option("--config", "-c", help="Configuration path")
 ]
+
+STEPS = ("Preflight", "Schedule", "RouterOS", "Intent", "RouterBOOT")
+PHASES = {
+    "starting": (0, "Approved. Preparing firmware apply"),
+    "preflight": (0, "Verifying staged packages"),
+    "os_clock": (1, "Checking device clocks"),
+    "os_schedule": (1, "Registering and confirming RouterOS reboot"),
+    "os_wait": (1, "Waiting for scheduled RouterOS reboot"),
+    "os_recovery": (2, "Verifying RouterOS recovery"),
+    "os_intent": (3, "Checking recovery intent"),
+    "routerboot_prepare": (4, "Preparing RouterBOOT where required"),
+    "boot_clock": (4, "Checking clocks for RouterBOOT"),
+    "boot_schedule": (4, "Registering and confirming RouterBOOT reboot"),
+    "boot_wait": (4, "Waiting for scheduled RouterBOOT reboot"),
+    "boot_recovery": (4, "Verifying RouterBOOT recovery"),
+    "boot_intent": (4, "Checking recovery intent after RouterBOOT"),
+}
+STATUS = {
+    "pass": ("passed", "green"),
+    "fail": ("failed", "red"),
+    "error": ("error", "red"),
+    "checking": ("checking", "cyan"),
+    "waiting": ("waiting", "yellow"),
+    "queued": ("queued", "dim"),
+}
+
+
+def _duration(seconds: float) -> str:
+    minutes, seconds = divmod(max(0, int(seconds)), 60)
+    return f"{minutes:02}:{seconds:02}"
+
+
+def _utc(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, UTC).strftime("%H:%M:%SZ")
+
+
+class _ApplyDisplay:
+    def __init__(self, group: str, release: str, members: list[str], record: Path):
+        self.heading = f"{group} · {len(members)} devices · RouterOS {release}"
+        self.record = record
+        self.started = time.monotonic()
+        self.activity = routeros_upgrade.UpgradeProgress("starting", tuple(members))
+        self.devices: dict[str, routeros_upgrade.UpgradeProgress] = {}
+        self.events: SimpleQueue[routeros_upgrade.UpgradeProgress | None] = (
+            SimpleQueue()
+        )
+        self.result: dict | None = None
+
+    def _status(self) -> tuple[int, str, str]:
+        activity = self.activity
+        now = time.time()
+        step, title = PHASES[activity.phase]
+        timing = f"{_duration(time.monotonic() - self.started)} elapsed"
+        if activity.target is not None:
+            target = activity.target
+            if activity.phase.endswith("_wait"):
+                timing = f"{_utc(target)} · {_duration(target - now)} to reboot"
+            elif now >= target:
+                timing = f"+{_duration(now - target)} since {_utc(target)}"
+            else:
+                timing = f"target {_utc(target)}"
+        if activity.deadline is not None:
+            timing += f" · deadline {_utc(activity.deadline)}"
+        return step, title, timing
+
+    def _counts(self) -> dict[str, int]:
+        activity = self.activity
+        if activity.phase.endswith("_wait"):
+            return {"pass": len(activity.members)}
+        counts: dict[str, int] = {}
+        for member in activity.members:
+            outcome = self.devices.get(member)
+            status = outcome.status if outcome and outcome.status else "queued"
+            counts[status] = counts.get(status, 0) + 1
+        return counts
+
+    def _count_label(self, status: str) -> str:
+        if status == "pass" and self.activity.phase.endswith("_wait"):
+            return "schedules confirmed"
+        return STATUS[status][0]
+
+    def _render(self, console: Console) -> Group:
+        step, title, timing = self._status()
+        width, height = console.size
+        counts = self._counts()
+        lines = [Text(self.heading, style="bold"), Text()]
+        if width >= 64 and height >= 10:
+            trail = Text()
+            for index, name in enumerate(STEPS):
+                marker, style = (
+                    ("✓", "green")
+                    if index < step
+                    else ("●", "bold cyan")
+                    if index == step
+                    else ("○", "dim")
+                )
+                trail.append(f"{marker} {name}  ", style=style)
+            lines.append(trail)
+        lines.extend((Text(title, style="bold"), Text(timing, style="cyan")))
+        if counts and height >= 8:
+            bar, labels = Text(), Text()
+            for status, (_, style) in STATUS.items():
+                if count := counts.get(status, 0):
+                    bar.append("━" * count, style=style)
+                    if labels:
+                        labels.append(" · ")
+                    labels.append(f"{count} {self._count_label(status)}", style=style)
+            if sum(counts.values()) <= width and height >= 12:
+                lines.append(bar)
+            lines.append(labels)
+        rows = [event for event in self.devices.values() if event.detail]
+        rows.sort(
+            key=lambda event: (
+                event.status not in {"error", "fail"},
+                event.status == "pass",
+            )
+        )
+        limit = min(5, max(1, height - 10))
+        for event in rows[:limit]:
+            label, style = STATUS[event.status or "checking"]
+            row = Text(
+                f"{event.device}  ", style="bold", no_wrap=True, overflow="ellipsis"
+            )
+            row.append(f"{label}  ", style=style)
+            row.append(_one_line(event.detail or ""))
+            lines.append(row)
+        if len(rows) > limit:
+            lines.append(
+                Text(f"{len(rows) - limit} more devices with details", style="dim")
+            )
+        lines.append(
+            Text(
+                f"Record {self.record}", style="dim", no_wrap=True, overflow="ellipsis"
+            )
+        )
+        return Group(*lines)
+
+    def watch(self) -> None:
+        console = Console(file=sys.stderr)
+        live = (
+            Live(
+                console=console,
+                auto_refresh=False,
+                transient=True,
+                redirect_stdout=False,
+            )
+            if sys.stderr.isatty() and console.is_interactive
+            else None
+        )
+        failures: dict[tuple[str, str], routeros_upgrade.UpgradeProgress] = {}
+        try:
+            with live or nullcontext():
+                self._draw(console, live)
+                last_draw = time.monotonic()
+                while True:
+                    phase_changed = False
+                    try:
+                        event = self.events.get(timeout=1)
+                    except Empty:
+                        pass
+                    else:
+                        if event is None:
+                            if not live and self.devices:
+                                self._draw(console, live)
+                            break
+                        phase_changed = event.device is None
+                        if phase_changed:
+                            if not live and self.devices:
+                                self._draw(console, live)
+                            self.activity = event
+                            self.devices.clear()
+                        elif event.device:
+                            self.devices[event.device] = event
+                            if event.status in {"error", "fail"}:
+                                failures[event.phase, event.device] = event
+                                if not live:
+                                    typer.echo(
+                                        _failure_line(event), err=True, color=False
+                                    )
+                    now = time.monotonic()
+                    if phase_changed or now - last_draw >= (1 if live else 15):
+                        self._draw(console, live)
+                        last_draw = now
+            if live:
+                for event in failures.values():
+                    typer.echo(_failure_line(event), err=True, color=False)
+            self._print_recovery_times()
+            elapsed = _duration(time.monotonic() - self.started)
+            typer.echo(
+                f"Firmware apply elapsed {elapsed} · Record {self.record}",
+                err=True,
+                color=False,
+            )
+        except OSError, ValueError:
+            # An output pipe may close while the upgrade continues.
+            return
+
+    def _draw(self, console: Console, live: Live | None) -> None:
+        if live:
+            live.update(self._render(console), refresh=True)
+            return
+        _, title, timing = self._status()
+        summary = " · ".join(
+            (
+                title,
+                timing,
+                *(
+                    f"{count} {self._count_label(status)}"
+                    for status, count in self._counts().items()
+                ),
+            )
+        )
+        typer.echo(f"{_utc(time.time())}  {summary}", err=True, color=False)
+
+    def _print_recovery_times(self) -> None:
+        rounds = (self.result or {}).get("reboots", {})
+        for phase, label in (("os", "RouterOS"), ("boot", "RouterBOOT")):
+            reboot = rounds.get(phase, {})
+            results = reboot.get("recovery", {})
+            if not results:
+                continue
+            verified = {
+                name: result["evidence"]
+                for name, result in results.items()
+                if result["verdict"] == "pass"
+            }
+            times = {
+                name: state.get("verified", state.get("reconnected"))
+                for name, state in verified.items()
+            }
+            observed = [
+                (timestamp, name)
+                for name, timestamp in times.items()
+                if timestamp is not None
+            ]
+            summary = f"{label}: {len(verified)}/{len(reboot['members'])} verified"
+            if observed:
+                timestamp, name = max(observed)
+                summary += f" · last verified {name} +{_duration(timestamp - reboot['target'])} from schedule"
+            typer.echo(summary, err=True, color=False)
+
+
+def _one_line(message: str) -> str:
+    return " ".join(
+        "".join(c for c in message if c.isprintable() or c.isspace()).split()
+    )
+
+
+def _failure_line(event: routeros_upgrade.UpgradeProgress) -> str:
+    _, title = PHASES[event.phase]
+    return f"{_utc(time.time())}  {event.status.upper() if event.status else 'ERROR'} {event.device} · {title}: {_one_line(event.detail or '')}"
+
+
+@contextmanager
+def _progress(
+    group: str, release: str, members: list[str], record: Path
+) -> Iterator[_ApplyDisplay]:
+    display = _ApplyDisplay(group, release, members, record)
+    thread = Thread(target=display.watch, name="firmware-progress", daemon=True)
+    thread.start()
+    try:
+        yield display
+    finally:
+        display.events.put(None)
+        thread.join(timeout=2)
 
 
 def _finish(record: dict, path: Path) -> None:
@@ -81,26 +358,24 @@ def register(app: typer.Typer) -> None:
                         "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
                         abort=True,
                     )
-                with NetworkaClient(config) as client:
-                    try:
-                        result = routeros_upgrade.apply(
-                            client,
-                            record,
-                            staged,
-                            intent,
-                            lead,
-                            max_clock_skew,
-                            recovery_deadline,
-                        )
-                    finally:
-                        for phase, checks in staged.get("clock_checks", {}).items():
-                            label = "RouterOS" if phase == "os" else "RouterBOOT"
-                            for name, check in checks.items():
-                                if check["verdict"] == "pass":
-                                    message = f"clock offset {check['evidence']:+.3f} s"
-                                else:
-                                    message = check["error"]
-                                typer.echo(f"{label}  {name}  {message}")
+                with (
+                    _progress(
+                        staged["group"], staged["release"], staged["members"], record
+                    ) as display,
+                    NetworkaClient(config) as client,
+                ):
+                    display.result = staged
+                    result = routeros_upgrade.apply(
+                        client,
+                        record,
+                        staged,
+                        intent,
+                        lead,
+                        max_clock_skew,
+                        recovery_deadline,
+                        progress=display.events.put,
+                    )
+                    display.result = result
         except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
             typer.echo(f"{exc}\nRecord: {record}", err=True)
             raise typer.Exit(2) from exc

@@ -7,6 +7,8 @@ import math
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -35,6 +37,19 @@ INTENT_INTERVAL = 5
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
 # x86 NPKs report i386 while x86 devices report x86_64.
 PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
+
+
+@dataclass(frozen=True, slots=True)
+class UpgradeProgress:
+    """Phase changes and device observations during apply."""
+
+    phase: str
+    members: tuple[str, ...] = ()
+    device: str | None = None
+    status: str | None = None
+    detail: str | None = None
+    target: float | None = None
+    deadline: float | None = None
 
 
 class UpgradeError(NetworkToolkitError):
@@ -247,13 +262,58 @@ def _outcome(action: Callable[[str], Any], name: str) -> dict[str, Any]:
         return {"verdict": "error", "error": str(exc)}
 
 
-def run_group(names: list[str], action: Callable[[str], Any]) -> dict[str, Any]:
-    with ThreadPoolExecutor(max_workers=min(8, len(names))) as pool:
-        return dict(
-            zip(
-                names, pool.map(lambda name: _outcome(action, name), names), strict=True
-            )
+def _report(
+    progress: Callable[[UpgradeProgress], None] | None, event: UpgradeProgress
+) -> None:
+    if progress is not None:
+        # A display failure must not affect reboot registration or recovery.
+        with suppress(Exception):
+            progress(event)
+
+
+def _brief(message: str) -> str:
+    first = next((line for line in message.splitlines() if line.strip()), "")
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", first).strip()[:160]
+
+
+def _report_device(
+    progress: Callable[[UpgradeProgress], None] | None,
+    phase: str,
+    name: str,
+    status: str,
+    detail: str | None = None,
+) -> None:
+    _report(
+        progress,
+        UpgradeProgress(
+            phase, device=name, status=status, detail=_brief(detail) if detail else None
+        ),
+    )
+
+
+def run_group(
+    names: list[str],
+    action: Callable[[str], Any],
+    *,
+    progress: Callable[[UpgradeProgress], None] | None = None,
+    phase: str = "",
+    success_status: str = "pass",
+) -> dict[str, Any]:
+    def work(name: str) -> dict[str, Any]:
+        _report_device(progress, phase, name, "checking")
+        result = _outcome(action, name)
+        status = result["verdict"]
+        _report_device(
+            progress,
+            phase,
+            name,
+            success_status if status == "pass" else status,
+            result.get("error"),
         )
+        return result
+
+    with ThreadPoolExecutor(max_workers=min(8, len(names))) as pool:
+        return dict(zip(names, pool.map(work, names), strict=True))
 
 
 def verdict(results: dict[str, Any]) -> str:
@@ -390,6 +450,8 @@ def reboot_round(
     before: dict[str, Any],
     lead: int,
     skew: float,
+    *,
+    progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
     names = sorted(before)
     rounds = record.setdefault("reboots", {})
@@ -415,7 +477,9 @@ def reboot_round(
         with DeviceSession(name, client.config) as session:
             return check_clock(session, skew)
 
-    clocks = run_group(names, measure_clock)
+    clock_phase = f"{phase}_clock"
+    _report(progress, UpgradeProgress(clock_phase, tuple(names)))
+    clocks = run_group(names, measure_clock, progress=progress, phase=clock_phase)
     replace(
         record,
         record.setdefault("clock_checks", {}),
@@ -429,6 +493,8 @@ def reboot_round(
         "Clock check failed. No reboot was scheduled for this round.",
     )
     target = math.ceil(time.time()) + lead
+    schedule_phase = f"{phase}_schedule"
+    _report(progress, UpgradeProgress(schedule_phase, tuple(names), target=target))
     earliest_dispatch = target - skew
     event = f':log info "{job}"; :delay 1s; /system/reboot'
     query = f'/system/scheduler/print detail without-paging where name="{job}"'
@@ -499,12 +565,20 @@ def reboot_round(
             return {"confirmed": time.time(), "reply": reading}
 
     try:
-        round_["registered"] = run_group(names, register)
+        round_["registered"] = run_group(
+            names,
+            register,
+            progress=progress,
+            phase=schedule_phase,
+            success_status="checking",
+        )
         save(path, record)
         require(
             verdict(round_["registered"]) == "pass", "Could not register every reboot."
         )
-        round_["confirmed"] = run_group(names, arm)
+        round_["confirmed"] = run_group(
+            names, arm, progress=progress, phase=schedule_phase
+        )
         require(
             verdict(round_["confirmed"]) == "pass"
             and time.time() < earliest_dispatch - 10,
@@ -561,19 +635,32 @@ def recover(
     round_: dict[str, Any],
     timeout: int,
     expected_bootloader: dict[str, str] | None = None,
+    *,
+    progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
     target = round_["target"]
+    phase = round_["phase"]
+    names = round_["members"]
     if time.time() < target:
-        time.sleep(target - time.time())
+        _report(progress, UpgradeProgress(f"{phase}_wait", tuple(names), target=target))
+        time.sleep(max(0, target - time.time()))
     # A rerun after a missed deadline verifies within a new window.
     deadline = max(target, time.time()) + timeout
+    recovery_phase = f"{phase}_recovery"
+    _report(
+        progress,
+        UpgradeProgress(recovery_phase, tuple(names), target=target, deadline=deadline),
+    )
+    fresh_sessions: dict[str, float] = {}
 
     def check_device(name: str) -> dict[str, Any]:
         starting = round_["before"][name]
         last = "Device did not return before the recovery deadline."
+        _report_device(progress, recovery_phase, name, "waiting", "Waiting for SSH")
         while time.time() < deadline:
             try:
                 with DeviceSession(name, client.config) as session:
+                    entered = time.time()
                     state = read_device(session)
                     if state["identity"] != starting["identity"]:
                         msg = "Device identity changed."
@@ -582,6 +669,14 @@ def recover(
                         not same_boot(starting, state)
                         and state["boot"] >= target - BOOT_MARGIN,
                         "A fresh boot after the scheduled instant could not be confirmed.",
+                    )
+                    ready = fresh_sessions.setdefault(name, entered)
+                    _report_device(
+                        progress,
+                        recovery_phase,
+                        name,
+                        "checking",
+                        f"SSH on fresh boot at {ready - target:+.1f} s",
                     )
                     if state["version"] != record["release"]:
                         msg = f"Running RouterOS is {state['version']}."
@@ -609,8 +704,9 @@ def recover(
                     state["log"] = session.execute_command(
                         '/log/print without-paging where message~"installed|rebooted|package|firmware"'
                     )
+                    state["verified"] = time.time()
                     require(
-                        time.time() <= deadline,
+                        state["verified"] <= deadline,
                         "Recovery deadline passed during verification.",
                     )
                     return state
@@ -618,18 +714,29 @@ def recover(
                 raise
             except (NetworkToolkitError, OSError, ValueError, KeyError) as exc:
                 last = str(exc)
+                _report_device(progress, recovery_phase, name, "waiting", last)
                 time.sleep(min(2, max(0, deadline - time.time())))
         raise UpgradeError(last)
 
     if "recovery" not in round_ or verdict(round_["recovery"]) != "pass":
+        results = run_group(
+            names, check_device, progress=progress, phase=recovery_phase
+        )
+        for name, ready in fresh_sessions.items():
+            results[name].setdefault("evidence", {})["ssh_ready"] = ready
         replace(
             record,
             round_,
             "recovery",
-            run_group(round_["members"], check_device),
+            results,
             f"reboots.{round_['phase']}.recovery",
         )
         save(path, record)
+    else:
+        for name in names:
+            _report_device(
+                progress, recovery_phase, name, "pass", "Using saved verification"
+            )
     return round_["recovery"]
 
 
@@ -641,7 +748,10 @@ def apply(
     lead: int,
     skew: float,
     timeout: int,
+    *,
+    progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
+    """Apply the staged upgrade, optionally observing progress from worker threads."""
     names = group_members(client, record["group"])
     require(
         names == record["members"], "Inventory group membership changed after staging."
@@ -702,7 +812,11 @@ def apply(
     if "os" in record.get("reboots", {}):
         starting = record["reboots"]["os"]["before"]
     else:
-        replace(record, record, "preflight", run_group(names, preflight), "preflight")
+        _report(progress, UpgradeProgress("preflight", tuple(names)))
+        preflight_results = run_group(
+            names, preflight, progress=progress, phase="preflight"
+        )
+        replace(record, record, "preflight", preflight_results, "preflight")
         save(path, record)
         require(
             verdict(record["preflight"]) == "pass",
@@ -711,8 +825,10 @@ def apply(
         starting = {
             name: item["evidence"] for name, item in record["preflight"].items()
         }
-    os_round = reboot_round(client, path, record, "os", starting, lead, skew)
-    os_result = recover(client, path, record, os_round, timeout)
+    os_round = reboot_round(
+        client, path, record, "os", starting, lead, skew, progress=progress
+    )
+    os_result = recover(client, path, record, os_round, timeout, progress=progress)
     record["verdict"] = verdict(os_result)
     save(path, record)
     if record["verdict"] != "pass":
@@ -720,15 +836,54 @@ def apply(
 
     def check_intent(phase: str, round_: dict[str, Any]) -> bool:
         # Read again until the checks pass or the round's recovery deadline passes.
-        deadline = round_["target"] + timeout
+        target = round_["target"]
+        deadline = target + timeout
+        intent_phase = f"{phase}_intent"
+        _report(
+            progress,
+            UpgradeProgress(
+                intent_phase, tuple(names), target=target, deadline=deadline
+            ),
+        )
         while True:
             result = run_intent(client, checks, parallel=True)
+            finished = time.time()
             client.close()
-            if result.verdict == "pass" or time.time() >= deadline:
+            done = result.verdict == "pass" or time.time() >= deadline
+            failures: dict[str, tuple[str, str | None]] = {}
+            for item, reading in result.results:
+                if reading.verdict == "fail" or (
+                    reading.verdict == "error" and item.device not in failures
+                ):
+                    failures[item.device] = (reading.verdict, reading.reason)
+            for name in names:
+                status, reason = failures.get(name, ("pass", None))
+                _report_device(
+                    progress,
+                    intent_phase,
+                    name,
+                    "waiting" if status != "pass" and not done else status,
+                    reason,
+                )
+            if done:
                 break
             time.sleep(max(0, min(INTENT_INTERVAL, deadline - time.time())))
         key = f"{phase}_checks"
-        replace(record, record, key, result.to_json(), key)
+        replace(
+            record,
+            record,
+            key,
+            {
+                **result.to_json(),
+                "finished": finished,
+                "device_finished": {
+                    name: datetime.fromisoformat(device["finished"]).timestamp()
+                    for name, device in result.evidence["devices"].items()
+                    if "finished" in device
+                },
+            },
+            key,
+        )
         record["verdict"] = result.verdict
         save(path, record)
         return result.verdict == "pass"
@@ -756,8 +911,13 @@ def apply(
             }
 
     if "boot" not in record["reboots"]:
+        _report(progress, UpgradeProgress("routerboot_prepare", tuple(names)))
         replace(
-            record, record, "routerboot", run_group(names, routerboot), "routerboot"
+            record,
+            record,
+            "routerboot",
+            run_group(names, routerboot, progress=progress, phase="routerboot_prepare"),
+            "routerboot",
         )
         record["verdict"] = verdict(record["routerboot"])
         save(path, record)
@@ -777,6 +937,7 @@ def apply(
             {name: item["before"] for name, item in pending.items()},
             lead,
             skew,
+            progress=progress,
         )
         boot_result = recover(
             client,
@@ -785,6 +946,7 @@ def apply(
             boot_round,
             timeout,
             {name: item["version"] for name, item in pending.items()},
+            progress=progress,
         )
         record["verdict"] = verdict(boot_result)
         save(path, record)
