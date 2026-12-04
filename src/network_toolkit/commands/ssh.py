@@ -208,6 +208,7 @@ def _prepare_sshpass_fifo(password: str, timeout: int) -> str:
         try:
             directory.rmdir()
         except FileNotFoundError:
+            # The writer already removed its directory.
             pass
         raise
 

@@ -89,5 +89,6 @@ def open_sftp(params: dict[str, Any]) -> Iterator[paramiko.SFTPClient]:
                     try:
                         os.killpg(process.pid, signal.SIGKILL)
                     except ProcessLookupError:
+                        # The SSH process group already exited.
                         pass
                     process.wait()

@@ -15,6 +15,10 @@ class NetworkToolkitError(Exception):
         self.details = details or {}
 
 
+class MissingCredentialError(ValueError):
+    """A configured credential could not be found."""
+
+
 class ConfigurationError(NetworkToolkitError):
     """Raised when there's an issue with configuration parsing or validation."""
 

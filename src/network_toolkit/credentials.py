@@ -10,6 +10,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from network_toolkit.exceptions import MissingCredentialError
 from network_toolkit.introspection import LoaderType
 
 if TYPE_CHECKING:
@@ -18,10 +19,6 @@ if TYPE_CHECKING:
 
 # module logger
 logger = logging.getLogger(__name__)
-
-
-class MissingCredentialError(ValueError):
-    """A configured credential could not be found."""
 
 
 @dataclass
@@ -445,6 +442,7 @@ class ConnectionParameterBuilder:
                         device_name, device, password_override
                     )
                 except MissingCredentialError:
+                    # Without a password, OpenSSH uses keys or the agent.
                     pass
         else:
             username, password = self.credential_resolver.resolve_credentials(

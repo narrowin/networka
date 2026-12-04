@@ -25,9 +25,12 @@ from network_toolkit.common.defaults import (
 from network_toolkit.credentials import (
     ConnectionParameterBuilder,
     EnvironmentCredentialManager,
-    MissingCredentialError,
 )
-from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
+from network_toolkit.exceptions import (
+    ConfigurationError,
+    MissingCredentialError,
+    NetworkToolkitError,
+)
 from network_toolkit.introspection import ConfigHistory, FieldHistory, LoaderType
 from network_toolkit.inventory.catalog import InventoryCatalog, set_inventory_catalog
 from network_toolkit.inventory.nornir_simple import compile_nornir_simple_inventory
