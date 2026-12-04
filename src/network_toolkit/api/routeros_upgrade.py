@@ -19,10 +19,18 @@ from uuid import uuid4
 
 from network_toolkit.device import DeviceSession
 from network_toolkit.device_transfers import calculate_file_checksum
-from network_toolkit.exceptions import NetworkToolkitError
+from network_toolkit.exceptions import (
+    DeviceAuthError,
+    DeviceConnectionError,
+    NetworkToolkitError,
+)
 from network_toolkit.intent import load_intent, run_intent
 from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
 from network_toolkit.transport.cancellation import cancellable_operation
+from network_toolkit.transport.recovery_logging import (
+    report_recovery_retries,
+    ssh_retry_reason,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -747,10 +755,26 @@ def recover(
     def check_device(name: str) -> dict[str, Any]:
         starting = round_["before"][name]
         last = "Device did not return before the recovery deadline."
-        _report_device(progress, recovery_phase, name, "waiting", "Waiting for SSH")
+        waiting_detail: str | None = None
+
+        def show_waiting(detail: str) -> None:
+            nonlocal waiting_detail
+            if detail != waiting_detail:
+                waiting_detail = detail
+                _report_device(progress, recovery_phase, name, "waiting", detail)
+
+        def show_ssh_retry(reason: str) -> None:
+            show_waiting(f"Waiting for SSH · {reason}")
+
+        show_waiting("Waiting for SSH")
         while time.time() < deadline:
             try:
-                with DeviceSession(name, client.config) as session:
+                with (
+                    report_recovery_retries(
+                        show_ssh_retry if progress is not None else None
+                    ),
+                    DeviceSession(name, client.config) as session,
+                ):
                     entered = time.time()
                     state = read_device(session)
                     if state["identity"] != starting["identity"]:
@@ -762,6 +786,7 @@ def recover(
                         "A fresh boot after the scheduled instant could not be confirmed.",
                     )
                     ready = fresh_sessions.setdefault(name, entered)
+                    waiting_detail = None
                     _report_device(
                         progress,
                         recovery_phase,
@@ -805,7 +830,17 @@ def recover(
                 raise
             except (NetworkToolkitError, OSError, ValueError, KeyError) as exc:
                 last = str(exc)
-                _report_device(progress, recovery_phase, name, "waiting", last)
+                reason = None
+                if isinstance(exc, DeviceConnectionError) and not isinstance(
+                    exc, DeviceAuthError
+                ):
+                    reason = ssh_retry_reason(
+                        str(exc.details.get("original_error", last))
+                    )
+                if reason is not None:
+                    show_ssh_retry(reason)
+                else:
+                    show_waiting(last)
                 time.sleep(min(2, max(0, deadline - time.time())))
         raise UpgradeError(last)
 

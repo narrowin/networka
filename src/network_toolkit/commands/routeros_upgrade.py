@@ -163,9 +163,13 @@ class _ApplyDisplay:
         for name, event in rows[:limit]:
             label, style = STATUS[event.status or "checking"]
             row = Text(f"{name}  {self.addresses[name]}", style="bold")
-            row.append(f"  {label}", style=style)
-            if event.detail:
-                row.append(f"  {_one_line(event.detail)}")
+            detail = _one_line(event.detail or "")
+            if event.status == "waiting" and detail.startswith("Waiting for "):
+                row.append(f"  {detail}", style=style)
+            else:
+                row.append(f"  {label}", style=style)
+                if detail:
+                    row.append(f"  {detail}")
             lines.append(row)
         if len(rows) > limit:
             lines.append(
@@ -262,6 +266,16 @@ class _ApplyDisplay:
             )
         )
         typer.echo(f"{_utc(time.time())}  {summary}", err=True, color=False)
+        for name, event in self.devices.items():
+            if event.status == "waiting" and (event.detail or "").startswith(
+                "Waiting for SSH · "
+            ):
+                typer.echo(
+                    f"  {name}  {self.addresses[name]}  {event.detail}",
+                    err=True,
+                    color=False,
+                )
+                break
 
     def _print_recovery_times(self) -> None:
         rounds = (self.result or {}).get("reboots", {})

@@ -33,6 +33,7 @@ from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
 )
 from network_toolkit.transport.cancellation import current_cancel
 from network_toolkit.transport.factory import get_transport_factory
+from network_toolkit.transport.recovery_logging import report_ssh_retry
 from network_toolkit.transport.sftp import open_sftp
 
 if TYPE_CHECKING:
@@ -165,13 +166,15 @@ class DeviceSession:
                 except Exception as exc:
                     if attempt == attempts:
                         raise
-                    logger.warning(
-                        "Connection attempt %d/%d failed for %s: %s",
-                        attempt,
-                        attempts,
-                        self.device_name,
-                        self._error_reason(exc),
-                    )
+                    reason = self._error_reason(exc)
+                    if not report_ssh_retry(reason):
+                        logger.warning(
+                            "Connection attempt %d/%d failed for %s: %s",
+                            attempt,
+                            attempts,
+                            self.device_name,
+                            reason,
+                        )
                     if cancel is None:
                         time.sleep(self.config.general.retry_delay)
                     elif cancel.wait(self.config.general.retry_delay):
@@ -198,10 +201,11 @@ class DeviceSession:
             ) from e
         except Exception as e:
             reason = self._error_reason(e)
-            logger.error(
-                f"Failed to connect to {self.device_name} using {transport_type}: "
-                f"{reason}"
-            )
+            if not report_ssh_retry(reason):
+                logger.error(
+                    f"Failed to connect to {self.device_name} using {transport_type}: "
+                    f"{reason}"
+                )
             details = {"original_error": reason, "transport_type": transport_type}
             if any(marker in reason.lower() for marker in _AUTH_FAILURE_MARKERS):
                 msg = f"Authentication failed for {self.device_name}: {reason}"
