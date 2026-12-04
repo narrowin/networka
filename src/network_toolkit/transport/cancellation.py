@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Event
+from time import monotonic
 
 from scrapli.ffi_types import Cancel
 
@@ -11,8 +12,9 @@ from scrapli.ffi_types import Cancel
 class OperationCancellation:
     """Cancel native reads and wake connection retry delays together."""
 
-    def __init__(self) -> None:
+    def __init__(self, deadline: float | None = None) -> None:
         self.native = Cancel()
+        self.deadline = deadline
         self._event = Event()
 
     @property
@@ -26,6 +28,11 @@ class OperationCancellation:
     def wait(self, seconds: float) -> bool:
         return self._event.wait(seconds)
 
+    def remaining_timeout(self, timeout: float) -> float:
+        if self.deadline is None:
+            return timeout
+        return max(0, min(timeout, self.deadline - monotonic()))
+
 
 _cancel: ContextVar[OperationCancellation | None] = ContextVar(
     "networka_operation_cancel", default=None
@@ -38,9 +45,11 @@ def current_cancel() -> OperationCancellation | None:
 
 
 @contextmanager
-def cancellable_operation() -> Iterator[OperationCancellation]:
+def cancellable_operation(
+    *, deadline: float | None = None
+) -> Iterator[OperationCancellation]:
     """Let copied worker contexts share a token without affecting other operations."""
-    cancel = OperationCancellation()
+    cancel = OperationCancellation(deadline)
     token = _cancel.set(cancel)
     try:
         yield cancel

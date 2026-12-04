@@ -38,6 +38,10 @@ PHASES = {
     "os_wait": (1, "Waiting for scheduled RouterOS reboot"),
     "os_recovery": (2, "Verifying RouterOS recovery"),
     "os_intent": (3, "Checking recovery intent"),
+    "routerboot_clock_sync": (
+        4,
+        "Waiting for clock synchronization before staging RouterBOOT",
+    ),
     "routerboot_prepare": (4, "Preparing RouterBOOT where required"),
     "boot_clock": (4, "Checking clocks for RouterBOOT"),
     "boot_schedule": (4, "Registering and confirming RouterBOOT reboot"),
@@ -91,6 +95,8 @@ class _ApplyDisplay:
                 timing = f"target {_utc(target)}"
         if activity.deadline is not None:
             timing += f" · deadline {_utc(activity.deadline)}"
+            if activity.phase == "routerboot_clock_sync":
+                timing += f" · {_duration(activity.deadline - now)} remaining"
         return step, title, timing
 
     def _counts(self) -> dict[str, int]:
