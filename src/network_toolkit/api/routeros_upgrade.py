@@ -8,10 +8,12 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from threading import Timer
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -20,6 +22,7 @@ from network_toolkit.device_transfers import calculate_file_checksum
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.intent import load_intent, run_intent
 from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
+from network_toolkit.transport.cancellation import cancellable_operation
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,6 +37,7 @@ NS = 1_000_000_000
 BOOT_MARGIN = 5
 # Seconds between intent reads while LACP, MLAG and STP converge after a reboot.
 INTENT_INTERVAL = 5
+CLOCK_CHECK_INTERVAL = 5
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
 # x86 NPKs report i386 while x86 devices report x86_64.
 PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
@@ -430,6 +434,93 @@ def check_clock(session: DeviceSession, skew: float) -> float:
     return offset
 
 
+def measure_clocks(
+    client: NetworkaClient,
+    names: list[str],
+    skew: float,
+    *,
+    end: float | None = None,
+    progress: Callable[[UpgradeProgress], None] | None = None,
+    phase: str = "",
+) -> dict[str, Any]:
+    def measure(name: str) -> float:
+        with DeviceSession(name, client.config) as session:
+            return check_clock(session, skew)
+
+    if end is None:
+        return run_group(names, measure, progress=progress, phase=phase)
+    with cancellable_operation(deadline=end) as cancel:
+        context = copy_context()
+        timer = Timer(max(0, end - time.monotonic()), cancel.cancel)
+        timer.start()
+        try:
+            return run_group(names, lambda name: context.copy().run(measure, name))
+        finally:
+            timer.cancel()
+
+
+def wait_for_routerboot_clocks(
+    client: NetworkaClient,
+    path: Path,
+    record: dict[str, Any],
+    names: list[str],
+    skew: float,
+    deadline: float,
+    *,
+    progress: Callable[[UpgradeProgress], None] | None = None,
+) -> None:
+    """Wait for the clock checks that must pass before staging RouterBOOT."""
+    end = time.monotonic() + max(0, deadline - time.time())
+    waiting = names
+    phase = "routerboot_clock_sync"
+    clock_wait: dict[str, Any] = {
+        "deadline": deadline,
+        "state": "waiting",
+        "checks": {},
+    }
+    replace(
+        record, record, "routerboot_clock_wait", clock_wait, "routerboot_clock_wait"
+    )
+    record["verdict"] = "error"
+    save(path, record)
+    _report(progress, UpgradeProgress(phase, tuple(names), deadline=deadline))
+    while time.monotonic() < end:
+        checks = measure_clocks(client, names, skew, end=end)
+        clock_wait["checks"] = checks
+        waiting = [name for name, check in checks.items() if check["verdict"] != "pass"]
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            break
+        for name, check in checks.items():
+            if check["verdict"] == "pass":
+                _report_device(
+                    progress,
+                    phase,
+                    name,
+                    "pass",
+                    f"Clock offset {check['evidence']:+.3f} s",
+                )
+            else:
+                _report_device(progress, phase, name, "waiting", check["error"])
+        if not waiting:
+            clock_wait["state"] = "pass"
+            save(path, record)
+            return
+        save(path, record)
+        time.sleep(min(CLOCK_CHECK_INTERVAL, remaining))
+
+    clock_wait["state"] = "timeout"
+    save(path, record)
+    timed_out = waiting or names
+    for name in timed_out:
+        check = clock_wait["checks"].get(name, {})
+        detail = check.get("error") or "Clock check exceeded the recovery deadline"
+        _report_device(progress, phase, name, "error", detail)
+    devices = ", ".join(timed_out)
+    msg = f"Timed out waiting for RouterBOOT clock checks on {devices}."
+    raise UpgradeError(msg)
+
+
 def local_start(session: DeviceSession, target: float) -> tuple[str, str]:
     clock = fields(session.execute_command("/system/clock/print"))
     offset = clock["gmt-offset"]
@@ -473,13 +564,9 @@ def reboot_round(
         "Reboot lead must exceed the clock limit by more than 20 seconds.",
     )
 
-    def measure_clock(name: str) -> float:
-        with DeviceSession(name, client.config) as session:
-            return check_clock(session, skew)
-
     clock_phase = f"{phase}_clock"
     _report(progress, UpgradeProgress(clock_phase, tuple(names)))
-    clocks = run_group(names, measure_clock, progress=progress, phase=clock_phase)
+    clocks = measure_clocks(client, names, skew, progress=progress, phase=clock_phase)
     replace(
         record,
         record.setdefault("clock_checks", {}),
@@ -752,6 +839,7 @@ def apply(
     progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
     """Apply the staged upgrade, optionally observing progress from worker threads."""
+    started = time.time()
     names = group_members(client, record["group"])
     require(
         names == record["members"], "Inventory group membership changed after staging."
@@ -891,34 +979,64 @@ def apply(
     if "boot" not in record["reboots"] and not check_intent("os", os_round):
         return record
 
-    def routerboot(name: str) -> dict[str, Any]:
-        result = os_result[name]["evidence"]
-        board = result["routerboard"]
+    def plan_routerboot(name: str) -> dict[str, Any]:
+        board = os_result[name]["evidence"]["routerboard"]
         if board["routerboard"] == "no":
             return {"status": "device has no RouterBOOT"}
+        current = board.get("current-firmware")
         wanted = board.get("upgrade-firmware")
-        require(
-            wanted and board.get("current-firmware"), "RouterBOOT version is missing."
-        )
-        if wanted == board["current-firmware"]:
-            return {"status": "current", "version": wanted}
-        with DeviceSession(name, client.config) as session:
-            stage_routerboot(session, wanted)
-            return {
-                "status": "pending",
-                "version": wanted,
-                "before": read_device(session),
-            }
+        require(current and wanted, "RouterBOOT version is missing.")
+        return {
+            "status": "current" if current == wanted else "needs-upgrade",
+            "version": wanted,
+        }
 
     if "boot" not in record["reboots"]:
-        _report(progress, UpgradeProgress("routerboot_prepare", tuple(names)))
-        replace(
-            record,
-            record,
-            "routerboot",
-            run_group(names, routerboot, progress=progress, phase="routerboot_prepare"),
-            "routerboot",
-        )
+        routerboot = {name: _outcome(plan_routerboot, name) for name in names}
+        if verdict(routerboot) == "pass":
+            candidates = [
+                name
+                for name, item in routerboot.items()
+                if item["evidence"]["status"] == "needs-upgrade"
+            ]
+        else:
+            candidates = []
+        if candidates:
+            wait_for_routerboot_clocks(
+                client,
+                path,
+                record,
+                candidates,
+                skew,
+                max(os_round["target"], started) + timeout,
+                progress=progress,
+            )
+
+        prepare_phase = "routerboot_prepare"
+        _report(progress, UpgradeProgress(prepare_phase, tuple(names)))
+        for name, item in routerboot.items():
+            if name not in candidates:
+                _report_device(
+                    progress, prepare_phase, name, item["verdict"], item.get("error")
+                )
+        if candidates:
+
+            def stage_bootloader(name: str) -> dict[str, Any]:
+                wanted = routerboot[name]["evidence"]["version"]
+                with DeviceSession(name, client.config) as session:
+                    stage_routerboot(session, wanted)
+                    return {
+                        "status": "pending",
+                        "version": wanted,
+                        "before": read_device(session),
+                    }
+
+            routerboot.update(
+                run_group(
+                    candidates, stage_bootloader, progress=progress, phase=prepare_phase
+                )
+            )
+        replace(record, record, "routerboot", routerboot, "routerboot")
         record["verdict"] = verdict(record["routerboot"])
         save(path, record)
         if record["verdict"] != "pass":

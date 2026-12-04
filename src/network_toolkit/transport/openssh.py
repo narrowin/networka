@@ -102,7 +102,7 @@ def ssh_command(
     return command
 
 
-def effective_ssh_config(command: list[str], timeout: int) -> dict[str, str]:
+def effective_ssh_config(command: list[str], timeout: float) -> dict[str, str]:
     """Ask OpenSSH for the effective options under this invocation."""
     result = subprocess.run(
         [command[0], "-G", "-T", *command[1:]],

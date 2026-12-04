@@ -143,9 +143,11 @@ class ScrapliSyncTransport:
         username = params["auth_username"]
         if routeros:
             if username is None:
-                username = effective_ssh_config(
-                    ssh_command(params), params["timeout_socket"]
-                )["user"]
+                timeout = params["timeout_socket"]
+                cancel = current_cancel()
+                if cancel is not None:
+                    timeout = cancel.remaining_timeout(timeout)
+                username = effective_ssh_config(ssh_command(params), timeout)["user"]
             # RouterOS can redraw an intermediate prompt with the legacy console mode.
             username = username.removesuffix(_LEGACY_ROUTEROS_SUFFIX)
             if not username.endswith(_ROUTEROS_SUFFIX):
@@ -220,7 +222,10 @@ class ScrapliSyncTransport:
     def close(self) -> None:
         with self._lock:
             if self._driver.ptr is not None:
-                self._driver.close(force=self._force_close)
+                cancel = current_cancel()
+                deadline = cancel.deadline if cancel is not None else None
+                # A deadline-bound read should not wait for a logout reply.
+                self._driver.close(force=self._force_close or deadline is not None)
 
     def send_command(self, command: str) -> CommandResult:
         with self._lock:

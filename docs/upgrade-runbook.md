@@ -130,6 +130,12 @@ before applying RouterBOOT, including a second coordinated reboot where
 required. LACP, MLAG and STP need seconds to converge after a reboot, so
 `apply` reads the intent file every 5 seconds until it passes or the recovery
 deadline of that reboot passes, and records the last result.
+Before staging RouterBOOT, `apply` also waits for the clocks of all devices
+that need it to pass the configured clock tolerance. It reports the devices
+still waiting and the remaining time. If the clock checks time out, the run
+stops before staging RouterBOOT and records the last checks in
+`routerboot_clock_wait`. `apply` checks the clocks again before scheduling the
+RouterBOOT reboot. A resumed run can wait for a new recovery window.
 RouterOS Scheduler must be available to the authorized account.
 
 Keep `upgrade.json` with the change record. It records device and batch
