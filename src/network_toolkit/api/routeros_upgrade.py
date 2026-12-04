@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from network_toolkit.client import NetworkaClient
+    from network_toolkit.intent import IntentItem
 
 VERSION = re.compile(r"7\.\d+(?:\.\d+)?")
 FILE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*\.npk")
@@ -866,11 +867,24 @@ def recover(
     return round_["recovery"]
 
 
+def validate_intent_choice(record: dict[str, Any], intent_path: Path | None) -> None:
+    """Keep the original intent choice when resuming an upgrade."""
+    if "checks_sha256" not in record:
+        return
+    if record["checks_sha256"] is None:
+        require(intent_path is None, "Rerun without --intent to resume this upgrade.")
+    else:
+        require(
+            intent_path is not None,
+            "Supply the original --intent file to resume this upgrade.",
+        )
+
+
 def apply(
     client: NetworkaClient,
     path: Path,
     record: dict[str, Any],
-    intent_path: Path,
+    intent_path: Path | None,
     lead: int,
     skew: float,
     timeout: int,
@@ -898,12 +912,16 @@ def apply(
         verdict(record["staging"]) == "pass" and sorted(record["staging"]) == names,
         "The group has incomplete staging evidence.",
     )
-    checks = load_intent(intent_path)
-    require(
-        {item.device for item in checks} == set(names),
-        "Provide recovery checks for each group member.",
-    )
-    intent_digest = calculate_file_checksum(intent_path)
+    validate_intent_choice(record, intent_path)
+    checks: list[IntentItem] | None = None
+    intent_digest: str | None = None
+    if intent_path is not None:
+        checks = load_intent(intent_path)
+        require(
+            {item.device for item in checks} == set(names),
+            "Provide recovery checks for each group member.",
+        )
+        intent_digest = calculate_file_checksum(intent_path)
     require(
         record.setdefault("checks_sha256", intent_digest) == intent_digest,
         "Recovery checks changed after apply began.",
@@ -962,6 +980,11 @@ def apply(
         return record
 
     def check_intent(phase: str, round_: dict[str, Any]) -> bool:
+        key = f"{phase}_checks"
+        if checks is None:
+            record[key] = {"status": "not_configured"}
+            save(path, record)
+            return True
         # Read again until the checks pass or the round's recovery deadline passes.
         target = round_["target"]
         deadline = target + timeout
@@ -995,7 +1018,6 @@ def apply(
             if done:
                 break
             time.sleep(max(0, min(INTENT_INTERVAL, deadline - time.time())))
-        key = f"{phase}_checks"
         replace(
             record,
             record,

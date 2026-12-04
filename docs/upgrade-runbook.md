@@ -109,15 +109,20 @@ its next reboot. The staging record must have a verdict of `pass`.
 
 ```bash
 uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --config devices.yml
-uv run --locked nw firmware apply upgrade.json --config devices.yml --intent recovery.yml \
+uv run --locked nw firmware apply upgrade.json --config devices.yml \
   --lead "$REBOOT_LEAD_SECONDS" --max-clock-skew "$CLOCK_OFFSET_SECONDS" \
   --recovery-deadline "$RECOVERY_SECONDS"
 ```
 
-Supply an intent file covering every member, including the required
-management and forwarding checks. Choose the timing values from hardware
-qualification and the maintenance window. `apply` shows the exact group for
-approval, verifies the staged files, then prepares and reads back one-time
+Add `--intent recovery.yml` to check management and forwarding state after
+each reboot. The intent file must cover every group member. When you omit the
+file, `apply` verifies firmware recovery and reports that service intent is
+not configured.
+
+Choose the timing values from hardware qualification and the maintenance
+window. `apply` shows the exact group for approval. Before scheduling the
+first reboot, it runs preflight checks including verifying the staged files,
+with or without an intent file. It then prepares and reads back one-time
 schedules for a common instant. If any device clock is outside the configured
 limit or its offset cannot be verified, the batch stops before scheduling.
 Within the limit, Networka uses the shared time and saves each measured clock
@@ -127,9 +132,9 @@ confirmed reboot time, current activity and device counts. Redirected stderr
 gets timestamped progress lines.
 It checks the new RouterOS boot and packages
 before applying RouterBOOT, including a second coordinated reboot where
-required. LACP, MLAG and STP need seconds to converge after a reboot, so
-`apply` reads the intent file every 5 seconds until it passes or the recovery
-deadline of that reboot passes, and records the last result.
+required. When an intent file is supplied, `apply` runs its checks every 5
+seconds until they pass or the recovery deadline of that reboot passes. It
+records the last result.
 Before staging RouterBOOT, `apply` also waits for the clocks of all devices
 that need it to pass the configured clock tolerance. It reports the devices
 still waiting and the remaining time. If the clock checks time out, the run
@@ -150,16 +155,17 @@ approved name differs, such as after an interrupted upload. Each upload is
 read back against the SHA-256 in the plan. The staging evidence lists each
 file as `present`, `uploaded` or `replaced`.
 
-A rerun of `apply` with the same record continues verification of a confirmed
-reboot. After a missed recovery deadline, the rerun allows a new deadline from
-its own start. The record keeps each result that a rerun replaces under
+A rerun of `apply` with the same record resumes from a recorded reboot round
+when present. Supply the original intent file on a rerun, or omit it again if
+the first apply omitted it. After a missed recovery deadline, the rerun allows a
+new deadline from its own start. The record keeps each result it replaces under
 `superseded`. An interrupted registration may leave a device armed. Check the
 cancellation evidence and reconcile device state before approving another
 reboot.
 
-`apply` starts the RouterBOOT reboot by itself once the RouterOS recovery and
-the intent checks pass. It does not stop for operator approval between the two
-reboots. Stage and apply read device state with
+`apply` starts the RouterBOOT reboot by itself once RouterOS recovery and
+any configured intent checks pass. The initial approval covers both reboots.
+Stage and apply read device state with
 `:serialize to=json options=json.no-string-conversion`, so the installed
 RouterOS release must support that option.
 
