@@ -49,11 +49,16 @@ command can open sequential sessions.
 
 Authentication modes:
 
-- `--auth key-first` is the default. OpenSSH tries public keys before passwords.
-  Networka can supply an available password through sshpass.
-- `--auth key` leaves authentication to OpenSSH without automatic password entry.
-- `--auth password` supplies a configured password through sshpass.
-- `--auth interactive` lets OpenSSH prompt in each pane.
+- `--auth key-first` is the default. OpenSSH tries public keys first and can
+  fall back to a configured password when the SSH profile allows it. With
+  no configured password, OpenSSH uses keys only.
+- `--auth key` requires public-key authentication. OpenSSH can prompt to unlock
+  an encrypted key.
+- `--auth password` uses password authentication and supplies a configured
+  password through sshpass.
+- `--auth interactive` lets OpenSSH choose authentication methods and prompt.
+
+These modes apply to both tmux panes and sequential sessions.
 
 ## Layouts
 

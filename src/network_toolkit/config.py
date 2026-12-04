@@ -25,6 +25,7 @@ from network_toolkit.common.defaults import (
 from network_toolkit.credentials import (
     ConnectionParameterBuilder,
     EnvironmentCredentialManager,
+    MissingCredentialError,
 )
 from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
 from network_toolkit.introspection import ConfigHistory, FieldHistory, LoaderType
@@ -150,6 +151,11 @@ def load_dotenv_files(config_path: Path | None = None) -> None:
         os.environ[key] = value
 
 
+def _omit_openssh_schema_default(schema: dict[str, Any]) -> None:
+    """These model defaults apply only to callers that require a concrete value."""
+    schema.pop("default", None)
+
+
 class GeneralConfig(ConfigHistoryMixin, BaseModel):
     """General configuration settings."""
 
@@ -164,11 +170,21 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
 
     # Default connection settings (credentials now come from environment variables)
     transport: str = "system"
-    port: int = Field(default=22, ge=SSH_PORT_MIN, le=SSH_PORT_MAX)
+    port: int = Field(
+        default=22,
+        ge=SSH_PORT_MIN,
+        le=SSH_PORT_MAX,
+        description="Default port for devices. When omitted, OpenSSH chooses its port.",
+        json_schema_extra=_omit_openssh_schema_default,
+    )
     timeout: int = 30
     default_transport_type: str = "scrapli"
     ssh_config_file: bool = True
-    ssh_strict_host_key_checking: bool = False  # Enable to require trusted SSH keys
+    ssh_strict_host_key_checking: bool = Field(
+        default=False,
+        description="Require a trusted host key when true. When omitted, OpenSSH chooses its policy.",
+        json_schema_extra=_omit_openssh_schema_default,
+    )
     ssh_known_hosts_file: str | None = None  # Unset uses the SSH client's default
 
     # Connection retry settings
@@ -203,7 +219,7 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
         user = EnvironmentCredentialManager.get_default("user")
         if not user:
             msg = "Default username not found in environment. Please set NW_USER_DEFAULT environment variable."
-            raise ValueError(msg)
+            raise MissingCredentialError(msg)
         return user
 
     @property
@@ -212,7 +228,7 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
         password = EnvironmentCredentialManager.get_default("password")
         if not password:
             msg = "Default password not found in environment. Please set NW_PASSWORD_DEFAULT environment variable."
-            raise ValueError(msg)
+            raise MissingCredentialError(msg)
         return password
 
     @field_validator("results_format")
@@ -416,7 +432,7 @@ class FileOperationConfig(BaseModel):
 class NetworkConfig(BaseModel):
     """Complete Networka configuration."""
 
-    general: GeneralConfig = GeneralConfig()
+    general: GeneralConfig = Field(default_factory=GeneralConfig)
     devices: dict[str, DeviceConfig] | None = None
     device_groups: dict[str, DeviceGroup] | None = None
     command_sequence_groups: dict[str, CommandSequenceGroup] | None = None
@@ -483,6 +499,8 @@ class NetworkConfig(BaseModel):
         device_name: str,
         username_override: str | None = None,
         password_override: str | None = None,
+        *,
+        ssh_auth: str | None = None,
     ) -> dict[str, Any]:
         """
         Get connection parameters for a device using the builder pattern.
@@ -495,6 +513,8 @@ class NetworkConfig(BaseModel):
             Override username (takes precedence over all other sources)
         password_override : str | None
             Override password (takes precedence over all other sources)
+        ssh_auth : str | None
+            OpenSSH authentication mode, or "auto" to use the selected backend
 
         Returns
         -------
@@ -508,7 +528,7 @@ class NetworkConfig(BaseModel):
         """
         builder = ConnectionParameterBuilder(self)
         return builder.build_parameters(
-            device_name, username_override, password_override
+            device_name, username_override, password_override, ssh_auth=ssh_auth
         )
 
     def get_group_members(self, group_name: str) -> list[str]:

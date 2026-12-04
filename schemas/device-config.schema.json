@@ -42,6 +42,7 @@
       "description": "Configuration for a single network device.\n\nAttributes\n----------\ndevice_type : SupportedDeviceType\n    Network driver type for connection establishment and command execution.\n    Determines which Scrapli/Netmiko platform driver to use for network operations.\n    Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'\n\nplatform : str | None\n    Hardware architecture platform for firmware operations.\n    Used to select correct firmware images for upgrades and hardware-specific operations.\n    Examples: 'x86', 'x86_64', 'arm', 'tile', 'mipsbe'\n    Optional - only required for firmware upgrade operations.",
       "properties": {
         "host": {
+          "default": "",
           "title": "Host",
           "type": "string"
         },
@@ -193,9 +194,6 @@
           "title": "Command Sequences"
         }
       },
-      "required": [
-        "host"
-      ],
       "title": "DeviceConfig",
       "type": "object"
     },
@@ -470,7 +468,7 @@
           "type": "string"
         },
         "port": {
-          "default": 22,
+          "description": "Default port for devices. When omitted, OpenSSH chooses its port.",
           "maximum": 65535,
           "minimum": 1,
           "title": "Port",
@@ -492,7 +490,7 @@
           "type": "boolean"
         },
         "ssh_strict_host_key_checking": {
-          "default": false,
+          "description": "Require a trusted host key when true. When omitted, OpenSSH chooses its policy.",
           "title": "Ssh Strict Host Key Checking",
           "type": "boolean"
         },

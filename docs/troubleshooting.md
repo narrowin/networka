@@ -16,11 +16,9 @@ precedence and naming.
 
 ## SSH host key verification failures
 
-Host-key checking defaults to disabled. Enable
-`general.ssh_strict_host_key_checking` to check keys. With that setting,
-`nw cli` uses OpenSSH's `accept-new` mode, while the command and SFTP
-connections use their own verification paths. See
-[transport selection](transport.md).
+OpenSSH uses its own host-key policy when
+`general.ssh_strict_host_key_checking` is omitted. Set it to `true` to
+require an already trusted key. See [transport selection](transport.md).
 
 If a previously known key has changed, verify the replacement fingerprint
 independently before updating the corresponding known-hosts entry.

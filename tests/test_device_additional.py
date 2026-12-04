@@ -224,20 +224,11 @@ class TestDeviceSessionAdditional:
         test_content = "test content"
         local_file.write_text(test_content)
 
-        with patch("paramiko.Transport") as mock_transport_class:
-            mock_transport = MagicMock()
-            mock_transport_class.return_value = mock_transport
-
-            with patch(
-                "paramiko.SFTPClient.from_transport"
-            ) as mock_sftp_from_transport:
-                mock_sftp = MagicMock()
-                mock_sftp_from_transport.return_value = mock_sftp
-                # Mock file stat to match downloaded file size
-                mock_sftp.stat.return_value.st_size = len(test_content.encode())
-
-                result = session.download_file("remote.txt", str(local_file))
-                assert result is True
+        with patch("network_toolkit.device.open_sftp") as mock_open_sftp:
+            mock_sftp = mock_open_sftp.return_value.__enter__.return_value
+            mock_sftp.stat.return_value.st_size = len(test_content.encode())
+            result = session.download_file("remote.txt", str(local_file))
+            assert result is True
 
     def test_download_file_not_connected(
         self, sample_config: NetworkConfig, tmp_path: Path
@@ -286,11 +277,7 @@ class TestDeviceSessionAdditional:
         assert hasattr(session, "_connection_params")
         params = session._connection_params
         assert "auth_strict_key" in params
-        # auth_strict_key should match the config setting (default is False)
-        assert (
-            params["auth_strict_key"]
-            == sample_config.general.ssh_strict_host_key_checking
-        )
+        assert params["auth_strict_key"] is None
         assert "ssh_config_file" in params
         assert params["ssh_config_file"] == sample_config.general.ssh_config_file
 

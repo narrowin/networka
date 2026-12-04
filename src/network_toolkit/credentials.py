@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class MissingCredentialError(ValueError):
+    """A configured credential could not be found."""
+
+
 @dataclass
 class CredentialSource:
     """Describes where a credential value came from.
@@ -389,6 +393,8 @@ class ConnectionParameterBuilder:
         device_name: str,
         username_override: str | None = None,
         password_override: str | None = None,
+        *,
+        ssh_auth: str | None = None,
     ) -> dict[str, Any]:
         """
         Build complete connection parameters for a device.
@@ -416,16 +422,53 @@ class ConnectionParameterBuilder:
             msg = f"Device '{device_name}' has no host address"
             raise ValueError(msg)
 
-        # Resolve credentials
-        username, password = self.credential_resolver.resolve_credentials(
-            device_name, username_override, password_override
+        overrides = device.overrides
+        if overrides:
+            username_override = username_override or overrides.user
+            password_override = password_override or overrides.password
+        general = self.config.general
+        backend = (overrides.transport if overrides else None) or general.transport
+        openssh = ssh_auth is not None and (
+            ssh_auth != "auto" or backend.lower() == "system"
         )
+        if openssh:
+            try:
+                username = self.credential_resolver._resolve_username(
+                    device_name, device, username_override
+                )
+            except MissingCredentialError:
+                username = None
+            password = None
+            if ssh_auth not in ("key", "interactive"):
+                try:
+                    password = self.credential_resolver._resolve_password(
+                        device_name, device, password_override
+                    )
+                except MissingCredentialError:
+                    pass
+        else:
+            username, password = self.credential_resolver.resolve_credentials(
+                device_name, username_override, password_override
+            )
 
         # Build base parameters
         params = self._build_base_parameters(device, username, password)
 
         # Apply device overrides
         self._apply_device_overrides(params, device)
+        if openssh:
+            params["ssh_port"] = (
+                params["port"]
+                if device.port
+                or (overrides and overrides.port)
+                or "port" in general.model_fields_set
+                else None
+            )
+            params["auth_strict_key"] = (
+                general.ssh_strict_host_key_checking
+                if "ssh_strict_host_key_checking" in general.model_fields_set
+                else None
+            )
         if params.get("platform") == "cisco_iosxe":
             enable_password = EnvironmentCredentialManager.get_credential(
                 device_name, "enable_password"
@@ -436,7 +479,7 @@ class ConnectionParameterBuilder:
         return params
 
     def _build_base_parameters(
-        self, device: DeviceConfig, username: str, password: str
+        self, device: DeviceConfig, username: str | None, password: str | None
     ) -> dict[str, Any]:
         """Build base connection parameters.
 
@@ -508,10 +551,6 @@ class ConnectionParameterBuilder:
         if not device.overrides:
             return
 
-        if device.overrides.user:
-            params["auth_username"] = device.overrides.user
-        if device.overrides.password:
-            params["auth_password"] = device.overrides.password
         if device.overrides.port:
             params["port"] = device.overrides.port
         if device.overrides.timeout:

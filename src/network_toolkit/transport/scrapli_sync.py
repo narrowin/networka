@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from contextlib import ExitStack
 from importlib.resources import files
 from pathlib import Path
 from threading import Lock, Timer
@@ -32,6 +33,11 @@ from scrapli.transport import Options
 from network_toolkit.exceptions import DeviceExecutionError, OperationUnconfirmedError
 from network_toolkit.transport.cancellation import current_cancel
 from network_toolkit.transport.interfaces import CommandResult
+from network_toolkit.transport.openssh import (
+    effective_ssh_config,
+    ssh_command,
+    ssh_launcher,
+)
 
 logger = logging.getLogger(__name__)
 _ROUTEROS_SUFFIX = "+ct511w4098h"
@@ -91,6 +97,9 @@ def _transport_options(params: dict[str, Any]) -> Options:
             enable_strict_key=strict,
             ssh_config_path=None if ssh_config else os.devnull,
             known_hosts_path=known_hosts,
+            override_open_args=ssh_command(params, unattended=True)
+            if "ssh_port" in params
+            else None,
         )
     if backend == "ssh2":
         if ssh_config:
@@ -113,12 +122,18 @@ class ScrapliSyncTransport:
     """Serialize access to each native session, including open and close."""
 
     def __init__(
-        self, driver: Cli, command_timeout_ns: int, *, routeros: bool = False
+        self,
+        driver: Cli,
+        command_timeout_ns: int,
+        *,
+        routeros: bool = False,
+        ssh_resources: ExitStack | None = None,
     ) -> None:
         self._driver = driver
         self._command_timeout_ns = command_timeout_ns
         self._routeros = routeros
         self._force_close = False
+        self._ssh_resources = ssh_resources
         self._lock = Lock()
 
     @classmethod
@@ -127,6 +142,10 @@ class ScrapliSyncTransport:
         routeros = platform == "mikrotik_routeros"
         username = params["auth_username"]
         if routeros:
+            if username is None:
+                username = effective_ssh_config(
+                    ssh_command(params), params["timeout_socket"]
+                )["user"]
             # RouterOS can redraw an intermediate prompt with the legacy console mode.
             username = username.removesuffix(_LEGACY_ROUTEROS_SUFFIX)
             if not username.endswith(_ROUTEROS_SUFFIX):
@@ -135,32 +154,45 @@ class ScrapliSyncTransport:
             params.get("timeout_socket", 30), params.get("timeout_transport", 30)
         )
         enable_password = params.get("auth_enable_password")
-        # Scrapli needs the initial timeout before allocating its native pointer.
-        driver = Cli(
-            params["host"],
-            port=params.get("port"),
-            definition_file_or_name=platform,
-            auth_options=AuthOptions(
-                username=username,
-                password=params["auth_password"],
-                lookups=[LookupKeyValue("enable", enable_password)]
-                if enable_password
-                else None,
-            ),
-            transport_options=_transport_options(params),
-            session_options=SessionOptions(
-                return_char="\r" if routeros else None,
-                operation_timeout_ns=int(open_seconds * _NS_PER_SECOND),
-            ),
-        )
-        if enable_password:
-            # libscrapli 0.0.8 logs the resolved enable reply at DEBUG.
-            driver.logger.setLevel(logging.WARNING)
-        return cls(
-            driver,
-            int(params.get("timeout_ops", 30) * _NS_PER_SECOND),
-            routeros=routeros,
-        )
+        password = params["auth_password"]
+        options = _transport_options({**params, "auth_username": username})
+        with ExitStack() as resources:
+            if isinstance(options, TransportBinOptions) and options.override_open_args:
+                argv = options.override_open_args
+                if password:
+                    argv[1:1] = ["-o", "NumberOfPasswordPrompts=1"]
+                options.override_open_args = resources.enter_context(
+                    ssh_launcher(argv, password, native=True)
+                )
+                # SSH_ASKPASS only supplies the password to the final SSH process.
+                password = None
+            # Scrapli needs the initial timeout before allocating its native pointer.
+            driver = Cli(
+                params["host"],
+                port=params.get("port"),
+                definition_file_or_name=platform,
+                auth_options=AuthOptions(
+                    username=username,
+                    password=password,
+                    lookups=[LookupKeyValue("enable", enable_password)]
+                    if enable_password
+                    else None,
+                ),
+                transport_options=options,
+                session_options=SessionOptions(
+                    return_char="\r" if routeros else None,
+                    operation_timeout_ns=int(open_seconds * _NS_PER_SECOND),
+                ),
+            )
+            if enable_password:
+                # libscrapli 0.0.8 logs the resolved enable reply at DEBUG.
+                driver.logger.setLevel(logging.WARNING)
+            return cls(
+                driver,
+                int(params.get("timeout_ops", 30) * _NS_PER_SECOND),
+                routeros=routeros,
+                ssh_resources=resources.pop_all(),
+            )
 
     def open(self) -> None:
         with self._lock:
@@ -181,6 +213,9 @@ class ScrapliSyncTransport:
                             exc_info=True,
                         )
                 raise
+            finally:
+                if self._ssh_resources is not None:
+                    self._ssh_resources.close()
 
     def close(self) -> None:
         with self._lock:

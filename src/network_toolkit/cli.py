@@ -21,6 +21,9 @@ from network_toolkit.banner import show_banner
 from network_toolkit.commands.backup import register as register_backup
 from network_toolkit.commands.complete import register as register_complete
 from network_toolkit.commands.config import register as register_config
+from network_toolkit.commands.cumulus_upgrade import (
+    register as register_cumulus_upgrade,
+)
 from network_toolkit.commands.diff import register as register_diff
 from network_toolkit.commands.download import register as register_download
 from network_toolkit.commands.firmware import register as register_firmware
@@ -220,6 +223,7 @@ register_backup(app)
 register_upload(app)
 register_download(app)
 register_firmware(app)
+register_cumulus_upgrade(app)
 register_complete(app)
 register_diff(app)
 register_schema(app)

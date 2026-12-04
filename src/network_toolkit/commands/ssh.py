@@ -18,10 +18,10 @@ import datetime as dt
 import os
 import shlex
 import shutil
+import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass
-from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -43,6 +43,11 @@ from network_toolkit.ip_device import (
     extract_ips_from_target,
     get_supported_device_types,
     is_ip_list,
+)
+from network_toolkit.transport.openssh import (
+    AuthMode,
+    effective_ssh_config,
+    ssh_command,
 )
 
 app_help = (
@@ -131,13 +136,6 @@ def _resolve_targets(
     return Target(name=targets, devices=devices)
 
 
-class AuthMode(str, Enum):
-    KEY_FIRST = "key-first"  # try keys first, fallback to password
-    KEY = "key"  # prefer keys/agent only
-    PASSWORD = "password"  # use sshpass only
-    INTERACTIVE = "interactive"  # let ssh prompt per-pane
-
-
 def _secure_tmpdir() -> Path:
     """Return a secure, user-only temp directory for transient secrets.
 
@@ -162,118 +160,100 @@ def _secure_tmpdir() -> Path:
     return p
 
 
-def _prepare_sshpass_fifo(password: str) -> str:
-    """Create a secure FIFO and start a writer thread to feed sshpass.
+_SSHPASS_WRITER = r"""
+fifo=$1
+trap 'rm -f "$fifo"; rmdir "${fifo%/*}"' EXIT
+trap 'exit 1' HUP INT TERM
+(
+    trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+    sleep "$2" &
+    sleeper=$!
+    wait "$sleeper" || exit 0
+    kill -TERM -"$$"
+) &
+watchdog=$!
+cat > "$fifo"
+result=$?
+kill "$watchdog" 2>/dev/null || :
+wait "$watchdog" 2>/dev/null || :
+exit "$result"
+"""
 
-    No plaintext is stored at rest; the FIFO node is removed after writing.
-    Returns the FIFO path.
-    """
-    dirpath = _secure_tmpdir()
-    ts_ms = int(dt.datetime.now(tz=dt.UTC).timestamp() * 1000)
-    fifo_path = dirpath / f"pw_{os.getpid()}_{ts_ms}.fifo"
+
+def _prepare_sshpass_fifo(password: str, timeout: int) -> str:
+    """Feed sshpass from a private pipe that can outlive a detached CLI invocation."""
+    directory = Path(tempfile.mkdtemp(prefix="pane-", dir=_secure_tmpdir()))
+    fifo_path = directory / "password"
     try:
         os.mkfifo(fifo_path, 0o600)
-    except FileExistsError:
-        ts_ms += 1
-        fifo_path = dirpath / f"pw_{os.getpid()}_{ts_ms}.fifo"
-        os.mkfifo(fifo_path, 0o600)
-
-    def _writer() -> None:
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb") as feed:
+            process = subprocess.Popen(
+                [
+                    "/bin/sh",
+                    "-c",
+                    _SSHPASS_WRITER,
+                    "nw-sshpass",
+                    str(fifo_path),
+                    str(max(60, timeout)),
+                ],
+                stdin=source,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            feed.write(password.encode() + b"\n")
+    except Exception:
+        fifo_path.unlink(missing_ok=True)
         try:
-            with open(fifo_path, "w", encoding="utf-8", buffering=1) as f:
-                f.write(password)
-        except Exception:
+            directory.rmdir()
+        except FileNotFoundError:
             pass
-        finally:
-            try:
-                os.remove(fifo_path)
-            except Exception:
-                pass
+        raise
 
-    threading.Thread(target=_writer, daemon=True).start()
+    threading.Thread(target=process.wait, daemon=True).start()
     return str(fifo_path)
 
 
 def _build_ssh_cmd(
+    params: dict[str, Any],
     *,
-    host: str,
-    user: str,
-    port: int = 22,
-    auth: AuthMode = AuthMode.KEY_FIRST,
-    password: str | None = None,
-    strict_host_key_checking: bool = False,
+    auth: AuthMode,
     ctx: CommandContext,
-) -> str:
-    # Determine StrictHostKeyChecking value and related options
-    # Default: accept-new (accept new keys, verify existing ones)
-    # With --no-strict-host-key-checking: completely disable all verification
-    base = [
-        "ssh",
-        "-p",
-        str(port),
-        "-o",
-        f"StrictHostKeyChecking={'accept-new' if strict_host_key_checking else 'no'}",
-    ]
+) -> list[str]:
+    base = ssh_command(params, auth=auth)
+    password = params["auth_password"]
 
-    # When fully disabling strict checking, also disable known_hosts to prevent any errors
-    if not strict_host_key_checking:
-        base.extend(
-            [
-                "-o",
-                "UserKnownHostsFile=/dev/null",
-                "-o",
-                "GlobalKnownHostsFile=/dev/null",
+    if auth == AuthMode.PASSWORD and not password:
+        msg = "No password available for password auth. Set --password or use env/config credentials."
+        raise NetworkToolkitError(msg)
+
+    if password and auth in (AuthMode.PASSWORD, AuthMode.KEY_FIRST):
+        if shutil.which("sshpass"):
+            base[1:1] = ["-o", "NumberOfPasswordPrompts=1"]
+            settings = effective_ssh_config(base, params["timeout_socket"])
+            host = settings.get("hostkeyalias") or settings["hostname"]
+            prompt = f"{settings['user']}@{host}'s password:"
+            return [
+                "sshpass",
+                "-f",
+                _prepare_sshpass_fifo(password, params["timeout_socket"]),
+                "-P",
+                prompt,
+                *base,
             ]
-        )
-
-    # Add authentication options
-    base.extend(
-        [
-            "-o",
-            "PreferredAuthentications=publickey,password",
-            "-o",
-            "PasswordAuthentication=yes",
-            f"{user}@{host}",
-        ]
-    )
-
-    if auth == AuthMode.PASSWORD:
-        if not password:
-            msg = (
-                "No password available for password auth. Set --password or "
-                "use env/config credentials."
-            )
-            raise NetworkToolkitError(msg)
-        # Use sshpass reading from a secure FIFO to avoid env/cmdline/plain files
-        if not shutil.which("sshpass"):
+        if auth == AuthMode.PASSWORD:
             msg = (
                 "sshpass is required for password authentication but was not found.\n"
                 "Install it with: sudo apt install sshpass (Ubuntu/Debian) or "
                 "brew install hudochenkov/sshpass/sshpass (macOS)"
             )
             raise NetworkToolkitError(msg)
-        fifo = _prepare_sshpass_fifo(password)
-        sshpass_cmd = f"sshpass -f {shlex.quote(fifo)} "
-        return sshpass_cmd + " ".join(shlex.quote(p) for p in base)
+        ctx.print_warning(
+            "sshpass not found. SSH can prompt for password interactively."
+        )
 
-    if auth == AuthMode.KEY_FIRST and password:
-        # For key-first mode with password available, use sshpass if available
-        if shutil.which("sshpass"):
-            fifo = _prepare_sshpass_fifo(password)
-            sshpass_cmd = f"sshpass -f {shlex.quote(fifo)} "
-            return sshpass_cmd + " ".join(shlex.quote(p) for p in base)
-        else:
-            # If sshpass not available, provide helpful message
-            ctx.print_warning(
-                "sshpass not found. SSH will prompt for password interactively."
-            )
-            ctx.print_info(
-                "To automate password entry, install sshpass: "
-                "sudo apt install sshpass (Ubuntu/Debian) or "
-                "brew install hudochenkov/sshpass/sshpass (macOS)"
-            )
-
-    return " ".join(shlex.quote(p) for p in base)
+    return base
 
 
 def _session_name(default_base: str) -> str:
@@ -414,12 +394,6 @@ def register(app: typer.Typer) -> None:
                 raise typer.Exit(1) from e
 
         try:
-            libtmux = _ensure_libtmux()
-        except Exception as e:  # pragma: no cover - trivial failures
-            ctx.print_error(str(e))
-            raise typer.Exit(1) from None
-
-        try:
             config = load_config(config_file)
 
             # Handle IP addresses if platform is provided
@@ -455,69 +429,53 @@ def register(app: typer.Typer) -> None:
             platform_caps = get_platform_capabilities()
             capabilities = platform_caps.get_fallback_options()
 
-            if not capabilities["can_do_tmux_fanout"]:
-                ctx.print_warning(
-                    "tmux-based SSH fanout not available on this platform."
-                )
-
-                if not capabilities["tmux_available"]:
-                    ctx.print_warning("Reason: tmux not available")
-                    platform_caps.suggest_alternatives()
-
-                if capabilities["can_do_sequential_ssh"]:
-                    ctx.print_info("Falling back to sequential SSH connections...")
-                    # Use fallback implementation
-                    open_sequential_ssh_sessions(tgt.devices, config)
-                    return
-                else:
-                    ctx.print_error("No SSH client available")
-                    platform_caps.suggest_alternatives()
-                    raise typer.Exit(1)
         except Exception as e:
             ctx.print_error(f"Failed to load config or resolve target: {e}")
             raise typer.Exit(1) from None
 
-        # Resolve effective auth mode with legacy flag support
-        effective_auth = auth
-
-        # Prepare connection params and SSH commands per device
-        device_cmds: list[tuple[str, str]] = []  # (device_name, ssh_cmd)
-        for dev in tgt.devices:
-            params = config.get_device_connection_params(
-                dev, user_override, password_override
+        if not capabilities["can_do_sequential_ssh"]:
+            ctx.print_error("No SSH client available")
+            platform_caps.suggest_alternatives()
+            raise typer.Exit(1)
+        if capabilities["ssh_client"] == "putty":
+            ctx.print_error(
+                "OpenSSH is required to apply the selected SSH authentication and trust settings."
             )
+            raise typer.Exit(1)
+
+        use_tmux = capabilities["can_do_tmux_fanout"]
+        if use_tmux:
             try:
-                # Determine credentials
-                user = str(params.get("auth_username"))
-                host = str(params.get("host"))
-                port = int(params.get("port", 22))
-                pw = params.get("auth_password")
+                libtmux = _ensure_libtmux()
+            except Exception as e:
+                ctx.print_error(str(e))
+                raise typer.Exit(1) from None
 
-                # Decide auth mode if KEY_FIRST or legacy flag set
-                mode = effective_auth
-                if mode == AuthMode.KEY_FIRST:
-                    # For KEY_FIRST, we use SSH native fallback behavior
-                    # SSH will try keys first, then prompt for password if available
-                    mode = AuthMode.KEY_FIRST
-                if use_sshpass:
-                    mode = AuthMode.PASSWORD
+        mode = AuthMode.PASSWORD if use_sshpass else auth
 
-                # Note: We no longer strictly require sshpass since we have pexpect fallback
-
-                ssh_cmd = _build_ssh_cmd(
-                    host=host,
-                    user=user,
-                    port=port,
-                    auth=mode,
-                    password=str(pw) if pw is not None else None,
-                    strict_host_key_checking=not no_strict_host_key_checking,
-                    ctx=ctx,
+        def build_command(dev: str) -> list[str] | None:
+            try:
+                params = config.get_device_connection_params(
+                    dev, user_override, password_override, ssh_auth=mode.value
                 )
+                if no_strict_host_key_checking:
+                    params["auth_strict_key"] = False
+                return _build_ssh_cmd(params, auth=mode, ctx=ctx)
             except Exception as e:
                 ctx.print_error(f"Skipping {dev}: {e}")
-                continue
-            device_cmds.append((dev, ssh_cmd))
+                return None
 
+        if not use_tmux:
+            ctx.print_info("tmux unavailable. Opening SSH sessions sequentially.")
+            if not open_sequential_ssh_sessions(tgt.devices, build_command):
+                raise typer.Exit(1)
+            return
+
+        device_cmds = [
+            (dev, command)
+            for dev in tgt.devices
+            if (command := build_command(dev)) is not None
+        ]
         if not device_cmds:
             ctx.print_error("No valid devices to connect to.")
             raise typer.Exit(1)
@@ -558,7 +516,7 @@ def register(app: typer.Typer) -> None:
         # Send ssh commands to all panes first
         for (dev_name, cmd), pane in zip(device_cmds, window.panes, strict=True):
             _ = dev_name  # name not used but kept for future labels
-            pane.send_keys(cmd, enter=True)
+            pane.send_keys(shlex.join(cmd), enter=True)
 
         # Simple sync setup using direct tmux commands
         if sync:

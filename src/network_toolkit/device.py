@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import logging
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,8 +33,10 @@ from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
 )
 from network_toolkit.transport.cancellation import current_cancel
 from network_toolkit.transport.factory import get_transport_factory
+from network_toolkit.transport.sftp import open_sftp
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from types import TracebackType
 
     from scrapli import Cli
@@ -102,7 +106,7 @@ class DeviceSession:
 
         # Get device connection parameters with optional credential overrides
         self._connection_params = config.get_device_connection_params(
-            device_name, username_override, password_override
+            device_name, username_override, password_override, ssh_auth="auto"
         )
 
         # Only set defaults if not already provided by config/overrides
@@ -323,6 +327,9 @@ class DeviceSession:
     def _authenticate_file_transfer(self, transport: paramiko.Transport) -> None:
         """Apply the inventory's SSH trust policy before sending SFTP credentials."""
         params = self._connection_params
+        if not params["auth_username"] or not params["auth_password"]:
+            msg = "Direct file transfer requires a configured username and password"
+            raise DeviceAuthError(msg)
         if not params["auth_strict_key"]:
             transport.connect(
                 username=params["auth_username"], password=params["auth_password"]
@@ -331,7 +338,12 @@ class DeviceSession:
 
         host, port = params["host"], params["port"]
         host_id = host if port == 22 else f"[{host}]:{port}"
-        known_hosts = Path.home() / ".ssh" / "known_hosts"
+        configured = params.get("ssh_known_hosts_file")
+        known_hosts = (
+            Path(configured).expanduser()
+            if configured
+            else Path.home() / ".ssh" / "known_hosts"
+        )
         keys = paramiko.HostKeys()
         if known_hosts.is_file():
             keys.load(str(known_hosts))
@@ -342,6 +354,20 @@ class DeviceSession:
             )
             raise paramiko.SSHException(msg)
         transport.auth_password(params["auth_username"], params["auth_password"])
+
+    @contextmanager
+    def open_ssh_transport(self) -> Iterator[paramiko.Transport]:
+        """Open a direct SSH transport with the configured file-transfer trust policy."""
+        params = self._connection_params
+        timeout = params["timeout_socket"]
+        with (
+            socket.create_connection((params["host"], params["port"]), timeout) as sock,
+            paramiko.Transport(sock) as transport,
+        ):
+            transport.banner_timeout = timeout
+            transport.auth_timeout = timeout
+            self._authenticate_file_transfer(transport)
+            yield transport
 
     def upload_file(
         self,
@@ -1500,14 +1526,15 @@ class DeviceSession:
 
         transport: paramiko.Transport | None = None
         sftp: paramiko.SFTPClient | None = None
+        ssh_process = ExitStack()
 
         try:
-            # Create transport and connect
-            transport = paramiko.Transport((host, port))
-            self._authenticate_file_transfer(transport)
-
-            # Create SFTP client
-            sftp = paramiko.SFTPClient.from_transport(transport)
+            if "ssh_port" in self._connection_params:
+                sftp = ssh_process.enter_context(open_sftp(self._connection_params))
+            else:
+                transport = paramiko.Transport((host, port))
+                self._authenticate_file_transfer(transport)
+                sftp = paramiko.SFTPClient.from_transport(transport)
             if sftp is None:
                 msg = "Failed to create SFTP client"
                 raise FileTransferError(msg)
@@ -1558,6 +1585,9 @@ class DeviceSession:
                 details={"original_error": str(e)},
             ) from e
 
+        except FileTransferError as e:
+            raise DeviceExecutionError(str(e)) from e
+
         except paramiko.SSHException as e:
             logger.error(f"SSH error during file download from {self.device_name}: {e}")
             msg = f"SSH error during file download from {self.device_name}: {e}"
@@ -1579,8 +1609,8 @@ class DeviceSession:
             ) from e
 
         finally:
-            # Clean up connections
-            if sftp:
+            ssh_process.close()
+            if sftp and transport:
                 try:
                     sftp.close()
                 except Exception as e:

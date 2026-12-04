@@ -198,6 +198,7 @@ def create_ip_based_config(
 
     # Create new NetworkConfig with combined devices
     config_dict = base_config.model_dump()
+    config_dict["general"] = base_config.general.model_copy()
     config_dict["devices"] = combined_devices
 
     new_config = NetworkConfig.model_validate(config_dict)
