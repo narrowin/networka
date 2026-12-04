@@ -70,9 +70,16 @@ def _utc(timestamp: float) -> str:
 
 class _ApplyDisplay:
     def __init__(
-        self, group: str, release: str, addresses: dict[str, str], record: Path
+        self,
+        group: str,
+        release: str,
+        addresses: dict[str, str],
+        record: Path,
+        *,
+        has_intent: bool,
     ):
         self.addresses = addresses
+        self.has_intent = has_intent
         target = f"{len(addresses)} devices"
         if len(addresses) == 1:
             name, address = next(iter(addresses.items()))
@@ -132,6 +139,8 @@ class _ApplyDisplay:
         if width >= 64 and height >= 10:
             trail = Text()
             for index, name in enumerate(STEPS):
+                if name == "Intent" and not self.has_intent:
+                    continue
                 marker, style = (
                     ("✓", "green")
                     if index < step
@@ -324,9 +333,14 @@ def _failure_line(event: routeros_upgrade.UpgradeProgress, address: str) -> str:
 
 @contextmanager
 def _progress(
-    group: str, release: str, addresses: dict[str, str], record: Path
+    group: str,
+    release: str,
+    addresses: dict[str, str],
+    record: Path,
+    *,
+    has_intent: bool,
 ) -> Iterator[_ApplyDisplay]:
-    display = _ApplyDisplay(group, release, addresses, record)
+    display = _ApplyDisplay(group, release, addresses, record, has_intent=has_intent)
     thread = Thread(target=display.watch, name="firmware-progress", daemon=True)
     thread.start()
     try:
@@ -363,9 +377,6 @@ def register(app: typer.Typer) -> None:
     @app.command("apply")
     def apply(
         record: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-        intent: Annotated[
-            Path, typer.Option(exists=True, dir_okay=False, help="Recovery intent file")
-        ],
         lead: Annotated[
             int,
             typer.Option(
@@ -378,6 +389,10 @@ def register(app: typer.Typer) -> None:
         recovery_deadline: Annotated[
             int, typer.Option(min=10, help="Seconds from each reboot time to recovery")
         ],
+        intent: Annotated[
+            Path | None,
+            typer.Option(exists=True, dir_okay=False, help="Recovery intent file"),
+        ] = None,
         config: ConfigOption = DEFAULT_CONFIG_PATH,
         yes: Annotated[
             bool,
@@ -391,6 +406,7 @@ def register(app: typer.Typer) -> None:
             with record.with_name(f"{record.name}.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 staged = json.loads(record.read_text())
+                routeros_upgrade.read_upgrade_intent(staged, intent)
                 addresses = {}
                 for name in staged["members"]:
                     address, _port = staged["inventory"][name]
@@ -398,6 +414,8 @@ def register(app: typer.Typer) -> None:
                 typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
                 for name, address in addresses.items():
                     typer.echo(f"  {name}  {address}")
+                if intent is None:
+                    typer.echo("No intent file configured")
                 if not yes:
                     typer.confirm(
                         "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
@@ -405,7 +423,11 @@ def register(app: typer.Typer) -> None:
                     )
                 with (
                     _progress(
-                        staged["group"], staged["release"], addresses, record
+                        staged["group"],
+                        staged["release"],
+                        addresses,
+                        record,
+                        has_intent=intent is not None,
                     ) as display,
                     NetworkaClient(config) as client,
                 ):
@@ -424,4 +446,6 @@ def register(app: typer.Typer) -> None:
         except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
             typer.echo(f"{exc}\nRecord: {record}", err=True)
             raise typer.Exit(2) from exc
+        if intent is None and result["verdict"] == "pass":
+            typer.echo("Firmware recovery passed · no intent file configured")
         _finish(result, record)

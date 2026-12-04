@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Allow omitting `--intent` from `nw firmware apply` while keeping automatic preflight and firmware recovery checks.
 - Compare native JSON in saved `nw run` results with `nw diff --structured`, using DeepDiff's compact colored display with optional unique row keys and explicit path exclusions. JSON output retains structured changes.
 
 ### Fixed
 
+- Save firmware apply PASS after all required reboots and checks complete.
+- Verify the original intent file before asking for reboot approval on a firmware apply resume.
+- Show transient SSH handshake failures in the RouterOS firmware recovery row.
 - Preserve existing base configuration with `nw config init --yes`; require overwrite confirmation or `--force`.
 - Resolve required firmware and RouterBOARD prechecks through the configured sequence hierarchy and fail when a required sequence is missing.
 - Report backup download failures and use consistent download fields for MikroTik backups.

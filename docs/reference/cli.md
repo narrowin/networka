@@ -656,10 +656,10 @@ $ nw firmware apply [OPTIONS] {record}
 
 **Options**:
 
-* `--intent <file>`: Recovery intent file  [required]
 * `--lead <int range>`: Seconds allowed to register and confirm each reboot  [x&gt;=35; required]
 * `--max-clock-skew <float range>`: Maximum clock offset in seconds  [x&gt;=0.001; required]
 * `--recovery-deadline <int range>`: Seconds from each reboot time to recovery  [x&gt;=10; required]
+* `--intent <file>`: Recovery intent file
 * `-c, --config <path>`: Configuration path  [default: /Users/md/Library/Application Support/networka]
 * `--yes`: Approve reboot of exactly the recorded group
 * `--help`: Show this message and exit.

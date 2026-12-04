@@ -11,6 +11,7 @@ from contextlib import suppress
 from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import Timer
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from network_toolkit.client import NetworkaClient
+    from network_toolkit.intent import IntentItem
 
 VERSION = re.compile(r"7\.\d+(?:\.\d+)?")
 FILE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*\.npk")
@@ -866,11 +868,37 @@ def recover(
     return round_["recovery"]
 
 
+def read_upgrade_intent(
+    record: dict[str, Any], intent_path: Path | None
+) -> tuple[Path, bytes, str] | None:
+    """Read the intent file and verify any digest already bound to the record."""
+    intent_file = None
+    digest = None
+    if intent_path is not None:
+        contents = intent_path.read_bytes()
+        digest = sha256(contents).hexdigest()
+        intent_file = (intent_path, contents, digest)
+    if "checks_sha256" in record:
+        if record["checks_sha256"] is None:
+            require(
+                digest is None,
+                "Rerun without --intent to resume this upgrade. "
+                "Stage a new record to add an intent file.",
+            )
+        else:
+            require(
+                digest == record["checks_sha256"],
+                "Supply the original --intent file to resume this upgrade. "
+                "Stage a new record to change the intent file.",
+            )
+    return intent_file
+
+
 def apply(
     client: NetworkaClient,
     path: Path,
     record: dict[str, Any],
-    intent_path: Path,
+    intent_path: Path | None,
     lead: int,
     skew: float,
     timeout: int,
@@ -898,20 +926,28 @@ def apply(
         verdict(record["staging"]) == "pass" and sorted(record["staging"]) == names,
         "The group has incomplete staging evidence.",
     )
-    checks = load_intent(intent_path)
-    require(
-        {item.device for item in checks} == set(names),
-        "Provide recovery checks for each group member.",
-    )
-    intent_digest = calculate_file_checksum(intent_path)
-    require(
-        record.setdefault("checks_sha256", intent_digest) == intent_digest,
-        "Recovery checks changed after apply began.",
-    )
+    intent_file = read_upgrade_intent(record, intent_path)
+    checks: list[IntentItem] | None = None
+    intent_digest = None
+    if intent_file is not None:
+        source, contents, intent_digest = intent_file
+        checks = load_intent(source, contents=contents.decode("utf-8"))
+        require(
+            {item.device for item in checks} == set(names),
+            "Provide recovery checks for each group member.",
+        )
     if record.get("applied"):
         return record
+    record["checks_sha256"] = intent_digest
     record["verdict"] = "error"
     save(path, record)
+
+    def save_phase(decision: str) -> bool:
+        # Reserve PASS for the completed upgrade.
+        if decision != "pass":
+            record["verdict"] = decision
+        save(path, record)
+        return decision == "pass"
 
     def preflight(name: str) -> dict[str, Any]:
         with DeviceSession(name, client.config) as session:
@@ -956,12 +992,17 @@ def apply(
         client, path, record, "os", starting, lead, skew, progress=progress
     )
     os_result = recover(client, path, record, os_round, timeout, progress=progress)
-    record["verdict"] = verdict(os_result)
-    save(path, record)
-    if record["verdict"] != "pass":
+    if not save_phase(verdict(os_result)):
         return record
 
     def check_intent(phase: str, round_: dict[str, Any]) -> bool:
+        key = f"{phase}_checks"
+        if checks is None:
+            unconfigured = {"status": "not_configured"}
+            if record.get(key) != unconfigured:
+                replace(record, record, key, unconfigured, key)
+                save(path, record)
+            return True
         # Read again until the checks pass or the round's recovery deadline passes.
         target = round_["target"]
         deadline = target + timeout
@@ -995,13 +1036,13 @@ def apply(
             if done:
                 break
             time.sleep(max(0, min(INTENT_INTERVAL, deadline - time.time())))
-        key = f"{phase}_checks"
         replace(
             record,
             record,
             key,
             {
                 **result.to_json(),
+                "status": "checked",
                 "finished": finished,
                 "device_finished": {
                     name: datetime.fromisoformat(device["finished"]).timestamp()
@@ -1011,9 +1052,7 @@ def apply(
             },
             key,
         )
-        record["verdict"] = result.verdict
-        save(path, record)
-        return result.verdict == "pass"
+        return save_phase(result.verdict)
 
     if "boot" not in record["reboots"] and not check_intent("os", os_round):
         return record
@@ -1076,9 +1115,7 @@ def apply(
                 )
             )
         replace(record, record, "routerboot", routerboot, "routerboot")
-        record["verdict"] = verdict(record["routerboot"])
-        save(path, record)
-        if record["verdict"] != "pass":
+        if not save_phase(verdict(routerboot)):
             return record
     pending = {
         name: item["evidence"]
@@ -1105,10 +1142,9 @@ def apply(
             {name: item["version"] for name, item in pending.items()},
             progress=progress,
         )
-        record["verdict"] = verdict(boot_result)
-        save(path, record)
-        if record["verdict"] != "pass" or not check_intent("boot", boot_round):
+        if not save_phase(verdict(boot_result)) or not check_intent("boot", boot_round):
             return record
+    record["verdict"] = "pass"
     record["applied"] = True
     save(path, record)
     return record

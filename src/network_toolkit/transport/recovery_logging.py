@@ -31,6 +31,8 @@ def ssh_retry_reason(message: str) -> str | None:
         return "connection timed out"
     if "operation timeout exceeded" in text:
         return "SSH handshake timed out"
+    if "initsession: failed session handshake" in text:
+        return "SSH handshake failed"
     return None
 
 
