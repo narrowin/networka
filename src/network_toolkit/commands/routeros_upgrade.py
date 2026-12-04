@@ -69,11 +69,18 @@ def _utc(timestamp: float) -> str:
 
 
 class _ApplyDisplay:
-    def __init__(self, group: str, release: str, members: list[str], record: Path):
-        self.heading = f"{group} · {len(members)} devices · RouterOS {release}"
+    def __init__(
+        self, group: str, release: str, addresses: dict[str, str], record: Path
+    ):
+        self.addresses = addresses
+        target = f"{len(addresses)} devices"
+        if len(addresses) == 1:
+            name, address = next(iter(addresses.items()))
+            target = f"{name}  {address}"
+        self.heading = f"{group} · {target} · RouterOS {release}"
         self.record = record
         self.started = time.monotonic()
-        self.activity = routeros_upgrade.UpgradeProgress("starting", tuple(members))
+        self.activity = routeros_upgrade.UpgradeProgress("starting", tuple(addresses))
         self.devices: dict[str, routeros_upgrade.UpgradeProgress] = {}
         self.events: SimpleQueue[routeros_upgrade.UpgradeProgress | None] = (
             SimpleQueue()
@@ -113,6 +120,8 @@ class _ApplyDisplay:
     def _count_label(self, status: str) -> str:
         if status == "pass" and self.activity.phase.endswith("_wait"):
             return "schedules confirmed"
+        if status == "pass" and self.activity.phase.endswith("_recovery"):
+            return "verified"
         return STATUS[status][0]
 
     def _render(self, console: Console) -> Group:
@@ -144,25 +153,23 @@ class _ApplyDisplay:
             if sum(counts.values()) <= width and height >= 12:
                 lines.append(bar)
             lines.append(labels)
-        rows = [event for event in self.devices.values() if event.detail]
-        rows.sort(
-            key=lambda event: (
-                event.status not in {"error", "fail"},
-                event.status == "pass",
-            )
-        )
+        rows = [
+            (name, event)
+            for name, event in self.devices.items()
+            if event.status in {"checking", "waiting", "error", "fail"}
+        ]
+        rows.sort(key=lambda item: item[1].status not in {"error", "fail"})
         limit = min(5, max(1, height - 10))
-        for event in rows[:limit]:
+        for name, event in rows[:limit]:
             label, style = STATUS[event.status or "checking"]
-            row = Text(
-                f"{event.device}  ", style="bold", no_wrap=True, overflow="ellipsis"
-            )
-            row.append(f"{label}  ", style=style)
-            row.append(_one_line(event.detail or ""))
+            row = Text(f"{name}  {self.addresses[name]}", style="bold")
+            row.append(f"  {label}", style=style)
+            if event.detail:
+                row.append(f"  {_one_line(event.detail)}")
             lines.append(row)
         if len(rows) > limit:
             lines.append(
-                Text(f"{len(rows) - limit} more devices with details", style="dim")
+                Text(f"{len(rows) - limit} more active or blocked devices", style="dim")
             )
         lines.append(
             Text(
@@ -211,15 +218,23 @@ class _ApplyDisplay:
                                 failures[event.phase, event.device] = event
                                 if not live:
                                     typer.echo(
-                                        _failure_line(event), err=True, color=False
+                                        _failure_line(
+                                            event, self.addresses[event.device]
+                                        ),
+                                        err=True,
+                                        color=False,
                                     )
                     now = time.monotonic()
                     if phase_changed or now - last_draw >= (1 if live else 15):
                         self._draw(console, live)
                         last_draw = now
             if live:
-                for event in failures.values():
-                    typer.echo(_failure_line(event), err=True, color=False)
+                for (_, name), event in failures.items():
+                    typer.echo(
+                        _failure_line(event, self.addresses[name]),
+                        err=True,
+                        color=False,
+                    )
             self._print_recovery_times()
             elapsed = _duration(time.monotonic() - self.started)
             typer.echo(
@@ -272,7 +287,10 @@ class _ApplyDisplay:
             summary = f"{label}: {len(verified)}/{len(reboot['members'])} verified"
             if observed:
                 timestamp, name = max(observed)
-                summary += f" · last verified {name} +{_duration(timestamp - reboot['target'])} from schedule"
+                summary += (
+                    f" · last verified {name}  {self.addresses[name]} "
+                    f"+{_duration(timestamp - reboot['target'])} from schedule"
+                )
             typer.echo(summary, err=True, color=False)
 
 
@@ -282,16 +300,19 @@ def _one_line(message: str) -> str:
     )
 
 
-def _failure_line(event: routeros_upgrade.UpgradeProgress) -> str:
+def _failure_line(event: routeros_upgrade.UpgradeProgress, address: str) -> str:
     _, title = PHASES[event.phase]
-    return f"{_utc(time.time())}  {event.status.upper() if event.status else 'ERROR'} {event.device} · {title}: {_one_line(event.detail or '')}"
+    return (
+        f"{_utc(time.time())}  {event.status.upper() if event.status else 'ERROR'} "
+        f"{event.device}  {address} · {title}: {_one_line(event.detail or '')}"
+    )
 
 
 @contextmanager
 def _progress(
-    group: str, release: str, members: list[str], record: Path
+    group: str, release: str, addresses: dict[str, str], record: Path
 ) -> Iterator[_ApplyDisplay]:
-    display = _ApplyDisplay(group, release, members, record)
+    display = _ApplyDisplay(group, release, addresses, record)
     thread = Thread(target=display.watch, name="firmware-progress", daemon=True)
     thread.start()
     try:
@@ -356,9 +377,13 @@ def register(app: typer.Typer) -> None:
             with record.with_name(f"{record.name}.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 staged = json.loads(record.read_text())
-                typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
+                addresses = {}
                 for name in staged["members"]:
-                    typer.echo(f"  {name}")
+                    address, _port = staged["inventory"][name]
+                    addresses[name] = address
+                typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
+                for name, address in addresses.items():
+                    typer.echo(f"  {name}  {address}")
                 if not yes:
                     typer.confirm(
                         "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
@@ -366,7 +391,7 @@ def register(app: typer.Typer) -> None:
                     )
                 with (
                     _progress(
-                        staged["group"], staged["release"], staged["members"], record
+                        staged["group"], staged["release"], addresses, record
                     ) as display,
                     NetworkaClient(config) as client,
                 ):

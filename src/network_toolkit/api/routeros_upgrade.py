@@ -516,7 +516,11 @@ def wait_for_routerboot_clocks(
         check = clock_wait["checks"].get(name, {})
         detail = check.get("error") or "Clock check exceeded the recovery deadline"
         _report_device(progress, phase, name, "error", detail)
-    devices = ", ".join(timed_out)
+    bindings = record.get("inventory", {})
+    devices = ", ".join(
+        f"{name} ({bindings[name][0]})" if name in bindings else name
+        for name in timed_out
+    )
     msg = f"Timed out waiting for RouterBOOT clock checks on {devices}."
     raise UpgradeError(msg)
 
