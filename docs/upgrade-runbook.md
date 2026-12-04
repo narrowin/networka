@@ -124,7 +124,10 @@ Within the limit, Networka uses the shared time and reports each measured
 offset. The lead must exceed the clock limit by more than 20 seconds.
 It checks the new RouterOS boot and packages
 before applying RouterBOOT, including a second coordinated reboot where
-required. RouterOS Scheduler must be available to the authorized account.
+required. LACP, MLAG and STP need seconds to converge after a reboot, so
+`apply` reads the intent file every 5 seconds until it passes or the recovery
+deadline of that reboot passes, and records the last result.
+RouterOS Scheduler must be available to the authorized account.
 
 Keep `upgrade.json` with the change record. It records device and batch
 verdicts, schedule replies, reconnect evidence, package state and RouterBOOT

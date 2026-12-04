@@ -30,6 +30,8 @@ UPTIME = ":put [:tonsec [/system/resource/get uptime]]"
 TIMESTAMP = ":put [:tonsec [:timestamp]]"
 NS = 1_000_000_000
 BOOT_MARGIN = 5
+# Seconds between intent reads while LACP, MLAG and STP converge after a reboot.
+INTENT_INTERVAL = 5
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
 # x86 NPKs report i386 while x86 devices report x86_64.
 PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
@@ -716,16 +718,22 @@ def apply(
     if record["verdict"] != "pass":
         return record
 
-    def check_intent(phase: str) -> bool:
-        result = run_intent(client, checks, parallel=True)
+    def check_intent(phase: str, round_: dict[str, Any]) -> bool:
+        # Read again until the checks pass or the round's recovery deadline passes.
+        deadline = round_["target"] + timeout
+        while True:
+            result = run_intent(client, checks, parallel=True)
+            client.close()
+            if result.verdict == "pass" or time.time() >= deadline:
+                break
+            time.sleep(max(0, min(INTENT_INTERVAL, deadline - time.time())))
         key = f"{phase}_checks"
         replace(record, record, key, result.to_json(), key)
         record["verdict"] = result.verdict
         save(path, record)
-        client.close()
         return result.verdict == "pass"
 
-    if "boot" not in record["reboots"] and not check_intent("os"):
+    if "boot" not in record["reboots"] and not check_intent("os", os_round):
         return record
 
     def routerboot(name: str) -> dict[str, Any]:
@@ -780,7 +788,7 @@ def apply(
         )
         record["verdict"] = verdict(boot_result)
         save(path, record)
-        if record["verdict"] != "pass" or not check_intent("boot"):
+        if record["verdict"] != "pass" or not check_intent("boot", boot_round):
             return record
     record["applied"] = True
     save(path, record)
