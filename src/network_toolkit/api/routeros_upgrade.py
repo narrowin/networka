@@ -31,6 +31,8 @@ TIMESTAMP = ":put [:tonsec [:timestamp]]"
 NS = 1_000_000_000
 BOOT_MARGIN = 5
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
+# x86 NPKs report i386 while x86 devices report x86_64.
+PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
 
 
 class UpgradeError(NetworkToolkitError):
@@ -118,7 +120,11 @@ def read_device(session: DeviceSession) -> dict[str, Any]:
     uptime = int(session.execute_command(UPTIME).strip()) / NS
     after = time.time()
     device = ros_json(session, "/system/resource/print as-value")
-    board = fields(session.execute_command("/system/routerboard/print"))
+    if device["board-name"].startswith("CHR"):
+        # CHR has no RouterBOOT, and x86 CHR has no RouterBOARD menu.
+        board = {"routerboard": "no"}
+    else:
+        board = fields(session.execute_command("/system/routerboard/print"))
     identity = session.execute_command(":put [/system/identity/get name]").strip()
     require(
         identity and board.get("routerboard") in {"yes", "no"},
@@ -214,13 +220,15 @@ def verify_files(
     require(
         set(files) == expected, "Unexpected, missing or unrecognized upgrade files."
     )
+    architecture = member["identity"][1]
+    architecture = PACKAGE_ARCHITECTURE.get(architecture, architecture)
     for name, package in packages.items():
         row = files[package["file"]]
         wanted_name = "system" if name == "routeros" else name
         if (
             row["package-name"] != wanted_name
             or row["package-version"] != release
-            or row["package-architecture"] != member["identity"][1]
+            or row["package-architecture"] != architecture
             or int(row["size"]) != package["size"]
         ):
             msg = f"RouterOS package metadata mismatch for {package['file']}."
@@ -422,6 +430,8 @@ def reboot_round(
     earliest_dispatch = target - skew
     event = f':log info "{job}"; :delay 1s; /system/reboot'
     query = f'/system/scheduler/print detail without-paging where name="{job}"'
+    # A detail print with no match still prints its flags header.
+    count = f'/system/scheduler/print count-only where name="{job}"'
     selector = f'[find where name="{job}"]'
     round_: dict[str, Any] = {
         "phase": phase,
@@ -439,8 +449,8 @@ def reboot_round(
         with DeviceSession(name, client.config) as session:
             date, clock = local_start(session, target)
             require(
-                not session.execute_command(query).strip(),
-                "Reboot entry already exists.",
+                session.execute_command(count).strip() == "0",
+                "Reboot entry already exists or cannot be counted.",
             )
             require(
                 time.time() < earliest_dispatch - 20,
@@ -519,9 +529,10 @@ def cancel_round(
                 f'/system/scheduler/remove [find where name="{job}"]'
             )
             require(
-                not session.execute_command(
-                    f'/system/scheduler/print where name="{job}"'
+                session.execute_command(
+                    f'/system/scheduler/print count-only where name="{job}"'
                 ).strip()
+                == "0"
                 and earliest_dispatch is not None
                 and time.time() < earliest_dispatch,
                 "Cancellation could not be confirmed before dispatch.",
