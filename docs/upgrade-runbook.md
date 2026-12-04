@@ -147,9 +147,10 @@ Keep `upgrade.json` with the change record. It records device and batch
 verdicts, schedule replies, return and verification timestamps, package state
 and RouterBOOT results. After firmware recovery in each round, `os_checks`
 or `boot_checks` records `status: checked` with the intent verdict, or
-`status: not_configured` when no intent file was supplied. Exit `0` means pass,
-`1` means an observed mismatch, and `2` means missing evidence or an operation
-error.
+`status: not_configured` when no intent file was supplied. The final `apply`
+result records `pass` with `applied: true` after every required round and
+check completes. Exit `0` means pass, `1` means an observed mismatch, and `2`
+means missing evidence or an operation error.
 
 If staging does not pass, fix the cause and stage again with a new record
 path. Networka reads back files already on a device against the SHA-256 in

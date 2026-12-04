@@ -931,6 +931,13 @@ def apply(
     record["verdict"] = "error"
     save(path, record)
 
+    def save_phase(decision: str) -> bool:
+        # Reserve PASS for the completed upgrade.
+        if decision != "pass":
+            record["verdict"] = decision
+        save(path, record)
+        return decision == "pass"
+
     def preflight(name: str) -> dict[str, Any]:
         with DeviceSession(name, client.config) as session:
             current = read_device(session)
@@ -974,9 +981,7 @@ def apply(
         client, path, record, "os", starting, lead, skew, progress=progress
     )
     os_result = recover(client, path, record, os_round, timeout, progress=progress)
-    record["verdict"] = verdict(os_result)
-    save(path, record)
-    if record["verdict"] != "pass":
+    if not save_phase(verdict(os_result)):
         return record
 
     def check_intent(phase: str, round_: dict[str, Any]) -> bool:
@@ -1036,9 +1041,7 @@ def apply(
             },
             key,
         )
-        record["verdict"] = result.verdict
-        save(path, record)
-        return result.verdict == "pass"
+        return save_phase(result.verdict)
 
     if "boot" not in record["reboots"] and not check_intent("os", os_round):
         return record
@@ -1101,9 +1104,7 @@ def apply(
                 )
             )
         replace(record, record, "routerboot", routerboot, "routerboot")
-        record["verdict"] = verdict(record["routerboot"])
-        save(path, record)
-        if record["verdict"] != "pass":
+        if not save_phase(verdict(routerboot)):
             return record
     pending = {
         name: item["evidence"]
@@ -1130,10 +1131,9 @@ def apply(
             {name: item["version"] for name, item in pending.items()},
             progress=progress,
         )
-        record["verdict"] = verdict(boot_result)
-        save(path, record)
-        if record["verdict"] != "pass" or not check_intent("boot", boot_round):
+        if not save_phase(verdict(boot_result)) or not check_intent("boot", boot_round):
             return record
+    record["verdict"] = "pass"
     record["applied"] = True
     save(path, record)
     return record
