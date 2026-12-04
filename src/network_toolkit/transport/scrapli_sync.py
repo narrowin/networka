@@ -8,7 +8,7 @@ import re
 from contextlib import ExitStack
 from importlib.resources import files
 from pathlib import Path
-from threading import Lock, Timer
+from threading import Lock, Timer, get_ident
 from typing import Any
 
 from scrapli import (
@@ -37,6 +37,10 @@ from network_toolkit.transport.openssh import (
     effective_ssh_config,
     ssh_command,
     ssh_launcher,
+)
+from network_toolkit.transport.recovery_logging import (
+    report_native_retries,
+    retry_reporter,
 )
 
 logger = logging.getLogger(__name__)
@@ -158,6 +162,9 @@ class ScrapliSyncTransport:
         enable_password = params.get("auth_enable_password")
         password = params["auth_password"]
         options = _transport_options({**params, "auth_username": username})
+        logging_uid = (
+            f"recovery-{get_ident()}" if retry_reporter.get() is not None else None
+        )
         with ExitStack() as resources:
             if isinstance(options, TransportBinOptions) and options.override_open_args:
                 argv = options.override_open_args
@@ -185,6 +192,7 @@ class ScrapliSyncTransport:
                     return_char="\r" if routeros else None,
                     operation_timeout_ns=int(open_seconds * _NS_PER_SECOND),
                 ),
+                logging_uid=logging_uid,
             )
             if enable_password:
                 # libscrapli 0.0.8 logs the resolved enable reply at DEBUG.
@@ -197,7 +205,7 @@ class ScrapliSyncTransport:
             )
 
     def open(self) -> None:
-        with self._lock:
+        with self._lock, report_native_retries(self._driver.logger):
             try:
                 cancel = current_cancel()
                 cancel_options: dict[str, Any] = (
