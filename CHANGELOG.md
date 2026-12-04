@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Save firmware apply PASS after all required reboots and checks complete.
+- Verify the original intent file before asking for reboot approval on a firmware apply resume.
 - Show transient SSH handshake failures in the RouterOS firmware recovery row.
 - Preserve existing base configuration with `nw config init --yes`; require overwrite confirmation or `--force`.
 - Resolve required firmware and RouterBOARD prechecks through the configured sequence hierarchy and fail when a required sequence is missing.

@@ -870,10 +870,14 @@ def recover(
 
 def read_upgrade_intent(
     record: dict[str, Any], intent_path: Path | None
-) -> tuple[bytes | None, str | None]:
+) -> tuple[Path, bytes, str] | None:
     """Read the intent file and verify any digest already bound to the record."""
-    contents = intent_path.read_bytes() if intent_path is not None else None
-    digest = sha256(contents).hexdigest() if contents is not None else None
+    intent_file = None
+    digest = None
+    if intent_path is not None:
+        contents = intent_path.read_bytes()
+        digest = sha256(contents).hexdigest()
+        intent_file = (intent_path, contents, digest)
     if "checks_sha256" in record:
         if record["checks_sha256"] is None:
             require(
@@ -887,7 +891,7 @@ def read_upgrade_intent(
                 "Supply the original --intent file to resume this upgrade. "
                 "Stage a new record to change the intent file.",
             )
-    return contents, digest
+    return intent_file
 
 
 def apply(
@@ -922,10 +926,12 @@ def apply(
         verdict(record["staging"]) == "pass" and sorted(record["staging"]) == names,
         "The group has incomplete staging evidence.",
     )
-    contents, intent_digest = read_upgrade_intent(record, intent_path)
+    intent_file = read_upgrade_intent(record, intent_path)
     checks: list[IntentItem] | None = None
-    if intent_path is not None and contents is not None:
-        checks = load_intent(intent_path, contents=contents.decode("utf-8"))
+    intent_digest = None
+    if intent_file is not None:
+        source, contents, intent_digest = intent_file
+        checks = load_intent(source, contents=contents.decode("utf-8"))
         require(
             {item.device for item in checks} == set(names),
             "Provide recovery checks for each group member.",
