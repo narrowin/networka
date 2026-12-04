@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -30,6 +31,10 @@ class _SFTPChannel:
 
     def recv(self, size: int) -> bytes:
         return self.stream.recv(size)
+
+    def recv_ready(self) -> bool:
+        """Pipelined writes of more than 100 requests poll for replies."""
+        return bool(select.select([self.stream], [], [], 0)[0])
 
     def get_name(self) -> str:
         return "OpenSSH SFTP"
