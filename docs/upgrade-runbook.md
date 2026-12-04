@@ -129,10 +129,27 @@ required. RouterOS Scheduler must be available to the authorized account.
 Keep `upgrade.json` with the change record. It records device and batch
 verdicts, schedule replies, reconnect evidence, package state and RouterBOOT
 results. Exit `0` means pass, `1` means an observed mismatch, and `2` means
-missing evidence or an operation error. A rerun with the same record can
-continue verification of a confirmed reboot. An interrupted registration may
-leave a device armed. Check the cancellation evidence and reconcile device
-state before approving another reboot.
+missing evidence or an operation error.
+
+If staging does not pass, fix the cause and stage again with a new record
+path. Networka reads back files already on a device against the SHA-256 in
+the plan and keeps them. It uploads a file again when the file under an
+approved name differs, such as after an interrupted upload. Each upload is
+read back against the SHA-256 in the plan. The staging evidence lists each
+file as `present`, `uploaded` or `replaced`.
+
+A rerun of `apply` with the same record continues verification of a confirmed
+reboot. After a missed recovery deadline, the rerun allows a new deadline from
+its own start. The record keeps each result that a rerun replaces under
+`superseded`. An interrupted registration may leave a device armed. Check the
+cancellation evidence and reconcile device state before approving another
+reboot.
+
+`apply` starts the RouterBOOT reboot by itself once the RouterOS recovery and
+the intent checks pass. It does not stop for operator approval between the two
+reboots. Stage and apply read device state with
+`:serialize to=json options=json.no-string-conversion`, so the installed
+RouterOS release must support that option.
 
 ### Capture after-state
 

@@ -59,6 +59,21 @@ def save(path: Path, record: dict[str, Any]) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def replace(
+    record: dict[str, Any],
+    container: dict[str, Any],
+    key: str,
+    value: Any,
+    label: str,
+) -> None:
+    """Store a new result and keep the one it replaces in the record."""
+    if key in container:
+        record.setdefault("superseded", []).append(
+            {"field": label, "replaced": time.time(), "value": container[key]}
+        )
+    container[key] = value
+
+
 def group_members(client: NetworkaClient, group: str) -> list[str]:
     require(
         select_named_target(client.config, group) == "group", "Select a named group."
@@ -297,16 +312,21 @@ def stage(
                 pending <= {package["file"] for package in packages.values()},
                 "An unrelated NPK is in the Files root.",
             )
+            transfers = {}
             for package in packages.values():
+                transfer = "uploaded"
                 if package["file"] in pending:
-                    verify_hash(session, package)
-                else:
-                    require(
-                        session.upload_file(
-                            package["path"], verify_upload=True, verify_checksum=True
-                        ),
-                        f"Upload or read-back failed for {package['file']}.",
-                    )
+                    try:
+                        verify_hash(session, package)
+                        transfers[package["file"]] = "present"
+                        continue
+                    except UpgradeMismatchError:
+                        # An earlier stage can leave a partial file under the approved name.
+                        transfer = "replaced"
+                session.upload_file(package["path"], verify_upload=False)
+                # Read back against the recorded digest, not the local file at upload time.
+                verify_hash(session, package)
+                transfers[package["file"]] = transfer
             files = verify_files(session, before, packages, release)
             after = read_device(session)
             require(
@@ -315,7 +335,12 @@ def stage(
                 and same_boot(before, after),
                 "Device identity, release or boot changed during staging.",
             )
-            return {"before": before, "after": after, "files": files}
+            return {
+                "before": before,
+                "after": after,
+                "files": files,
+                "transfers": transfers,
+            }
 
     record["staging"] = run_group(names, stage_device)
     record["verdict"] = verdict(record["staging"])
@@ -381,7 +406,13 @@ def reboot_round(
             return check_clock(session, skew)
 
     clocks = run_group(names, measure_clock)
-    record.setdefault("clock_checks", {})[phase] = clocks
+    replace(
+        record,
+        record.setdefault("clock_checks", {}),
+        phase,
+        clocks,
+        f"clock_checks.{phase}",
+    )
     save(path, record)
     require(
         verdict(clocks) == "pass",
@@ -393,6 +424,7 @@ def reboot_round(
     query = f'/system/scheduler/print detail without-paging where name="{job}"'
     selector = f'[find where name="{job}"]'
     round_: dict[str, Any] = {
+        "phase": phase,
         "members": names,
         "target": target,
         "earliest_dispatch": earliest_dispatch,
@@ -496,7 +528,13 @@ def cancel_round(
             )
             return "canceled"
 
-    round_["cancellation"] = run_group(round_["members"], cancel)
+    replace(
+        record,
+        round_,
+        "cancellation",
+        run_group(round_["members"], cancel),
+        f"reboots.{round_['phase']}.cancellation",
+    )
     round_["state"] = (
         "canceled" if verdict(round_["cancellation"]) == "pass" else "unknown"
     )
@@ -514,7 +552,8 @@ def recover(
     target = round_["target"]
     if time.time() < target:
         time.sleep(target - time.time())
-    deadline = target + timeout
+    # A rerun after a missed deadline verifies within a new window.
+    deadline = max(target, time.time()) + timeout
 
     def check_device(name: str) -> dict[str, Any]:
         starting = round_["before"][name]
@@ -570,7 +609,13 @@ def recover(
         raise UpgradeError(last)
 
     if "recovery" not in round_ or verdict(round_["recovery"]) != "pass":
-        round_["recovery"] = run_group(round_["members"], check_device)
+        replace(
+            record,
+            round_,
+            "recovery",
+            run_group(round_["members"], check_device),
+            f"reboots.{round_['phase']}.recovery",
+        )
         save(path, record)
     return round_["recovery"]
 
@@ -644,7 +689,7 @@ def apply(
     if "os" in record.get("reboots", {}):
         starting = record["reboots"]["os"]["before"]
     else:
-        record["preflight"] = run_group(names, preflight)
+        replace(record, record, "preflight", run_group(names, preflight), "preflight")
         save(path, record)
         require(
             verdict(record["preflight"]) == "pass",
@@ -662,7 +707,8 @@ def apply(
 
     def check_intent(phase: str) -> bool:
         result = run_intent(client, checks, parallel=True)
-        record[f"{phase}_checks"] = result.to_json()
+        key = f"{phase}_checks"
+        replace(record, record, key, result.to_json(), key)
         record["verdict"] = result.verdict
         save(path, record)
         client.close()
@@ -691,7 +737,9 @@ def apply(
             }
 
     if "boot" not in record["reboots"]:
-        record["routerboot"] = run_group(names, routerboot)
+        replace(
+            record, record, "routerboot", run_group(names, routerboot), "routerboot"
+        )
         record["verdict"] = verdict(record["routerboot"])
         save(path, record)
         if record["verdict"] != "pass":
