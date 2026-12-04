@@ -406,7 +406,7 @@ def register(app: typer.Typer) -> None:
             with record.with_name(f"{record.name}.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 staged = json.loads(record.read_text())
-                routeros_upgrade.validate_intent_choice(staged, intent)
+                routeros_upgrade.read_upgrade_intent(staged, intent)
                 addresses = {}
                 for name in staged["members"]:
                     address, _port = staged["inventory"][name]

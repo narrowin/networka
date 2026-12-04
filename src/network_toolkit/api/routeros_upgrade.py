@@ -11,6 +11,7 @@ from contextlib import suppress
 from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import Timer
@@ -867,17 +868,26 @@ def recover(
     return round_["recovery"]
 
 
-def validate_intent_choice(record: dict[str, Any], intent_path: Path | None) -> None:
-    """Keep the original intent choice when resuming an upgrade."""
-    if "checks_sha256" not in record:
-        return
-    if record["checks_sha256"] is None:
-        require(intent_path is None, "Rerun without --intent to resume this upgrade.")
-    else:
-        require(
-            intent_path is not None,
-            "Supply the original --intent file to resume this upgrade.",
-        )
+def read_upgrade_intent(
+    record: dict[str, Any], intent_path: Path | None
+) -> tuple[bytes | None, str | None]:
+    """Read the intent file and verify any digest already bound to the record."""
+    contents = intent_path.read_bytes() if intent_path is not None else None
+    digest = sha256(contents).hexdigest() if contents is not None else None
+    if "checks_sha256" in record:
+        if record["checks_sha256"] is None:
+            require(
+                digest is None,
+                "Rerun without --intent to resume this upgrade. "
+                "Stage a new record to add an intent file.",
+            )
+        else:
+            require(
+                digest == record["checks_sha256"],
+                "Supply the original --intent file to resume this upgrade. "
+                "Stage a new record to change the intent file.",
+            )
+    return contents, digest
 
 
 def apply(
@@ -912,22 +922,17 @@ def apply(
         verdict(record["staging"]) == "pass" and sorted(record["staging"]) == names,
         "The group has incomplete staging evidence.",
     )
-    validate_intent_choice(record, intent_path)
+    contents, intent_digest = read_upgrade_intent(record, intent_path)
     checks: list[IntentItem] | None = None
-    intent_digest: str | None = None
-    if intent_path is not None:
-        checks = load_intent(intent_path)
+    if intent_path is not None and contents is not None:
+        checks = load_intent(intent_path, contents=contents.decode("utf-8"))
         require(
             {item.device for item in checks} == set(names),
             "Provide recovery checks for each group member.",
         )
-        intent_digest = calculate_file_checksum(intent_path)
-    require(
-        record.setdefault("checks_sha256", intent_digest) == intent_digest,
-        "Recovery checks changed after apply began.",
-    )
     if record.get("applied"):
         return record
+    record["checks_sha256"] = intent_digest
     record["verdict"] = "error"
     save(path, record)
 

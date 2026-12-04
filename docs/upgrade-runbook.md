@@ -134,7 +134,10 @@ It checks the new RouterOS boot and packages
 before applying RouterBOOT, including a second coordinated reboot where
 required. When an intent file is supplied, `apply` runs its checks every 5
 seconds until they pass or the recovery deadline of that reboot passes. It
-records the last result.
+records the last result. Include checks for LACP, MLAG, STP or forwarding
+when the next reboot depends on those services recovering. With an omitted
+intent file, firmware recovery and clock checks determine when RouterBOOT
+can proceed.
 Before staging RouterBOOT, `apply` also waits for the clocks of all devices
 that need it to pass the configured clock tolerance. It reports the devices
 still waiting and the remaining time. If the clock checks time out, the run
@@ -160,9 +163,10 @@ read back against the SHA-256 in the plan. The staging evidence lists each
 file as `present`, `uploaded` or `replaced`.
 
 A rerun of `apply` with the same record resumes from a recorded reboot round
-when present. Supply the original intent file on a rerun, or omit it again if
-the first apply omitted it. After a missed recovery deadline, the rerun allows a
-new deadline from its own start. The record keeps each result it replaces under
+when present. The first `apply` that starts preflight fixes the intent file
+choice, even if preflight fails. Stage a new record to add or change an
+intent file. After a missed recovery deadline, the rerun allows a new deadline
+from its own start. The record keeps each result it replaces under
 `superseded`. An interrupted registration may leave a device armed. Check the
 cancellation evidence and reconcile device state before approving another
 reboot.

@@ -914,15 +914,18 @@ def validate(item: IntentItem) -> Check:
     return check
 
 
-def load_intent(path: str | Path) -> list[IntentItem]:
+def load_intent(path: str | Path, *, contents: str | None = None) -> list[IntentItem]:
     """Read and strictly validate an intent file: a YAML list of items.
 
     Keys, check names, params (names, MAC addresses, menus) and the shape of
     `expected` are all checked here, before any device is read.
+    When supplied, `contents` is parsed with `path` used for diagnostics.
     """
     path = Path(path)
     try:
-        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)  # noqa: S506 - a SafeLoader subclass
+        if contents is None:
+            contents = path.read_text(encoding="utf-8")
+        data = yaml.load(contents, Loader=_UniqueKeyLoader)  # noqa: S506 - a SafeLoader subclass
     except (OSError, yaml.YAMLError) as error:
         msg = f"{path}: cannot read the intent file: {error}"
         raise IntentError(msg) from None
