@@ -415,7 +415,7 @@ def register(app: typer.Typer) -> None:
                 for name, address in addresses.items():
                     typer.echo(f"  {name}  {address}")
                 if intent is None:
-                    typer.echo("Service intent not configured")
+                    typer.echo("No intent file configured")
                 if not yes:
                     typer.confirm(
                         "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
@@ -447,5 +447,5 @@ def register(app: typer.Typer) -> None:
             typer.echo(f"{exc}\nRecord: {record}", err=True)
             raise typer.Exit(2) from exc
         if intent is None and result["verdict"] == "pass":
-            typer.echo("Firmware recovery passed · service intent not configured")
+            typer.echo("Firmware recovery passed · no intent file configured")
         _finish(result, record)

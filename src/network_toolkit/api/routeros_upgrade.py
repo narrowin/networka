@@ -982,8 +982,10 @@ def apply(
     def check_intent(phase: str, round_: dict[str, Any]) -> bool:
         key = f"{phase}_checks"
         if checks is None:
-            record[key] = {"status": "not_configured"}
-            save(path, record)
+            unconfigured = {"status": "not_configured"}
+            if record.get(key) != unconfigured:
+                replace(record, record, key, unconfigured, key)
+                save(path, record)
             return True
         # Read again until the checks pass or the round's recovery deadline passes.
         target = round_["target"]
@@ -1024,6 +1026,7 @@ def apply(
             key,
             {
                 **result.to_json(),
+                "status": "checked",
                 "finished": finished,
                 "device_finished": {
                     name: datetime.fromisoformat(device["finished"]).timestamp()

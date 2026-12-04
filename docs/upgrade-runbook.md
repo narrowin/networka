@@ -116,8 +116,8 @@ uv run --locked nw firmware apply upgrade.json --config devices.yml \
 
 Add `--intent recovery.yml` to check management and forwarding state after
 each reboot. The intent file must cover every group member. When you omit the
-file, `apply` verifies firmware recovery and reports that service intent is
-not configured.
+file, `apply` verifies firmware recovery and reports that no intent file is
+configured.
 
 Choose the timing values from hardware qualification and the maintenance
 window. `apply` shows the exact group for approval. Before scheduling the
@@ -145,8 +145,11 @@ RouterOS Scheduler must be available to the authorized account.
 
 Keep `upgrade.json` with the change record. It records device and batch
 verdicts, schedule replies, return and verification timestamps, package state
-and RouterBOOT results. Exit `0` means pass, `1` means an observed mismatch, and `2` means
-missing evidence or an operation error.
+and RouterBOOT results. After firmware recovery in each round, `os_checks`
+or `boot_checks` records `status: checked` with the intent verdict, or
+`status: not_configured` when no intent file was supplied. Exit `0` means pass,
+`1` means an observed mismatch, and `2` means missing evidence or an operation
+error.
 
 If staging does not pass, fix the cause and stage again with a new record
 path. Networka reads back files already on a device against the SHA-256 in
