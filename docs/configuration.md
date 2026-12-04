@@ -166,15 +166,16 @@ general:
   command_timeout: 60
 ```
 
-Host-key checking defaults to disabled. See
-[transport selection](transport.md) for how command sessions, tmux panes,
-and SFTP apply the setting.
+OpenSSH-backed operations follow OpenSSH's host-key policy when the setting is
+omitted. See [transport selection](transport.md) for how command sessions,
+tmux panes, and SFTP apply the setting.
 
 #### ssh_known_hosts_file
 
 - **Type**: string (path, `~` is expanded)
 - **Default**: unset, so the SSH client uses its own default file
-- **Description**: Known-hosts file for CLI SSH sessions. The `system` transport always uses it. The `ssh2` transport uses it in strict mode. SFTP transfers still check `~/.ssh/known_hosts`.
+- **Description**: User known-hosts file for OpenSSH-backed sessions and
+  downloads. The `ssh2` transport uses it in strict mode.
 
 ```yaml
 general:

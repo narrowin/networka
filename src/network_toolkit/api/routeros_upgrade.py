@@ -1,0 +1,815 @@
+"""Stage and apply an exact RouterOS package set to an inventory group."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from typing import TYPE_CHECKING, Any
+from uuid import uuid4
+
+from network_toolkit.device import DeviceSession
+from network_toolkit.device_transfers import calculate_file_checksum
+from network_toolkit.exceptions import NetworkToolkitError
+from network_toolkit.intent import load_intent, run_intent
+from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from network_toolkit.client import NetworkaClient
+
+VERSION = re.compile(r"7\.\d+(?:\.\d+)?")
+FILE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*\.npk")
+UPTIME = ":put [:tonsec [/system/resource/get uptime]]"
+TIMESTAMP = ":put [:tonsec [:timestamp]]"
+NS = 1_000_000_000
+BOOT_MARGIN = 5
+SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
+# x86 NPKs report i386 while x86 devices report x86_64.
+PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
+
+
+class UpgradeError(NetworkToolkitError):
+    """Missing, unsafe, or contradictory upgrade evidence."""
+
+
+class UpgradeMismatchError(UpgradeError):
+    """A device returned an unexpected state."""
+
+
+def require(condition: object, message: str) -> None:
+    if not condition:
+        raise UpgradeError(message)
+
+
+def save(path: Path, record: dict[str, Any]) -> None:
+    """Replace the on-disk record only after the new JSON is complete."""
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+        temporary = Path(tmp.name)
+        try:
+            json.dump(record, tmp, indent=2)
+            tmp.write("\n")
+            tmp.flush()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def replace(
+    record: dict[str, Any],
+    container: dict[str, Any],
+    key: str,
+    value: Any,
+    label: str,
+) -> None:
+    """Store a new result and keep the one it replaces in the record."""
+    if key in container:
+        record.setdefault("superseded", []).append(
+            {"field": label, "replaced": time.time(), "value": container[key]}
+        )
+    container[key] = value
+
+
+def group_members(client: NetworkaClient, group: str) -> list[str]:
+    require(
+        select_named_target(client.config, group) == "group", "Select a named group."
+    )
+    resolution = resolve_named_targets(client.config, group)
+    names = resolution.resolved_devices
+    require(names and not resolution.unknown_targets, "Group membership is incomplete.")
+    require(
+        all(client.devices[name].device_type == "mikrotik_routeros" for name in names),
+        "Every group member must run RouterOS.",
+    )
+    addresses = [
+        (
+            client.devices[name].host,
+            client.devices[name].port or client.config.general.port,
+        )
+        for name in names
+    ]
+    require(
+        len(set(addresses)) == len(names), "Group includes duplicate device addresses."
+    )
+    return sorted(names)
+
+
+def ros_json(session: DeviceSession, query: str) -> Any:
+    reply = session.execute_command(
+        f":put [:serialize to=json options=json.no-string-conversion [{query}]]"
+    )
+    try:
+        return json.loads(reply.strip())
+    except ValueError as exc:
+        msg = f"Expected RouterOS JSON from {query}: {reply}"
+        raise UpgradeError(msg) from exc
+
+
+def fields(reply: str) -> dict[str, str]:
+    return dict(re.findall(r"(?m)^\s*([a-z][\w-]*):\s*([^\r\n]+)", reply))
+
+
+def read_device(session: DeviceSession) -> dict[str, Any]:
+    before = time.time()
+    uptime = int(session.execute_command(UPTIME).strip()) / NS
+    after = time.time()
+    device = ros_json(session, "/system/resource/print as-value")
+    if device["board-name"].startswith("CHR"):
+        # CHR has no RouterBOOT, and x86 CHR has no RouterBOARD menu.
+        board = {"routerboard": "no"}
+    else:
+        board = fields(session.execute_command("/system/routerboard/print"))
+    identity = session.execute_command(":put [/system/identity/get name]").strip()
+    require(
+        identity and board.get("routerboard") in {"yes", "no"},
+        "Device identity is incomplete.",
+    )
+    return {
+        "identity": [
+            identity,
+            device["architecture-name"],
+            device["board-name"],
+            board.get("serial-number"),
+        ],
+        "version": device["version"].split()[0],
+        "uptime": uptime,
+        "boot": (before + after) / 2 - uptime,
+        "boot_uncertainty": (after - before) / 2,
+        "routerboard": board,
+        "packages": ros_json(session, "/system/package/print as-value"),
+    }
+
+
+def same_boot(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    return abs(first["boot"] - second["boot"]) <= (
+        BOOT_MARGIN + first["boot_uncertainty"] + second["boot_uncertainty"]
+    )
+
+
+def verify_hash(session: DeviceSession, package: dict[str, Any]) -> None:
+    require(FILE.fullmatch(package["file"]), "Invalid NPK filename in the record.")
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / package["file"]
+        require(
+            session.download_file(package["file"], path),
+            f"Cannot read {package['file']}.",
+        )
+        if (
+            path.stat().st_size != package["size"]
+            or calculate_file_checksum(path) != package["sha256"]
+        ):
+            msg = f"Size or SHA-256 mismatch for {package['file']}."
+            raise UpgradeMismatchError(msg)
+
+
+def prepare_plan(path: Path, members: list[str]) -> dict[str, Any]:
+    plan = json.loads(path.read_text())
+    release = plan["release"]
+    require(
+        isinstance(release, str) and VERSION.fullmatch(release),
+        "Use an exact RouterOS 7 release.",
+    )
+    require(
+        set(plan["devices"]) == set(members),
+        "Provide a package set for every group member.",
+    )
+    for name, packages in plan["devices"].items():
+        require(
+            packages and isinstance(packages, dict) and "routeros" in packages,
+            f"Missing main package for {name}.",
+        )
+        filenames = set()
+        for package in packages.values():
+            source = (path.parent / package.pop("path")).resolve()
+            require(
+                FILE.fullmatch(source.name)
+                and not source.name.lower().endswith(".auto.npk"),
+                f"Unsafe NPK filename: {source.name}",
+            )
+            require(source.name not in filenames, f"Duplicate NPK filename for {name}.")
+            filenames.add(source.name)
+            digest = calculate_file_checksum(source)
+            require(
+                digest == package["sha256"].lower(),
+                f"Published SHA-256 mismatch for {source}.",
+            )
+            package.update(
+                file=source.name,
+                path=str(source),
+                sha256=digest,
+                size=source.stat().st_size,
+            )
+    return plan
+
+
+def verify_files(
+    session: DeviceSession,
+    member: dict[str, Any],
+    packages: dict[str, Any],
+    release: str,
+) -> dict[str, Any]:
+    rows = ros_json(session, '/file/print detail as-value where type="package"')
+    files = {row["name"]: row for row in rows}
+    expected = {package["file"] for package in packages.values()}
+    require(
+        set(files) == expected, "Unexpected, missing or unrecognized upgrade files."
+    )
+    architecture = member["identity"][1]
+    architecture = PACKAGE_ARCHITECTURE.get(architecture, architecture)
+    for name, package in packages.items():
+        row = files[package["file"]]
+        wanted_name = "system" if name == "routeros" else name
+        if (
+            row["package-name"] != wanted_name
+            or row["package-version"] != release
+            or row["package-architecture"] != architecture
+            or int(row["size"]) != package["size"]
+        ):
+            msg = f"RouterOS package metadata mismatch for {package['file']}."
+            raise UpgradeMismatchError(msg)
+    return files
+
+
+def _outcome(action: Callable[[str], Any], name: str) -> dict[str, Any]:
+    try:
+        return {"verdict": "pass", "evidence": action(name)}
+    except UpgradeMismatchError as exc:
+        return {"verdict": "fail", "error": str(exc)}
+    except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
+        return {"verdict": "error", "error": str(exc)}
+
+
+def run_group(names: list[str], action: Callable[[str], Any]) -> dict[str, Any]:
+    with ThreadPoolExecutor(max_workers=min(8, len(names))) as pool:
+        return dict(
+            zip(
+                names, pool.map(lambda name: _outcome(action, name), names), strict=True
+            )
+        )
+
+
+def verdict(results: dict[str, Any]) -> str:
+    decisions = {result["verdict"] for result in results.values()}
+    if "error" in decisions:
+        return "error"
+    return "fail" if "fail" in decisions else "pass"
+
+
+def stage(
+    client: NetworkaClient, group: str, plan_path: Path, record_path: Path
+) -> dict[str, Any]:
+    names = group_members(client, group)
+    plan = prepare_plan(plan_path, names)
+    record: dict[str, Any] = {
+        "group": group,
+        "members": names,
+        "release": plan["release"],
+        "packages": plan["devices"],
+        "id": uuid4().hex[:16],
+        "inventory": {
+            name: [
+                client.devices[name].host,
+                client.devices[name].port or client.config.general.port,
+            ]
+            for name in names
+        },
+        "verdict": "error",
+    }
+    with record_path.open("x"):
+        pass
+    save(record_path, record)
+
+    def stage_device(name: str) -> dict[str, Any]:
+        packages = plan["devices"][name]
+        with DeviceSession(name, client.config) as session:
+            before = read_device(session)
+            release = plan["release"]
+            current = before["version"]
+            require(
+                VERSION.fullmatch(current)
+                and tuple(map(int, current.split(".")))
+                < tuple(map(int, release.split("."))),
+                "The selected release must upgrade the installed release.",
+            )
+            installed = {
+                row["name"] for row in before["packages"] if row.get("version")
+            }
+            require(
+                installed <= packages.keys(),
+                "The package set omits an installed package.",
+            )
+            require(
+                not any(row.get("scheduled") for row in before["packages"]),
+                "Device has pending package changes.",
+            )
+            names_on_device = {
+                row["name"] for row in ros_json(session, "/file/print as-value")
+            }
+            pending = {
+                item
+                for item in names_on_device
+                if item.lower().endswith(".npk") and "/" not in item
+            }
+            require(
+                pending <= {package["file"] for package in packages.values()},
+                "An unrelated NPK is in the Files root.",
+            )
+            transfers = {}
+            for package in packages.values():
+                transfer = "uploaded"
+                if package["file"] in pending:
+                    try:
+                        verify_hash(session, package)
+                        transfers[package["file"]] = "present"
+                        continue
+                    except UpgradeMismatchError:
+                        # An earlier stage can leave a partial file under the approved name.
+                        transfer = "replaced"
+                session.upload_file(package["path"], verify_upload=False)
+                # Read back against the recorded digest, not the local file at upload time.
+                verify_hash(session, package)
+                transfers[package["file"]] = transfer
+            files = verify_files(session, before, packages, release)
+            after = read_device(session)
+            require(
+                after["identity"] == before["identity"]
+                and after["version"] == current
+                and same_boot(before, after),
+                "Device identity, release or boot changed during staging.",
+            )
+            return {
+                "before": before,
+                "after": after,
+                "files": files,
+                "transfers": transfers,
+            }
+
+    record["staging"] = run_group(names, stage_device)
+    record["verdict"] = verdict(record["staging"])
+    save(record_path, record)
+    return record
+
+
+def check_clock(session: DeviceSession, skew: float) -> float:
+    start = time.time()
+    device_time = int(session.execute_command(TIMESTAMP).strip()) / NS
+    end = time.time()
+    offset = device_time - (start + end) / 2
+    require(
+        max(abs(start - device_time), abs(end - device_time)) <= skew,
+        f"Clock offset {offset:+.3f} s exceeds or cannot be verified within the {skew:g} s limit.",
+    )
+    return offset
+
+
+def local_start(session: DeviceSession, target: float) -> tuple[str, str]:
+    clock = fields(session.execute_command("/system/clock/print"))
+    offset = clock["gmt-offset"]
+    match = re.fullmatch(r"([+-])(\d\d):(\d\d)", offset)
+    require(match, "Device clock offset is unavailable.")
+    assert match is not None
+    sign, hours, minutes = match.groups()
+    delta = timedelta(hours=int(hours), minutes=int(minutes))
+    instant = datetime.fromtimestamp(target, UTC) + (delta if sign == "+" else -delta)
+    return instant.strftime("%Y-%m-%d"), instant.strftime("%H:%M:%S")
+
+
+def reboot_round(
+    client: NetworkaClient,
+    path: Path,
+    record: dict[str, Any],
+    phase: str,
+    before: dict[str, Any],
+    lead: int,
+    skew: float,
+) -> dict[str, Any]:
+    names = sorted(before)
+    rounds = record.setdefault("reboots", {})
+    if phase in rounds:
+        existing = rounds[phase]
+        require(
+            sorted(existing["members"]) == names, "Recorded reboot membership changed."
+        )
+        if existing["state"] == "armed":
+            return existing
+        if existing["state"] == "interrupted":
+            cancel_round(client, path, record, existing)
+        msg = "Reboot registration needs reconciliation. See the saved record."
+        raise UpgradeError(msg)
+    job = f"nwupgrade{record['id']}{phase}"
+    require(SCHEDULE.fullmatch(job), "Invalid reboot entry name.")
+    require(
+        0 < skew < lead - 20,
+        "Reboot lead must exceed the clock limit by more than 20 seconds.",
+    )
+
+    def measure_clock(name: str) -> float:
+        with DeviceSession(name, client.config) as session:
+            return check_clock(session, skew)
+
+    clocks = run_group(names, measure_clock)
+    replace(
+        record,
+        record.setdefault("clock_checks", {}),
+        phase,
+        clocks,
+        f"clock_checks.{phase}",
+    )
+    save(path, record)
+    require(
+        verdict(clocks) == "pass",
+        "Clock check failed. No reboot was scheduled for this round.",
+    )
+    target = math.ceil(time.time()) + lead
+    earliest_dispatch = target - skew
+    event = f':log info "{job}"; :delay 1s; /system/reboot'
+    query = f'/system/scheduler/print detail without-paging where name="{job}"'
+    # A detail print with no match still prints its flags header.
+    count = f'/system/scheduler/print count-only where name="{job}"'
+    selector = f'[find where name="{job}"]'
+    round_: dict[str, Any] = {
+        "phase": phase,
+        "members": names,
+        "target": target,
+        "earliest_dispatch": earliest_dispatch,
+        "job": job,
+        "state": "interrupted",
+        "before": before,
+    }
+    rounds[phase] = round_
+    save(path, record)
+
+    def register(name: str) -> dict[str, Any]:
+        with DeviceSession(name, client.config) as session:
+            date, clock = local_start(session, target)
+            require(
+                session.execute_command(count).strip() == "0",
+                "Reboot entry already exists or cannot be counted.",
+            )
+            require(
+                time.time() < earliest_dispatch - 20,
+                "Reboot registration cutoff passed.",
+            )
+            command = (
+                f'/system/scheduler/add name="{job}" disabled=yes '
+                f"start-date={date} start-time={clock} interval=0s policy=read,reboot "
+                f'on-event="{event.replace(chr(34), chr(92) + chr(34))}"'
+            )
+            session.execute_command(command)
+            reading = session.execute_command(query)
+            require(
+                re.search(r"(?m)^\s*\d+\s+X\s+name=", reading),
+                "Disabled reboot entry was not confirmed.",
+            )
+            require(
+                f"start-date={date}" in reading
+                and f"start-time={clock}" in reading
+                and f"on-event={event}" in reading
+                and "interval=0s" in reading,
+                "Disabled reboot entry differs from the requested entry.",
+            )
+            return {"date": date, "time": clock, "reply": reading}
+
+    def arm(name: str) -> dict[str, Any]:
+        expected = round_["registered"][name]["evidence"]
+        with DeviceSession(name, client.config) as session:
+            require(
+                time.time() < earliest_dispatch - 20,
+                "Reboot registration cutoff passed.",
+            )
+            session.execute_command(f"/system/scheduler/enable {selector}")
+            reading = session.execute_command(query)
+            require(
+                f"next-run={expected['date']} {expected['time']}" in reading
+                and f"on-event={event}" in reading,
+                "Enabled reboot entry differs from the requested entry.",
+            )
+            require(
+                time.time() < earliest_dispatch - 10,
+                "Reboot confirmation cutoff passed.",
+            )
+            return {"confirmed": time.time(), "reply": reading}
+
+    try:
+        round_["registered"] = run_group(names, register)
+        save(path, record)
+        require(
+            verdict(round_["registered"]) == "pass", "Could not register every reboot."
+        )
+        round_["confirmed"] = run_group(names, arm)
+        require(
+            verdict(round_["confirmed"]) == "pass"
+            and time.time() < earliest_dispatch - 10,
+            "Could not confirm every reboot before cutoff.",
+        )
+        round_["state"] = "armed"
+        save(path, record)
+    except BaseException:
+        cancel_round(client, path, record, round_)
+        raise
+    return round_
+
+
+def cancel_round(
+    client: NetworkaClient, path: Path, record: dict[str, Any], round_: dict[str, Any]
+) -> None:
+    job = round_["job"]
+    require(SCHEDULE.fullmatch(job), "Invalid reboot entry name.")
+    earliest_dispatch = round_.get("earliest_dispatch")
+
+    def cancel(name: str) -> str:
+        with DeviceSession(name, client.config) as session:
+            session.execute_command(
+                f'/system/scheduler/remove [find where name="{job}"]'
+            )
+            require(
+                session.execute_command(
+                    f'/system/scheduler/print count-only where name="{job}"'
+                ).strip()
+                == "0"
+                and earliest_dispatch is not None
+                and time.time() < earliest_dispatch,
+                "Cancellation could not be confirmed before dispatch.",
+            )
+            return "canceled"
+
+    replace(
+        record,
+        round_,
+        "cancellation",
+        run_group(round_["members"], cancel),
+        f"reboots.{round_['phase']}.cancellation",
+    )
+    round_["state"] = (
+        "canceled" if verdict(round_["cancellation"]) == "pass" else "unknown"
+    )
+    save(path, record)
+
+
+def recover(
+    client: NetworkaClient,
+    path: Path,
+    record: dict[str, Any],
+    round_: dict[str, Any],
+    timeout: int,
+    expected_bootloader: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    target = round_["target"]
+    if time.time() < target:
+        time.sleep(target - time.time())
+    # A rerun after a missed deadline verifies within a new window.
+    deadline = max(target, time.time()) + timeout
+
+    def check_device(name: str) -> dict[str, Any]:
+        starting = round_["before"][name]
+        last = "Device did not return before the recovery deadline."
+        while time.time() < deadline:
+            try:
+                with DeviceSession(name, client.config) as session:
+                    state = read_device(session)
+                    if state["identity"] != starting["identity"]:
+                        msg = "Device identity changed."
+                        raise UpgradeMismatchError(msg)
+                    require(
+                        not same_boot(starting, state)
+                        and state["boot"] >= target - BOOT_MARGIN,
+                        "A fresh boot after the scheduled instant could not be confirmed.",
+                    )
+                    if state["version"] != record["release"]:
+                        msg = f"Running RouterOS is {state['version']}."
+                        raise UpgradeMismatchError(msg)
+                    packages = {
+                        row["name"]: row.get("version")
+                        for row in state["packages"]
+                        if row.get("disabled") not in (True, "true", "yes")
+                        and row.get("version")
+                    }
+                    if any(
+                        packages.get(package) != record["release"]
+                        for package in record["packages"][name]
+                    ):
+                        msg = "An expected package is missing, disabled or at the wrong version."
+                        raise UpgradeMismatchError(msg)
+                    if (
+                        expected_bootloader
+                        and state["routerboard"].get("current-firmware")
+                        != expected_bootloader[name]
+                    ):
+                        msg = "The running RouterBOOT version differs from the pending version."
+                        raise UpgradeMismatchError(msg)
+                    state["reconnected"] = time.time()
+                    state["log"] = session.execute_command(
+                        '/log/print without-paging where message~"installed|rebooted|package|firmware"'
+                    )
+                    require(
+                        time.time() <= deadline,
+                        "Recovery deadline passed during verification.",
+                    )
+                    return state
+            except UpgradeMismatchError:
+                raise
+            except (NetworkToolkitError, OSError, ValueError, KeyError) as exc:
+                last = str(exc)
+                time.sleep(min(2, max(0, deadline - time.time())))
+        raise UpgradeError(last)
+
+    if "recovery" not in round_ or verdict(round_["recovery"]) != "pass":
+        replace(
+            record,
+            round_,
+            "recovery",
+            run_group(round_["members"], check_device),
+            f"reboots.{round_['phase']}.recovery",
+        )
+        save(path, record)
+    return round_["recovery"]
+
+
+def apply(
+    client: NetworkaClient,
+    path: Path,
+    record: dict[str, Any],
+    intent_path: Path,
+    lead: int,
+    skew: float,
+    timeout: int,
+) -> dict[str, Any]:
+    names = group_members(client, record["group"])
+    require(
+        names == record["members"], "Inventory group membership changed after staging."
+    )
+    require(
+        record["inventory"]
+        == {
+            name: [
+                client.devices[name].host,
+                client.devices[name].port or client.config.general.port,
+            ]
+            for name in names
+        },
+        "A device address changed after staging.",
+    )
+    require(
+        verdict(record["staging"]) == "pass" and sorted(record["staging"]) == names,
+        "The group has incomplete staging evidence.",
+    )
+    checks = load_intent(intent_path)
+    require(
+        {item.device for item in checks} == set(names),
+        "Provide recovery checks for each group member.",
+    )
+    intent_digest = calculate_file_checksum(intent_path)
+    require(
+        record.setdefault("checks_sha256", intent_digest) == intent_digest,
+        "Recovery checks changed after apply began.",
+    )
+    if record.get("applied"):
+        return record
+    record["verdict"] = "error"
+    save(path, record)
+
+    def preflight(name: str) -> dict[str, Any]:
+        with DeviceSession(name, client.config) as session:
+            current = read_device(session)
+            staged = record["staging"][name]["evidence"]["after"]
+            require(
+                current["identity"] == staged["identity"]
+                and current["version"] == staged["version"]
+                and same_boot(staged, current)
+                and current["packages"] == staged["packages"],
+                "Device or package state changed since staging.",
+            )
+            mode = fields(session.execute_command("/system/device-mode/print"))
+            require(
+                mode.get("scheduler") != "no" and mode.get("flagged") != "yes",
+                "Device mode does not allow scheduling.",
+            )
+            session.execute_command("/system/scheduler/print count-only")
+            packages = record["packages"][name]
+            verify_files(session, current, packages, record["release"])
+            for package in packages.values():
+                verify_hash(session, package)
+            return current
+
+    if "os" in record.get("reboots", {}):
+        starting = record["reboots"]["os"]["before"]
+    else:
+        replace(record, record, "preflight", run_group(names, preflight), "preflight")
+        save(path, record)
+        require(
+            verdict(record["preflight"]) == "pass",
+            "Apply preflight failed. See the saved record.",
+        )
+        starting = {
+            name: item["evidence"] for name, item in record["preflight"].items()
+        }
+    os_round = reboot_round(client, path, record, "os", starting, lead, skew)
+    os_result = recover(client, path, record, os_round, timeout)
+    record["verdict"] = verdict(os_result)
+    save(path, record)
+    if record["verdict"] != "pass":
+        return record
+
+    def check_intent(phase: str) -> bool:
+        result = run_intent(client, checks, parallel=True)
+        key = f"{phase}_checks"
+        replace(record, record, key, result.to_json(), key)
+        record["verdict"] = result.verdict
+        save(path, record)
+        client.close()
+        return result.verdict == "pass"
+
+    if "boot" not in record["reboots"] and not check_intent("os"):
+        return record
+
+    def routerboot(name: str) -> dict[str, Any]:
+        result = os_result[name]["evidence"]
+        board = result["routerboard"]
+        if board["routerboard"] == "no":
+            return {"status": "device has no RouterBOOT"}
+        wanted = board.get("upgrade-firmware")
+        require(
+            wanted and board.get("current-firmware"), "RouterBOOT version is missing."
+        )
+        if wanted == board["current-firmware"]:
+            return {"status": "current", "version": wanted}
+        with DeviceSession(name, client.config) as session:
+            stage_routerboot(session, wanted)
+            return {
+                "status": "pending",
+                "version": wanted,
+                "before": read_device(session),
+            }
+
+    if "boot" not in record["reboots"]:
+        replace(
+            record, record, "routerboot", run_group(names, routerboot), "routerboot"
+        )
+        record["verdict"] = verdict(record["routerboot"])
+        save(path, record)
+        if record["verdict"] != "pass":
+            return record
+    pending = {
+        name: item["evidence"]
+        for name, item in record["routerboot"].items()
+        if item["evidence"]["status"] == "pending"
+    }
+    if pending:
+        boot_round = reboot_round(
+            client,
+            path,
+            record,
+            "boot",
+            {name: item["before"] for name, item in pending.items()},
+            lead,
+            skew,
+        )
+        boot_result = recover(
+            client,
+            path,
+            record,
+            boot_round,
+            timeout,
+            {name: item["version"] for name, item in pending.items()},
+        )
+        record["verdict"] = verdict(boot_result)
+        save(path, record)
+        if record["verdict"] != "pass" or not check_intent("boot"):
+            return record
+    record["applied"] = True
+    save(path, record)
+    return record
+
+
+def stage_routerboot(session: DeviceSession, wanted: str) -> None:
+    from network_toolkit.common.interactive_confirmation import (
+        create_confirmation_handler,
+    )
+    from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
+        MIKROTIK_ROUTERBOARD_UPGRADE,
+    )
+
+    command = "/system/routerboard/print"
+    reading = session.execute_command(command)
+    if "please reboot" not in reading.lower():
+        require(session._transport is not None, "RouterBOARD transport is unavailable.")
+        assert session._transport is not None
+        handler = create_confirmation_handler(session._transport)
+        handler.execute_with_confirmation(
+            command="/system/routerboard/upgrade",
+            pattern=MIKROTIK_ROUTERBOARD_UPGRADE,
+            timeout_ops=10,
+            description="Stage RouterBOOT",
+        )
+        reading = session.execute_command(command)
+    require(
+        fields(reading).get("upgrade-firmware") == wanted
+        and "please reboot" in reading.lower(),
+        "RouterBOOT is not confirmed pending.",
+    )

@@ -11,6 +11,10 @@ Backup downloads are enabled by default. Use `--no-download` to leave files
 on the device, or `--delete-remote` to remove generated files after successful
 download.
 
+With the `system` transport, downloads use OpenSSH with the same identity,
+route, and host-key settings as command sessions. Configured passwords can
+also be used without sshpass. See [transport selection](transport.md).
+
 See which registered platforms implement configuration backup.
 
 ```bash

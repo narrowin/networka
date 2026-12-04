@@ -84,6 +84,75 @@ device, exact command, collection time and native JSON output.
 
 ## Perform your upgrade and collect again
 
+### Stage and apply RouterOS with Networka
+
+Use a package plan with the exact release, every device in the selected
+inventory group, and the required packages by name. Each entry has a local
+NPK path relative to the plan and the SHA-256 published for that file.
+Include `routeros` and all required extra packages. For example:
+
+```json
+{
+  "release": "7.24.7",
+  "devices": {
+    "switch1": {
+      "routeros": {"path": "routeros-7.24.7-arm64.npk", "sha256": "<published SHA-256>"}
+    }
+  }
+}
+```
+
+Use the approved maintenance procedure to save off-device backups and
+confirm the recovery path. Stage the packages with the operator's approval.
+Staging leaves the device running, and RouterOS processes the root NPKs at
+its next reboot. The staging record must have a verdict of `pass`.
+
+```bash
+uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --config devices.yml
+uv run --locked nw firmware apply upgrade.json --config devices.yml --intent recovery.yml \
+  --lead "$REBOOT_LEAD_SECONDS" --max-clock-skew "$CLOCK_OFFSET_SECONDS" \
+  --recovery-deadline "$RECOVERY_SECONDS"
+```
+
+Supply an intent file covering every member, including the required
+management and forwarding checks. Choose the timing values from hardware
+qualification and the maintenance window. `apply` shows the exact group for
+approval, verifies the staged files, then prepares and reads back one-time
+schedules for a common instant. If any device clock is outside the configured
+limit or its offset cannot be verified, the batch stops before scheduling.
+Within the limit, Networka uses the shared time and reports each measured
+offset. The lead must exceed the clock limit by more than 20 seconds.
+It checks the new RouterOS boot and packages
+before applying RouterBOOT, including a second coordinated reboot where
+required. RouterOS Scheduler must be available to the authorized account.
+
+Keep `upgrade.json` with the change record. It records device and batch
+verdicts, schedule replies, reconnect evidence, package state and RouterBOOT
+results. Exit `0` means pass, `1` means an observed mismatch, and `2` means
+missing evidence or an operation error.
+
+If staging does not pass, fix the cause and stage again with a new record
+path. Networka reads back files already on a device against the SHA-256 in
+the plan and keeps them. It uploads a file again when the file under an
+approved name differs, such as after an interrupted upload. Each upload is
+read back against the SHA-256 in the plan. The staging evidence lists each
+file as `present`, `uploaded` or `replaced`.
+
+A rerun of `apply` with the same record continues verification of a confirmed
+reboot. After a missed recovery deadline, the rerun allows a new deadline from
+its own start. The record keeps each result that a rerun replaces under
+`superseded`. An interrupted registration may leave a device armed. Check the
+cancellation evidence and reconcile device state before approving another
+reboot.
+
+`apply` starts the RouterBOOT reboot by itself once the RouterOS recovery and
+the intent checks pass. It does not stop for operator approval between the two
+reboots. Stage and apply read device state with
+`:serialize to=json options=json.no-string-conversion`, so the installed
+RouterOS release must support that option.
+
+### Capture after-state
+
 Use your approved upgrade procedure. Once SSH access returns on every group
 member, collect the same sequence for the whole group with a new destination:
 

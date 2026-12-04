@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -140,7 +141,7 @@ def _patch_tmux_env() -> tuple[Any, Any, Any]:
     return (
         patch(
             "network_toolkit.commands.ssh.shutil.which",
-            return_value="/usr/bin/tmux",
+            side_effect=lambda program: "/usr/bin/tmux" if program == "tmux" else None,
         ),
         patch(
             "network_toolkit.commands.ssh._ensure_libtmux",
@@ -216,8 +217,15 @@ def test_ssh_missing_tmux_server(config_file: Path) -> None:
         msg = "Cannot connect to tmux server. Please ensure tmux is installed."
         raise RuntimeError(msg)
 
-    with patch(
-        "network_toolkit.commands.ssh._ensure_libtmux", side_effect=mock_ensure_libtmux
+    with (
+        patch(
+            "network_toolkit.commands.ssh._ensure_libtmux",
+            side_effect=mock_ensure_libtmux,
+        ),
+        patch(
+            "network_toolkit.commands.ssh.get_platform_capabilities",
+            return_value=FakePlatformCapabilities(),
+        ),
     ):
         result = runner.invoke(
             app, ["cli", "--config", str(config_file), "test_device1", "--no-attach"]
@@ -237,6 +245,14 @@ def _which_side_effect(prog: str) -> str | None:
 def test_auth_key_first_uses_ssh_with_password_fallback(config_file: Path) -> None:
     runner = CliRunner()
     with (
+        patch(
+            "network_toolkit.commands.ssh.effective_ssh_config",
+            return_value={"user": "admin", "hostname": "192.168.1.10"},
+        ),
+        patch(
+            "network_toolkit.commands.ssh._prepare_sshpass_fifo",
+            return_value="/example/password.pipe",
+        ),
         patch(
             "network_toolkit.commands.ssh.shutil.which", side_effect=_which_side_effect
         ),
@@ -269,7 +285,7 @@ def test_auth_key_first_uses_ssh_with_password_fallback(config_file: Path) -> No
     assert sent.startswith("sshpass -f ")
     assert "admin@192.168.1.10" in sent
     assert "PreferredAuthentications=publickey,password" in sent
-    assert "PasswordAuthentication=yes" in sent
+    assert shlex.split(sent)[3:5] == ["-P", "admin@192.168.1.10's password:"]
 
 
 def test_auth_key_forced_ignores_sshpass(config_file: Path) -> None:
@@ -311,6 +327,9 @@ def test_auth_key_forced_ignores_sshpass(config_file: Path) -> None:
     sent = FakeLibtmux.last_server.sessions[key].attached_window.panes[0].sent[0]
     assert sent.startswith("ssh ")
     assert "sshpass" not in sent
+    assert "PreferredAuthentications=publickey" in sent
+    assert "PasswordAuthentication=no" in sent
+    assert "KbdInteractiveAuthentication=no" in sent
 
 
 def test_auth_password_requires_sshpass_missing_errors(config_file: Path) -> None:
@@ -353,6 +372,14 @@ def test_user_password_overrides_use_ssh_with_key_first(config_file: Path) -> No
     runner = CliRunner()
     with (
         patch(
+            "network_toolkit.commands.ssh.effective_ssh_config",
+            return_value={"user": "other", "hostname": "192.168.1.10"},
+        ),
+        patch(
+            "network_toolkit.commands.ssh._prepare_sshpass_fifo",
+            return_value="/example/password.pipe",
+        ),
+        patch(
             "network_toolkit.commands.ssh.shutil.which",
             side_effect=_which_side_effect,
         ),
@@ -388,7 +415,7 @@ def test_user_password_overrides_use_ssh_with_key_first(config_file: Path) -> No
     assert " ssh " in sent
     assert "other@192.168.1.10" in sent
     assert "PreferredAuthentications=publickey,password" in sent
-    assert "PasswordAuthentication=yes" in sent
+    assert shlex.split(sent)[3:5] == ["-P", "other@192.168.1.10's password:"]
 
 
 def test_auth_interactive_no_sshpass(config_file: Path) -> None:
