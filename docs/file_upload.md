@@ -1,6 +1,6 @@
 # File upload
 
-Networka uses Paramiko SFTP for file transfers. Use `nw upload` or the Python API when the device supports SFTP and your credentials permit file writes. See [transport selection](transport.md) for connection and host-key settings.
+Networka uses the Paramiko SFTP client for file transfers. On the default `system` backend it runs over the OpenSSH executable, so SSH keys and `~/.ssh/config` apply. Use `nw upload` or the Python API when the device supports SFTP and your credentials permit file writes. See [transport selection](transport.md) for connection and host-key settings.
 
 ## Verify uploaded files
 

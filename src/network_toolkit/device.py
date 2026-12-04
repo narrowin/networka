@@ -440,14 +440,15 @@ class DeviceSession:
 
         transport: paramiko.Transport | None = None
         sftp: paramiko.SFTPClient | None = None
+        ssh_process = ExitStack()
 
         try:
-            # Create transport and connect
-            transport = paramiko.Transport((host, port))
-            self._authenticate_file_transfer(transport)
-
-            # Create SFTP client
-            sftp = paramiko.SFTPClient.from_transport(transport)
+            if "ssh_port" in self._connection_params:
+                sftp = ssh_process.enter_context(open_sftp(self._connection_params))
+            else:
+                transport = paramiko.Transport((host, port))
+                self._authenticate_file_transfer(transport)
+                sftp = paramiko.SFTPClient.from_transport(transport)
             if sftp is None:
                 msg = "Failed to create SFTP client"
                 raise FileTransferError(msg)
@@ -508,6 +509,9 @@ class DeviceSession:
                 details={"original_error": str(e)},
             ) from e
 
+        except FileTransferError as e:
+            raise DeviceExecutionError(str(e)) from e
+
         except paramiko.SSHException as e:
             logger.error(f"SSH error during file upload to {self.device_name}: {e}")
             msg = f"SSH error during file upload to {self.device_name}: {e}"
@@ -529,8 +533,8 @@ class DeviceSession:
             ) from e
 
         finally:
-            # Clean up connections
-            if sftp:
+            ssh_process.close()
+            if sftp and transport:
                 try:
                     sftp.close()
                 except Exception as e:

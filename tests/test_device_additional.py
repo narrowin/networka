@@ -176,20 +176,15 @@ class TestDeviceSessionAdditional:
         session = DeviceSession("test_device1", sample_config)
         session._connected = True
 
-        # Mock all the network components
-        with patch("paramiko.Transport") as mock_transport_class:
-            mock_transport = MagicMock()
-            mock_transport_class.return_value = mock_transport
+        with (
+            patch("network_toolkit.device.open_sftp") as mock_open_sftp,
+            patch.object(session, "_verify_file_upload", return_value=True),
+        ):
+            result = session.upload_file(str(test_file), "test.txt")
 
-            with patch(
-                "paramiko.SFTPClient.from_transport"
-            ) as mock_sftp_from_transport:
-                mock_sftp = MagicMock()
-                mock_sftp_from_transport.return_value = mock_sftp
-
-                with patch.object(session, "_verify_file_upload", return_value=True):
-                    result = session.upload_file(str(test_file), "test.txt")
-                    assert result is True
+        assert result is True
+        mock_sftp = mock_open_sftp.return_value.__enter__.return_value
+        mock_sftp.put.assert_called_once_with(str(test_file), "/test.txt")
 
     def test_upload_file_not_connected(
         self, sample_config: NetworkConfig, tmp_path: Path
@@ -446,19 +441,13 @@ class TestDeviceSessionAdditional:
         session = DeviceSession("test_device1", sample_config)
         session._connected = True
 
-        # Mock all the network components
-        with patch("paramiko.Transport") as mock_transport_class:
-            mock_transport = MagicMock()
-            mock_transport_class.return_value = mock_transport
+        with (
+            patch("network_toolkit.device.open_sftp") as mock_open_sftp,
+            patch.object(session, "_verify_file_upload", return_value=True),
+        ):
+            # No remote filename specified - should use original name
+            result = session.upload_file(str(test_file))
 
-            with patch(
-                "paramiko.SFTPClient.from_transport"
-            ) as mock_sftp_from_transport:
-                mock_sftp = MagicMock()
-                mock_sftp_from_transport.return_value = mock_sftp
-
-                with patch.object(session, "_verify_file_upload", return_value=True):
-                    # No remote filename specified - should use original name
-                    result = session.upload_file(str(test_file))
-                    assert result is True
-                assert result is True
+        assert result is True
+        mock_sftp = mock_open_sftp.return_value.__enter__.return_value
+        mock_sftp.put.assert_called_once_with(str(test_file), "/auto_name.txt")

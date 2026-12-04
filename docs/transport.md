@@ -20,7 +20,7 @@ to see the exact names and sources.
 | `telnet` | Uses native Telnet. Set the inventory port explicitly, normally 23. |
 | Legacy `paramiko`, `asyncssh`, `asynctelnet` | Choose a supported backend for CLI sessions. |
 
-OpenSSH-backed command sessions and SFTP downloads use the inventory's
+OpenSSH-backed command sessions and SFTP transfers use the inventory's
 `host` as the OpenSSH destination. This may be an SSH alias. Networka passes a
 configured username or port to SSH. Omit them to use the OpenSSH configuration.
 With no configured password, unattended sessions use public-key authentication
@@ -33,8 +33,7 @@ an already trusted key, or `false` to use permissive checking in a lab.
 Explicitly disabling strict checking, including with
 `--no-strict-host-key-checking`, skips the user and system known-hosts files.
 Uploads and downloads on non-system command backends use direct Paramiko
-SFTP. Uploads on the system backend also use Paramiko. These transfers
-require a username and password.
+SFTP. These transfers require a username and password.
 
 `general.timeout` sets the session opening deadline. `general.command_timeout` sets the command deadline. Prompted operations can set their own deadline. An interrupted operation can already have reached the device. Check device state before repeating it.
 
