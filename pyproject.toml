@@ -1,5 +1,5 @@
 [tool.uv]
-required-version = "==0.13.10"
+required-version = ">=0.13.10,<0.14"
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/network_toolkit/__about__.py" }]
 
 [build-system]
@@ -124,6 +124,7 @@ include = [
 ]
 exclude = [
     "attic",
+    ".scratch",
 ]
 
 [tool.ruff.lint]

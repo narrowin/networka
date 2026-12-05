@@ -510,6 +510,6 @@ keeps the same contract.
 5. Run an intent file against the lab with `nw intent run FILE --save DIR`
    and check that `nw intent replay DIR` prints the same results.
 
-The development setup needs uv 0.13.10, as pinned in `pyproject.toml`. The
+The development setup needs a uv release in the range set in `pyproject.toml`. The
 [intent examples](examples/intent/README.md) replay archived MLAG lab
 evidence.

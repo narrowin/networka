@@ -93,7 +93,7 @@ Networka is built for network engineers who want to run commands now. Ansible ex
 
 ### Install from the checkout
 
-With uv 0.13.10 in this checkout, use a project environment to keep the native driver isolated.
+With uv in this checkout, use a project environment to keep the native driver isolated.
 
 ```bash
 uv sync --locked
