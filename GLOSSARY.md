@@ -35,6 +35,20 @@ _Avoid_: login, connection (for this)
 The output of one command on one **device**, saved earlier, that `nw diff` compares with the output of the same command now.
 _Avoid_: baseline (for saved output), golden copy, snapshot
 
+**Auth mode**:
+How Networka authenticates to a **device**: `key`, `key-first`, `password` or `interactive`.
+_Avoid_: login method
+
+**SSH config**:
+The user's OpenSSH configuration, which `nw cli`, `nw run` and file transfer all follow.
+_Avoid_: SSH profile, SSH policy
+
+**Login device**:
+A device in Explorer that has an SSH login, which `nw sync explorer` copies into the **inventory**.
+
+**Explorer network**:
+One network in Explorer, which becomes one **group** named `explorer_<network>`.
+
 ### Intent
 
 **Intent file**:
@@ -74,6 +88,24 @@ _Avoid_: baseline (for a state record), snapshot
 **State comparison**:
 A comparison of selected device state between two **state records**, accounting for declared expected differences and keeping unexpected changes distinct from **checks** against expected values.
 _Avoid_: diff (for a state comparison with a verdict)
+
+### Upgrades
+
+**Upgrade record**:
+The file `nw firmware stage` writes and `apply` updates, holding the plan, **readings** and **verdicts** of one upgrade.
+_Avoid_: upgrade state, upgrade.json (in prose)
+
+**Preflight**:
+The checks `apply` runs on every **device** before it schedules a reboot.
+_Avoid_: pre-check, pre-flight check
+
+**Port comparison**:
+The comparison of each Ethernet port's state before and after a reboot inside `apply`.
+_Avoid_: post-check, port check
+
+**RouterBOOT**:
+The boot firmware of a MikroTik **device**, upgraded in a second reboot.
+_Avoid_: BIOS, bootloader
 
 ### Labs
 

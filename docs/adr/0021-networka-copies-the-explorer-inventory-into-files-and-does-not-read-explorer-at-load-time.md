@@ -2,6 +2,7 @@
 
 `nw sync explorer` copies the SSH login devices of a Narrowin Explorer into generated inventory files.
 No other command contacts Explorer.
+It copies only **login devices**, reads its Explorer login from the environment, contacts Explorer over HTTPS only, and replaces both generated files on every run.
 
 ## Why
 
