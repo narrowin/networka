@@ -10,6 +10,8 @@ each device returned with the planned release and the same port state.
 - A named inventory group that contains only the RouterOS devices to upgrade.
 - The NPK file for each installed package of each device, with its published
   SHA-256.
+- RouterOS that supports `:serialize to=json options=json.no-string-conversion`
+  (7.17 or later) on every device.
 - Optional: an [intent file](intent.md) with the management and forwarding
   checks for every member.
 - An account that may use RouterOS Scheduler and reboot the device.
@@ -40,7 +42,10 @@ uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --con
 ```
 
 Staging leaves the devices running. RouterOS installs the staged packages at
-its next reboot. Continue only when the output ends with `PASS  upgrade.json`.
+its next reboot. Every file is read back against the SHA-256 in the plan.
+Continue only when the output ends with `PASS  upgrade.json`. If staging does
+not pass, fix the cause and stage again with a new record path; files already
+on a device that match the plan are kept.
 
 ## Apply the upgrade
 

@@ -41,15 +41,23 @@ sequences:
     device_types: [mikrotik_routeros]
     commands:
       - ':put [:serialize to=json options=json.no-string-conversion [/interface/print detail as-value]]'
+      - ':put [:serialize to=json options=json.no-string-conversion [/interface/ethernet/monitor [find] once as-value]]'
       - ':put [:serialize to=json options=json.no-string-conversion [/ip/vrf/print detail as-value]]'
       - ':put [:serialize to=json options=json.no-string-conversion [/routing/table/print detail as-value]]'
       - ':put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]'
 ```
 
 Edit this list to choose what the customer needs collected. Every command must
-return native JSON; these four were exercised on RouterOS 7.24.5 and 7.25.2.
-Keep the command list, device names and group membership the same across each
-before/after comparison.
+return native JSON. The interface, VRF, routing-table and resource queries were
+exercised on RouterOS 7.24.5 and 7.25.2, and the Ethernet monitor query on CHR
+7.25.2 and on CRS326-24G-2S+ switches running RouterOS 7.24.7. Keep the command
+list, device names and group membership the same across each before/after
+comparison.
+
+The Ethernet monitor query returns one row for each Ethernet port, with link
+state and, where the port reports them, speed and duplex. A physical switch
+adds the SFP module of each SFP port, and an optical module adds `sfp-rx-power` and `sfp-tx-power` as integers
+in thousandths of a dBm: `-3473` is -3.473 dBm.
 
 ## Collect before the upgrade
 
@@ -69,7 +77,7 @@ uv run --locked nw run "$TARGET" upgrade_state \
   --config "$CONFIG" --store-results --results-dir "$SAVE/before"
 ```
 
-This single invocation collects all four queries on every group member.
+This single invocation collects all five queries on every group member.
 Confirm exit `0` and a summary showing every expected device succeeded, with
 zero failures. For this three-switch group:
 
@@ -78,111 +86,16 @@ Devices: 3 total | 3 succeeded, 0 failed
 ```
 
 Networka creates a timestamped directory under `$SAVE/before`, containing a
-directory for each device and a group summary. This example saves twelve JSON
-replies, three sequence summaries and one group summary. Each reply keeps the
-device, exact command, collection time and native JSON output.
+directory for each device and a group summary. It saves one JSON reply for
+each query on each device: fifteen replies for this group, with three sequence
+summaries and one group summary. Each reply keeps the device, exact command,
+collection time and native JSON output.
 
 ## Perform your upgrade and collect again
 
-### Stage and apply RouterOS with Networka
-
-Use a package plan with the exact release, every device in the selected
-inventory group, and the required packages by name. Each entry has a local
-NPK path relative to the plan and the SHA-256 published for that file.
-Include `routeros` and all required extra packages. For example:
-
-```json
-{
-  "release": "7.24.7",
-  "devices": {
-    "switch1": {
-      "routeros": {"path": "routeros-7.24.7-arm64.npk", "sha256": "<published SHA-256>"}
-    }
-  }
-}
-```
-
-Use the approved maintenance procedure to save off-device backups and
-confirm the recovery path. Stage the packages with the operator's approval.
-Staging leaves the device running, and RouterOS processes the root NPKs at
-its next reboot. The staging record must have a verdict of `pass`.
-
-```bash
-uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --config devices.yml
-uv run --locked nw firmware apply upgrade.json --config devices.yml \
-  --lead "$REBOOT_LEAD_SECONDS" --max-clock-skew "$CLOCK_OFFSET_SECONDS" \
-  --recovery-deadline "$RECOVERY_SECONDS"
-```
-
-Add `--intent recovery.yml` to check management and forwarding state after
-each reboot. The intent file must cover every group member. When you omit the
-file, `apply` verifies firmware recovery and reports that no intent file is
-configured.
-
-Choose the timing values from hardware qualification and the maintenance
-window. `apply` shows the exact group for approval. Before scheduling the
-first reboot, it runs preflight checks including verifying the staged files,
-with or without an intent file. It then prepares and reads back one-time
-schedules for a common instant. If any device clock is outside the configured
-limit or its offset cannot be verified, the batch stops before scheduling.
-Within the limit, Networka uses the shared time and saves each measured clock
-offset in `upgrade.json`. The lead must exceed the clock limit by more than 20
-seconds. An interactive terminal shows live progress on stderr, including the
-confirmed reboot time, current activity and device counts. Redirected stderr
-gets timestamped progress lines.
-It checks the new RouterOS boot and packages
-before applying RouterBOOT, including a second coordinated reboot where
-required. When an intent file is supplied, `apply` runs its checks every 5
-seconds until they pass or the recovery deadline of that reboot passes. It
-records the last result. Include checks for LACP, MLAG, STP or forwarding
-when the next reboot depends on those services recovering. With an omitted
-intent file, firmware recovery and clock checks determine when RouterBOOT
-can proceed.
-Before staging RouterBOOT, `apply` also waits for the clocks of all devices
-that need it to pass the configured clock tolerance. It reports the devices
-still waiting and the remaining time. If the clock checks time out, the run
-stops before staging RouterBOOT and records the last checks in
-`routerboot_clock_wait`. `apply` checks the clocks again before scheduling the
-RouterBOOT reboot. A resumed run can wait for a new recovery window.
-RouterOS Scheduler must be available to the authorized account.
-
-Keep `upgrade.json` with the change record. It records device and batch
-verdicts, schedule replies, return and verification timestamps, package state
-and RouterBOOT results. After firmware recovery in each round, `os_checks`
-or `boot_checks` records `status: checked` with the intent verdict, or
-`status: not_configured` when no intent file was supplied. The final `apply`
-result records `pass` with `applied: true` after every required round and
-check completes. Exit `0` means pass, `1` means an observed mismatch, and `2`
-means missing evidence or an operation error.
-
-If staging does not pass, fix the cause and stage again with a new record
-path. Networka reads back files already on a device against the SHA-256 in
-the plan and keeps them. It uploads a file again when the file under an
-approved name differs, such as after an interrupted upload. Each upload is
-read back against the SHA-256 in the plan. The staging evidence lists each
-file as `present`, `uploaded` or `replaced`.
-
-A rerun of `apply` with the same record resumes from a recorded reboot round
-when present. The first `apply` that starts preflight fixes the intent file
-choice, even if preflight fails. Stage a new record to add or change an
-intent file. After a missed recovery deadline, the saved result of each
-device stands. A device without a saved result, as after an interrupted
-`apply`, is verified within a new deadline from the start of the rerun. The
-record keeps each result it replaces under
-`superseded`. An interrupted registration may leave a device armed. Check the
-cancellation evidence and reconcile device state before approving another
-reboot.
-
-`apply` starts the RouterBOOT reboot by itself once RouterOS recovery and
-any configured intent checks pass. The initial approval covers both reboots.
-Stage and apply read device state with
-`:serialize to=json options=json.no-string-conversion`, so the installed
-RouterOS release must support that option.
-
-### Capture after-state
-
-Use your approved upgrade procedure. Once SSH access returns on every group
-member, collect the same sequence for the whole group with a new destination:
+Use your approved upgrade procedure, for example
+[`nw firmware stage` and `apply`](routeros-upgrade.md). Once SSH access returns
+on every group member, collect the same sequence for the whole group with a new destination:
 
 ```bash
 uv run --locked nw run "$TARGET" upgrade_state \
@@ -201,11 +114,23 @@ the original capture files.
 uv run --locked nw diff "$SAVE/before" "$SAVE/after" --structured
 ```
 
-One comparison covers every device and command in both bundles: twelve
+One comparison covers every device and command in both bundles: fifteen
 device/query pairs for this three-switch group. Its output labels each device
 and exact command. Missing, failed or incomplete saved collections produce an
 error. All device fields remain included. Objects are compared by their fields;
 array order is preserved, so row reordering also appears as a difference.
+
+On switches with optical SFP modules, temperature, supply voltage and bias
+current vary between readings, and the `eeprom` dump contains the same live
+values. Exclude them by name. The comparison prints the excluded paths:
+
+```bash
+uv run --locked nw diff "$SAVE/before" "$SAVE/after" --structured \
+  --exclude-path "root[*]['eeprom']" \
+  --exclude-path "root[*]['sfp-temperature']" \
+  --exclude-path "root[*]['sfp-supply-voltage']" \
+  --exclude-path "root[*]['sfp-tx-bias-current']"
+```
 
 A color terminal shows DeepDiff's compact colored view. Exit `0` means no
 differences, `1` means differences found, and `2` means an error or unusable
@@ -219,17 +144,21 @@ saved results. Review the differences before accepting the upgrade.
 | Uptime, last-link-up times and counters | Can reset or change across the reboot and collection interval. |
 | CPU load, free memory and free storage | Can change; investigate unexpectedly constrained resources. |
 | Interface running/disabled state, MTU and VRF assignment | Expect preservation unless planned. Investigate an in-service interface that becomes down or disabled. |
+| Ethernet `status`, `rate`, `full-duplex` and `auto-negotiation` | Expect preservation. Investigate a port that returns at another speed or without a link. |
+| `sfp-module-present`, `sfp-rx-loss`, `sfp-tx-fault`, and the module type, part number and serial | Expect preservation. Investigate a module that is no longer detected or reports a fault. |
+| `sfp-rx-power` and `sfp-tx-power` | Small changes are normal: two readings minutes apart differed by up to 68 (0.068 dB). Investigate a large change together with the link state. |
 | MAC addresses | Review changes explicitly; physical-interface MAC addresses should remain the same. |
 | VRFs and routing-table definitions | Expect preservation unless planned; investigate missing or unexpectedly changed entries. |
 
-Keep both saved bundles with the change record. These four queries cover
-interfaces, VRFs, routing-table definitions and resources; apply the customer's
-traffic and protocol acceptance checks separately.
+Keep both saved bundles with the change record. These five queries cover
+interfaces, Ethernet link state, VRFs, routing-table definitions and resources;
+apply the customer's traffic and protocol acceptance checks separately.
 
 ## Inspect the verified lab result
 
-On 27 November 2026, the published YAML and shell blocks above were exercised
-unchanged in one shell on a connected three-switch containerlab lab. Networka
+On 27 November 2026, the YAML and shell blocks published on that date were
+exercised unchanged in one shell on a connected three-switch containerlab lab.
+The sequence then had four queries, without the Ethernet monitor query. Networka
 was commit [a74942c](https://github.com/narrowin/networka/commit/a74942c2319aa1acf47ef111240d46e56f0b9343),
 and all three switches ran RouterOS 7.25.2 throughout. The controlled change
 between collections disabled only the spare `demo-bridge` on `switch2`.
