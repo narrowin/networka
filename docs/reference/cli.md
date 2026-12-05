@@ -865,6 +865,7 @@ $ nw sync [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `ssh-config`: Sync devices from SSH config to YAML...
+* `explorer`: Copy the SSH login devices of a Narrowin...
 
 ### `nw sync ssh-config`
 
@@ -907,6 +908,26 @@ $ nw sync ssh-config [OPTIONS] [ssh_config_path]
 * `--prune`: Remove hosts no longer in SSH config
 * `--dry-run`: Show changes without writing
 * `-v, --verbose`: Enable verbose output
+* `--help`: Show this message and exit.
+
+### `nw sync explorer`
+
+Copy the SSH login devices of a Narrowin Explorer into the inventory.
+
+Reads inventory.explorer from config.yml and NW_EXPLORER_USER /
+NW_EXPLORER_PASSWORD from the environment or .env. Every run replaces
+devices/explorer.yml and groups/explorer.yml.
+
+**Usage**:
+
+```console
+$ nw sync explorer [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config <path>`: Configuration directory or config.yml path (default: the Networka config directory)
+* `--dry-run`: Print the summary and write nothing
 * `--help`: Show this message and exit.
 
 ## `nw platforms`

@@ -22,3 +22,4 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0018: Networka keeps its own runtime and does not adopt Nornir](0018-networka-keeps-its-own-runtime-and-does-not-adopt-nornir.md)
 - [0019: The Textual TUI is retired](0019-the-textual-tui-is-retired.md)
 - [0020: Networka requires the latest stable Python and uses uv for all Python work](0020-networka-requires-the-latest-stable-python-and-uses-uv-for-all-python-work.md)
+- [0021: Networka copies the Explorer inventory into files and does not read Explorer at load time](0021-networka-copies-the-explorer-inventory-into-files-and-does-not-read-explorer-at-load-time.md)

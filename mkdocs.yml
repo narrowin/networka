@@ -14,6 +14,7 @@ nav:
     - Configuration: configuration.md
     - SSH config sync: ssh-config-sync.md
     - Nornir & Containerlab inventory: nornir-inventory.md
+    - Explorer inventory: explorer-inventory.md
     - Environment variables: environment-variables.md
     - Running commands: running-commands.md
     - Results: results.md
@@ -78,6 +79,7 @@ nav:
     - adr/0018-networka-keeps-its-own-runtime-and-does-not-adopt-nornir.md
     - adr/0019-the-textual-tui-is-retired.md
     - adr/0020-networka-requires-the-latest-stable-python-and-uses-uv-for-all-python-work.md
+    - adr/0021-networka-copies-the-explorer-inventory-into-files-and-does-not-read-explorer-at-load-time.md
 
 theme:
   name: material

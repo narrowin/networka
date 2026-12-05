@@ -13,6 +13,7 @@ from typing import Annotated, Any
 import typer
 from typer.main import get_command as _get_click_command
 
+import network_toolkit.commands.sync_explorer  # noqa: F401  registers "nw sync explorer"
 from network_toolkit import __version__
 from network_toolkit.banner import show_banner
 
