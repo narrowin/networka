@@ -13,7 +13,7 @@ $networka-review since HEAD~3 using .scratch/<feature>/spec.md
 ```
 
 Read the repository [instructions](../../AGENTS.md), [glossary](../../../GLOSSARY.md),
-and [issue tracker](../../../docs/agents/issue-tracker.md). Load the installed
+and [spec convention](../../../docs/agents/issue-tracker.md). Load the installed
 `code-review` skill by Matt Pocock. Use its Standards and Spec process and
 aggregation unchanged; this skill adds an independent Correctness review.
 If `code-review` is unavailable, identify the missing dependency rather than

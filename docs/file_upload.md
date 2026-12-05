@@ -178,7 +178,7 @@ All errors are logged with appropriate detail levels and include context informa
 
 ## Usage Examples
 
-Here are common file upload scenarios:
+Here are common file uploads:
 
 1. Single file upload with verification
 2. Batch upload to multiple devices

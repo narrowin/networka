@@ -21,7 +21,7 @@ compatibility requirements only when the user explicitly requests them.
 
 ## Setup and checks
 
-Use the uv version pinned in `pyproject.toml`. Runtime requires Python 3.15
+Use a uv release in the range set in `pyproject.toml`. Runtime requires Python 3.15
 or later. CI uses Python 3.15, and `.python-version` pins Python 3.15.2 for
 development. Run project CLIs, scripts, tests, and Python subprocesses through uv.
 
@@ -66,8 +66,14 @@ artifact installation procedures.
 
 ## Scope and completion evidence
 
+- Before editing or reviewing, run `git fetch` and compare `main` with
+  `origin/main`. Fast-forward when behind, and base every review on
+  `origin/main`. Work lands on `main` in this checkout and is pushed from here.
 - Inspect git status and the relevant diff before editing. Preserve unrelated
   changes and untracked files. Keep ordinary local fixes focused and proceed.
+- Before changing a feature, read `.scratch/<feature>/spec.md` when it exists.
+  It records the operator's settled decisions; change one only on the
+  operator's word, and record the change in the spec.
 - For meaningful decisions, classify the change as Two-way door, One-way door,
   or No action/change. State the problem and desired outcome, compare real
   options, then recommend one before acting. Score ICE = Impact × Confidence ×
@@ -75,9 +81,10 @@ artifact installation procedures.
   the estimates, and implementation effort. A Two-way door is contained and
   reversible. Proceed with reasonable confidence. A One-way door is hard to
   reverse or has broad impact. Get operator confirmation before crossing it.
-- Obtain explicit authorization for live device access, with a named target and
-  operation, and for pushes, deployments, or publication. A local verification
-  request authorizes ordinary local checks.
+- Verify device behaviour on the local labs and local Explorer instances in
+  [local-test-targets.md](local-test-targets.md) without asking. Obtain
+  explicit authorization, with a named target and operation, for any other
+  device, and for pushes, deployments, or publication.
 - Use [networka-verify](skills/networka-verify/SKILL.md) to verify a
   code or package change. Match the checks to the changed contract. Record
   commands, concrete observations, skips or warnings, and layers left untested.
@@ -109,17 +116,10 @@ Use [networka-review](skills/networka-review/SKILL.md) for a local code review
 against a Git reference: independent Standards, Spec, and Correctness reviews.
 It complements `networka-verify`, which executes checks for changed behavior.
 
-### Issue tracker
+### Specs
 
-Issues and specs live as local markdown files under
-`.scratch/<feature>/`. See
-[issue-tracker.md](../docs/agents/issue-tracker.md).
-
-### Triage labels
-
-The five default role names, recorded as a `Status:` line in
-each issue file. See
-[triage-labels.md](../docs/agents/triage-labels.md).
+Each feature has one spec at `.scratch/<feature>/spec.md` and no ticket files.
+See [issue-tracker.md](../docs/agents/issue-tracker.md).
 
 ### Domain docs
 

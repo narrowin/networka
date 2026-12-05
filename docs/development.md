@@ -108,7 +108,7 @@ Record the `Source` and commands from the displayed `system_info` table.
 A temporary inventory still consults user-level sequences. Compare the
 commands to the reported file, or to
 `src/network_toolkit/builtin_sequences/mikrotik_routeros/common.yml` if
-the table reports the built-in file. The `health_check` assertions check
+the table reports the built-in file. The `health_check` tests check
 the generated, global sequence and its temporary source.
 
 ### Clean installation

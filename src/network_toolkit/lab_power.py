@@ -413,7 +413,7 @@ class PowerActions:
         topology = self.session.lab
         names = [topology.node(node).container for node in plan.nodes]
         rows = json.loads(lab.run(["docker", "inspect", *names]))
-        snapshots = {}
+        containers = {}
         for node, name, row in zip(plan.nodes, names, rows, strict=True):
             state = row["State"]
             _need(
@@ -422,7 +422,7 @@ class PowerActions:
                 and state["Running"] is running,
                 f"{node} did not show the expected container state in {topology.name}",
             )
-            snapshots[node] = {
+            containers[node] = {
                 "id": row["Id"],
                 "pid": state["Pid"],
                 "started_at": state["StartedAt"],
@@ -430,9 +430,9 @@ class PowerActions:
         if running:
             self.session.lab = replace(
                 topology,
-                pids={**topology.pids, **{n: s["pid"] for n, s in snapshots.items()}},
+                pids={**topology.pids, **{n: s["pid"] for n, s in containers.items()}},
             )
-        return snapshots
+        return containers
 
     def restore(self, active: Outage) -> dict[str, Any]:
         """Always try every guest reset and resume and every cable, even after one failure."""
