@@ -76,6 +76,8 @@ CLI shortcuts:
 - Downgrade: `nw firmware downgrade <device|group> <path/to/older.npk>`
 - RouterBOARD (BIOS): `nw firmware bios <device|group>` — schedules `/system/routerboard/upgrade` then reboots.
 
+To upgrade a whole group to one release with verified packages, a coordinated reboot and checks after it, see [RouterOS upgrade](../../routeros-upgrade.md).
+
 Pre-checks: by default Networka runs the `pre_maintenance` sequence before firmware actions. Override with `--precheck-sequence` or skip via `--skip-precheck`.
 
 ## Backups

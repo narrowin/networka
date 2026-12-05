@@ -1,0 +1,163 @@
+# Upgrade RouterOS on a group of devices
+
+Use `nw firmware stage` and `nw firmware apply` to upgrade every RouterOS
+device of an inventory group to one exact release. Networka uploads and
+verifies the packages, reboots the group at a common instant, and checks that
+each device returned with the planned release and the same port state.
+
+## Prerequisites
+
+- A named inventory group that contains only the RouterOS devices to upgrade.
+- The NPK file for each installed package of each device, with its published
+  SHA-256.
+- Optional: an [intent file](intent.md) with the management and forwarding
+  checks for every member.
+- An account that may use RouterOS Scheduler and reboot the device.
+- Off-device backups and a confirmed recovery path, following your approved
+  maintenance procedure.
+
+## Write the package plan
+
+The plan names the exact release, every device of the group, and each package
+by name. Paths are relative to the plan. Include `routeros` and every extra
+package the device has installed.
+
+```json
+{
+  "release": "7.24.7",
+  "devices": {
+    "switch1": {
+      "routeros": {"path": "routeros-7.24.7-arm64.npk", "sha256": "<published SHA-256>"}
+    }
+  }
+}
+```
+
+## Stage the packages
+
+```bash
+uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --config devices.yml
+```
+
+Staging leaves the devices running. RouterOS installs the staged packages at
+its next reboot. Continue only when the output ends with `PASS  upgrade.json`.
+
+## Apply the upgrade
+
+```bash
+uv run --locked nw firmware apply upgrade.json --config devices.yml \
+  --lead 120 --max-clock-skew 5 --recovery-deadline 600
+```
+
+Add `--intent recovery.yml` to run recovery checks after each reboot. Without
+it, `apply` judges firmware recovery and port state only and prints
+`No intent file configured`. The first `apply` fixes that choice for the
+record: a rerun needs the same intent file, or none, and a different choice
+needs a new staging record.
+
+| Option | Meaning | Choose |
+|---|---|---|
+| `--lead` | Seconds from now until the reboot | At least 35, and more than 20 above `--max-clock-skew` |
+| `--max-clock-skew` | Largest accepted difference between a device clock and this machine, in seconds | What your time source guarantees |
+| `--recovery-deadline` | Seconds from the reboot until every device must pass | The measured boot time of your slowest model, plus the time its ports need |
+| `--intent` | Recovery intent file, optional | Checks for every member |
+
+`apply` shows the exact group for approval and then:
+
+1. Checks that every recovery check of a supplied intent file can run on its
+   device, verifies the staged files and reads the port state of every
+   device.
+2. Stops before scheduling if a device clock differs by more than
+   `--max-clock-skew`.
+3. Schedules one reboot of all devices for a common instant. If any device
+   cannot be scheduled in time, or holds a reboot from another record, the
+   reboot is removed from every device. Interrupting `apply` before the
+   reboot time does the same.
+4. Checks each device after the reboot.
+5. Runs a supplied intent file every 5 seconds until it passes or the
+   recovery deadline passes.
+6. Waits until the clocks of the devices that need RouterBOOT are within
+   `--max-clock-skew`, applies RouterBOOT on each device whose pending
+   version differs from the running one, reboots those devices together, and
+   checks them again.
+
+An interactive terminal shows live progress on stderr: the step, the reboot
+time, device counts and the devices still waiting, such as for SSH. Redirected
+stderr gets timestamped progress lines. Each FAIL and ERROR is printed with
+the device and its address.
+
+Declining the approval ends the command with exit `1` and reboots nothing.
+
+## Check the result
+
+```text
+PASS  upgrade.json
+```
+
+Exit `0` means PASS, `1` means FAIL, an observed mismatch, and `2` means ERROR,
+missing evidence or a failed operation. One FAIL makes the group FAIL. The
+record gets PASS, with `applied: true`, only after every reboot and check has
+completed. After each reboot a device passes when it has:
+
+- the same identity and a fresh boot after the scheduled instant;
+- the planned release, with every planned package enabled at that release;
+- the same state on every Ethernet port as before the first reboot;
+- the pending RouterBOOT version, after the RouterBOOT reboot.
+
+Without an intent file, a passing upgrade ends with
+`Firmware recovery passed · no intent file configured`.
+
+### Port state
+
+For each Ethernet port, `status`, `rate`, `full-duplex`, `sfp-module-present`
+and the SFP part number and serial must equal the reading from before the
+first reboot, where the device reports them. Networka reads again until the
+recovery deadline. A port that still differs, or is no longer reported, gives
+the device the verdict FAIL, and the output names the port and the field:
+
+```text
+RouterOS  switch2  192.0.2.12  FAIL  Port state differs from before the reboot: ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
+```
+
+`sfp-rx-power` and `sfp-tx-power` are saved in the record with the reading
+before the reboot and the last reading after it, in thousandths of a dBm, and
+are not judged.
+
+Keep `upgrade.json` with the change record. It holds the verdict of each
+device and of the group, the port readings, the schedule replies, the package
+state, the RouterBOOT results and the intent results as `os_checks` and
+`boot_checks`, or `status: not_configured` without an intent file. A rerun
+keeps each result it replaces under `superseded`.
+
+## Next steps
+
+- Compare the complete device state before and after:
+  [upgrade comparison runbook](upgrade-runbook.md).
+- Write the recovery checks: [intent verification](intent.md).
+
+## Troubleshooting
+
+- **A port gives FAIL on a device that works.** Every difference counts,
+  including a powered device that restarts with the switch and a cable that
+  was connected or removed during the window. Choose a recovery deadline that
+  covers the time such ports need, and keep the ports unchanged during the
+  window.
+- **ERROR with "Device did not return before the recovery deadline" or a
+  failed session.** Once the device answers, run `apply` again with the same
+  record and a `--recovery-deadline` that is longer than the time since the
+  reboot. It continues the verification of the reboot that already happened.
+  With a deadline that has already passed, the saved result stands. A device
+  without a saved result, as after an interrupted `apply`, is verified within
+  a new deadline from the start of the rerun.
+- **ERROR with "Timed out waiting for RouterBOOT clock checks".** The device
+  clocks did not return within `--max-clock-skew` before the RouterOS
+  recovery deadline. Fix time synchronization and run `apply` again with the
+  same record.
+- **`apply` was interrupted or a device stopped answering while scheduling.**
+  `apply` removes the reboot from every device before the reboot time and
+  prints `Reboot ... canceled on every device`; run `apply` again with the
+  same record to schedule a new one. If the output says `reboot unknown`,
+  check the Scheduler of each device for entries named `nwupgrade` before
+  approving another reboot.
+- **"Another upgrade has a reboot scheduled".** A device still holds a reboot
+  from another record. Finish or cancel that upgrade first.

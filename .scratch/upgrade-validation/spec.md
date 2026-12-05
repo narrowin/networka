@@ -2,6 +2,45 @@
 
 Status: Option 2 implemented and verified using saved nw run results on containerlab
 
+## Port comparison in `nw firmware apply` (5 December 2026)
+
+The operator chose to build the port comparison into `nw firmware apply`,
+because the separate collection with `nw run` and `nw diff` was not used in
+the upgrade of 4 December. This changes the line under Agreed scope that
+keeps upgrade execution separate from the validation design: `apply` now
+judges port state itself. `nw run` with `nw diff` stays as the complete
+comparison without a verdict.
+
+- Before the first reboot and after each reboot `apply` reads
+  `/interface/ethernet/monitor` for every port.
+- `status`, `rate`, `full-duplex`, `sfp-module-present` and the SFP part
+  number and serial must equal the reading from before the first reboot.
+  A difference that remains at the recovery deadline is FAIL and names the
+  port and field. A port the device no longer reports is also FAIL. An
+  empty reply, or a row without name or status, is ERROR.
+- One FAIL makes the group FAIL (ADR 0014). After the recovery deadline a
+  saved result stands; a rerun judges again only with a deadline that has
+  not passed.
+- A FAIL keeps the last reading after the reboot in the record.
+- `sfp-rx-power` and `sfp-tx-power` are saved and not judged. No reading
+  pair across a reboot exists yet for real optics.
+- User page: `docs/routeros-upgrade.md`. Research and options:
+  `upgrade-checks-research.md`. Lab records:
+  `.scratch/port-monitor-20261205/apply-lab/run2/`.
+
+Verified on two CHR switches with a real upgrade from 7.24.7 to 7.25.2:
+FAIL naming `ether3` with one port disabled after the reboot, the same FAIL
+on a rerun after the deadline, then PASS once the port was enabled again.
+The monitor query was also read on three CRS326-24G-2S+ at RouterOS 7.24.7.
+
+Open:
+
+- A port cannot be excluded, so a powered device that restarts with the
+  switch counts as a difference.
+- The comparison across a reboot has not run on a switch with SFP ports.
+- In the lab both CHR switches lost their `mgmt` VRF during the upgrade and
+  SSH stopped listening. The cause is not investigated.
+
 ## Current implementation
 
 The operator selected Option 2 from `structured-diff-options.md`: integrate

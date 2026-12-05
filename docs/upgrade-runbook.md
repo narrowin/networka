@@ -165,8 +165,10 @@ file as `present`, `uploaded` or `replaced`.
 A rerun of `apply` with the same record resumes from a recorded reboot round
 when present. The first `apply` that starts preflight fixes the intent file
 choice, even if preflight fails. Stage a new record to add or change an
-intent file. After a missed recovery deadline, the rerun allows a new deadline
-from its own start. The record keeps each result it replaces under
+intent file. After a missed recovery deadline, the saved result of each
+device stands. A device without a saved result, as after an interrupted
+`apply`, is verified within a new deadline from the start of the rerun. The
+record keeps each result it replaces under
 `superseded`. An interrupted registration may leave a device armed. Check the
 cancellation evidence and reconcile device state before approving another
 reboot.

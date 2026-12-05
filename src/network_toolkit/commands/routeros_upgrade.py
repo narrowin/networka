@@ -248,7 +248,7 @@ class _ApplyDisplay:
                         err=True,
                         color=False,
                     )
-            self._print_recovery_times()
+            self._print_reboots()
             elapsed = _duration(time.monotonic() - self.started)
             typer.echo(
                 f"Firmware apply elapsed {elapsed} · Record {self.record}",
@@ -286,13 +286,30 @@ class _ApplyDisplay:
                 )
                 break
 
-    def _print_recovery_times(self) -> None:
-        rounds = (self.result or {}).get("reboots", {})
+    def _print_reboots(self) -> None:
+        record = self.result or {}
+        for canceled in record.get("canceled_reboots", []):
+            typer.echo(
+                f"Reboot {canceled['job']} canceled on every device",
+                err=True,
+                color=False,
+            )
+        rounds = record.get("reboots", {})
         for phase, label in (("os", "RouterOS"), ("boot", "RouterBOOT")):
             reboot = rounds.get(phase, {})
+            if reboot and reboot["state"] != "armed":
+                typer.echo(f"{label}  reboot {reboot['state']}", err=True, color=False)
             results = reboot.get("recovery", {})
             if not results:
                 continue
+            for name, result in results.items():
+                if result["verdict"] != "pass":
+                    typer.echo(
+                        f"{label}  {name}  {self.addresses[name]}  "
+                        f"{result['verdict'].upper()}  {_one_line(result['error'])}",
+                        err=True,
+                        color=False,
+                    )
             verified = {
                 name: result["evidence"]
                 for name, result in results.items()

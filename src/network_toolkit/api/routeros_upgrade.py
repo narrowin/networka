@@ -6,7 +6,7 @@ import json
 import math
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import suppress
 from contextvars import copy_context
 from dataclasses import dataclass
@@ -25,7 +25,7 @@ from network_toolkit.exceptions import (
     DeviceConnectionError,
     NetworkToolkitError,
 )
-from network_toolkit.intent import load_intent, run_intent
+from network_toolkit.intent import load_intent, resolve_intent, run_intent
 from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
 from network_toolkit.transport.cancellation import cancellable_operation
 from network_toolkit.transport.recovery_logging import (
@@ -51,6 +51,15 @@ CLOCK_CHECK_INTERVAL = 5
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
 # x86 NPKs report i386 while x86 devices report x86_64.
 PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
+PORT_STATE = (
+    "status",
+    "rate",
+    "full-duplex",
+    "sfp-module-present",
+    "sfp-vendor-part-number",
+    "sfp-vendor-serial",
+)
+PORT_RECORDED = ("sfp-rx-power", "sfp-tx-power")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +80,11 @@ class UpgradeError(NetworkToolkitError):
 
 
 class UpgradeMismatchError(UpgradeError):
-    """A device returned an unexpected state."""
+    """A device returned an unexpected state; `evidence` is the reading that shows it."""
+
+    def __init__(self, message: str, evidence: Any = None) -> None:
+        super().__init__(message)
+        self.evidence = evidence
 
 
 def require(condition: object, message: str) -> None:
@@ -146,6 +159,67 @@ def fields(reply: str) -> dict[str, str]:
     return dict(re.findall(r"(?m)^\s*([a-z][\w-]*):\s*([^\r\n]+)", reply))
 
 
+def pending_reboots(session: DeviceSession, own: str) -> list[str]:
+    """Names of enabled reboot entries that another upgrade record scheduled."""
+    rows = ros_json(
+        session, '/system/scheduler/print detail as-value where name~"^nwupgrade"'
+    )
+    if isinstance(rows, dict):
+        rows = [rows]
+    require(rows is None or isinstance(rows, list), "Unexpected Scheduler reply.")
+    return sorted(
+        row["name"]
+        for row in rows or []
+        if row["name"] != own
+        and row.get("disabled") not in (True, "true", "yes")
+        and row.get("next-run")
+    )
+
+
+def read_ports(session: DeviceSession) -> dict[str, dict[str, Any]]:
+    """Read link and SFP module state of every Ethernet port, by port name."""
+    rows = ros_json(session, "/interface/ethernet/monitor [find] once as-value")
+    # RouterOS returns one object, not a list, when the device has a single port.
+    if isinstance(rows, dict):
+        rows = [rows]
+    require(
+        isinstance(rows, list)
+        and rows
+        and all(
+            isinstance(row, dict) and "name" in row and "status" in row for row in rows
+        ),
+        "The Ethernet port reply is empty or incomplete.",
+    )
+    return {
+        row["name"]: {
+            key: row[key] for key in (*PORT_STATE, *PORT_RECORDED) if key in row
+        }
+        for row in rows
+    }
+
+
+def port_changes(
+    before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]
+) -> list[str]:
+    """Name each port whose state differs; optical power is recorded, not judged."""
+
+    def shown(port: dict[str, Any], key: str) -> str:
+        return json.dumps(port[key]) if key in port else "not reported"
+
+    changes = []
+    for name in sorted(before.keys() | after.keys()):
+        if name not in before or name not in after:
+            when = "after" if name in before else "before"
+            changes.append(f"{name} not reported {when} the reboot")
+            continue
+        changes.extend(
+            f"{name} {key} {shown(before[name], key)} -> {shown(after[name], key)}"
+            for key in PORT_STATE
+            if before[name].get(key) != after[name].get(key)
+        )
+    return changes
+
+
 def read_device(session: DeviceSession) -> dict[str, Any]:
     before = time.time()
     uptime = int(session.execute_command(UPTIME).strip()) / NS
@@ -174,6 +248,7 @@ def read_device(session: DeviceSession) -> dict[str, Any]:
         "boot_uncertainty": (after - before) / 2,
         "routerboard": board,
         "packages": ros_json(session, "/system/package/print as-value"),
+        "ports": read_ports(session),
     }
 
 
@@ -271,9 +346,13 @@ def _outcome(action: Callable[[str], Any], name: str) -> dict[str, Any]:
     try:
         return {"verdict": "pass", "evidence": action(name)}
     except UpgradeMismatchError as exc:
-        return {"verdict": "fail", "error": str(exc)}
-    except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
-        return {"verdict": "error", "error": str(exc)}
+        result = {"verdict": "fail", "error": str(exc)}
+        if exc.evidence is not None:
+            result["evidence"] = exc.evidence
+        return result
+    except Exception as exc:
+        # One device's unexpected reply must not discard the other devices' results.
+        return {"verdict": "error", "error": str(exc) or type(exc).__name__}
 
 
 def _report(
@@ -309,10 +388,18 @@ def run_group(
     names: list[str],
     action: Callable[[str], Any],
     *,
+    until: float | None = None,
     progress: Callable[[UpgradeProgress], None] | None = None,
     phase: str = "",
     success_status: str = "pass",
 ) -> dict[str, Any]:
+    """Run the action on every device at once and return each outcome by name.
+
+    With `until`, a device that has not answered by that time gets the verdict
+    error and is no longer waited for, so one stalled session cannot hold up
+    the step that must follow.
+    """
+
     def work(name: str) -> dict[str, Any]:
         _report_device(progress, phase, name, "checking")
         result = _outcome(action, name)
@@ -326,15 +413,31 @@ def run_group(
         )
         return result
 
-    with ThreadPoolExecutor(max_workers=min(8, len(names))) as pool:
-        return dict(zip(names, pool.map(work, names), strict=True))
+    pool = ThreadPoolExecutor(max_workers=len(names))
+    futures = {name: pool.submit(work, name) for name in names}
+    try:
+        wait(
+            futures.values(),
+            timeout=None if until is None else max(0.0, until - time.time()),
+        )
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    results = {}
+    for name, future in futures.items():
+        if future.done() and not future.cancelled():
+            results[name] = future.result()
+        else:
+            results[name] = {"verdict": "error", "error": "No reply before the cutoff."}
+            _report_device(progress, phase, name, "error", results[name]["error"])
+    return results
 
 
 def verdict(results: dict[str, Any]) -> str:
     decisions = {result["verdict"] for result in results.values()}
-    if "error" in decisions:
-        return "error"
-    return "fail" if "fail" in decisions else "pass"
+    # A confirmed failure outranks evidence that cannot decide (ADR 0014).
+    if "fail" in decisions:
+        return "fail"
+    return "error" if "error" in decisions else "pass"
 
 
 def stage(
@@ -569,8 +672,11 @@ def reboot_round(
             return existing
         if existing["state"] == "interrupted":
             cancel_round(client, path, record, existing)
-        msg = "Reboot registration needs reconciliation. See the saved record."
-        raise UpgradeError(msg)
+        if existing["state"] != "canceled":
+            msg = "Reboot registration needs reconciliation. See the saved record."
+            raise UpgradeError(msg)
+        # Every device confirmed the removal, so the round can be scheduled again.
+        record.setdefault("canceled_reboots", []).append(rounds.pop(phase))
     job = f"nwupgrade{record['id']}{phase}"
     require(SCHEDULE.fullmatch(job), "Invalid reboot entry name.")
     require(
@@ -621,6 +727,11 @@ def reboot_round(
                 session.execute_command(count).strip() == "0",
                 "Reboot entry already exists or cannot be counted.",
             )
+            others = pending_reboots(session, job)
+            require(
+                not others,
+                f"Another upgrade has a reboot scheduled: {', '.join(others)}.",
+            )
             require(
                 time.time() < earliest_dispatch - 20,
                 "Reboot registration cutoff passed.",
@@ -659,6 +770,12 @@ def reboot_round(
                 and f"on-event={event}" in reading,
                 "Enabled reboot entry differs from the requested entry.",
             )
+            # Two records arming at once each see the other's entry here and cancel.
+            others = pending_reboots(session, job)
+            require(
+                not others,
+                f"Another upgrade has a reboot scheduled: {', '.join(others)}.",
+            )
             require(
                 time.time() < earliest_dispatch - 10,
                 "Reboot confirmation cutoff passed.",
@@ -666,9 +783,11 @@ def reboot_round(
             return {"confirmed": time.time(), "reply": reading}
 
     try:
+        # Each step stops waiting at its cutoff, so cancellation starts in time.
         round_["registered"] = run_group(
             names,
             register,
+            until=earliest_dispatch - 20,
             progress=progress,
             phase=schedule_phase,
             success_status="checking",
@@ -678,7 +797,11 @@ def reboot_round(
             verdict(round_["registered"]) == "pass", "Could not register every reboot."
         )
         round_["confirmed"] = run_group(
-            names, arm, progress=progress, phase=schedule_phase
+            names,
+            arm,
+            until=earliest_dispatch - 10,
+            progress=progress,
+            phase=schedule_phase,
         )
         require(
             verdict(round_["confirmed"]) == "pass"
@@ -720,7 +843,7 @@ def cancel_round(
         record,
         round_,
         "cancellation",
-        run_group(round_["members"], cancel),
+        run_group(round_["members"], cancel, until=earliest_dispatch),
         f"reboots.{round_['phase']}.cancellation",
     )
     round_["state"] = (
@@ -744,19 +867,47 @@ def recover(
     names = round_["members"]
     if time.time() < target:
         _report(progress, UpgradeProgress(f"{phase}_wait", tuple(names), target=target))
-        time.sleep(max(0, target - time.time()))
-    # A rerun after a missed deadline verifies within a new window.
-    deadline = max(target, time.time()) + timeout
+        try:
+            time.sleep(max(0, target - time.time()))
+        except BaseException:
+            # Interrupted during the countdown: do not leave the reboot scheduled.
+            if time.time() < round_["earliest_dispatch"]:
+                cancel_round(client, path, record, round_)
+            raise
+    # A device that passed keeps its evidence. After the recovery deadline a
+    # saved result stands: a later reading proves nothing about it.
+    deadline = target + timeout
+    saved = round_.get("recovery", {})
+    now = time.time()
+    pending = [
+        name
+        for name in names
+        if name not in saved or (saved[name]["verdict"] != "pass" and now < deadline)
+    ]
+    # A device without a saved result, as after an interrupted recovery, is
+    # verified within a new window from this run's start.
+    deadlines = {
+        name: deadline if name in saved else max(target, now) + timeout
+        for name in pending
+    }
     recovery_phase = f"{phase}_recovery"
     _report(
         progress,
-        UpgradeProgress(recovery_phase, tuple(names), target=target, deadline=deadline),
+        UpgradeProgress(
+            recovery_phase,
+            tuple(names),
+            target=target,
+            deadline=max(deadlines.values(), default=deadline),
+        ),
     )
     fresh_sessions: dict[str, float] = {}
 
     def check_device(name: str) -> dict[str, Any]:
         starting = round_["before"][name]
+        deadline = deadlines[name]
         last = "Device did not return before the recovery deadline."
+        require("ports" in starting, "No port reading from before the reboot.")
+        differing: dict[str, Any] | None = None
         waiting_detail: str | None = None
 
         def show_waiting(detail: str) -> None:
@@ -770,6 +921,7 @@ def recover(
 
         show_waiting("Waiting for SSH")
         while time.time() < deadline:
+            differing = None
             try:
                 with (
                     report_recovery_retries(
@@ -796,6 +948,9 @@ def recover(
                         "checking",
                         f"SSH on fresh boot at {ready - target:+.1f} s",
                     )
+                    session.execute_command(
+                        f'/system/scheduler/remove [find where name="{round_["job"]}"]'
+                    )
                     if state["version"] != record["release"]:
                         msg = f"Running RouterOS is {state['version']}."
                         raise UpgradeMismatchError(msg)
@@ -818,6 +973,12 @@ def recover(
                     ):
                         msg = "The running RouterBOOT version differs from the pending version."
                         raise UpgradeMismatchError(msg)
+                    changes = port_changes(starting["ports"], state["ports"])
+                    if changes:
+                        # Links can return after SSH does: read again until the deadline.
+                        differing = state
+                        msg = f"Port state differs from before the reboot: {'; '.join(changes)}."
+                        raise UpgradeError(msg)
                     state["reconnected"] = time.time()
                     state["log"] = session.execute_command(
                         '/log/print without-paging where message~"installed|rebooted|package|firmware"'
@@ -844,27 +1005,34 @@ def recover(
                 else:
                     show_waiting(last)
                 time.sleep(min(2, max(0, deadline - time.time())))
+        if differing is not None:
+            raise UpgradeMismatchError(last, differing)
         raise UpgradeError(last)
 
-    if "recovery" not in round_ or verdict(round_["recovery"]) != "pass":
+    for name in names:
+        if name not in pending:
+            result = saved[name]
+            if result["verdict"] == "pass":
+                detail = "Using saved verification"
+            else:
+                detail = f"Saved result after the recovery deadline: {result['error']}"
+            _report_device(progress, recovery_phase, name, result["verdict"], detail)
+    if pending:
         results = run_group(
-            names, check_device, progress=progress, phase=recovery_phase
+            pending, check_device, progress=progress, phase=recovery_phase
         )
         for name, ready in fresh_sessions.items():
             results[name].setdefault("evidence", {})["ssh_ready"] = ready
-        replace(
-            record,
-            round_,
-            "recovery",
-            results,
-            f"reboots.{round_['phase']}.recovery",
-        )
-        save(path, record)
-    else:
-        for name in names:
-            _report_device(
-                progress, recovery_phase, name, "pass", "Using saved verification"
+        recovery = round_.setdefault("recovery", {})
+        for name, result in results.items():
+            replace(
+                record,
+                recovery,
+                name,
+                result,
+                f"reboots.{round_['phase']}.recovery.{name}",
             )
+        save(path, record)
     return round_["recovery"]
 
 
@@ -932,6 +1100,8 @@ def apply(
     if intent_file is not None:
         source, contents, intent_digest = intent_file
         checks = load_intent(source, contents=contents.decode("utf-8"))
+        # Reject a check the platform cannot run before any device reboots.
+        resolve_intent(client, checks)
         require(
             {item.device for item in checks} == set(names),
             "Provide recovery checks for each group member.",
@@ -1103,11 +1273,10 @@ def apply(
                 wanted = routerboot[name]["evidence"]["version"]
                 with DeviceSession(name, client.config) as session:
                     stage_routerboot(session, wanted)
-                    return {
-                        "status": "pending",
-                        "version": wanted,
-                        "before": read_device(session),
-                    }
+                    before = read_device(session)
+                    # Ports must still match the reading from before the first reboot.
+                    before["ports"] = record["reboots"]["os"]["before"][name]["ports"]
+                    return {"status": "pending", "version": wanted, "before": before}
 
             routerboot.update(
                 run_group(

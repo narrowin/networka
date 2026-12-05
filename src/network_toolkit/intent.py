@@ -1120,6 +1120,17 @@ def _device_type(client: NetworkaClient, item: IntentItem) -> str:
     return device.device_type
 
 
+def resolve_intent(client: NetworkaClient, intent: list[IntentItem]) -> None:
+    """Raise `IntentError` unless every item can run on its device's platform.
+
+    Reads no device: each device must be in the inventory and its platform must
+    support the item's check, as `run_intent` requires before it collects.
+    """
+    validate_intent(intent)
+    for item in intent:
+        _resolve(item, _device_type(client, item))
+
+
 def run_intent(
     client: NetworkaClient,
     intent: list[IntentItem],

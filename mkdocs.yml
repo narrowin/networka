@@ -18,6 +18,7 @@ nav:
     - Environment variables: environment-variables.md
     - Running commands: running-commands.md
     - Results: results.md
+    - RouterOS upgrade: routeros-upgrade.md
     - Upgrade comparison runbook: upgrade-runbook.md
     - Cumulus Linux upgrade: cumulus-upgrade.md
     - Intent verification: intent.md
