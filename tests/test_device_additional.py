@@ -244,7 +244,7 @@ class TestDeviceSessionAdditional:
 
             session = DeviceSession("test_device1", sample_config)
             session._connected = True
-            session._driver = mock_driver
+            session._transport = mock_driver
 
             session.disconnect()
 

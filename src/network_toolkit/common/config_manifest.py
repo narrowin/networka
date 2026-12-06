@@ -94,7 +94,3 @@ class ConfigManifest:
     def is_file_tracked(self, rel_path: str) -> bool:
         """Check if file is tracked as framework file."""
         return rel_path in self.framework_files
-
-    def remove_file(self, rel_path: str) -> None:
-        """Remove file from tracking."""
-        self.framework_files.pop(rel_path, None)

@@ -166,9 +166,7 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
 
     # Directory paths
-    firmware_dir: str = "/tmp/firmware"
     backup_dir: str = "/tmp/backups"
-    logs_dir: str = "/tmp/logs"
     results_dir: str = "/tmp/results"
 
     # Default connection settings (credentials now come from environment variables)
@@ -195,17 +193,12 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
     retry_delay: int = 5
 
     # File transfer settings
-    transfer_timeout: int = 300
     verify_checksums: bool = True
 
     # Command execution settings
     command_timeout: int = 60
     enable_logging: bool = True
     log_level: str = "WARNING"
-
-    # Backup retention policy
-    backup_retention_days: int = 30
-    max_backups_per_device: int = 10
 
     # Results storage configuration
     store_results: bool = False
@@ -299,7 +292,6 @@ class DeviceOverrides(BaseModel):
     timeout: int | None = None
     transport: str | None = None
     command_timeout: int | None = None
-    transfer_timeout: int | None = None
 
 
 # Device type is intentionally a free-form string at config load time.
@@ -420,18 +412,6 @@ class CommandSequenceGroup(BaseModel):
     match_tags: list[str]
 
 
-class FileOperationConfig(BaseModel):
-    """File operation configuration."""
-
-    local_path: str | None = None
-    remote_path: str | None = None
-    verify_checksum: bool | None = None
-    backup_before_upgrade: bool | None = None
-    remote_files: list[str] | None = None
-    compress: bool | None = None
-    file_pattern: str | None = None
-
-
 class NetworkConfig(BaseModel):
     """Complete Networka configuration."""
 
@@ -439,7 +419,6 @@ class NetworkConfig(BaseModel):
     devices: dict[str, DeviceConfig] | None = None
     device_groups: dict[str, DeviceGroup] | None = None
     command_sequence_groups: dict[str, CommandSequenceGroup] | None = None
-    file_operations: dict[str, FileOperationConfig] | None = None
 
     # Multi-vendor support
     vendor_platforms: dict[str, VendorPlatformConfig] | None = None
@@ -487,15 +466,6 @@ class NetworkConfig(BaseModel):
         return getattr(grp, "_inventory_source_id", None)
 
     # Helper: global sequence source path accessor (non-schema, uses PrivateAttr on CommandSequence)
-    def get_global_sequence_source_path(self, sequence_name: str) -> Path | None:
-        seq = (
-            self.global_command_sequences.get(sequence_name)
-            if self.global_command_sequences
-            else None
-        )
-        if seq is None:
-            return None
-        return getattr(seq, "_source_path", None)
 
     def get_device_connection_params(
         self,
@@ -585,17 +555,6 @@ class NetworkConfig(BaseModel):
 
         device = self.devices[device_name]
         return device.transport_type or self.general.default_transport_type
-
-    def list_command_sequence_groups(self) -> dict[str, CommandSequenceGroup]:
-        """
-        List all available command sequence groups.
-
-        Returns
-        -------
-        dict[str, CommandSequenceGroup]
-            Dictionary of group names to CommandSequenceGroup objects
-        """
-        return self.command_sequence_groups or {}
 
     def resolve_sequence_commands(
         self, sequence_name: str, device_name: str
@@ -1048,7 +1007,6 @@ def create_minimal_config() -> NetworkConfig:
         devices=None,
         device_groups=None,
         command_sequence_groups=None,
-        file_operations=None,
         vendor_platforms=None,
         vendor_sequences=None,
         global_command_sequences=None,
@@ -1097,18 +1055,6 @@ def _auto_export_schemas_if_project() -> None:
     except Exception as e:
         # Don't fail config loading if schema export fails
         logger.debug(f"Failed to auto-export schemas: {e}")
-
-
-def _is_project_config(config_path: Path) -> bool:
-    """Check if this is a project-local config vs global system config."""
-    try:
-        # If config is in current directory tree, consider it project config
-        cwd = Path.cwd()
-        config_path.resolve().relative_to(cwd.resolve())
-        return True
-    except ValueError:
-        # Config is outside current directory tree (likely global)
-        return False
 
 
 def _load_device_defaults(config_dir: Path) -> dict[str, Any]:

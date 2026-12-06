@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -10,6 +11,7 @@ import pytest
 
 from network_toolkit.config import NetworkConfig
 from network_toolkit.device import DeviceSession
+from network_toolkit.device_transfers import calculate_file_checksum
 from network_toolkit.exceptions import (
     DeviceConnectionError,
     DeviceExecutionError,
@@ -96,7 +98,7 @@ class TestConnectionHandling:
         """Test successful disconnection."""
         session = DeviceSession("test_device1", sample_config)
         mock_driver = MagicMock()
-        session._driver = mock_driver
+        session._transport = mock_driver
         session._connected = True
 
         session.disconnect()
@@ -115,7 +117,7 @@ class TestConnectionHandling:
         session = DeviceSession("test_device1", sample_config)
         mock_driver = MagicMock()
         mock_driver.close.side_effect = Exception("Close failed")
-        session._driver = mock_driver
+        session._transport = mock_driver
         session._connected = True
 
         # Should not raise exception, should log
@@ -233,50 +235,6 @@ class TestFileOperations:
         assert "not connected" in str(exc_info.value).lower()
 
 
-class TestFirmwareOperations:
-    """Test firmware operations."""
-
-    def test_upload_firmware_not_connected(self, sample_config: NetworkConfig) -> None:
-        """Test firmware upload when not connected."""
-        session = DeviceSession("test_device1", sample_config)
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            session.upload_firmware_and_reboot(Path("/test/firmware.npk"))
-
-        assert "not connected" in str(exc_info.value).lower()
-
-    def test_downgrade_firmware_not_connected(
-        self, sample_config: NetworkConfig
-    ) -> None:
-        """Test firmware downgrade when not connected."""
-        session = DeviceSession("test_device1", sample_config)
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            session.downgrade_firmware_and_reboot(Path("/test/firmware.npk"))
-
-        assert "not connected" in str(exc_info.value).lower()
-
-    def test_routerboard_upgrade_not_connected(
-        self, sample_config: NetworkConfig
-    ) -> None:
-        """Test RouterBoard upgrade when not connected."""
-        session = DeviceSession("test_device1", sample_config)
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            session.routerboard_upgrade_and_reboot()
-
-        assert "not connected" in str(exc_info.value).lower()
-
-    def test_deploy_config_not_connected(self, sample_config: NetworkConfig) -> None:
-        """Test config deployment when not connected."""
-        session = DeviceSession("test_device1", sample_config)
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            session.deploy_config_with_reset(Path("/test/config.rsc"))
-
-        assert "not connected" in str(exc_info.value).lower()
-
-
 class TestDownloadOperations:
     """Test download operations."""
 
@@ -310,7 +268,7 @@ class TestErrorConditions:
 
         session = DeviceSession("test_device1", sample_config)
         session._connected = True
-        session._driver = mock_driver
+        session._transport = mock_driver
 
         # Should not call open again
         session.connect()
@@ -318,30 +276,22 @@ class TestErrorConditions:
 
 
 class TestHelperMethods:
-    """Test helper methods for coverage."""
+    """Test the checksum helper that upload_file uses."""
 
-    def test_calculate_file_checksum_file_not_found(
-        self, sample_config: NetworkConfig
-    ) -> None:
-        """Test checksum calculation with non-existent file."""
-        session = DeviceSession("test_device1", sample_config)
-
+    def test_calculate_file_checksum_file_not_found(self) -> None:
+        """A missing local file raises FileNotFoundError."""
         with pytest.raises(FileNotFoundError):
-            session._calculate_file_checksum(Path("/nonexistent/file.txt"))
+            calculate_file_checksum(Path("/nonexistent/file.txt"))
 
-    @patch("network_toolkit.device.calculate_file_checksum")
-    @patch("pathlib.Path.exists")
-    def test_calculate_file_checksum_success(
-        self, mock_exists, mock_calc, sample_config: NetworkConfig
-    ) -> None:
-        """Test successful checksum calculation."""
-        mock_exists.return_value = True
-        mock_calc.return_value = "abc123"
+    def test_calculate_file_checksum_success(self, tmp_path: Path) -> None:
+        """The checksum is the SHA-256 of the file content."""
+        local_file = tmp_path / "file.txt"
+        local_file.write_bytes(b"networka")
 
-        session = DeviceSession("test_device1", sample_config)
-        result = session._calculate_file_checksum(Path("/test/file.txt"))
-
-        assert result == "abc123"
+        assert (
+            calculate_file_checksum(local_file)
+            == hashlib.sha256(b"networka").hexdigest()
+        )
 
 
 def test_session_logging_excludes_password(

@@ -532,7 +532,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
     def create_backup(
         self,
         backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
     ) -> BackupResult:
         """Create RouterOS device backup using platform-specific commands.
 
@@ -542,8 +541,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
         ----------
         backup_sequence : list[str]
             List of RouterOS commands to execute for backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup
 
         Returns
         -------
@@ -608,7 +605,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
     def config_backup(
         self,
         backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
     ) -> BackupResult:
         """Create RouterOS configuration backup using platform-specific commands.
 
@@ -619,8 +615,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
         ----------
         backup_sequence : list[str]
             List of RouterOS commands to execute for configuration backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup
 
         Returns
         -------
@@ -677,49 +671,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                 errors=errors,
             )
 
-    def backup(
-        self,
-        backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
-    ) -> BackupResult:
-        """Create comprehensive RouterOS backup using platform-specific commands.
-
-        This operation creates both text and binary backups of the RouterOS device.
-        Includes configuration export, system backup, and additional diagnostic info.
-
-        Parameters
-        ----------
-        backup_sequence : list[str]
-            List of RouterOS commands to execute for comprehensive backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup
-
-        Returns
-        -------
-        BackupResult
-            Structured backup results with text outputs and files to download
-        """
-        if not self.session.is_connected:
-            msg = "Device not connected"
-            raise DeviceConnectionError(msg)
-
-        # Use provided sequence or fall back to comprehensive backup with diagnostics
-        if not backup_sequence:
-            backup_sequence = [
-                "/system/backup/save name=nw-backup",
-                "/export file=nw-export",
-                "/system resource print",
-                "/system identity print",
-                "/system package print",
-            ]
-
-        logger.info(
-            f"Creating comprehensive RouterOS backup on {self.session.device_name}"
-        )
-
-        # Delegate to create_backup which already has the complete implementation
-        return self.create_backup(backup_sequence, download_files)
-
     @classmethod
     def get_supported_file_extensions(cls) -> list[str]:
         """Get list of supported firmware file extensions for RouterOS."""
@@ -735,8 +686,3 @@ class MikroTikRouterOSOperations(PlatformOperations):
         if platform_info is None:
             return "MikroTik RouterOS"
         return platform_info.display_name
-
-    @classmethod
-    def get_device_types(cls) -> list[str]:
-        """Get list of device types supported by this platform."""
-        return ["mikrotik_routeros"]

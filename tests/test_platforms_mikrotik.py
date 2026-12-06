@@ -47,7 +47,6 @@ class TestMikroTikRouterOSOperations:
     def test_platform_metadata(self) -> None:
         """Test platform metadata methods."""
         assert self.platform_ops.get_platform_name() == "MikroTik RouterOS"
-        assert self.platform_ops.get_device_types() == ["mikrotik_routeros"]
         assert self.platform_ops.get_supported_file_extensions() == [".npk"]
 
     def test_firmware_upgrade_success(self) -> None:
@@ -271,16 +270,6 @@ class TestMikroTikRouterOSOperations:
         assert result is True
         # Should have called sleep with the specified delay
         mock_sleep.assert_called_with(5.0)
-
-    def test_operation_support_checking(self) -> None:
-        """Test that all operations are reported as supported."""
-        assert self.platform_ops.is_operation_supported("firmware_upgrade") is True
-        assert self.platform_ops.is_operation_supported("firmware_downgrade") is True
-        assert self.platform_ops.is_operation_supported("bios_upgrade") is True
-        assert self.platform_ops.is_operation_supported("create_backup") is True
-        assert (
-            self.platform_ops.is_operation_supported("nonexistent_operation") is False
-        )
 
 
 PORTS = '[{".id":"*1","bridge":"bridge","interface":"ether1"}]'

@@ -74,7 +74,3 @@ class FileTransferError(NetworkToolkitError):
 
 class DeviceAuthError(DeviceConnectionError):
     """Raised when authentication fails."""
-
-
-class DeviceTimeoutError(NetworkToolkitError):
-    """Raised when device operations timeout."""

@@ -150,7 +150,6 @@ class PlatformOperations(ABC):
     def create_backup(
         self,
         backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
     ) -> BackupResult:
         """Create device backup using platform-specific commands.
 
@@ -158,8 +157,6 @@ class PlatformOperations(ABC):
         ----------
         backup_sequence : list[str]
             List of commands to execute for backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup (deprecated, ignored)
 
         Returns
         -------
@@ -172,7 +169,6 @@ class PlatformOperations(ABC):
     def config_backup(
         self,
         backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
     ) -> BackupResult:
         """Create device configuration backup using platform-specific commands.
 
@@ -183,33 +179,6 @@ class PlatformOperations(ABC):
         ----------
         backup_sequence : list[str]
             List of commands to execute for configuration backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup (deprecated, ignored)
-
-        Returns
-        -------
-        BackupResult
-            Result containing text outputs, files to download, and status
-        """
-        ...
-
-    @abstractmethod
-    def backup(
-        self,
-        backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
-    ) -> BackupResult:
-        """Create comprehensive device backup using platform-specific commands.
-
-        This operation creates both text and binary backups of the device.
-        For full system backup including configuration and system state.
-
-        Parameters
-        ----------
-        backup_sequence : list[str]
-            List of commands to execute for comprehensive backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup (deprecated, ignored)
 
         Returns
         -------
@@ -241,38 +210,6 @@ class PlatformOperations(ABC):
             Platform name (e.g., 'MikroTik RouterOS')
         """
         ...
-
-    @classmethod
-    @abstractmethod
-    def get_device_types(cls) -> list[str]:
-        """Get list of device types supported by this platform.
-
-        Returns
-        -------
-        list[str]
-            List of supported device types
-        """
-        ...
-
-    def is_operation_supported(self, operation: str) -> bool:
-        """Check if an operation is supported by this platform.
-
-        Parameters
-        ----------
-        operation : str
-            Operation name ('firmware_upgrade', 'bios_upgrade', etc.)
-
-        Returns
-        -------
-        bool
-            True if operation is supported
-        """
-        # Default implementation checks if method exists and is not abstract
-        if not hasattr(self, operation):
-            return False
-
-        method = getattr(self, operation)
-        return callable(method) and not getattr(method, "__isabstractmethod__", False)
 
 
 class UnsupportedOperationError(Exception):

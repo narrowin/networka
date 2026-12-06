@@ -262,7 +262,6 @@ class TestCLI:
     ) -> None:
         """Test firmware-downgrade on group."""
         mock_session = MagicMock()
-        mock_session.downgrade_firmware_and_reboot.return_value = True
         mock_session.__enter__ = MagicMock(return_value=mock_session)
         mock_session.__exit__ = MagicMock(return_value=None)
         mock_device_session.return_value = mock_session
@@ -314,7 +313,6 @@ class TestCLI:
     ) -> None:
         """Test bios-upgrade on group."""
         mock_session = MagicMock()
-        mock_session.routerboard_upgrade_and_reboot.return_value = True
         mock_session.__enter__ = MagicMock(return_value=mock_session)
         mock_session.__exit__ = MagicMock(return_value=None)
         mock_device_session.return_value = mock_session

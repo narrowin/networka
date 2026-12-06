@@ -273,7 +273,6 @@ class CiscoIOSOperations(PlatformOperations):
     def create_backup(
         self,
         backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
     ) -> BackupResult:
         """Create Cisco IOS backup using platform-specific commands.
 
@@ -281,8 +280,6 @@ class CiscoIOSOperations(PlatformOperations):
         ----------
         backup_sequence : list[str]
             List of Cisco IOS commands to execute for backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup (deprecated, ignored)
 
         Returns
         -------
@@ -294,12 +291,11 @@ class CiscoIOSOperations(PlatformOperations):
             backup_sequence = ["show running-config"]
 
         logger.info(f"Creating Cisco IOS backup on {self.session.device_name}")
-        return self.config_backup(backup_sequence, download_files)
+        return self.config_backup(backup_sequence)
 
     def config_backup(
         self,
         backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
     ) -> BackupResult:
         """Create Cisco IOS configuration backup using platform-specific commands.
 
@@ -310,8 +306,6 @@ class CiscoIOSOperations(PlatformOperations):
         ----------
         backup_sequence : list[str]
             List of Cisco IOS commands to execute for configuration backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup (deprecated, ignored)
 
         Returns
         -------
@@ -403,42 +397,6 @@ class CiscoIOSOperations(PlatformOperations):
             logger.error(f"Cisco IOS configuration backup failed: {e}")
             raise
 
-    def backup(
-        self,
-        backup_sequence: list[str],
-        download_files: list[dict[str, str]] | None = None,
-    ) -> BackupResult:
-        """Create comprehensive Cisco IOS backup using platform-specific commands.
-
-        This operation creates both configuration and system information backups
-        of the Cisco IOS device. Uses config_backup implementation.
-
-        Parameters
-        ----------
-        backup_sequence : list[str]
-            List of Cisco IOS commands to execute for comprehensive backup
-        download_files : list[dict[str, str]] | None
-            Optional list of files to download after backup (deprecated, ignored)
-
-        Returns
-        -------
-        BackupResult
-            Result containing text outputs, files to download, and status
-        """
-        # Use config_backup with expanded sequence
-        if not backup_sequence:
-            backup_sequence = [
-                "show running-config",
-                "show startup-config",
-                "show version",
-                "show inventory",
-            ]
-
-        logger.info(
-            f"Creating comprehensive Cisco IOS backup on {self.session.device_name}"
-        )
-        return self.config_backup(backup_sequence, download_files)
-
     @classmethod
     def get_supported_file_extensions(cls) -> list[str]:
         """Get list of supported firmware file extensions for Cisco IOS."""
@@ -454,8 +412,3 @@ class CiscoIOSOperations(PlatformOperations):
         if platform_info is None:
             return "Cisco IOS"
         return platform_info.display_name
-
-    @classmethod
-    def get_device_types(cls) -> list[str]:
-        """Get list of device types supported by this platform."""
-        return ["cisco_ios"]

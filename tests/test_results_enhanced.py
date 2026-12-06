@@ -3,7 +3,15 @@
 from pathlib import Path
 from unittest.mock import MagicMock, mock_open, patch
 
+import pytest
+
 from network_toolkit.results_enhanced import ResultsManager
+
+
+@pytest.fixture(autouse=True)
+def _run_in_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep relative results directories out of the repository."""
+    monkeypatch.chdir(tmp_path)
 
 
 class TestResultsManager:

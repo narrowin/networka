@@ -46,22 +46,17 @@ def sample_config_data(temp_dir: Path) -> dict[str, Any]:
     """Sample configuration data for testing."""
     return {
         "general": {
-            "firmware_dir": str(temp_dir / "firmware"),
             "backup_dir": str(temp_dir / "backups"),
-            "logs_dir": str(temp_dir / "logs"),
             "results_dir": str(temp_dir / "results"),
             "transport": "system",
             "port": 22,
             "timeout": 30,
             "connection_retries": 3,
             "retry_delay": 5,
-            "transfer_timeout": 300,
             "verify_checksums": True,
             "command_timeout": 60,
             "enable_logging": True,
             "log_level": "INFO",
-            "backup_retention_days": 30,
-            "max_backups_per_device": 10,
             "store_results": False,
             "results_format": "txt",
             "results_include_timestamp": True,
@@ -117,18 +112,6 @@ def sample_config_data(temp_dir: Path) -> dict[str, Any]:
                 "description": "Core network devices",
                 "members": ["test_device2"],
                 "match_tags": ["core"],
-            },
-        },
-        "file_operations": {
-            "firmware_upload": {
-                "local_path": str(temp_dir / "firmware" / "routeros-7.12.npk"),
-                "remote_path": "/routeros-7.12.npk",
-                "verify_checksum": True,
-                "backup_before_upgrade": True,
-            },
-            "config_backup": {
-                "remote_files": ["/export.rsc", "/system.backup"],
-                "compress": True,
             },
         },
     }
@@ -204,7 +187,7 @@ def mock_device_session(
     """Mock DeviceSession for testing."""
     session = DeviceSession("test_device1", sample_config)
     # Access protected members for testing purposes
-    session._driver = mock_scrapli_driver
+    session._transport = mock_scrapli_driver
     session._connected = True
     return session
 

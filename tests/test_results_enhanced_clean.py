@@ -9,6 +9,12 @@ from network_toolkit.config import GeneralConfig, NetworkConfig
 from network_toolkit.results_enhanced import ResultsManager
 
 
+@pytest.fixture(autouse=True)
+def _run_in_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep relative results directories out of the repository."""
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def mock_config() -> MagicMock:
     """Create a mock NetworkConfig for testing."""

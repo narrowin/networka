@@ -3,9 +3,7 @@
 
 general:
   # Directory paths
-  firmware_dir: "/home/user/mikrotik/routeros_images/"
   backup_dir: "./backups"
-  logs_dir: "./logs"
   results_dir: "./results"
 
   # Connection settings
@@ -19,16 +17,11 @@ general:
   retry_delay: 5
 
   # File transfer settings
-  transfer_timeout: 300
   verify_checksums: true
 
   # Logging
   enable_logging: true
   log_level: "WARNING"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
-
-  # Backup retention
-  backup_retention_days: 30
-  max_backups_per_device: 10
 
   # Results storage
   store_results: false

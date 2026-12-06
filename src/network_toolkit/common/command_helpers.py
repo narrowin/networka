@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -23,27 +23,6 @@ from network_toolkit.exceptions import NetworkToolkitError
 
 if TYPE_CHECKING:
     from network_toolkit.common.table_generator import TableDataProvider, TableGenerator
-
-
-def create_standard_options() -> dict[str, object]:
-    """Create standard CLI options that most commands need."""
-    return {
-        "config_file": Annotated[
-            Path, typer.Option("--config", "-c", help="Configuration file path")
-        ],
-        "output_mode": Annotated[
-            OutputMode | None,
-            typer.Option(
-                "--output-mode",
-                "-o",
-                help="Output decoration mode: default, light, dark, no-color, raw",
-                show_default=False,
-            ),
-        ],
-        "verbose": Annotated[
-            bool, typer.Option("--verbose", "-v", help="Enable verbose logging")
-        ],
-    }
 
 
 class CommandContext:
@@ -142,14 +121,6 @@ class CommandContext:
             self.print_error(f"Unexpected error: {error}")
         raise typer.Exit(1) from None
 
-    def is_raw_mode(self) -> bool:
-        """Check if we're in raw output mode."""
-        return self.mode == OutputMode.RAW
-
-    def should_suppress_colors(self) -> bool:
-        """Check if colors should be suppressed."""
-        return self.mode in [OutputMode.RAW, OutputMode.NO_COLOR]
-
     def print_operation_header(
         self, operation: str, target: str, target_type: str = "device"
     ) -> None:
@@ -168,20 +139,6 @@ class CommandContext:
                 formatted_msg, StyleName.BOLD
             )
             self.output_manager.print_text(formatted_msg)
-
-    def print_operation_complete(self, operation: str, success: bool = True) -> None:
-        """Print operation completion status with consistent formatting."""
-        if success:
-            if self.mode == OutputMode.RAW:
-                self.output_manager.print_info("status=completed")
-            else:
-                # Use semantic success method
-                self.output_manager.print_success(f"{operation} completed successfully")
-        elif self.mode == OutputMode.RAW:
-            self.output_manager.print_info("status=failed")
-        else:
-            # Use semantic error method
-            self.output_manager.print_error(f"{operation} failed")
 
     def print_detail_line(self, label: str, value: str) -> None:
         """Print a detail line with consistent formatting."""

@@ -253,23 +253,6 @@ class TestMikroTikBackupIntegration:
         assert len(result.text_outputs) == 3
         assert result.success is True
 
-    def test_mikrotik_backup_delegation(self) -> None:
-        """Verify MikroTik backup() delegates to create_backup()."""
-        mock_session = MagicMock()
-        mock_session.is_connected = True
-        mock_session.device_name = "mikrotik-router"
-        mock_session.execute_command.return_value = "OK"
-
-        ops = MikroTikRouterOSOperations(mock_session)
-
-        # backup() should use default comprehensive sequence
-        result = ops.backup(backup_sequence=[])
-
-        # Should include default comprehensive commands
-        assert result.success is True
-        assert len(result.text_outputs) >= 3  # Multiple diagnostic commands
-        assert len(result.files_to_download) == 2  # .backup and .rsc
-
 
 class TestBackupCommandIntegration:
     """Integration tests for backup command processing BackupResult."""

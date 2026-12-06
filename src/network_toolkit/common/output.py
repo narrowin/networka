@@ -63,25 +63,6 @@ class OutputManager:
         """Get the styling for this output manager's console."""
         return self._style_manager
 
-    def print_device_info(self, device: str, message: str) -> None:
-        """Print device-related information."""
-        if self.mode == OutputMode.JSON:
-            sys.stdout.write(
-                json.dumps(
-                    {
-                        "type": "info",
-                        "device": device,
-                        "message": message,
-                    }
-                )
-                + "\n"
-            )
-        elif self.mode == OutputMode.RAW:
-            sys.stdout.write(f"device={device} {message}\n")
-        else:
-            style = self._style_manager.get_style(self._style_name.DEVICE) or ""
-            self._console.print(Text.assemble((device, style), f": {message}"))
-
     def print_command_output(self, device: str, command: str, output: str) -> None:
         """Print command output with appropriate formatting."""
         if self.mode == OutputMode.JSON:

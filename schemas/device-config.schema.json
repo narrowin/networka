@@ -328,133 +328,17 @@
           ],
           "default": null,
           "title": "Command Timeout"
-        },
-        "transfer_timeout": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Transfer Timeout"
         }
       },
       "title": "DeviceOverrides",
       "type": "object"
     },
-    "FileOperationConfig": {
-      "description": "File operation configuration.",
-      "properties": {
-        "local_path": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Local Path"
-        },
-        "remote_path": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Remote Path"
-        },
-        "verify_checksum": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Verify Checksum"
-        },
-        "backup_before_upgrade": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Backup Before Upgrade"
-        },
-        "remote_files": {
-          "anyOf": [
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Remote Files"
-        },
-        "compress": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Compress"
-        },
-        "file_pattern": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "File Pattern"
-        }
-      },
-      "title": "FileOperationConfig",
-      "type": "object"
-    },
     "GeneralConfig": {
       "description": "General configuration settings.",
       "properties": {
-        "firmware_dir": {
-          "default": "/tmp/firmware",
-          "title": "Firmware Dir",
-          "type": "string"
-        },
         "backup_dir": {
           "default": "/tmp/backups",
           "title": "Backup Dir",
-          "type": "string"
-        },
-        "logs_dir": {
-          "default": "/tmp/logs",
-          "title": "Logs Dir",
           "type": "string"
         },
         "results_dir": {
@@ -516,11 +400,6 @@
           "title": "Retry Delay",
           "type": "integer"
         },
-        "transfer_timeout": {
-          "default": 300,
-          "title": "Transfer Timeout",
-          "type": "integer"
-        },
         "verify_checksums": {
           "default": true,
           "title": "Verify Checksums",
@@ -540,16 +419,6 @@
           "default": "WARNING",
           "title": "Log Level",
           "type": "string"
-        },
-        "backup_retention_days": {
-          "default": 30,
-          "title": "Backup Retention Days",
-          "type": "integer"
-        },
-        "max_backups_per_device": {
-          "default": 10,
-          "title": "Max Backups Per Device",
-          "type": "integer"
         },
         "store_results": {
           "default": false,

@@ -1,6 +1,5 @@
 """Tests for platform abstraction layer."""
 
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,7 +10,6 @@ from network_toolkit.platforms import (
     get_supported_platforms,
     is_platform_supported,
 )
-from network_toolkit.platforms.base import PlatformOperations
 
 
 class TestPlatformFactory:
@@ -50,7 +48,6 @@ class TestPlatformFactory:
 
         # Verify it's the correct platform
         assert platform_ops.get_platform_name() == "MikroTik RouterOS"
-        assert "mikrotik_routeros" in platform_ops.get_device_types()
         assert ".npk" in platform_ops.get_supported_file_extensions()
 
     def test_get_platform_operations_cisco_ios(self) -> None:
@@ -69,7 +66,6 @@ class TestPlatformFactory:
 
         # Verify it's the correct platform
         assert platform_ops.get_platform_name() == "Cisco IOS"
-        assert "cisco_ios" in platform_ops.get_device_types()
 
     def test_get_platform_operations_cisco_iosxe(self) -> None:
         """Test getting Cisco IOS-XE platform operations."""
@@ -87,7 +83,6 @@ class TestPlatformFactory:
 
         # Verify it's the correct platform
         assert platform_ops.get_platform_name() == "Cisco IOS-XE"
-        assert "cisco_iosxe" in platform_ops.get_device_types()
 
     def test_get_platform_operations_unsupported(self) -> None:
         """Test getting operations for unsupported platform."""
@@ -121,57 +116,6 @@ class TestPlatformFactory:
             get_platform_operations(mock_session)
 
         assert "Device 'nonexistent_device' not found" in str(exc_info.value)
-
-
-class TestPlatformOperationsBase:
-    """Test base platform operations interface."""
-
-    def test_is_operation_supported(self) -> None:
-        """Test operation support checking."""
-
-        # Create a test implementation
-        class TestPlatformOps(PlatformOperations):
-            def firmware_upgrade(self, *args: Any, **kwargs: Any) -> bool:
-                return True
-
-            def firmware_downgrade(self, *args: Any, **kwargs: Any) -> bool:
-                return True
-
-            def bios_upgrade(self, *args: Any, **kwargs: Any) -> bool:
-                return True
-
-            def create_backup(self, *args: Any, **kwargs: Any) -> bool:
-                return True
-
-            def config_backup(self, *args: Any, **kwargs: Any) -> bool:
-                return True
-
-            def backup(self, *args: Any, **kwargs: Any) -> bool:
-                return True
-
-            @classmethod
-            def get_supported_file_extensions(cls) -> list[str]:
-                return [".test"]
-
-            @classmethod
-            def get_platform_name(cls) -> str:
-                return "Test Platform"
-
-            @classmethod
-            def get_device_types(cls) -> list[str]:
-                return ["test_platform"]
-
-        mock_session = MagicMock()
-        ops = TestPlatformOps(mock_session)
-
-        # These operations should be supported
-        assert ops.is_operation_supported("firmware_upgrade") is True
-        assert ops.is_operation_supported("firmware_downgrade") is True
-        assert ops.is_operation_supported("bios_upgrade") is True
-        assert ops.is_operation_supported("create_backup") is True
-
-        # Non-existent operation should not be supported
-        assert ops.is_operation_supported("nonexistent_operation") is False
 
 
 class TestUnsupportedOperationError:

@@ -109,10 +109,6 @@ include = [
     "README.md",
     "LICENSE*",
     "docs/**",
-    # Shell completion helpers and example defaults (useful for users)
-    "bash_completion_nw.sh",
-    "zsh_completion_nw.zsh",
-    "default_configs/**",
 ]
 
 [tool.ruff]
@@ -123,7 +119,6 @@ include = [
     "tests/**/*.py",
 ]
 exclude = [
-    "attic",
     ".scratch",
 ]
 

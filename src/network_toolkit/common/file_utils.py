@@ -117,16 +117,3 @@ def get_framework_file_warning() -> str:
 # Use 'nw config update' to get the latest framework sequences.
 
 """
-
-
-def is_framework_file(path: Path, config_root: Path) -> bool:
-    """Check if file is a framework-managed file.
-
-    Args:
-        path: Absolute path to file
-        config_root: Root of config directory
-
-    Returns:
-        True if framework file
-    """
-    return classify_file(path, config_root) == FileType.FRAMEWORK

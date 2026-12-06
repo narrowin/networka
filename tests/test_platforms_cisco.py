@@ -24,9 +24,6 @@ class TestCiscoIOSOperations:
     def test_platform_metadata(self) -> None:
         """Test platform metadata methods."""
         assert self.platform_ops.get_platform_name() == "Cisco IOS"
-        assert self.platform_ops.get_device_types() == [
-            "cisco_ios"
-        ]  # Fixed to only include cisco_ios
         supported_exts = self.platform_ops.get_supported_file_extensions()
         assert ".bin" in supported_exts
         assert ".tar" in supported_exts
@@ -81,17 +78,6 @@ class TestCiscoIOSOperations:
             for call in self.mock_session.execute_command.call_args_list
         )
 
-    def test_operation_support_checking(self) -> None:
-        """Test that operations are reported as supported."""
-        # Since these are now actual implementations, they should be supported
-        assert self.platform_ops.is_operation_supported("firmware_upgrade") is True
-        assert self.platform_ops.is_operation_supported("firmware_downgrade") is True
-        assert self.platform_ops.is_operation_supported("bios_upgrade") is True
-        assert self.platform_ops.is_operation_supported("create_backup") is True
-        assert (
-            self.platform_ops.is_operation_supported("nonexistent_operation") is False
-        )
-
 
 class TestCiscoIOSXEOperations:
     """Test Cisco IOS-XE platform operations."""
@@ -106,7 +92,6 @@ class TestCiscoIOSXEOperations:
     def test_platform_metadata(self) -> None:
         """Test platform metadata methods."""
         assert self.platform_ops.get_platform_name() == "Cisco IOS-XE"
-        assert self.platform_ops.get_device_types() == ["cisco_iosxe"]
         supported_exts = self.platform_ops.get_supported_file_extensions()
         assert ".bin" in supported_exts
         assert ".pkg" in supported_exts
@@ -159,15 +144,4 @@ class TestCiscoIOSXEOperations:
         assert any(
             call[0][0] == "show running-config"
             for call in self.mock_session.execute_command.call_args_list
-        )
-
-    def test_operation_support_checking(self) -> None:
-        """Test that operations are reported as supported."""
-        # Since these are now actual implementations, they should be supported
-        assert self.platform_ops.is_operation_supported("firmware_upgrade") is True
-        assert self.platform_ops.is_operation_supported("firmware_downgrade") is True
-        assert self.platform_ops.is_operation_supported("bios_upgrade") is True
-        assert self.platform_ops.is_operation_supported("create_backup") is True
-        assert (
-            self.platform_ops.is_operation_supported("nonexistent_operation") is False
         )

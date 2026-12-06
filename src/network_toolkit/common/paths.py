@@ -60,15 +60,6 @@ def default_config_root() -> Path:
     return home / f".{APP_NAME}"
 
 
-def default_app_root() -> Path:
-    """Return the user-level app root directory for networka.
-
-    This is the same as default_config_root() but provided for clarity.
-    Contains both config/ subdirectory and .env file.
-    """
-    return default_config_root()
-
-
 def default_modular_config_dir() -> Path:
     """Return the directory that contains the modular config files.
 

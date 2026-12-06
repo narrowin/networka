@@ -105,15 +105,6 @@ tasks:
       - htmlcov/**
       - .coverage
 
-  test:fast:
-    desc: Run tests in parallel (no coverage)
-    cmds:
-      - echo "Running tests in parallel..."
-      - uv run --locked pytest -n auto
-    sources:
-      - src/**/*.py
-      - tests/**/*.py
-
   security:
     desc: Run security checks
     cmds:

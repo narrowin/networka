@@ -15,7 +15,6 @@ from network_toolkit.config import (
     DeviceConfig,
     DeviceGroup,
     DeviceOverrides,
-    FileOperationConfig,
     GeneralConfig,
     GroupCredentials,
     NetworkConfig,
@@ -39,7 +38,6 @@ class TestGeneralConfig:
 
         try:
             config = GeneralConfig()
-            assert config.firmware_dir == "/tmp/firmware"
             assert config.backup_dir == "/tmp/backups"
             assert config.default_user == "admin"
             assert config.default_password == "admin"
@@ -48,13 +46,10 @@ class TestGeneralConfig:
             assert config.timeout == 30
             assert config.connection_retries == 3
             assert config.retry_delay == 5
-            assert config.transfer_timeout == 300
             assert config.verify_checksums is True
             assert config.command_timeout == 60
             assert config.enable_logging is True
             assert config.log_level == "WARNING"
-            assert config.backup_retention_days == 30
-            assert config.max_backups_per_device == 10
             assert config.store_results is False
             assert config.results_format == "txt"
             assert config.results_include_timestamp is True
@@ -112,7 +107,6 @@ class TestDeviceOverrides:
         assert overrides.timeout is None
         assert overrides.transport is None
         assert overrides.command_timeout is None
-        assert overrides.transfer_timeout is None
 
     def test_override_values(self) -> None:
         """Test setting override values."""
@@ -123,7 +117,6 @@ class TestDeviceOverrides:
             timeout=60,
             transport="telnet",
             command_timeout=120,
-            transfer_timeout=600,
         )
         assert overrides.user == "testuser"
         assert overrides.password == "testpass"
@@ -131,7 +124,6 @@ class TestDeviceOverrides:
         assert overrides.timeout == 60
         assert overrides.transport == "telnet"
         assert overrides.command_timeout == 120
-        assert overrides.transfer_timeout == 600
 
 
 class TestDeviceConfig:
@@ -214,40 +206,6 @@ class TestDeviceGroup:
         assert group.match_tags == ["switch"]
 
 
-class TestFileOperationConfig:
-    """Test FileOperationConfig model."""
-
-    def test_empty_file_operation(self) -> None:
-        """Test empty file operation config."""
-        config = FileOperationConfig()
-        assert config.local_path is None
-        assert config.remote_path is None
-        assert config.verify_checksum is None
-        assert config.backup_before_upgrade is None
-        assert config.remote_files is None
-        assert config.compress is None
-        assert config.file_pattern is None
-
-    def test_full_file_operation(self) -> None:
-        """Test full file operation config."""
-        config = FileOperationConfig(
-            local_path="/local/file.txt",
-            remote_path="/remote/file.txt",
-            verify_checksum=True,
-            backup_before_upgrade=True,
-            remote_files=["file1.txt", "file2.txt"],
-            compress=True,
-            file_pattern="*.txt",
-        )
-        assert config.local_path == "/local/file.txt"
-        assert config.remote_path == "/remote/file.txt"
-        assert config.verify_checksum is True
-        assert config.backup_before_upgrade is True
-        assert config.remote_files == ["file1.txt", "file2.txt"]
-        assert config.compress is True
-        assert config.file_pattern == "*.txt"
-
-
 class TestNetworkConfig:
     """Test NetworkConfig model and methods."""
 
@@ -257,7 +215,6 @@ class TestNetworkConfig:
         assert isinstance(config.general, GeneralConfig)
         assert config.devices is None
         assert config.device_groups is None
-        assert config.file_operations is None
 
     def test_get_device_connection_params_nonexistent_device(self) -> None:
         """Test getting connection params for nonexistent device."""
@@ -542,7 +499,6 @@ class TestDeviceOverridesExtended:
             timeout=120,
             transport="telnet",
             command_timeout=90,
-            transfer_timeout=600,
         )
         assert overrides.user == "test_user"
         assert overrides.password == "test_pass"
@@ -550,7 +506,6 @@ class TestDeviceOverridesExtended:
         assert overrides.timeout == 120
         assert overrides.transport == "telnet"
         assert overrides.command_timeout == 90
-        assert overrides.transfer_timeout == 600
 
 
 class TestDeviceGroupExtended:
@@ -790,7 +745,6 @@ class TestNetworkConfigValidation:
                 "default_user": "admin",
                 "default_password": "admin",
                 "verify_checksums": False,
-                "transfer_timeout": 600,
             },
             "devices": {
                 "test_device": {
@@ -798,27 +752,11 @@ class TestNetworkConfigValidation:
                     "device_type": "mikrotik_routeros",
                 }
             },
-            "file_operations": {
-                "firmware_upload": {
-                    "local_path": "/local/firmware",
-                    "remote_path": "/remote/firmware",
-                    "verify_checksum": True,
-                    "backup_before_upgrade": True,
-                }
-            },
         }
         config_file.write_text(yaml.safe_dump(config_data))
 
         config = load_config(config_file)
         assert config.general.verify_checksums is False
-        assert config.general.transfer_timeout == 600
-        if config.file_operations:
-            assert "firmware_upload" in config.file_operations
-            file_op = config.file_operations["firmware_upload"]
-            assert file_op.local_path == "/local/firmware"
-            assert file_op.remote_path == "/remote/firmware"
-            assert file_op.verify_checksum is True
-            assert file_op.backup_before_upgrade is True
 
 
 class TestModularConfigLoading:

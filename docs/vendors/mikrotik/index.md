@@ -116,7 +116,7 @@ nw backup config router1 --download --delete-remote
 
 ## Notes and tips
 
-- Set `general.firmware_dir` and `general.backup_dir` in `config/config.yml`.
+- Set `general.backup_dir` in `config/config.yml`.
 - Transport: SSH is recommended; interactive confirmations are handled by Networka.
 - Results and logs can be stored under `results/` and `logs/` if enabled.
 - To check vendor operation support across platforms, run:

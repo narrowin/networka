@@ -33,7 +33,7 @@ class TestFileUpload(unittest.TestCase):
 
         self.device_session = DeviceSession("test_device", self.mock_config)
         self.device_session._connected = True
-        self.device_session._driver = MagicMock()
+        self.device_session._transport = MagicMock()
 
     def test_upload_file_not_connected(self):
         """Test upload_file raises error when not connected."""
@@ -255,7 +255,7 @@ class TestFileUploadIntegration(unittest.TestCase):
 
         session = DeviceSession("test_device", mock_config)
         session._connected = True
-        session._driver = MagicMock()
+        session._transport = MagicMock()
 
         # Create a temporary file
         with tempfile.NamedTemporaryFile(

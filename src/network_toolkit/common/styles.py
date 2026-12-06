@@ -186,8 +186,3 @@ class StyleManager:
             return message
         else:
             return f"[{style_name.value}]{message}[/{style_name.value}]"
-
-
-def create_style_manager(mode: OutputMode) -> StyleManager:
-    """Create a style manager for the given output mode."""
-    return StyleManager(mode)

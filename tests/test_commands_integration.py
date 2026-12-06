@@ -130,7 +130,6 @@ class TestCommandContextIntegration:
             diff,
             download,
             firmware,
-            routerboard_upgrade,
             run,
             upload,
         )
@@ -143,7 +142,6 @@ class TestCommandContextIntegration:
             upload,
             download,
             firmware,
-            routerboard_upgrade,
             run,
         ]:
             source = inspect.getsource(module)

@@ -17,18 +17,6 @@ class CommandResult:
     failed: bool = False
 
 
-@dataclass(frozen=True)
-class ConnectionState:
-    """Connection state information."""
-
-    connected: bool
-    transport_type: str
-    device_name: str
-    host: str
-    port: int
-    last_activity: float | None = None
-
-
 @runtime_checkable
 class Transport(Protocol):
     """Minimal sync transport contract."""

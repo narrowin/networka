@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import logging
 from pathlib import Path
 from typing import Annotated, Any
@@ -41,8 +40,6 @@ from network_toolkit.commands.upload import register as register_upload
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.logging import setup_logging
 from network_toolkit.common.output import get_output_manager
-from network_toolkit.config import NetworkConfig
-from network_toolkit.device import DeviceSession as _DeviceSession
 from network_toolkit.runtime import set_runtime_settings
 
 
@@ -136,85 +133,6 @@ def main(
         raise typer.Exit()
 
 
-# Expose DeviceSession symbol for tests to patch (`network_toolkit.cli.DeviceSession`)
-DeviceSession = _DeviceSession
-
-
-def _handle_file_downloads(
-    session: _DeviceSession,
-    config: NetworkConfig,
-    device_name: str,
-    download_files: list[dict[str, Any]],
-) -> dict[str, str]:
-    """Handle file downloads from a device session using centralized output.
-
-    Returns:
-        Dict mapping remote_file names to download status messages.
-    """
-    # Create a context for centralized output
-    from network_toolkit.common import command_helpers
-
-    ctx = command_helpers.CommandContext()
-
-    results: dict[str, str] = {}
-
-    def replace_placeholders(text: str) -> str:
-        now = dt.datetime.now(dt.UTC)
-        return (
-            text.replace("{date}", now.strftime("%Y%m%d"))
-            .replace("{time}", now.strftime("%H%M%S"))
-            .replace("{datetime}", now.strftime("%Y%m%d_%H%M%S"))
-            .replace("{device}", device_name)
-        )
-
-    def to_bool(val: Any) -> bool:
-        if isinstance(val, bool):
-            return val
-        if isinstance(val, str):
-            return val.lower() in ("true", "yes", "1", "on")
-        return bool(val)
-
-    default_dir = getattr(getattr(config, "general", object()), "backup_dir", ".")
-
-    for item in download_files:
-        remote_raw = item.get("remote_file", "")  # could be empty per tests
-        remote_file = str(remote_raw)
-
-        local_path_val = item.get("local_path", default_dir)
-        local_path_str = str(local_path_val)
-        local_filename_val = item.get("local_filename", remote_file)
-        local_filename_str = str(local_filename_val)
-        delete_remote = to_bool(item.get("delete_remote", False))
-
-        # Placeholder replacement
-        local_dir = Path(replace_placeholders(local_path_str))
-        filename = replace_placeholders(local_filename_str)
-        destination = local_dir / filename
-
-        # Use centralized output system
-        ctx.output_manager.print_downloading(device_name, remote_file)
-
-        try:
-            success = session.download_file(  # type: ignore[attr-defined]
-                remote_filename=remote_file,
-                local_path=destination,
-                delete_remote=delete_remote,
-            )
-            if success:
-                ctx.output_manager.print_success(
-                    f"Downloaded {remote_file} to {destination}"
-                )
-                results[remote_file] = f"Downloaded to {destination}"
-            else:
-                ctx.output_manager.print_error(f"Failed to download {remote_file}")
-                results[remote_file] = "Download failed"
-        except Exception as e:  # DeviceExecutionError or unexpected
-            ctx.output_manager.print_error(f"Error downloading {remote_file}: {e}")
-            results[remote_file] = f"Download error: {e}"
-
-    return results
-
-
 # Register all commands with the Typer app
 register_info(app)
 register_list(app)
@@ -240,8 +158,6 @@ cli = _get_click_command(app)
 
 
 __all__ = [
-    "DeviceSession",
-    "_handle_file_downloads",
     "app",
     "cli",
     "console",

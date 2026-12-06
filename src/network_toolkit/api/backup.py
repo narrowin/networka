@@ -170,7 +170,6 @@ def _perform_device_backup(
             # Create backup
             backup_op_result = platform_ops.create_backup(
                 backup_sequence=seq_cmds,
-                download_files=None,
             )
 
             if not backup_op_result.success:
