@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from network_toolkit.common.filename_utils import normalize_command_output_filename
+from network_toolkit.common.interactive_confirmation import ConfirmationPattern
 from network_toolkit.exceptions import DeviceConnectionError, DeviceExecutionError
 from network_toolkit.platforms.base import (
     BackupResult,
@@ -21,6 +22,11 @@ if TYPE_CHECKING:
     pass
 
 logger = logging.getLogger(__name__)
+
+# "reload" asks once; Enter confirms and the device closes the session.
+CISCO_RELOAD = ConfirmationPattern(
+    prompt="Proceed with reload? [confirm]", response="", is_reboot_operation=True
+)
 
 
 class CiscoIOSOperations(PlatformOperations):
@@ -71,7 +77,7 @@ class CiscoIOSOperations(PlatformOperations):
         bool
             True if upgrade was initiated successfully
         """
-        if not self.session._connected:
+        if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
 
@@ -176,27 +182,15 @@ class CiscoIOSOperations(PlatformOperations):
 
             try:
                 logger.info("Sending reload command...")
-                response = self.session._transport.send_interactive(  # type: ignore[union-attr]
-                    interact_events=[
-                        (
-                            "reload",
-                            "Proceed with reload? [confirm]",
-                            True,
-                        ),
-                        (
-                            "",  # Just press enter to confirm
-                            "",
-                            False,
-                        ),
-                    ],
-                    timeout_ops=confirmation_timeout,
-                    expect_disconnect=True,
+                response = self.session.reboot(
+                    command="reload",
+                    pattern=CISCO_RELOAD,
+                    timeout=confirmation_timeout,
+                    description="reload",
                 )
 
                 logger.info(f"Reload command executed: {response}")
                 logger.warning("🚨 CISCO IOS DEVICE RELOADING WITH NEW FIRMWARE!")
-
-                self.session._connected = False
                 return True
 
             except Exception as e:
@@ -214,7 +208,6 @@ class CiscoIOSOperations(PlatformOperations):
                 ):
                     logger.info(f"Device disconnected during reload (expected): {e}")
                     logger.warning("🚨 CISCO IOS DEVICE RELOADING WITH NEW FIRMWARE!")
-                    self.session._connected = False
                     return True
                 else:
                     logger.error(f"Unexpected error during reload: {e}")

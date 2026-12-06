@@ -39,8 +39,7 @@ class TestMikroTikRouterOSOperations:
         """Set up test fixtures."""
         self.mock_session = MagicMock()
         self.mock_session.device_name = "test_router"
-        self.mock_session._connected = True
-        self.mock_session._transport = MagicMock()
+        self.mock_session.is_connected = True
 
         self.platform_ops = MikroTikRouterOSOperations(self.mock_session)
 
@@ -63,15 +62,14 @@ class TestMikroTikRouterOSOperations:
         self.mock_session.execute_command.return_value = "package list output"
 
         # Mock successful reboot
-        self.mock_session._transport.send_interactive.return_value = "reboot response"
+        self.mock_session.reboot.return_value = "reboot response"
 
         # Test firmware upgrade
         result = self.platform_ops.firmware_upgrade(mock_firmware_path)
 
         assert result is True
         self.mock_session.upload_file.assert_called_once()
-        self.mock_session._transport.send_interactive.assert_called_once()
-        assert self.mock_session._connected is False  # Should disconnect after reboot
+        self.mock_session.reboot.assert_called_once()
 
     def test_firmware_upgrade_invalid_extension(self) -> None:
         """Test firmware upgrade with invalid file extension."""
@@ -101,7 +99,7 @@ class TestMikroTikRouterOSOperations:
 
     def test_firmware_upgrade_not_connected(self) -> None:
         """Test firmware upgrade when device not connected."""
-        self.mock_session._connected = False
+        self.mock_session.is_connected = False
         mock_firmware_path = MagicMock(spec=Path)
 
         # Should raise DeviceConnectionError
@@ -141,17 +139,14 @@ class TestMikroTikRouterOSOperations:
         self.mock_session.execute_command.return_value = "package list output"
 
         # Mock successful downgrade
-        self.mock_session._transport.send_interactive.return_value = (
-            "downgrade response"
-        )
+        self.mock_session.reboot.return_value = "downgrade response"
 
         # Test firmware downgrade
         result = self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         assert result is True
         self.mock_session.upload_file.assert_called_once()
-        self.mock_session._transport.send_interactive.assert_called_once()
-        assert self.mock_session._connected is False  # Should disconnect after reboot
+        self.mock_session.reboot.assert_called_once()
 
     def test_bios_upgrade_success(self) -> None:
         """Test successful BIOS/RouterBOARD upgrade."""
@@ -159,21 +154,19 @@ class TestMikroTikRouterOSOperations:
         self.mock_session.execute_command.return_value = "routerboard status"
 
         # Mock successful upgrade and reboot
-        self.mock_session._transport.send_interactive.side_effect = [
-            "upgrade response",  # RouterBOARD upgrade
-            "reboot response",  # Reboot
-        ]
+        self.mock_session.send_prompted.return_value = "upgrade response"
+        self.mock_session.reboot.return_value = "reboot response"
 
         # Test BIOS upgrade
         result = self.platform_ops.bios_upgrade()
 
         assert result is True
-        assert self.mock_session._transport.send_interactive.call_count == 2
-        assert self.mock_session._connected is False  # Should disconnect after reboot
+        self.mock_session.send_prompted.assert_called_once()
+        self.mock_session.reboot.assert_called_once()
 
     def test_bios_upgrade_not_connected(self) -> None:
         """Test BIOS upgrade when device not connected."""
-        self.mock_session._connected = False
+        self.mock_session.is_connected = False
 
         # Should raise DeviceConnectionError
         with pytest.raises(DeviceConnectionError) as exc_info:
@@ -259,7 +252,7 @@ class TestMikroTikRouterOSOperations:
 
         # Mock successful upload and reboot
         self.mock_session.upload_file.return_value = True
-        self.mock_session._transport.send_interactive.return_value = "reboot response"
+        self.mock_session.reboot.return_value = "reboot response"
 
         # Test firmware upgrade with custom delay
         result = self.platform_ops.firmware_upgrade(

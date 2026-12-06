@@ -18,7 +18,7 @@ class TestCiscoIOSOperations:
         """Set up test fixtures."""
         self.mock_session = MagicMock()
         self.mock_session.device_name = "test_switch"
-        self.mock_session._connected = False  # Expect disconnected for tests
+        self.mock_session.is_connected = False  # Expect disconnected for tests
         self.platform_ops = CiscoIOSOperations(self.mock_session)
 
     def test_platform_metadata(self) -> None:
@@ -86,7 +86,7 @@ class TestCiscoIOSXEOperations:
         """Set up test fixtures."""
         self.mock_session = MagicMock()
         self.mock_session.device_name = "test_switch"
-        self.mock_session._connected = False  # Expect disconnected for tests
+        self.mock_session.is_connected = False  # Expect disconnected for tests
         self.platform_ops = CiscoIOSXEOperations(self.mock_session)
 
     def test_platform_metadata(self) -> None:

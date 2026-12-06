@@ -36,6 +36,8 @@ Persistent session manager for network device connections.
         - connect
         - disconnect
         - execute_command
+        - send_prompted
+        - reboot
         - upload_file
         - download_file
 

@@ -116,6 +116,8 @@ except ValueError as e:
 
 `execute_command` raises `DeviceExecutionError` when the device rejects a command, and the message includes the device's reply. On RouterOS, replies that start with `syntax error`, `bad command name`, `expected end of command`, `input does not match any value`, `failure:` or `no such item` count as rejected. A connection failure raises `DeviceConnectionError` with the reason, and a rejected login raises its subclass `DeviceAuthError`.
 
+`send_prompted(command, pattern)` sends a command that asks one confirmation question and answers it with the reply in the `ConfirmationPattern` from `network_toolkit.common.interactive_confirmation`. `reboot(command, pattern)` does the same for a command that restarts the device, then closes the session whether or not the command succeeded, so `is_connected` is `False` and a later `connect()` opens a new SSH connection.
+
 `client.run()` does not raise for device failures. It reports them in `DeviceCommandResult.error` or `DeviceSequenceResult.error`, with the connection reason or the device's reply. A sequence stops at its first failed command, and `DeviceSequenceResult.outputs` keeps the outputs of the commands that ran before it.
 
 ## Logging

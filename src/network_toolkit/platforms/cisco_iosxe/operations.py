@@ -13,7 +13,10 @@ from network_toolkit.exceptions import (
     DeviceExecutionError,
     OperationUnconfirmedError,
 )
-from network_toolkit.platforms.cisco_ios.operations import CiscoIOSOperations
+from network_toolkit.platforms.cisco_ios.operations import (
+    CISCO_RELOAD,
+    CiscoIOSOperations,
+)
 
 if TYPE_CHECKING:
     pass
@@ -70,7 +73,7 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
         bool
             True if upgrade was initiated successfully
         """
-        if not self.session._connected:
+        if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
 
@@ -193,7 +196,7 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
                     logger.info(f"Activate command result: {activate_result}")
 
                     # Device should reload automatically after activation
-                    self.session._connected = False
+                    self.session.disconnect()
                     logger.warning(
                         "🚨 CISCO IOS-XE DEVICE RELOADING WITH NEW FIRMWARE!"
                     )
@@ -222,7 +225,7 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
                         logger.warning(
                             "🚨 CISCO IOS-XE DEVICE RELOADING WITH NEW FIRMWARE!"
                         )
-                        self.session._connected = False
+                        self.session.disconnect()
                         return True
                     else:
                         logger.error(f"Unexpected error during activation: {e}")
@@ -262,29 +265,17 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
 
                 try:
                     logger.info("Sending reload command...")
-                    response = self.session._transport.send_interactive(  # type: ignore[union-attr]
-                        interact_events=[
-                            (
-                                "reload",
-                                "Proceed with reload? [confirm]",
-                                True,
-                            ),
-                            (
-                                "",  # Just press enter to confirm
-                                "",
-                                False,
-                            ),
-                        ],
-                        timeout_ops=confirmation_timeout,
-                        expect_disconnect=True,
+                    response = self.session.reboot(
+                        command="reload",
+                        pattern=CISCO_RELOAD,
+                        timeout=confirmation_timeout,
+                        description="reload",
                     )
 
                     logger.info(f"Reload command executed: {response}")
                     logger.warning(
                         "🚨 CISCO IOS-XE DEVICE RELOADING WITH NEW FIRMWARE!"
                     )
-
-                    self.session._connected = False
                     return True
 
                 except Exception as e:
@@ -306,7 +297,6 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
                         logger.warning(
                             "🚨 CISCO IOS-XE DEVICE RELOADING WITH NEW FIRMWARE!"
                         )
-                        self.session._connected = False
                         return True
                     else:
                         logger.error(f"Unexpected error during reload: {e}")
@@ -352,7 +342,7 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
 
         # Check if we can use install rollback
         try:
-            if self.session._connected:
+            if self.session.is_connected:
                 install_output = self.session.execute_command("show install summary")
                 logger.debug(f"Install summary: {install_output}")
 
@@ -369,7 +359,7 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
                         rollback_result = self.session.execute_command(rollback_cmd)
                         logger.info(f"Rollback command result: {rollback_result}")
 
-                        self.session._connected = False
+                        self.session.disconnect()
                         logger.warning(
                             "🚨 CISCO IOS-XE DEVICE ROLLING BACK TO PREVIOUS VERSION!"
                         )
@@ -395,7 +385,7 @@ class CiscoIOSXEOperations(CiscoIOSOperations):
                             logger.warning(
                                 "🚨 CISCO IOS-XE DEVICE ROLLING BACK TO PREVIOUS VERSION!"
                             )
-                            self.session._connected = False
+                            self.session.disconnect()
                             return True
                         else:
                             logger.warning(f"Install rollback failed: {e}")

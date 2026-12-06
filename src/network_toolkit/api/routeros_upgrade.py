@@ -1362,9 +1362,6 @@ def apply(
 
 
 def stage_routerboot(session: DeviceSession, wanted: str) -> None:
-    from network_toolkit.common.interactive_confirmation import (
-        create_confirmation_handler,
-    )
     from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
         MIKROTIK_ROUTERBOARD_UPGRADE,
     )
@@ -1372,13 +1369,10 @@ def stage_routerboot(session: DeviceSession, wanted: str) -> None:
     command = "/system/routerboard/print"
     reading = session.execute_command(command)
     if "please reboot" not in reading.lower():
-        require(session._transport is not None, "RouterBOARD transport is unavailable.")
-        assert session._transport is not None
-        handler = create_confirmation_handler(session._transport)
-        handler.execute_with_confirmation(
-            command="/system/routerboard/upgrade",
-            pattern=MIKROTIK_ROUTERBOARD_UPGRADE,
-            timeout_ops=10,
+        session.send_prompted(
+            "/system/routerboard/upgrade",
+            MIKROTIK_ROUTERBOARD_UPGRADE,
+            timeout=10,
             description="Stage RouterBOOT",
         )
         reading = session.execute_command(command)

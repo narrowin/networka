@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from network_toolkit.common.filename_utils import normalize_command_output_filename
-from network_toolkit.common.interactive_confirmation import create_confirmation_handler
 from network_toolkit.exceptions import DeviceConnectionError, DeviceExecutionError
 from network_toolkit.platforms.base import BackupResult, PlatformOperations
 from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
@@ -41,7 +40,7 @@ class MikroTikRouterOSOperations(PlatformOperations):
 
         This is the existing implementation extracted from DeviceSession.upload_firmware_and_reboot
         """
-        if not self.session._connected:
+        if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
 
@@ -116,20 +115,11 @@ class MikroTikRouterOSOperations(PlatformOperations):
                 logger.info("Executing reboot command with automatic confirmation...")
                 try:
                     logger.debug("Sending reboot command: /system/reboot")
-                    # Create confirmation handler - ensure transport is available
-                    if self.session._transport is None:
-                        msg = "Transport not available"
-                        raise DeviceConnectionError(msg)
-
-                    confirmation_handler = create_confirmation_handler(
-                        self.session._transport
-                    )
-
                     # Use the standardized confirmation pattern for reboot
-                    response = confirmation_handler.execute_with_confirmation(
+                    response = self.session.reboot(
                         command="/system/reboot",
                         pattern=MIKROTIK_REBOOT,
-                        timeout_ops=confirmation_timeout,
+                        timeout=confirmation_timeout,
                         description="firmware upgrade reboot",
                     )
 
@@ -144,8 +134,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                     )
                     logger.info("OK Firmware deployment command executed successfully")
 
-                    # Mark as disconnected since device is rebooting
-                    self.session._connected = False
                     return True
 
                 except Exception as e:
@@ -174,8 +162,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                             "⏰ Boot process may take 2-5 minutes with firmware update"
                         )
 
-                        # Mark as disconnected
-                        self.session._connected = False
                         return True
                     else:
                         logger.error(f"Unexpected error during reboot: {e}")
@@ -197,8 +183,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                         "⏰ Boot process may take 2-5 minutes with firmware update"
                     )
 
-                    # Mark as disconnected
-                    self.session._connected = False
                     return True
                 else:
                     logger.error(f"Unexpected error during reboot: {e}")
@@ -236,7 +220,7 @@ class MikroTikRouterOSOperations(PlatformOperations):
 
         This is the existing implementation from DeviceSession.downgrade_firmware_and_reboot
         """
-        if not self.session._connected:
+        if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
 
@@ -303,20 +287,11 @@ class MikroTikRouterOSOperations(PlatformOperations):
                 )
                 try:
                     logger.debug("Sending downgrade command: /system/package/downgrade")
-                    # Create confirmation handler - ensure transport is available
-                    if self.session._transport is None:
-                        msg = "Transport not available"
-                        raise DeviceConnectionError(msg)
-
-                    confirmation_handler = create_confirmation_handler(
-                        self.session._transport
-                    )
-
                     # Use the standardized confirmation pattern for package downgrade
-                    response = confirmation_handler.execute_with_confirmation(
+                    response = self.session.reboot(
                         command="/system/package/downgrade",
                         pattern=MIKROTIK_PACKAGE_DOWNGRADE,
-                        timeout_ops=confirmation_timeout,
+                        timeout=confirmation_timeout,
                         description="package downgrade",
                     )
 
@@ -326,8 +301,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                     logger.warning("⏰ Boot process may take 2-5 minutes")
                     logger.info("OK Firmware downgrade command executed successfully")
 
-                    # Mark as disconnected since device is rebooting
-                    self.session._connected = False
                     return True
 
                 except Exception as e:
@@ -351,8 +324,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                             "🔄 Older firmware will be applied during boot..."
                         )
 
-                        # Mark as disconnected
-                        self.session._connected = False
                         return True
                     else:
                         logger.error(f"Unexpected error during downgrade: {e}")
@@ -391,7 +362,7 @@ class MikroTikRouterOSOperations(PlatformOperations):
 
         This is the existing implementation from DeviceSession.routerboard_upgrade_and_reboot
         """
-        if not self.session._connected:
+        if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
 
@@ -410,20 +381,11 @@ class MikroTikRouterOSOperations(PlatformOperations):
             # This command requires interactive confirmation
             try:
                 logger.debug("Sending upgrade command with automatic confirmation...")
-                # Create confirmation handler - ensure transport is available
-                if self.session._transport is None:
-                    msg = "Transport not available"
-                    raise DeviceConnectionError(msg)
-
-                confirmation_handler = create_confirmation_handler(
-                    self.session._transport
-                )
-
                 # Use the standardized confirmation pattern for RouterBOARD upgrade
-                upgrade_resp = confirmation_handler.execute_with_confirmation(
+                upgrade_resp = self.session.send_prompted(
                     command="/system/routerboard/upgrade",
                     pattern=MIKROTIK_ROUTERBOARD_UPGRADE,
-                    timeout_ops=confirmation_timeout,
+                    timeout=confirmation_timeout,
                     description="RouterBOARD upgrade",
                 )
                 logger.debug(f"RouterBOARD upgrade response: {upgrade_resp}")
@@ -444,20 +406,11 @@ class MikroTikRouterOSOperations(PlatformOperations):
                 logger.info("Executing reboot command with automatic confirmation...")
                 try:
                     logger.debug("Sending reboot command: /system/reboot")
-                    # Create confirmation handler - ensure transport is available
-                    if self.session._transport is None:
-                        msg = "Transport not available"
-                        raise DeviceConnectionError(msg)
-
-                    confirmation_handler = create_confirmation_handler(
-                        self.session._transport
-                    )
-
                     # Use the correct confirmation pattern for MikroTik reboot
-                    response = confirmation_handler.execute_with_confirmation(
+                    response = self.session.reboot(
                         command="/system/reboot",
                         pattern=MIKROTIK_REBOOT,
-                        timeout_ops=confirmation_timeout,
+                        timeout=confirmation_timeout,
                         description="RouterBOARD upgrade reboot",
                     )
 
@@ -469,8 +422,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                     )
                     logger.info("OK RouterBOARD upgrade initiated successfully")
 
-                    # Mark as disconnected since device is rebooting
-                    self.session._connected = False
                     return True
 
                 except Exception as e:
@@ -494,8 +445,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                             "🔄 RouterBOOT/BIOS will be upgraded during boot..."
                         )
 
-                        # Mark as disconnected
-                        self.session._connected = False
                         return True
                     else:
                         logger.error(f"Unexpected error during reboot: {e}")
@@ -510,8 +459,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
                     logger.info(f"Device disconnected during reboot (expected): {e}")
                     logger.warning("🚨 RouterBOARD UPGRADE REBOOT LIKELY EXECUTED!")
 
-                    # Mark as disconnected
-                    self.session._connected = False
                     return True
                 else:
                     logger.error(f"Unexpected error during reboot: {e}")

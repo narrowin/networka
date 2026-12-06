@@ -1,13 +1,10 @@
 """Tests for interactive confirmation functionality."""
 
-from unittest.mock import Mock
+from unittest.mock import MagicMock
 
 import pytest
 
-from network_toolkit.common.interactive_confirmation import (
-    InteractiveConfirmationHandler,
-    create_confirmation_handler,
-)
+from network_toolkit.device import DeviceSession
 from network_toolkit.exceptions import DeviceExecutionError
 from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
     MIKROTIK_PACKAGE_DOWNGRADE,
@@ -50,20 +47,17 @@ class TestConfirmationPattern:
         pass
 
 
-class TestInteractiveConfirmationHandler:
-    """Test the InteractiveConfirmationHandler class."""
+class TestSendPrompted:
+    """Test DeviceSession.send_prompted."""
 
-    def setup_method(self) -> None:
-        """Set up test fixtures."""
-        self.mock_transport = Mock()
-        self.handler = InteractiveConfirmationHandler(self.mock_transport)
+    @pytest.fixture(autouse=True)
+    def _session(self, mock_device_session: DeviceSession) -> None:
+        self.session = mock_device_session
+        transport = mock_device_session._transport
+        assert isinstance(transport, MagicMock)
+        self.mock_transport = transport
 
-    def test_handler_initialization(self) -> None:
-        """Test handler is properly initialized."""
-        # Test that we can create a handler and it works
-        assert isinstance(self.handler, InteractiveConfirmationHandler)
-
-    def test_execute_with_confirmation_success(self) -> None:
+    def test_send_prompted_success(self) -> None:
         """Test successful execution with confirmation."""
         # Mock successful response
         self.mock_transport.send_interactive.return_value = (
@@ -71,10 +65,10 @@ class TestInteractiveConfirmationHandler:
         )
 
         # Execute command
-        response = self.handler.execute_with_confirmation(
+        response = self.session.send_prompted(
             command="/system/reboot",
             pattern=MIKROTIK_REBOOT,
-            timeout_ops=10.0,
+            timeout=10.0,
             description="test reboot",
         )
 
@@ -95,7 +89,7 @@ class TestInteractiveConfirmationHandler:
         assert call_args[1]["timeout_ops"] == 10.0
         assert call_args[1]["expect_disconnect"] is True
 
-    def test_execute_with_confirmation_reboot_timeout(self) -> None:
+    def test_send_prompted_reboot_timeout(self) -> None:
         """Test that a timeout without a sent reply remains a failure."""
         # Mock a transport timeout
         self.mock_transport.send_interactive.side_effect = Exception(
@@ -103,11 +97,11 @@ class TestInteractiveConfirmationHandler:
         )
 
         with pytest.raises(DeviceExecutionError, match="timed out"):
-            self.handler.execute_with_confirmation(
+            self.session.send_prompted(
                 command="/system/reboot", pattern=MIKROTIK_REBOOT
             )
 
-    def test_execute_with_confirmation_non_reboot_error(self) -> None:
+    def test_send_prompted_non_reboot_error(self) -> None:
         """Test that unexpected errors for non-reboot operations raise exceptions."""
         # Mock error
         self.mock_transport.send_interactive.side_effect = Exception(
@@ -116,16 +110,16 @@ class TestInteractiveConfirmationHandler:
 
         # Execute non-reboot command - should raise exception
         with pytest.raises(DeviceExecutionError) as exc_info:
-            self.handler.execute_with_confirmation(
+            self.session.send_prompted(
                 command="/system/routerboard/upgrade",
                 pattern=MIKROTIK_ROUTERBOARD_UPGRADE,
-                timeout_ops=10.0,
+                timeout=10.0,
                 description="test upgrade",
             )
 
         assert "Interactive test upgrade failed" in str(exc_info.value)
 
-    def test_execute_with_confirmation_unexpected_reboot_error(self) -> None:
+    def test_send_prompted_unexpected_reboot_error(self) -> None:
         """Test that truly unexpected errors during reboot still raise exceptions."""
         # Mock unexpected error
         self.mock_transport.send_interactive.side_effect = Exception(
@@ -134,10 +128,10 @@ class TestInteractiveConfirmationHandler:
 
         # Execute reboot command with unexpected error
         with pytest.raises(DeviceExecutionError) as exc_info:
-            self.handler.execute_with_confirmation(
+            self.session.send_prompted(
                 command="/system/reboot",
                 pattern=MIKROTIK_REBOOT,
-                timeout_ops=10.0,
+                timeout=10.0,
                 description="test reboot",
             )
 
@@ -180,7 +174,7 @@ class TestInteractiveConfirmationHandler:
             self.mock_transport.send_interactive.side_effect = error
 
             with pytest.raises(DeviceExecutionError):
-                self.handler.execute_with_confirmation(
+                self.session.send_prompted(
                     command="/system/reboot", pattern=MIKROTIK_REBOOT
                 )
 
@@ -189,20 +183,40 @@ class TestInteractiveConfirmationHandler:
             self.mock_transport.send_interactive.side_effect = error
 
             with pytest.raises(DeviceExecutionError):
-                self.handler.execute_with_confirmation(
+                self.session.send_prompted(
                     command="/system/routerboard/upgrade",
                     pattern=MIKROTIK_ROUTERBOARD_UPGRADE,  # This is NOT a reboot operation
-                    timeout_ops=10.0,
+                    timeout=10.0,
                     description="test upgrade",
                 )
 
 
-class TestFactoryFunction:
-    """Test the factory function."""
+class TestReboot:
+    """Test DeviceSession.reboot."""
 
-    def test_create_confirmation_handler(self) -> None:
-        """Test the factory function creates a proper handler."""
-        mock_transport = Mock()
-        handler = create_confirmation_handler(mock_transport)
+    def test_reboot_closes_session(self, mock_device_session: DeviceSession) -> None:
+        """A restart command closes the transport so connect() starts fresh."""
+        transport = mock_device_session._transport
+        assert isinstance(transport, MagicMock)
+        transport.send_interactive.return_value = "rebooting"
 
-        assert isinstance(handler, InteractiveConfirmationHandler)
+        response = mock_device_session.reboot("/system/reboot", MIKROTIK_REBOOT)
+
+        assert response == "rebooting"
+        transport.close.assert_called_once()
+        assert mock_device_session.is_connected is False
+        assert mock_device_session._transport is None
+
+    def test_reboot_failure_still_closes_session(
+        self, mock_device_session: DeviceSession
+    ) -> None:
+        """The session is closed even when the restart is not acknowledged."""
+        transport = mock_device_session._transport
+        assert isinstance(transport, MagicMock)
+        transport.send_interactive.side_effect = Exception("command not found")
+
+        with pytest.raises(DeviceExecutionError):
+            mock_device_session.reboot("/system/reboot", MIKROTIK_REBOOT)
+
+        transport.close.assert_called_once()
+        assert mock_device_session.is_connected is False

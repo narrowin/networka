@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import TracebackType
 
+    from network_toolkit.common.interactive_confirmation import ConfirmationPattern
     from network_toolkit.config import NetworkConfig
     from network_toolkit.transport.interfaces import Transport
 
@@ -288,6 +289,75 @@ class DeviceSession:
                 results[command] = f"ERROR: {e}"
 
         return results
+
+    def send_prompted(
+        self,
+        command: str,
+        pattern: ConfirmationPattern,
+        *,
+        timeout: float = 10.0,
+        description: str = "",
+    ) -> str:
+        """Send a command that asks one confirmation question and answer it.
+
+        The pattern's ``is_reboot_operation`` tells the transport that the
+        device may end the session after the reply.
+
+        Raises
+        ------
+        DeviceExecutionError
+            If the session is not connected or the command fails
+        """
+        if not self._connected or self._transport is None:
+            msg = f"Device {self.device_name} not connected"
+            raise DeviceExecutionError(msg)
+
+        operation_desc = description or f"command '{command}'"
+        logger.debug(f"Executing {operation_desc} with confirmation")
+        logger.debug(f"Command: {command}")
+        logger.debug(f"Expected prompt: {pattern.prompt!r}")
+        logger.debug(f"Response: {pattern.response!r}")
+
+        try:
+            response = self._transport.send_interactive(
+                interact_events=[
+                    (command, pattern.prompt, True),
+                    (pattern.response, "", False),
+                ],
+                timeout_ops=timeout,
+                expect_disconnect=pattern.is_reboot_operation,
+            )
+        except DeviceExecutionError:
+            raise
+        except Exception as e:
+            logger.error(f"Interactive {operation_desc} failed: {e}")
+            msg = f"Interactive {operation_desc} failed: {e}"
+            raise DeviceExecutionError(msg) from e
+
+        logger.info(f"Interactive {operation_desc} completed successfully")
+        logger.debug(f"Device response: {response!r}")
+        return response
+
+    def reboot(
+        self,
+        command: str,
+        pattern: ConfirmationPattern,
+        *,
+        timeout: float = 10.0,
+        description: str = "",
+    ) -> str:
+        """Send a prompted command that restarts the device, then close the session.
+
+        The session is closed whether or not the command succeeds, because
+        the device state is unknown after a restart command. Afterwards
+        ``is_connected`` is False and ``connect()`` opens a fresh transport.
+        """
+        try:
+            return self.send_prompted(
+                command, pattern, timeout=timeout, description=description
+            )
+        finally:
+            self.disconnect()
 
     def _authenticate_file_transfer(self, transport: paramiko.Transport) -> None:
         """Apply the inventory's SSH trust policy before sending SFTP credentials."""
