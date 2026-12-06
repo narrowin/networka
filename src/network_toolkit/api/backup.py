@@ -4,30 +4,23 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from time import perf_counter
 
-from network_toolkit.api.run import RunTotals, TargetResolution
+from network_toolkit.api.run import RunTotals, TargetResolution, resolve_targets
 from network_toolkit.config import NetworkConfig
 from network_toolkit.device import DeviceSession
 from network_toolkit.exceptions import NetworkToolkitError
-from network_toolkit.inventory.resolve import resolve_named_targets
-from network_toolkit.ip_device import (
-    extract_ips_from_target,
-    ip_device_name,
-    is_ip_list,
-)
 from network_toolkit.platforms import (
     UnsupportedOperationError,
     get_platform_operations,
 )
 from network_toolkit.sequence_manager import SequenceManager
-from network_toolkit.session_pool import SessionPoolProtocol
+from network_toolkit.session_pool import SessionPoolProtocol, device_session
 
 logger = logging.getLogger(__name__)
 
@@ -71,70 +64,12 @@ class BackupResult:
     notices: list[str] = field(default_factory=list)
 
 
-def _resolve_targets(target_expr: str, config: NetworkConfig) -> TargetResolution:
-    """Resolve device and group names to concrete device entries."""
-    # Note: Backup currently doesn't support IP targets in the same way run does,
-    # but we keep the resolution logic consistent.
-    if is_ip_list(target_expr):
-        ips = extract_ips_from_target(target_expr)
-        return TargetResolution(
-            resolved=[ip_device_name(ip) for ip in ips],
-            unknown=[],
-            ip_mode=True,
-        )
-
-    resolution = resolve_named_targets(config, target_expr)
-    return TargetResolution(
-        resolved=resolution.resolved_devices,
-        unknown=resolution.unknown_targets,
-        ip_mode=False,
-    )
-
-
 def _resolve_backup_sequence(config: NetworkConfig, device_name: str) -> list[str]:
     """Resolve the backup sequence for a device using SequenceManager."""
     seq_name = "backup_config"
     sm = SequenceManager(config)
     sequence_commands = sm.resolve(seq_name, device_name)
     return sequence_commands or []
-
-
-@contextmanager
-def _get_session(
-    device_name: str,
-    config: NetworkConfig,
-    session_pool: SessionPoolProtocol | None = None,
-) -> Iterator[DeviceSession]:
-    """Get a session, with stale session retry when using a pool."""
-    if session_pool is not None:
-        session = session_pool.get(device_name)
-        if session is None:
-            session = DeviceSession(device_name, config)
-            session_pool[device_name] = session
-
-        try:
-            session.connect()
-        except Exception as first_error:
-            # Session might be stale - remove it and retry with fresh session
-            logger.debug(
-                "Session for %s failed, attempting fresh connection: %s",
-                device_name,
-                first_error,
-            )
-            session_pool.remove(device_name)
-            try:
-                session.disconnect()
-            except Exception:
-                pass  # Ignore disconnect errors on stale session
-
-            # Create fresh session and retry once
-            session = DeviceSession(device_name, config)
-            session.connect()
-            session_pool[device_name] = session
-        yield session
-    else:
-        with DeviceSession(device_name, config) as session:
-            yield session
 
 
 def _perform_device_backup(
@@ -144,7 +79,11 @@ def _perform_device_backup(
 ) -> DeviceBackupResult:
     """Perform backup for a single device."""
     try:
-        with _get_session(device_name, options.config, options.session_pool) as session:
+        with device_session(
+            device_name,
+            partial(DeviceSession, device_name, options.config),
+            options.session_pool,
+        ) as session:
             # Get platform-specific operations
             try:
                 platform_ops = get_platform_operations(session)
@@ -271,7 +210,7 @@ def run_backup(options: BackupOptions) -> BackupResult:
     start_time = perf_counter()
 
     # Resolve targets
-    resolution = _resolve_targets(options.target, options.config)
+    resolution = resolve_targets(options.target, options.config)
 
     # Determine if it's a group (heuristic: if target name is in groups)
     is_group = (

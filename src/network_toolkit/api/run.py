@@ -14,7 +14,7 @@ from network_toolkit.api.execution import execute_parallel
 from network_toolkit.common.credentials import InteractiveCredentials
 from network_toolkit.common.defaults import SSH_PORT_MAX, SSH_PORT_MIN
 from network_toolkit.config import NetworkConfig
-from network_toolkit.exceptions import NetworkToolkitError, OperationUnconfirmedError
+from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.inventory.resolve import resolve_named_targets
 from network_toolkit.ip_device import (
     create_ip_based_config as _create_ip_based_config,
@@ -134,7 +134,7 @@ def _apply_host_key_setting(
             config.general.ssh_strict_host_key_checking = False
 
 
-def _resolve_targets(target_expr: str, config: NetworkConfig) -> TargetResolution:
+def resolve_targets(target_expr: str, config: NetworkConfig) -> TargetResolution:
     """Resolve device and group names to concrete device entries."""
     if is_ip_list(target_expr):
         ips = extract_ips_from_target(target_expr)
@@ -232,19 +232,10 @@ def _with_session_retry[T](
     session_pool: SessionPoolProtocol,
     execute_fn: Callable[[device_module.DeviceSession], T],
 ) -> T:
-    """
-    Replace a stale pooled session once, then execute the operation once.
+    """Execute ``execute_fn`` once on the device's pooled session.
 
-    A session created in this call that fails to connect is not retried here;
-    ``DeviceSession.connect`` already applies ``connection_retries``.
-
-    Session setup holds the device's pool lock, so one device has at most one
-    pooled session. Other devices do not wait. An operation that fails without a
-    device reply removes the session from the pool, so the next call opens a new
-    one. The operation itself is not repeated.
-
-    Args:
-        execute_fn: Callable that takes a connected session and returns result
+    ``SessionPool.session`` replaces a stale pooled session once and evicts a
+    session whose operation ended without a device reply.
     """
 
     def create_session() -> device_module.DeviceSession:
@@ -256,42 +247,8 @@ def _with_session_retry[T](
             transport_override,
         )
 
-    device_lock = session_pool.device_lock(device_name)
-    with device_lock:
-        session = session_pool.get(device_name)
-        from_pool = session is not None
-        if session is None:
-            session = create_session()
-            session_pool[device_name] = session
-
-        try:
-            session.connect()
-        except Exception as first_error:
-            session_pool.remove(device_name)
-            try:
-                session.disconnect()
-            except Exception:
-                pass
-            if not from_pool:
-                raise
-            logger.debug(
-                "Pooled session for %s failed, attempting fresh connection: %s",
-                device_name,
-                first_error,
-            )
-
-            session = create_session()
-            session.connect()
-            session_pool[device_name] = session
-    try:
+    with session_pool.session(device_name, create_session) as session:
         return execute_fn(session)
-    except OperationUnconfirmedError:
-        with device_lock:
-            # Another thread may already have stored a new session.
-            if session_pool.get(device_name) is session:
-                session_pool.remove(device_name)
-        session.disconnect()
-        raise
 
 
 def _execute_with_session_pool(
@@ -490,7 +447,7 @@ def run_commands(options: RunOptions) -> RunResult:
         command_context=command_context,
     )
 
-    resolution = _resolve_targets(options.target, config)
+    resolution = resolve_targets(options.target, config)
     if not resolution.resolved:
         msg = f"No devices resolved for target '{options.target}'"
         raise TargetResolutionError(msg, unknown_targets=resolution.unknown)

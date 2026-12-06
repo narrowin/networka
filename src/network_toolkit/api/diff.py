@@ -5,9 +5,7 @@ from __future__ import annotations
 import difflib
 import logging
 import re
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -20,7 +18,7 @@ from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.inventory.resolve import resolve_named_targets
 from network_toolkit.results_enhanced import ResultsManager
 from network_toolkit.sequence_manager import SequenceManager
-from network_toolkit.session_pool import SessionPoolProtocol
+from network_toolkit.session_pool import SessionPoolProtocol, device_session
 
 logger = logging.getLogger(__name__)
 
@@ -100,44 +98,6 @@ def _make_unified_diff(
 ) -> str:
     diff = difflib.unified_diff(a_lines, b_lines, fromfile=a_label, tofile=b_label)
     return "\n".join(diff)
-
-
-@contextmanager
-def _get_session(
-    device_name: str,
-    config: NetworkConfig,
-    session_pool: SessionPoolProtocol | None = None,
-) -> Iterator[DeviceSession]:
-    """Get a session, with stale session retry when using a pool."""
-    if session_pool is not None:
-        session = session_pool.get(device_name)
-        if session is None:
-            session = DeviceSession(device_name, config)
-            session_pool[device_name] = session
-
-        try:
-            session.connect()
-        except Exception as first_error:
-            # Session might be stale - remove it and retry with fresh session
-            logger.debug(
-                "Session for %s failed, attempting fresh connection: %s",
-                device_name,
-                first_error,
-            )
-            session_pool.remove(device_name)
-            try:
-                session.disconnect()
-            except Exception:
-                pass  # Ignore disconnect errors on stale session
-
-            # Create fresh session and retry once
-            session = DeviceSession(device_name, config)
-            session.connect()
-            session_pool[device_name] = session
-        yield session
-    else:
-        with DeviceSession(device_name, config) as session:
-            yield session
 
 
 def _diff_texts(
@@ -247,7 +207,11 @@ def _perform_device_diff(
                 ]
 
             saved_text = _read_text(saved_file)
-            with _get_session(device, options.config, options.session_pool) as s:
+            with device_session(
+                device,
+                partial(DeviceSession, device, options.config),
+                options.session_pool,
+            ) as s:
                 curr_text = s.execute_command("/export compact")
 
             _save_artifact(device, "export_compact", curr_text, options.save_current)
@@ -285,7 +249,11 @@ def _perform_device_diff(
                 ]
 
             saved_text = _read_text(cmd_saved_file)
-            with _get_session(device, options.config, options.session_pool) as s:
+            with device_session(
+                device,
+                partial(DeviceSession, device, options.config),
+                options.session_pool,
+            ) as s:
                 curr_text = s.execute_command(subj)
 
             _save_artifact(device, subj, curr_text, options.save_current)
@@ -317,7 +285,11 @@ def _perform_device_diff(
                     )
                 ]
 
-            with _get_session(device, options.config, options.session_pool) as s:
+            with device_session(
+                device,
+                partial(DeviceSession, device, options.config),
+                options.session_pool,
+            ) as s:
                 for cmd in seq_cmds:
                     seq_saved_file: Path | None = _find_saved_output_for_command(
                         options.saved_output, cmd
@@ -417,7 +389,11 @@ def diff_targets(options: DiffOptions) -> DiffResult:
                 raise NetworkToolkitError(msg)
 
             def _fetch_device_output(dev: str) -> str:
-                with _get_session(dev, options.config, options.session_pool) as s:
+                with device_session(
+                    dev,
+                    partial(DeviceSession, dev, options.config),
+                    options.session_pool,
+                ) as s:
                     if is_config:
                         return s.execute_command("/export compact")
                     return s.execute_command(subj)

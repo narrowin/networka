@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from network_toolkit.exceptions import OperationUnconfirmedError
 
 if TYPE_CHECKING:
     from network_toolkit.device import DeviceSession
@@ -32,6 +36,12 @@ class SessionPoolProtocol(Protocol):
         """Return the lock that serializes session setup for one device."""
         ...
 
+    def session(
+        self, device_name: str, create: Callable[[], DeviceSession]
+    ) -> AbstractContextManager[DeviceSession]:
+        """Yield the device's connected pooled session."""
+        ...
+
 
 class SessionPool:
     """
@@ -39,18 +49,13 @@ class SessionPool:
 
     This pool manages SSH sessions to network devices, providing:
     - Thread-safe access via internal locking
-    - Automatic stale session detection and removal
-    - Dict-like interface for backward compatibility
+    - One pooled session per device (ADR 0015), set up under a per-device lock
+    - Replacement of a stale pooled session and eviction of a lost one
 
     Usage:
         pool = SessionPool()
-
-        # Dict-like access (thread-safe)
-        session = pool.get("router1")
-        pool["router1"] = session
-
-        # Stale session handling
-        pool.remove("router1")  # Remove stale session before retry
+        with pool.session("router1", lambda: DeviceSession("router1", config)) as s:
+            s.execute_command("/system/identity/print")
     """
 
     def __init__(self) -> None:
@@ -67,6 +72,56 @@ class SessionPool:
         """Return the lock that serializes session setup for one device."""
         with self._lock:
             return self._device_locks.setdefault(device_name, threading.Lock())
+
+    @contextmanager
+    def session(
+        self, device_name: str, create: Callable[[], DeviceSession]
+    ) -> Iterator[DeviceSession]:
+        """Yield the device's connected session, opening one when the pool has none.
+
+        Setup holds the device's lock, so one device has at most one pooled
+        session while other devices do not wait. A pooled session that fails
+        to connect is replaced once; a session created here that fails is not
+        retried, as ``DeviceSession.connect`` already applies
+        ``connection_retries``. An operation that ends with
+        ``OperationUnconfirmedError`` removes and closes the session, so the
+        next use opens a new one. The operation itself is not repeated.
+        """
+        device_lock = self.device_lock(device_name)
+        with device_lock:
+            session = self.get(device_name)
+            from_pool = session is not None
+            if session is None:
+                session = create()
+                self[device_name] = session
+
+            try:
+                session.connect()
+            except Exception as first_error:
+                self.remove(device_name)
+                try:
+                    session.disconnect()
+                except Exception:
+                    pass
+                if not from_pool:
+                    raise
+                logger.debug(
+                    "Pooled session for %s failed, opening a new one: %s",
+                    device_name,
+                    first_error,
+                )
+                session = create()
+                session.connect()
+                self[device_name] = session
+        try:
+            yield session
+        except OperationUnconfirmedError:
+            with device_lock:
+                # Another thread may already have stored a new session.
+                if self.get(device_name) is session:
+                    self.remove(device_name)
+            session.disconnect()
+            raise
 
     def __getitem__(self, device_name: str) -> DeviceSession:
         """Get a session, raising KeyError if not found."""
@@ -126,3 +181,18 @@ class SessionPool:
         """Return a list of device names in the pool."""
         with self._lock:
             return list(self._sessions.keys())
+
+
+@contextmanager
+def device_session(
+    device_name: str,
+    create: Callable[[], DeviceSession],
+    pool: SessionPoolProtocol | None = None,
+) -> Iterator[DeviceSession]:
+    """Yield a connected session from ``pool``, or one opened and closed here."""
+    if pool is None:
+        with create() as session:
+            yield session
+    else:
+        with pool.session(device_name, create) as session:
+            yield session
