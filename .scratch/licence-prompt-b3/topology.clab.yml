@@ -1,0 +1,10 @@
+name: nw-b3-licence
+mgmt:
+  network: nw-b3-licence-mgmt
+  ipv4-subnet: 172.30.177.0/24
+topology:
+  nodes:
+    r1:
+      kind: mikrotik_chr
+      image: mikrotik/chr:7.24.5@sha256:6313493d463267fc12e2f59cba9c0e5e32e1174fb6ebff5730f7f73aabc5ecf5
+      mgmt-ipv4: 172.30.177.2

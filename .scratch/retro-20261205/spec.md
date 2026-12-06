@@ -152,6 +152,15 @@ Answered 6 December.
   directory installs show the version alone. ADR 0025 records D3.
 - **B3 RouterOS first-login licence prompt** is reported as an authentication
   timeout. Detect the prompt and say so.
+  Done `64a8177`: on RouterOS the Scrapli transport keeps what the
+  device sent until the session opens; a failed open that shows the licence
+  question now says "The device shows its RouterOS first-login licence
+  prompt. Log in once with an interactive SSH client and answer it, then
+  retry." without retrying. Checked on a fresh CHR 7.24.5 in debian-clab:
+  new line and exit 1, then success after answering the prompt.
+  Evidence in `.scratch/licence-prompt-b3/`. Follow-up: on the VM's
+  OpenSSH 10, `ssh_strict_host_key_checking: false` failed with "host key
+  verification failed"; the check used a pinned known_hosts file.
 - **B4 Port exclusion** for the port comparison (open in
   `.scratch/upgrade-validation/spec.md`).
 - **B5 CHR `mgmt` VRF loss** during the lab upgrade (open in the same spec).

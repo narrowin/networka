@@ -1,0 +1,16 @@
+Executing command on device b3r1
+Command: /system identity print
+
+Device: b3r1
+OK [b3r1] Success
+
+  name: CHR
+
+
+Run Summary
+  Target: b3r1
+  Type: Command
+  Operation: /system identity print
+  Status: Success
+  Duration: 0.77s
+exit=0

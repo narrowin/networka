@@ -1,0 +1,8 @@
+[10:06:40] ERROR    Failed to connect to b3r1 using scrapli: The device shows its RouterOS first-login licence prompt. Log in once with an interactive SSH client and answer it, then      device.py:196
+                    retry.                                                                                                                                                                              
+Executing command on device b3r1
+Command: /system identity print
+
+FAIL [b3r1] Error: Connection failed for b3r1: The device shows its RouterOS first-login licence prompt. Log in once with an interactive SSH client and answer it, then retry.
+exit=1
+seconds=

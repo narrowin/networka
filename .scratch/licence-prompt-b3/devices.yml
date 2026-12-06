@@ -1,0 +1,11 @@
+general:
+  ssh_known_hosts_file: /Users/md/git/narrowin/networka/.scratch/licence-prompt-b3/known_hosts
+  ssh_strict_host_key_checking: true
+  timeout: 10
+  connection_retries: 1
+devices:
+  b3r1:
+    host: 172.30.177.2
+    device_type: mikrotik_routeros
+    user: admin
+    password: admin
