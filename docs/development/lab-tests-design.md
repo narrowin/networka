@@ -32,13 +32,19 @@ and command usage.
   frames for repeat sightings across the sender's physical bond members.
 - `lab_watch.py` samples RouterOS bridge host entries during timed steps and
   rechecks the samples against the confirmed cable and step boundaries.
+- `lab_distribution.py` runs the distribution check: it sends numbered UDP
+  flows between Linux hosts during an `observe` step, then counts each
+  flow's packets in the source, destination and member captures to judge
+  delivery, flow placement and member shares.
 - `traffic.py` matches each ping across both captures by identifier, sequence
   and echoed payload. The send timestamp in the payload distinguishes retries
   that reuse a sequence. Measured send times bound each outage.
 - `lab_summary.py` reads saved results and their `lab.yaml` stream
   directions and renders the results table and worst-outage chart for a lab
   repository README.
-- `commands/test.py` exposes [run, replay and summary](../reference/cli.md#nw-test).
-  Both call the same judge and report renderer. The judge
+- `commands/test.py` exposes [run, check, replay and summary](../reference/cli.md#nw-test).
+  Run and replay call the same judge and report renderer. The judge
   reads the copied YAML, events, captures, device replies and switch log from
-  the run directory.
+  the run directory. Check loads each test file and its lab file as run does
+  and checks every check of every state check against the inventory with
+  `intent.intent_problems`, without the lab.

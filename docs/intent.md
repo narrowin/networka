@@ -279,6 +279,7 @@ in time but not one instant.
 | `read_version` | `/system/resource/print as-value` | Yes, 7.26beta7 |
 | `read_uptime` | `:tonsec [/system/resource/get uptime]` | Yes, 7.26beta7 |
 | `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] as-value` | Yes, 7.26beta7, without `vrf` |
+| `read_vlan_membership` | `/interface/bridge/vlan/print detail as-value` | Yes, 7.26beta7 |
 | `read_print` (params `menu`, `where`, `name`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
 
 RouterOS returns one row per echo request and no totals row: an answered request
@@ -315,12 +316,23 @@ What the JSON returns, as seen on 7.26beta7:
 - The bonding monitor returns one object for one member and an array for
   several.
 
+The `vlan_membership` normalizer reads `current-tagged` and
+`current-untagged` of every enabled bridge VLAN row, so dynamic entries
+count. A port that appears in no such row gives `error`. A port listed
+both tagged and untagged for the VLAN gives `tagged, untagged`, which no
+expected value matches.
+
 ## Linux commands
 
 | Reader | Command | Checked live |
 | --- | --- | --- |
 | `read_bond` | `ip -j -d link show dev <bond>` and `ip -j -d link show master <bond>`, as two reads | Yes, iproute2 6.15, without a Networka `linux` device |
 | `read_ping` | `ping -n -c <count> -W 1 [-I <interface or vrf>] <dest>` | Yes |
+| `read_vlan_membership` | `bridge -j vlan show` | Yes, iproute2 6.15, without a Networka `linux` device |
+
+The VLAN read must have exactly one row whose `ifname` is the port, with at
+least one VLAN entry. A VLAN whose `flags` include `Egress Untagged` is
+untagged, any other listed VLAN is tagged, and an unlisted one is absent.
 
 The bond read gives `linkinfo.info_data` with `mode` and, while the bond
 has an active aggregator, `ad_info` with `aggregator` and `partner_mac`.
@@ -424,6 +436,7 @@ where the platform has it, with `intent.load_json`.
 | `read_host_entry(bridge, mac)` | `host_entry` |
 | `read_interface(interface)` | `interface_up` |
 | `read_ping(dest, count, interface, vrf)` | `ping` |
+| `read_vlan_membership(port, vlan)` | `vlan_membership` |
 
 ### Normalizers
 
@@ -452,6 +465,7 @@ empty list must first show from a successful reply that the object exists.
 | `host_entry(evidence, bridge, mac)` | The port name, or `None` when the bridge has no entry |
 | `interface_up(evidence, interface)` | `bool` |
 | `ping(evidence, dest, count, interface, vrf)` | `{"sent": int, "received": int, "reachable": bool}`; the reply must name `dest` and account for `count` echo requests |
+| `vlan_membership(evidence, port, vlan)` | `"tagged"`, `"untagged"` or `"absent"`; raises when the port has no VLAN entries |
 
 For Cumulus:
 

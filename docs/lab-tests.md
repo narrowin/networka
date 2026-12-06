@@ -47,6 +47,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `check_state` | Optional state checks, each with a `name` and device checks in the lab file’s `state` format. Read after the hold and judged again on replay. |
 | `max_outage_s` | The limit: the longest allowed outage in seconds. Give a nonnegative limit for every named stream. |
 | `log` | Optional step-specific log rules. |
+| `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
 
@@ -73,6 +74,41 @@ Reading the impairment back proves the queue settings. For a ping-level delay ch
 Use the test's optional `flood` mapping to add a flood check, which verifies that broadcast and unknown-unicast frames do not return to their sender. It names `from` (the Linux LACP bond), `to` (a receiver point), the IPv4 `broadcast` and `unicast` destinations, and the reserved `unicast_mac`. The source must start with a permanent neighbor for the unicast destination. Networka verifies that each frame sent during the quiet window reaches the receiver once and counts repeats across the source's two physical bond members through the sender cutoff.
 
 The optional `watch_host_entries` mapping names an `interval_s`, RouterOS `bridge`, `devices` and `macs`. Networka samples those bridge entries during the steps and reports the measured sampling interval. Each step needs an in-window sample and each watched entry must remain present in every sample used to judge that step.
+
+### Distribution check
+
+A distribution check measures how parallel members, such as the two members of an LACP bond, carry UDP flows. Add a `distribution` mapping with all five keys to an `observe: true` step:
+
+| Key | Meaning |
+| --- | --- |
+| `from` | A list of source points on one Linux host, each with its own IPv4 address. |
+| `to` | The destination point on another Linux host. |
+| `member_groups` | A list of groups of two capture points each, for example the two members of a bond. All groups together must see every packet exactly once. |
+| `ports` | Flows per source, at least 1. All sources together send at most 256 flows. |
+| `min_percent` | The smallest share, from 1 to 50 percent, that each member must carry of its group's packets. `null` makes the step a control, in which only one member may carry packets. |
+
+```yaml
+- name: spread across members
+  action: {observe: true}
+  hold_s: 1
+  max_outage_s: {c1-c2: 0}
+  expected: The layer3+4 hash puts at least 10% of the packets on each member.
+  distribution:
+    from: ["c1:bond0"]
+    to: "c2:eth1"
+    member_groups: [["c1:eth1", "c1:eth2"]]
+    ports: 16
+    min_percent: 10
+```
+
+Networka captures at every source, the destination and every member. Before the hold starts, it sends eight rounds of numbered UDP datagrams to port 47000 at the destination, 10 ms apart. Each flow has its own source address and source port, from 47001 up, which stay the same in every round. 256 flows take about 21 s. The run and replay count each flow's packets in the saved captures, and judge the check only when all steps finished.
+
+- The check gives `error` when a capture is invalid or the source captures do not show every packet sent once.
+- It gives `fail` when the destination did not receive every packet exactly once, or when the member captures together did not see every packet exactly once.
+- It also gives `fail` when a flow appears on more than one member, or when a member carries less than `min_percent` of its group's packets.
+- A control gives `fail` when more than one member carries packets.
+
+The report lists, for each member, its flows, packets, UDP payload bytes and share. In a lab run with 16 flows from one source, a Linux bond with `xmit_hash_policy layer3+4` put 8 flows on each member. A hash that ignores ports keeps one address pair on one member, which is what a control checks.
 
 A `log` contains `must` or `must_not` lists. Each rule names a `switch` or `every` and matches its `text` as a case-insensitive substring of a device message. A whole-test rule covers each switch's start-to-end marker interval. A step rule requires marker coverage of the entire step. Marker records themselves are excluded. A required message must appear on every targeted switch and a forbidden message must be absent from each.
 
