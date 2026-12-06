@@ -1613,22 +1613,26 @@ def _traffic(
         "the wall clock and the monotonic clock of the lab host agree within 50 ms",
     )
     # Decode each capture once here; everything below judges these frames.
-    points = test.ends()
-    if test.flood:
-        points |= {
-            point
-            for point in lab_flood.capture_points(test.flood, events)
-            if point in pcaps
-            and traffic.check_capture(pcaps[point], pcaps[point].with_suffix(".log"))[
-                "valid"
-            ]
-        }
     try:
-        frames = traffic.decode_points(pcaps, points)
+        frames = traffic.decode_points(pcaps, test.ends())
         measured = traffic.measure_frames(frames, _streams_of(test), windows)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         check(False, f"the captures can be decoded ({error})")
         return
+    # A flood capture that cannot be decoded fails only the flood proof.
+    flood_error: Exception | None = None
+    if test.flood:
+        flood_points = lab_flood.capture_points(test.flood, events)
+        try:
+            for point, pcap in pcaps.items():
+                if (
+                    point in flood_points
+                    and point not in frames
+                    and traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]
+                ):
+                    frames[point] = traffic.decode(pcap)
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            flood_error = error
     for window in measured["windows"].values():
         for counts in window["streams"].values():
             if outage := counts["outage"]:
@@ -1685,6 +1689,7 @@ def _traffic(
             folder,
             events,
             frames,
+            flood_error,
             len(test.streams) + 1,
             windows[0].start_ns,
             windows[-1].end_ns,

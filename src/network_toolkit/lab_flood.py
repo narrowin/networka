@@ -255,6 +255,7 @@ def proof(
     folder: Path,
     events: Sequence[Mapping[str, Any]],
     frames: Mapping[str, traffic.Frames],
+    decode_error: Exception | None,
     first_ident: int,
     start_ns: int,
     end_ns: int,
@@ -285,6 +286,8 @@ def proof(
                 valid["valid"],
                 f"The flood capture at {point} is incomplete or dropped packets",
             )
+        if decode_error is not None:
+            raise decode_error  # The caller decoded the flood captures.
         for name, ident, destination in _flood_streams(spec, first_ident):
             [began] = [
                 e
