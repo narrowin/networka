@@ -133,15 +133,15 @@ Answered 6 December.
   in a script. Done when one page covers installing a pinned Networka, finding
   the inventory and the common commands, and the sibling repositories'
   AGENTS.md point to it. Depends on D3.
-  Done `1d8144e`: `docs/other-repositories.md`. Pointer line committed in
-  mikrotik-mlag-testsuite `0b2d7b8`; in nw-scicore it is uncommitted in
-  `AGENTS.md`, because that `main` is 1 ahead with other uncommitted
-  `AGENTS.md` lines. mikrotik-mlag-testsuite `9f180f7` pins `main`
-  (`e46b60b`) and drops `vendor/`; 53 of 62 saved runs replay as saved, the
-  other 9 were saved as ERROR and stay ERROR. Still open: nw-scicore
-  `tests/pyproject.toml` pins `rev = "a97c415…"` and needs the
-  `branch = "main"` source, `uv lock` and a run of its tests; its `Makefile` and
-  `scripts/upgrade-first-management.sh` use a dated `nw` and need review.
+  Done `1d8144e`: `docs/other-repositories.md`. Pointer lines: mikrotik-mlag-
+  testsuite `0b2d7b8`, nw-scicore `4fa0b73` (committed alone; other
+  uncommitted `AGENTS.md` lines there untouched). Both now pin `main`:
+  mikrotik-mlag-testsuite `9f180f7` (lock `e46b60b`, `vendor/` dropped; 53 of
+  62 saved runs replay as saved, the other 9 were saved as ERROR and stay
+  ERROR), nw-scicore `e986083` (lock `0681fb5c`; three saved runs under
+  `tmp/networka` replay as saved). No live lab run on either new commit.
+  Still open: nw-scicore's `Makefile` comment on the pinned topology parser
+  and `scripts/upgrade-first-management.sh` (dated `nw`) need review.
 - **B2 Install from `main` with a visible commit.** Every build reports 0.5.2;
   operator-host installs were hand-made venvs checked by tree hash. Done when
   `nw --version` names the commit and one documented command installs from
@@ -162,6 +162,8 @@ Answered 6 December.
   exception.
 - **B8 Files left in consumer repositories:** `tests/.vscode/` and
   `tests/schemas/` appeared in nw-scicore.
+  Seen again 6 December: running `nw` in nw-scicore rewrote its tracked
+  `schemas/*.json`; those three files are still modified there.
 - **B9 Example devices** `router1` and `switch1` in a host's default config.
 - **B10 Late progress line** after a cutoff in `apply` can contradict the ERROR
   already shown; the saved verdict is unaffected.
