@@ -40,10 +40,19 @@ repos:
         name: Glossary avoided words
         language: pygrep
         entry: >-
-          (?i)\b(snapshots?|golden cop(y|ies)|scenarios?|testbeds?|probes?|sanity checks?|convergence time|inconclusive|re-grade|graders?|evaluators?|scorers?|assertions?|beacons?|calibration|write-ups?|end systems?|docker hosts?|lab projects?|log servers?|syslog servers?|log assertions?|loop checks?|mac watch|fdb poll|graded flows?|settle time|post-test window|readiness gates?|health timeout|boot timeout|soft reboots?|hard reboots?)\b
+          (?i)\b(snapshots?|golden cop(y|ies)|scenarios?|testbeds?|probes?|sanity checks?|convergence time|inconclusive|re-grade|graders?|evaluators?|scorers?|assertions?|beacons?|calibration|write-ups?|end systems?|docker hosts?|lab projects?|log servers?|syslog servers?|log assertions?|loop checks?|mac watch|fdb poll|graded flows?|settle time|post-test window|readiness gates?|health timeout|boot timeout|soft reboots?|hard reboots?|pre-checks?|pre-flight checks?|post-checks?|bootloaders?|upgrade state)\b
         files: ^(src/|docs/|README\.md$)
         exclude: ^docs/adr/
         types_or: [python, markdown, yaml]
+
+      # Fails when docs/reference/cli.md differs from the help text; the hook
+      # rewrites the file, so stage it and commit again.
+      - id: generate-cli-docs
+        name: Generate CLI reference
+        entry: uv run --locked python scripts/generate_cli_docs.py
+        language: system
+        files: ^(src/network_toolkit/.*\.py|scripts/generate_cli_docs\.py|docs/reference/cli\.md)$
+        pass_filenames: false
 
       - id: generate-platform-docs
         name: Generate platform documentation
