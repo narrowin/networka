@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from network_toolkit.platforms.base import PlatformOperations, UnsupportedOperationError
@@ -46,36 +47,15 @@ def get_platform_operations(session: DeviceSession) -> PlatformOperations:
     device_config = devices[device_name]
     device_type = device_config.device_type
 
-    # Import platform-specific implementations
-    if device_type == "mikrotik_routeros":
-        from network_toolkit.platforms.mikrotik_routeros.operations import (
-            MikroTikRouterOSOperations,
-        )
-
-        return MikroTikRouterOSOperations(session)
-
-    elif device_type == "cisco_ios":
-        from network_toolkit.platforms.cisco_ios.operations import CiscoIOSOperations
-
-        return CiscoIOSOperations(session)
-
-    elif device_type == "cisco_iosxe":
-        from network_toolkit.platforms.cisco_iosxe.operations import (
-            CiscoIOSXEOperations,
-        )
-
-        return CiscoIOSXEOperations(session)
-
-    else:
-        # List supported platforms for error message using registry
-        implemented = get_implemented_platforms()
-        supported_platforms = list(implemented.keys())
-
-        msg = (
-            f"Platform operations not implemented for device type '{device_type}'. "
-            f"Supported platforms: {', '.join(supported_platforms)}"
-        )
+    platform_info = PLATFORM_REGISTRY.get(device_type)
+    if platform_info is None or platform_info.operations_class is None:
         raise UnsupportedOperationError(device_type, "platform_operations")
+
+    module_name, _, class_name = platform_info.operations_class.rpartition(".")
+    operations_class: type[PlatformOperations] = getattr(
+        import_module(module_name), class_name
+    )
+    return operations_class(session)
 
 
 def get_supported_platforms() -> dict[str, str]:

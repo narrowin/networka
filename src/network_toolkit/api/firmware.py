@@ -13,6 +13,7 @@ from network_toolkit.inventory.resolve import resolve_named_targets, select_name
 from network_toolkit.platforms import (
     check_operation_support,
     get_platform_file_extensions,
+    get_platform_info,
     get_platform_operations,
 )
 from network_toolkit.sequence_manager import SequenceManager
@@ -119,11 +120,8 @@ def _process_device_upgrade(
         supported_exts = get_platform_file_extensions(device_type)
         if options.firmware_file.suffix.lower() not in supported_exts:
             ext_list = ", ".join(supported_exts)
-            platform_name = {
-                "mikrotik_routeros": "MikroTik RouterOS",
-                "cisco_ios": "Cisco IOS",
-                "cisco_iosxe": "Cisco IOS-XE",
-            }.get(device_type, device_type)
+            platform_info = get_platform_info(device_type)
+            platform_name = platform_info.display_name if platform_info else device_type
             return DeviceUpgradeResult(
                 device_name=dev,
                 success=False,

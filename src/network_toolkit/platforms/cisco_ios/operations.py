@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from network_toolkit.common.filename_utils import normalize_command_output_filename
 from network_toolkit.exceptions import DeviceConnectionError, DeviceExecutionError
@@ -27,8 +27,11 @@ class CiscoIOSOperations(PlatformOperations):
     """Cisco IOS specific operations implementation.
 
     Implements firmware operations for traditional Cisco IOS using
-    monolithic images and boot system commands.
+    monolithic images and boot system commands. Backup and the platform
+    metadata are shared with Cisco IOS-XE, which subclasses this class.
     """
+
+    device_type: ClassVar[str] = "cisco_ios"
 
     def firmware_upgrade(
         self,
@@ -267,19 +270,19 @@ class CiscoIOSOperations(PlatformOperations):
         confirmation_timeout: float = 10.0,
         verify_before: bool = True,
     ) -> bool:
-        """BIOS upgrade is not applicable for Cisco IOS devices."""
+        """BIOS upgrade is not applicable for Cisco devices."""
         raise UnsupportedOperationError(self.get_platform_name(), "bios_upgrade")
 
     def create_backup(
         self,
         backup_sequence: list[str],
     ) -> BackupResult:
-        """Create Cisco IOS backup using platform-specific commands.
+        """Create a Cisco device backup using platform-specific commands.
 
         Parameters
         ----------
         backup_sequence : list[str]
-            List of Cisco IOS commands to execute for backup
+            List of Cisco commands to execute for backup
 
         Returns
         -------
@@ -290,22 +293,24 @@ class CiscoIOSOperations(PlatformOperations):
         if not backup_sequence:
             backup_sequence = ["show running-config"]
 
-        logger.info(f"Creating Cisco IOS backup on {self.session.device_name}")
+        logger.info(
+            f"Creating {self.get_platform_name()} backup on {self.session.device_name}"
+        )
         return self.config_backup(backup_sequence)
 
     def config_backup(
         self,
         backup_sequence: list[str],
     ) -> BackupResult:
-        """Create Cisco IOS configuration backup using platform-specific commands.
+        """Create a Cisco configuration backup using platform-specific commands.
 
-        This operation creates a text representation of the Cisco IOS configuration
+        This operation creates a text representation of the device configuration
         using show commands and checks for critical files to download.
 
         Parameters
         ----------
         backup_sequence : list[str]
-            List of Cisco IOS commands to execute for configuration backup
+            List of Cisco commands to execute for configuration backup
 
         Returns
         -------
@@ -321,7 +326,8 @@ class CiscoIOSOperations(PlatformOperations):
             backup_sequence = ["show running-config", "show startup-config"]
 
         logger.info(
-            f"Creating Cisco IOS configuration backup on {self.session.device_name}"
+            f"Creating {self.get_platform_name()} configuration backup on "
+            f"{self.session.device_name}"
         )
 
         text_outputs: dict[str, str] = {}
@@ -379,11 +385,13 @@ class CiscoIOSOperations(PlatformOperations):
             success = len(errors) == 0
             if success:
                 logger.info(
-                    "OK Cisco IOS configuration backup commands executed successfully"
+                    f"OK {self.get_platform_name()} configuration backup commands "
+                    "executed successfully"
                 )
             else:
                 logger.warning(
-                    f"Cisco IOS configuration backup completed with {len(errors)} errors"
+                    f"{self.get_platform_name()} configuration backup completed "
+                    f"with {len(errors)} errors"
                 )
 
             return BackupResult(
@@ -394,13 +402,13 @@ class CiscoIOSOperations(PlatformOperations):
             )
 
         except DeviceExecutionError as e:
-            logger.error(f"Cisco IOS configuration backup failed: {e}")
+            logger.error(f"{self.get_platform_name()} configuration backup failed: {e}")
             raise
 
     @classmethod
     def get_supported_file_extensions(cls) -> list[str]:
-        """Get list of supported firmware file extensions for Cisco IOS."""
-        platform_info = get_platform_info("cisco_ios")
+        """Get list of supported firmware file extensions for this platform."""
+        platform_info = get_platform_info(cls.device_type)
         if platform_info is None:
             return []
         return platform_info.firmware_extensions.copy()
@@ -408,7 +416,7 @@ class CiscoIOSOperations(PlatformOperations):
     @classmethod
     def get_platform_name(cls) -> str:
         """Get human-readable platform name."""
-        platform_info = get_platform_info("cisco_ios")
+        platform_info = get_platform_info(cls.device_type)
         if platform_info is None:
-            return "Cisco IOS"
+            return cls.device_type
         return platform_info.display_name

@@ -6,19 +6,14 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from network_toolkit.exceptions import (
     DeviceConnectionError,
     DeviceExecutionError,
     OperationUnconfirmedError,
 )
-from network_toolkit.platforms.base import (
-    BackupResult,
-    PlatformOperations,
-    UnsupportedOperationError,
-)
-from network_toolkit.platforms.registry import get_platform_info
+from network_toolkit.platforms.cisco_ios.operations import CiscoIOSOperations
 
 if TYPE_CHECKING:
     pass
@@ -26,12 +21,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class CiscoIOSXEOperations(PlatformOperations):
+class CiscoIOSXEOperations(CiscoIOSOperations):
     """Cisco IOS-XE specific operations implementation.
 
     Implements firmware operations for Cisco IOS-XE using INSTALL mode
-    with package management for proper rollback support.
+    with package management for proper rollback support. Backup and the
+    platform metadata come from CiscoIOSOperations.
     """
+
+    device_type: ClassVar[str] = "cisco_iosxe"
 
     def firmware_upgrade(
         self,
@@ -420,155 +418,3 @@ class CiscoIOSXEOperations(PlatformOperations):
             pre_reboot_delay=3.0,
             confirmation_timeout=confirmation_timeout,
         )
-
-    def bios_upgrade(
-        self,
-        pre_reboot_delay: float = 3.0,
-        confirmation_timeout: float = 10.0,
-        verify_before: bool = True,
-    ) -> bool:
-        """BIOS upgrade is not applicable for Cisco IOS-XE devices."""
-        raise UnsupportedOperationError(self.get_platform_name(), "bios_upgrade")
-
-    def create_backup(
-        self,
-        backup_sequence: list[str],
-    ) -> BackupResult:
-        """Create Cisco IOS-XE device backup using platform-specific commands.
-
-        Parameters
-        ----------
-        backup_sequence : list[str]
-            List of Cisco IOS-XE commands to execute for backup
-
-        Returns
-        -------
-        BackupResult
-            Result containing text outputs, files to download, and status
-        """
-        # Delegate to config_backup with default sequence
-        if not backup_sequence:
-            backup_sequence = ["show running-config"]
-
-        logger.info(f"Creating Cisco IOS-XE backup on {self.session.device_name}")
-        return self.config_backup(backup_sequence)
-
-    def config_backup(
-        self,
-        backup_sequence: list[str],
-    ) -> BackupResult:
-        """Create Cisco IOS-XE configuration backup using platform-specific commands.
-
-        This operation creates a text representation of the Cisco IOS-XE configuration
-        using show commands and checks for critical files to download.
-
-        Parameters
-        ----------
-        backup_sequence : list[str]
-            List of Cisco IOS-XE commands to execute for configuration backup
-
-        Returns
-        -------
-        BackupResult
-            Result containing text outputs, files to download, and status
-        """
-        if not self.session.is_connected:
-            msg = "Device not connected"
-            raise DeviceConnectionError(msg)
-
-        # Use provided sequence or fall back to default config backup
-        if not backup_sequence:
-            backup_sequence = ["show running-config", "show startup-config"]
-
-        logger.info(
-            f"Creating Cisco IOS-XE configuration backup on {self.session.device_name}"
-        )
-
-        text_outputs: dict[str, str] = {}
-        files_to_download: list[dict[str, str]] = []
-        errors: list[str] = []
-
-        try:
-            # Execute configuration backup commands and capture output
-            for cmd in backup_sequence:
-                try:
-                    logger.debug(f"Executing config backup command: {cmd}")
-                    output = self.session.execute_command(cmd)
-                    # Convert command to safe filename
-                    filename = cmd.replace(" ", "_").replace("/", "-") + ".txt"
-                    text_outputs[filename] = output
-                except DeviceExecutionError as e:
-                    error_msg = f"Command '{cmd}' failed: {e}"
-                    logger.error(error_msg)
-                    errors.append(error_msg)
-
-            # Check for critical Cisco files to download
-            potential_files = [
-                {"remote": "flash:/vlan.dat", "local_name": "vlan.dat"},
-                {"remote": "flash:/config.text", "local_name": "config.text"},
-                {
-                    "remote": "flash:/private-config.text",
-                    "local_name": "private-config.text",
-                },
-            ]
-
-            for file_spec in potential_files:
-                try:
-                    # Check if file exists on device
-                    check_output = self.session.execute_command(
-                        f"dir {file_spec['remote']}"
-                    )
-                    if (
-                        "Error" not in check_output
-                        and "No such file" not in check_output
-                        and "Invalid" not in check_output
-                    ):
-                        files_to_download.append(
-                            {
-                                "remote_file": file_spec["remote"],
-                                "local_filename": file_spec["local_name"],
-                            }
-                        )
-                        logger.debug(
-                            f"Found file to download: {file_spec['local_name']}"
-                        )
-                except Exception as e:
-                    # File might not exist or command might fail - that's okay
-                    logger.debug(f"Could not check for {file_spec['remote']}: {e}")
-
-            success = len(errors) == 0
-            if success:
-                logger.info(
-                    "OK Cisco IOS-XE configuration backup commands executed successfully"
-                )
-            else:
-                logger.warning(
-                    f"Cisco IOS-XE configuration backup completed with {len(errors)} errors"
-                )
-
-            return BackupResult(
-                success=success,
-                text_outputs=text_outputs,
-                files_to_download=files_to_download,
-                errors=errors,
-            )
-
-        except DeviceExecutionError as e:
-            logger.error(f"Cisco IOS-XE configuration backup failed: {e}")
-            raise
-
-    @classmethod
-    def get_supported_file_extensions(cls) -> list[str]:
-        """Get list of supported firmware file extensions for Cisco IOS-XE."""
-        platform_info = get_platform_info("cisco_iosxe")
-        if platform_info is None:
-            return []
-        return platform_info.firmware_extensions.copy()
-
-    @classmethod
-    def get_platform_name(cls) -> str:
-        """Get human-readable platform name."""
-        platform_info = get_platform_info("cisco_iosxe")
-        if platform_info is None:
-            return "Cisco IOS-XE"
-        return platform_info.display_name
