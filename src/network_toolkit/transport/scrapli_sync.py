@@ -388,10 +388,15 @@ class ScrapliSyncTransport:
             if reply_sent and (end_of_stream or ssh2_connection_lost):
                 self._force_close = True
                 return "Restart confirmation sent and the session ended"
+            # The session state is unknown, so do not wait for a clean logout.
+            self._force_close = True
             msg = "Device did not acknowledge the restart confirmation"
             raise OperationUnconfirmedError(msg, command=command) from exc
         finally:
             timeout.cancel()
 
+        # The device kept the session open after the restart command, so its
+        # state is unknown; do not wait for a clean logout.
+        self._force_close = True
         msg = "Device did not acknowledge the restart confirmation"
         raise OperationUnconfirmedError(msg, command=command)
