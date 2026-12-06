@@ -149,6 +149,8 @@ def upgrade(
                 style_manager.format_message(f"Details: {e.details}", StyleName.ERROR)
             )
         raise typer.Exit(1) from None
+    except typer.Exit:
+        raise
     except Exception as e:  # pragma: no cover
         ctx.output_manager.print_text(
             style_manager.format_message(f"Unexpected error: {e}", StyleName.ERROR)
@@ -372,6 +374,8 @@ def downgrade(
                 style_manager.format_message(f"Details: {e.details}", StyleName.ERROR)
             )
         raise typer.Exit(1) from None
+    except typer.Exit:
+        raise
     except Exception as e:  # pragma: no cover
         ctx.output_manager.print_text(
             style_manager.format_message(f"Unexpected error: {e}", StyleName.ERROR)
@@ -566,6 +570,8 @@ def bios(
                 style_manager.format_message(f"Details: {e.details}", StyleName.ERROR)
             )
         raise typer.Exit(1) from None
+    except typer.Exit:
+        raise
     except Exception as e:  # pragma: no cover
         ctx.output_manager.print_text(
             style_manager.format_message(f"Unexpected error: {e}", StyleName.ERROR)

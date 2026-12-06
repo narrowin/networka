@@ -405,6 +405,8 @@ def register(app: typer.Typer) -> None:
             platform_caps = get_platform_capabilities()
             capabilities = platform_caps.get_fallback_options()
 
+        except typer.Exit:
+            raise
         except Exception as e:
             ctx.print_error(f"Failed to load config or resolve target: {e}")
             raise typer.Exit(1) from None

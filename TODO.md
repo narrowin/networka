@@ -11,9 +11,6 @@
     this path compares port state across the reboot, runs intent checks and
     keeps a record. It works on a group, refuses a release that is not newer,
     and so has no downgrade.
-- Failed `nw firmware` commands print a stray `Unexpected error: 1` after the
-  real reason: `commands/firmware.py` catches its own `typer.Exit(1)` in an
-  `except Exception`. The exit code is correct.
 - Cisco IOS and IOS-XE have only the platform-operations path. It uploads the
   image, sets the boot image or runs install, reloads and reports success
   without checking that the device came back with the new image.

@@ -1072,6 +1072,8 @@ def _config_update_impl(
             error_msg = e.stderr if e.stderr else str(e)
             ctx.print_error(f"Git clone failed: {error_msg}")
             raise typer.Exit(1) from e
+        except typer.Abort:
+            raise
         except Exception as e:
             ctx.print_error(f"Update failed: {e}")
             raise typer.Exit(1) from e
@@ -1267,7 +1269,7 @@ def register(app: typer.Typer) -> None:
             if verbose and hasattr(e, "details") and e.details:
                 ctx.print_error(f"Details: {e.details}")
             raise typer.Exit(1) from None
-        except typer.Exit:
+        except typer.Exit, typer.Abort:
             # Allow clean exits (e.g., user cancellation) to pass through
             raise
         except Exception as e:  # pragma: no cover - unexpected
@@ -1416,7 +1418,7 @@ def register(app: typer.Typer) -> None:
                 yes=yes,
                 verbose=verbose,
             )
-        except typer.Exit:
+        except typer.Exit, typer.Abort:
             raise
         except Exception as e:  # pragma: no cover - unexpected
             ctx = CommandContext()

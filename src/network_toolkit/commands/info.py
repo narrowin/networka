@@ -173,7 +173,7 @@ def register(app: typer.Typer) -> None:
             if unavailable or (not result.targets and result.unknown_targets):
                 raise typer.Exit(1)
 
-        except typer.Exit:
+        except typer.Exit, typer.Abort:
             # Allow clean exits (e.g., user cancellation) to pass through
             raise
         except Exception as e:  # pragma: no cover - unexpected
