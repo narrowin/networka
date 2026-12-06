@@ -78,7 +78,7 @@ __all__ = [
     "DeviceDownloadResult",
     # list
     "DeviceInfo",
-    # routerboard
+    # run
     "DeviceSequenceResult",
     # firmware
     "DeviceUpgradeResult",

@@ -314,7 +314,8 @@ def test_config_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (config_dir / "groups").mkdir()
     (config_dir / "sequences").mkdir()
 
-    # Use the existing config init functions - single source of truth!
+    # Config, groups and sequences come from the init functions. `nw config
+    # init` writes no devices, so the test devices are written here.
     create_config_yml(config_dir)
     (config_dir / "devices" / "devices.yml").write_text(
         """devices:
