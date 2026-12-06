@@ -1,6 +1,6 @@
 # MikroTik RouterOS
 
-This guide explains how Networka works with MikroTik RouterOS devices: identifiers, supported operations, firmware upgrade/downgrade/RouterBOOT handling, backups, and built-in sequences.
+This guide explains how Networka works with MikroTik RouterOS devices: identifiers, supported operations, firmware upgrade/downgrade/RouterBOARD (BIOS) handling, backups, and built-in sequences.
 
 ## Quickstart
 
@@ -58,7 +58,7 @@ Sequence completed successfully
 
 - Firmware upgrade: yes (`nw firmware upgrade`) — file extension: `.npk`
 - Firmware downgrade: yes (`nw firmware downgrade`) — file extension: `.npk`
-- RouterBOOT upgrade: yes (`nw firmware bios`)
+- BIOS/RouterBOARD upgrade: yes (`nw firmware bios`)
 - Configuration backup: yes (`nw backup config`)
 - A named RouterOS CHR switch can be rebooted as a [containerlab test step](../../lab-tests.md#files-that-define-a-test).
 
@@ -74,7 +74,7 @@ CLI shortcuts:
 
 - Upgrade: `nw firmware upgrade <device|group> <path/to/firmware.npk>`
 - Downgrade: `nw firmware downgrade <device|group> <path/to/older.npk>`
-- RouterBOOT: `nw firmware bios <device|group>` — schedules `/system/routerboard/upgrade` then reboots.
+- RouterBOARD (BIOS): `nw firmware bios <device|group>` — schedules `/system/routerboard/upgrade` then reboots.
 
 To upgrade a whole group to one release with verified packages, a coordinated reboot and checks after it, see [RouterOS upgrade](../../routeros-upgrade.md).
 

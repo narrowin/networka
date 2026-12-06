@@ -524,7 +524,7 @@ $ nw firmware [OPTIONS] COMMAND [ARGS]...
 
 * `upgrade`: Upgrade firmware on network devices.
 * `downgrade`: Downgrade firmware on network devices.
-* `bios`: Upgrade RouterBOOT on MikroTik devices.
+* `bios`: Upgrade BIOS on network devices.
 * `vendors`: Show which vendors support firmware...
 * `stage`: Upload and verify the approved RouterOS...
 * `apply`: Apply staged RouterOS, then RouterBOOT...
@@ -581,9 +581,9 @@ $ nw firmware downgrade [OPTIONS] {target_name} {firmware_file}
 
 ### `nw firmware bios`
 
-Upgrade RouterBOOT on MikroTik devices.
+Upgrade BIOS on network devices.
 
-Schedules the RouterBOOT upgrade, which the device applies when it reboots.
+Upgrades device BIOS/RouterBOOT using platform-specific implementations.
 
 **Usage**:
 

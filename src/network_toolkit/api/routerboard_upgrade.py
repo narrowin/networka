@@ -109,26 +109,26 @@ def _process_device_upgrade(
                 for cmd in seq_cmds:
                     session.execute_command(cmd)
 
-            logger.warning("Upgrading RouterBOOT on %s and rebooting...", dev)
+            logger.warning("Upgrading BIOS/RouterBOOT on %s and rebooting...", dev)
             try:
                 platform_name_obj = platform_ops.get_platform_name()
                 platform_name = str(platform_name_obj)
             except Exception:
                 platform_name = "unknown"
 
-            # Use platform-specific RouterBOOT upgrade
+            # Use platform-specific BIOS upgrade
             ok = platform_ops.bios_upgrade()
             if ok:
                 return DeviceRouterboardUpgradeResult(
                     device_name=dev,
                     success=True,
-                    message="OK RouterBOOT upgrade scheduled; device rebooting",
+                    message="OK BIOS upgrade scheduled; device rebooting",
                     platform=platform_name,
                 )
             return DeviceRouterboardUpgradeResult(
                 device_name=dev,
                 success=False,
-                message="FAIL RouterBOOT upgrade failed to start",
+                message="FAIL BIOS upgrade failed to start",
                 platform=platform_name,
             )
     except NetworkToolkitError as e:

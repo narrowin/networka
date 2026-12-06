@@ -105,7 +105,7 @@ _Avoid_: post-check, port check
 
 **RouterBOOT**:
 The boot firmware of a MikroTik **device**, upgraded in a second reboot.
-_Avoid_: BIOS, bootloader
+_Avoid_: bootloader
 
 ### Labs
 

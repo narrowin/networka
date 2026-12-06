@@ -63,7 +63,7 @@ def _print_registered_operations(ctx: CommandContext, details: PlatformDetails) 
         ("Config Backup", caps.config_backup),
         ("Firmware Upgrade", caps.firmware_upgrade),
         ("Firmware Downgrade", caps.firmware_downgrade),
-        ("RouterBOOT Upgrade", caps.bios_upgrade),
+        ("BIOS Upgrade", caps.bios_upgrade),
         ("Comprehensive Backup", caps.comprehensive_backup),
     ):
         symbol = "[green]✓[/green]" if enabled else "[dim]—[/dim]"

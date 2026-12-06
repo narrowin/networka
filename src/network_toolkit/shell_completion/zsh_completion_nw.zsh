@@ -120,7 +120,7 @@ _nw_complete() {
 					fi ;;
 				firmware)
 					if (( CURRENT == 3 )); then
-						values=("upgrade:Upgrade device firmware" "downgrade:Downgrade device firmware" "bios:RouterBOOT upgrade" "vendors:Show vendor support")
+						values=("upgrade:Upgrade device firmware" "downgrade:Downgrade device firmware" "bios:BIOS upgrade" "vendors:Show vendor support")
 						_describe -t subcommands 'firmware subcommands' values && return
 					elif (( CURRENT == 4 && ($words[3] == "upgrade" || $words[3] == "downgrade" || $words[3] == "bios") )); then
 						if [[ -n "$cfg" ]]; then

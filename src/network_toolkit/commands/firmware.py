@@ -406,9 +406,9 @@ def bios(
         bool, typer.Option("--verbose", "-v", help="Enable verbose output")
     ] = False,
 ) -> None:
-    """Upgrade RouterBOOT on MikroTik devices.
+    """Upgrade BIOS on network devices.
 
-    Schedules the RouterBOOT upgrade, which the device applies when it reboots.
+    Upgrades device BIOS/RouterBOOT using platform-specific implementations.
     """
     setup_logging("DEBUG" if verbose else "WARNING")
     ctx = CommandContext(config_file=config_file, verbose=verbose, output_mode=None)
@@ -445,7 +445,7 @@ def bios(
                 device_config = devices[dev]
                 device_type = device_config.device_type
 
-                # Check if platform supports RouterBOOT upgrade
+                # Check if platform supports BIOS upgrade
                 is_supported, error_msg = check_operation_support(
                     device_type, "bios_upgrade"
                 )
@@ -457,7 +457,7 @@ def bios(
                     )
                     return False
 
-                # Connect to device and perform RouterBOOT upgrade
+                # Connect to device and perform BIOS upgrade
                 with device_session(dev, config) as session:
                     platform_ops = get_platform_operations(session)
 
@@ -476,17 +476,17 @@ def bios(
 
                     ctx.output_manager.print_text(
                         style_manager.format_message(
-                            f"Upgrading RouterBOOT on {dev} and rebooting...",
+                            f"Upgrading BIOS on {dev} and rebooting...",
                             StyleName.WARNING,
                         )
                     )
 
-                    # Use platform-specific RouterBOOT upgrade
+                    # Use platform-specific BIOS upgrade
                     ok = platform_ops.bios_upgrade()
                     if ok:
                         ctx.output_manager.print_text(
                             style_manager.format_message(
-                                f"OK RouterBOOT upgrade initiated; device rebooting: {dev}",
+                                f"OK BIOS upgrade initiated; device rebooting: {dev}",
                                 StyleName.SUCCESS,
                             )
                         )
@@ -494,7 +494,7 @@ def bios(
 
                     ctx.output_manager.print_text(
                         style_manager.format_message(
-                            f"FAIL RouterBOOT upgrade failed to start on {dev}",
+                            f"FAIL BIOS upgrade failed to start on {dev}",
                             StyleName.ERROR,
                         )
                     )
@@ -540,7 +540,7 @@ def bios(
 
         ctx.output_manager.print_text(
             style_manager.format_message(
-                f"Starting RouterBOOT upgrade for group '{target_name}' ({len(members)} devices)",
+                f"Starting BIOS upgrade for group '{target_name}' ({len(members)} devices)",
                 StyleName.INFO,
             )
         )
@@ -592,7 +592,7 @@ def vendors() -> None:
     operations = [
         ("firmware_upgrade", "Firmware Upgrade"),
         ("firmware_downgrade", "Firmware Downgrade"),
-        ("bios_upgrade", "RouterBOOT Upgrade"),
+        ("bios_upgrade", "BIOS Upgrade"),
     ]
 
     for device_type, vendor_name in platforms.items():

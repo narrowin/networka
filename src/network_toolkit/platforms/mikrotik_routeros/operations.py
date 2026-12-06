@@ -387,7 +387,7 @@ class MikroTikRouterOSOperations(PlatformOperations):
         confirmation_timeout: float = 10.0,
         verify_before: bool = True,
     ) -> bool:
-        """Upgrade RouterBOARD (RouterBOOT) and reboot to apply.
+        """Upgrade RouterBOARD (RouterBOOT/BIOS) and reboot to apply.
 
         This is the existing implementation from DeviceSession.routerboard_upgrade_and_reboot
         """
@@ -463,9 +463,9 @@ class MikroTikRouterOSOperations(PlatformOperations):
 
                     logger.info(f"Reboot response: {response!r}")
                     logger.warning("🚨 RouterBOARD UPGRADE REBOOT EXECUTED!")
-                    logger.warning("🔄 RouterBOOT will be upgraded during boot...")
+                    logger.warning("🔄 RouterBOOT/BIOS will be upgraded during boot...")
                     logger.warning(
-                        "⏰ Boot process may take 3-10 minutes for RouterBOOT upgrade"
+                        "⏰ Boot process may take 3-10 minutes for BIOS upgrade"
                     )
                     logger.info("OK RouterBOARD upgrade initiated successfully")
 
@@ -490,7 +490,9 @@ class MikroTikRouterOSOperations(PlatformOperations):
                             f"Device disconnected during reboot (expected): {e}"
                         )
                         logger.warning("🚨 RouterBOARD UPGRADE REBOOT EXECUTED!")
-                        logger.warning("🔄 RouterBOOT will be upgraded during boot...")
+                        logger.warning(
+                            "🔄 RouterBOOT/BIOS will be upgraded during boot..."
+                        )
 
                         # Mark as disconnected
                         self.session._connected = False

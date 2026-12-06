@@ -61,7 +61,7 @@ Sequence completed successfully
 
 - Firmware upgrade: yes (`nw firmware upgrade`) — IOS ext: `.bin`, `.tar`; IOS-XE ext: `.bin`, `.pkg`
 - Firmware downgrade: yes (`nw firmware downgrade`) — same as upgrade workflow
-- RouterBOOT upgrade: not applicable for IOS/IOS-XE (`nw firmware bios` not supported)
+- BIOS upgrade: not applicable for IOS/IOS-XE (`nw firmware bios` not supported)
 - Configuration backup: yes (`nw backup config`)
 
 ## Firmware management
