@@ -33,6 +33,8 @@ with NetworkaClient() as client:
 If you do not use the context manager, connections will remain open until the script terminates or you manually close them. This can lead to resource leaks in long-running scripts.
 
 ```python
+from network_toolkit import NetworkaClient
+
 client = NetworkaClient()
 
 # Opens connection and keeps it open
@@ -50,10 +52,13 @@ client.close()
 For very specific use cases where you need direct control over a single session (bypassing the client's pool), you can use `DeviceSession` directly. This is rarely needed as `client.run()` handles session reuse automatically.
 
 ```python
-from network_toolkit import DeviceSession
+from network_toolkit import DeviceSession, NetworkaClient
 
-# Manually manage a single session
-with DeviceSession("router1", client.config) as session:
+with NetworkaClient() as client:
+    config = client.config
+
+# Manually manage a single session outside the client's pool
+with DeviceSession("router1", config) as session:
     output = session.execute_command("show version")
 ```
 
@@ -66,9 +71,12 @@ For file transfers, use the high-level client methods which handle connection ma
 Transfer a file to the device:
 
 ```python
-client.upload(
-    target="router1", local_file="firmware.npk", remote_filename="firmware.npk"
-)
+from network_toolkit import NetworkaClient
+
+with NetworkaClient() as client:
+    client.upload(
+        target="router1", local_file="firmware.npk", remote_filename="firmware.npk"
+    )
 ```
 
 ### Download
@@ -76,9 +84,12 @@ client.upload(
 Download a file from the device:
 
 ```python
-client.download(
-    target="router1", remote_file="backup.rsc", local_path="./backups/backup.rsc"
-)
+from network_toolkit import NetworkaClient
+
+with NetworkaClient() as client:
+    client.download(
+        target="router1", remote_file="backup.rsc", local_path="./backups/backup.rsc"
+    )
 ```
 
 ## Custom Credentials
@@ -86,6 +97,7 @@ client.download(
 Override credentials without changing configuration by passing `interactive_creds` to `client.run()`:
 
 ```python
+from network_toolkit import NetworkaClient
 from network_toolkit.common.credentials import InteractiveCredentials
 
 # Create credentials object
@@ -95,7 +107,8 @@ creds = InteractiveCredentials(
 )
 
 # Use credentials for this specific run
-client.run("router1", "show version", interactive_creds=creds)
+with NetworkaClient() as client:
+    client.run("router1", "show version", interactive_creds=creds)
 ```
 
 ## Error Handling
@@ -103,8 +116,13 @@ client.run("router1", "show version", interactive_creds=creds)
 Sessions automatically handle connection cleanup, even on errors:
 
 ```python
+from network_toolkit import DeviceSession, NetworkaClient
+
+with NetworkaClient() as client:
+    config = client.config
+
 try:
-    with DeviceSession("router1", client.config) as session:
+    with DeviceSession("router1", config) as session:
         output = session.execute_command("/some/command")
         # Process output...
         if "error" in output.lower():
@@ -114,7 +132,7 @@ except ValueError as e:
 # Connection still closes properly
 ```
 
-`execute_command` raises `DeviceExecutionError` when the device rejects a command, and the message includes the device's reply. On RouterOS, replies that start with `syntax error`, `bad command name`, `expected end of command`, `input does not match any value`, `failure:` or `no such item` count as rejected. A connection failure raises `DeviceConnectionError` with the reason, and a rejected login raises its subclass `DeviceAuthError`.
+`execute_command` raises `DeviceExecutionError` when the device rejects a command, and the message includes the device's reply. On RouterOS, replies that start with `syntax error`, `bad command name`, `expected end of command`, `input does not match any value`, `bad parameter`, `failure:` or `no such item` count as rejected. A connection failure raises `DeviceConnectionError` with the reason, and a rejected login raises its subclass `DeviceAuthError`.
 
 `send_prompted(command, pattern)` sends a command that asks one confirmation question and answers it with the reply in the `ConfirmationPattern` from `network_toolkit.common.interactive_confirmation`. `reboot(command, pattern)` does the same for a command that restarts the device, then closes the session whether or not the command succeeded, so `is_connected` is `False` and a later `connect()` opens a new SSH connection.
 

@@ -56,7 +56,7 @@ Command completed successfully
 nw run device1 health_check
 
 # On a group
-nw run core_switches audit
+nw run core_switches security_audit
 ```
 
 Expected output (trimmed):
@@ -72,7 +72,7 @@ Sequence completed successfully
 
 `nw run` exits with code 0 when the command or sequence succeeded on every target device. It exits with code 1 when it failed on at least one device. This applies to a single device, a group and a device list. A group run prints the summary for all devices before it exits.
 
-A command fails when Networka cannot connect, the login is rejected or the device rejects the command. On RouterOS, a reply that starts with `syntax error`, `bad command name`, `expected end of command`, `input does not match any value`, `failure:` or `no such item` counts as a rejected command. A sequence stops on a device at its first failed command.
+A command fails when Networka cannot connect, the login is rejected or the device rejects the command. On RouterOS, a reply that starts with `syntax error`, `bad command name`, `bad parameter`, `expected end of command`, `input does not match any value`, `failure:` or `no such item` counts as a rejected command. A sequence stops on a device at its first failed command.
 
 ## Upload and download
 

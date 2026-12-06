@@ -52,11 +52,15 @@ See [configuration](configuration.md), [Nornir & Containerlab inventory](nornir-
 |---|---|
 | Show the loaded inventory | `nw list devices`, `nw list groups` |
 | Run a command or a sequence | `nw run <device-or-group> "<command or sequence>"` |
+| Check test or intent files without a device | `nw test check <tests>... --config <inventory>`, `nw intent check <file>` |
 | Check device state against an intent file | `nw intent run <file> --save <dir>` ([intent](intent.md)) |
 | Run lab tests | `sudo nw test run <tests>... --lab clab-<name> --save <dir>` ([lab tests](lab-tests.md)) |
 | Judge a saved run again | `nw test replay <dir>`, `nw intent replay <dir>` |
+| Write the README results table | `nw test summary <summary.yaml>` |
 | Upgrade RouterOS | `nw firmware stage`, then `nw firmware apply` ([RouterOS upgrade](routeros-upgrade.md)) |
+| Upgrade Cumulus Linux | `nw cumulus-upgrade stage`, `plan`, `apply`, `verify` ([Cumulus Linux upgrade](cumulus-upgrade.md)) |
 | Copy devices from Explorer | `nw sync explorer` ([Explorer inventory](explorer-inventory.md)) |
 
-Exit status 0 is PASS, 1 is FAIL and 2 is ERROR for `nw intent` and `nw test`.
-EOF
+`run` and `replay` of `nw intent` and `nw test` exit 0 for PASS, 1 for FAIL and 2 for ERROR.
+`check` exits 0 when every file is valid and 1 otherwise. `nw test summary` exits 0 or 2.
+`nw test run` stopped by SIGTERM or SIGHUP undoes its lab changes and exits 143 or 129.

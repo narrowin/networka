@@ -57,11 +57,11 @@ app_help = (
     "Synchronized typing is ENABLED by default - keystrokes go to all panes.\n"
     "Use --no-sync to disable at startup.\n\n"
     "Quick controls:\n"
-    "- Ctrl+b, z: Zoom/unzoom focused pane (exits/enters sync mode)\n"
+    "- Ctrl+b, z: Zoom/unzoom focused pane; sync stays as it was\n"
     "- Ctrl+b + Arrow keys: Navigate panes\n"
     "- Click any pane to focus it\n"
-    "- Ctrl+b, d: Detach session\n\n"
-    "When sync is on, all panes show red borders."
+    "- Ctrl+b, d: Detach session\n"
+    "- Ctrl+b, then :set synchronize-panes off (or on): Change sync"
 )
 
 

@@ -91,8 +91,8 @@ nw intent replay saved
 `nw intent check` reads no device. It checks the file and each item as
 `nw intent run` does before it reads a device: the item keys, check, params
 and `expected`, the device in the inventory, its `device_type`, and that its
-platform supports the check. It prints `error:` and one line per problem and
-exits 1, or exits 0 when the file is valid.
+platform supports the check. It prints one `error: <problem>` line per problem
+on stderr and exits 1, or exits 0 when the file is valid.
 
 `--save` writes three files:
 

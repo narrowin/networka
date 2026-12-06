@@ -213,12 +213,11 @@ Synchronized typing is ENABLED by default - keystrokes go to all panes.
 Use --no-sync to disable at startup.
 
 Quick controls:
-- Ctrl+b, z: Zoom/unzoom focused pane (exits/enters sync mode)
+- Ctrl+b, z: Zoom/unzoom focused pane; sync stays as it was
 - Ctrl+b + Arrow keys: Navigate panes
 - Click any pane to focus it
 - Ctrl+b, d: Detach session
-
-When sync is on, all panes show red borders.
+- Ctrl+b, then :set synchronize-panes off (or on): Change sync
 
 **Usage**:
 

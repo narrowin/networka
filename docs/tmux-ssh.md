@@ -35,15 +35,11 @@ command can open sequential sessions.
 
 ### Toggle during session:
 
-**Quick toggle: Press Ctrl+b, t** - This instantly toggles sync on/off
-
-**Manual toggle:**
-
 1. Press Ctrl+b : (colon) to enter tmux command mode
 2. Type `set synchronize-panes on` to enable or `set synchronize-panes off` to disable
 3. Press Enter to execute
 
-**Visual indicator:** When sync is enabled, all panes show a red border.
+Networka adds no key binding or pane border for sync; tmux shows no sign of it by default.
 
 **Mouse support:** Click any pane to focus it individually.
 
@@ -72,13 +68,13 @@ Supported tmux layouts:
 
 ## Keyboard shortcuts
 
-- **Ctrl+b, z:** Zoom/unzoom focused pane (automatically exits/enters sync mode)
+- **Ctrl+b, z:** Zoom/unzoom focused pane
 - **Ctrl+b + Arrow keys:** Navigate between panes
 - **Ctrl+b, d:** Detach from session
 - **Click any pane:** Focus that pane
 - **Ctrl+b, Space:** Cycle through layouts
 
-**Zoom behavior:** When you zoom a pane (Ctrl+b, z), it maximizes that pane and automatically exits sync mode so you can work on just that device. Press Ctrl+b, z again to unzoom and return to sync mode across all panes.
+**Zoom behavior:** Zoom (Ctrl+b, z) maximizes the focused pane and leaves sync as it was. With sync on, keystrokes still go to every pane, so turn sync off first to work on one device.
 
 **Manual sync toggle:** Ctrl+b : then type `set synchronize-panes on` or `off` and press Enter
 

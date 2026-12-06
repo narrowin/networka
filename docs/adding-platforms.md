@@ -62,9 +62,11 @@ Add a registry entry when reporting maintained sequences or implementing
 vendor-specific operations. Work from the existing `PlatformInfo` entries
 in `src/network_toolkit/platforms/registry.py`. For an operation, implement
 the relevant `PlatformOperations` methods using one of the existing
-platform implementations as the reference. Wire the handler into
-`get_platform_operations` in `src/network_toolkit/platforms/factory.py`.
-The registry records capability metadata. The factory creates the handler.
+platform implementations as the reference. Set the entry's
+`operations_class` to the class's full dotted path and `has_operations_class`
+to `True`. `get_platform_operations` in
+`src/network_toolkit/platforms/factory.py` imports the class from that path,
+so the factory needs no change.
 
 Set the individual capability flags to match implemented behavior. Preserve
 `platform` as the hardware architecture field when a firmware operation uses

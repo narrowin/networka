@@ -7,9 +7,15 @@ logic, runs multiple checks, parses the output programmatically, and
 generates a consolidated report.
 
 Usage:
-    uv run scripts/lib_demo_networka_programmatic.py
+    uv run --locked python scripts/lib_demo_networka_programmatic.py TARGET
+        [--platform PLATFORM] [--no-strict-host-key-checking]
+
+TARGET is an inventory device name or an IP address. An inventory device uses
+its inventory credentials. An IP address uses --platform (default: linux) and
+the credentials from NW_USER_DEFAULT and NW_PASSWORD_DEFAULT or an SSH key.
 """
 
+import argparse
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,21 +25,9 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from network_toolkit import InteractiveCredentials, NetworkaClient
+from network_toolkit import NetworkaClient
 
 # --- Configuration / Business Logic ---
-
-# Target Selection Strategy:
-# 1. PREFERRED_DEVICE_NAME: If this name exists in the loaded config, use it.
-#    (Allows using a friendly name with tags, platform, etc. defined in YAML)
-# 2. TARGET_IP (in config): If the IP exists as a key in the config, use it.
-# 3. TARGET_IP (ad-hoc): If neither above is found, connect directly to this IP.
-#    (Requires providing device_type and credentials explicitly)
-
-TARGET_IP = "192.168.139.192"
-PREFERRED_DEVICE_NAME = "test_device_192"
-TARGET_PLATFORM = "linux"
-SSH_USER = "md"
 
 
 @dataclass
@@ -65,14 +59,31 @@ CHECKS = [
     ComplianceCheck(
         name="Critical Service (SSH)",
         command="systemctl is-active ssh",
-        validator=lambda out: "active" in out,
+        validator=lambda out: out.strip() == "active",
     ),
 ]
 
 # --------------------------------------
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("target", help="Inventory device name or IP address")
+    parser.add_argument(
+        "--platform",
+        default="linux",
+        help="Platform of an IP address target (default: linux)",
+    )
+    parser.add_argument(
+        "--no-strict-host-key-checking",
+        action="store_true",
+        help="Skip the known-hosts check, for lab devices whose keys change",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
     console = Console()
     console.print(
         Panel.fit(
@@ -90,28 +101,17 @@ def main():
         console.print(f"[red]Failed to initialize client: {e}[/red]")
         return
 
-    # 2. Setup Credentials (programmatic, not interactive CLI prompts)
-    # Here we hardcode for the demo, but you could fetch from Vault/Env
-    creds = InteractiveCredentials(username=SSH_USER, password="")
-
-    # 3. Determine Target
-    # See "Target Selection Strategy" above for details.
-    target = TARGET_IP
-    config = client.config
-
-    if client.devices and PREFERRED_DEVICE_NAME in client.devices:
-        target = PREFERRED_DEVICE_NAME
-        console.print(
-            f"[green]Found preferred device '{PREFERRED_DEVICE_NAME}' in config. Using it.[/green]"
-        )
-    elif client.devices and TARGET_IP in client.devices:
-        target = TARGET_IP
-        console.print(f"[green]Found IP '{TARGET_IP}' in config. Using it.[/green]")
+    # 2. Determine the target: an inventory device keeps its own platform and
+    # credentials; an IP address needs the platform from --platform.
+    target = args.target
+    in_inventory = bool(client.devices) and target in client.devices
+    if in_inventory:
+        console.print(f"[green]Using inventory device '{target}'.[/green]")
     else:
         console.print(
-            f"[yellow]Target '{TARGET_IP}' not found in config. Using as direct IP address.[/yellow]"
+            f"[yellow]'{target}' is not in the inventory. "
+            f"Connecting to it as a {args.platform} address.[/yellow]"
         )
-        target = TARGET_IP
 
     results_table = Table(title=f"Compliance Report: {target}", show_lines=True)
     results_table.add_column("Check Name", style="cyan")
@@ -121,10 +121,7 @@ def main():
 
     success_count = 0
 
-    # 4. Execute the Workflow (Persistent Session)
-    # Disable strict host key checking for this script (lab demo)
-    config.general.ssh_strict_host_key_checking = False
-
+    # 3. Run the checks; the client reuses one pooled session per device
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -135,27 +132,20 @@ def main():
         try:
             # Use the client as a context manager for automatic session reuse
             with client:
-                progress.update(task_id, description="Connected! Running checks...")
+                progress.update(task_id, description="Running checks...")
 
                 for check in CHECKS:
                     progress.update(task_id, description=f"Checking: {check.name}")
 
                     try:
-                        # Execute command using the client
-                        # The client will automatically reuse the session opened in the 'with' block
-                        if target == TARGET_IP:
-                            result = client.run(
-                                target,
-                                check.command,
-                                interactive_creds=creds,
-                                device_type=TARGET_PLATFORM,
-                            )
-                        else:
-                            result = client.run(
-                                target,
-                                check.command,
-                                interactive_creds=creds,
-                            )
+                        # The client opens the session on the first command
+                        # and reuses it for the next ones.
+                        result = client.run(
+                            target,
+                            check.command,
+                            device_type=None if in_inventory else args.platform,
+                            no_strict_host_key_checking=args.no_strict_host_key_checking,
+                        )
 
                         # Extract output from RunResult
                         if not result.command_results:

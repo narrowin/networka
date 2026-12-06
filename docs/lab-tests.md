@@ -6,17 +6,17 @@
 
 Start the lab using its own startup instructions. Run `nw test run` as root on the lab machine, the Linux machine that runs the lab's containers. The lab machine needs `containerlab` 0.75 or newer, `ip`, `nsenter`, `tcpdump`, `tshark` 4.4 or newer, and `ping` from iputils for explicit ICMP identifiers; `nw test run` and `nw test replay` stop at once with an older `tshark`, which cannot read the ping payloads. Impairments and other traffic faults also need `tc` from iproute2 in root’s `PATH`, commonly under `/usr/sbin`. Pass the directory containing the generated `topology-data.json` to `--lab`. All nodes must be running, and the Networka inventory must supply SSH access for state checks, switch recovery, and log markers. An inventory device named after a lab node can omit its `host` field to use the node's management address.
 
-Follow the [Small lab README](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/README.md) to start its qualified native CHR lab. With an installed `nw` available to `sudo`, run these commands from the Small lab repository root. For a reboot run, change the first line to `test_name=switch-reboot`. The README also shows how to run the same tests with `uv` from a Networka checkout.
+Start the Small lab as its [README](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/README.md) describes. With an installed `nw` available to `sudo`, run these commands from the lab repository root. For a reboot run, change the first line to `test_name=switch-reboot`. The lab repository's [Run a lab](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/tests/README.md#run-a-lab) section runs the same tests with the `nw` its `uv.lock` pins.
 
 ```sh
 test_name=bond-member-loss
 out=$(mktemp -d)
-sudo nw test run "tests/small/$test_name.yaml" \
-  --lab tests/small/clab-small-mlag --config tests/small/devices.yml --save "$out"
+sudo nw test run "tests/small/tests/$test_name.yaml" \
+  --lab tests/small/lab/clab-small-mlag --config tests/small/lab/devices.yml --save "$out"
 sudo nw test replay "$out/$test_name"
 ```
 
-Check test files before a run with `nw test check`, which needs no lab, no root and no device. It loads each test file and its lab file as `nw test run` does, and checks that every check of every state check names an inventory device whose platform supports the check. It prints `error:` and one line per problem and exits 1, or exits 0 when every file is valid. Nodes, cables and reboot or power loss targets come from the deployed lab, so only `nw test run` checks them.
+Check test files before a run with `nw test check`, which needs no lab, no root and no device. It loads each test file and its lab file as `nw test run` does, and checks that every check of every state check names an inventory device whose platform supports the check. It prints one `error: <problem>` line per problem on stderr and exits 1, or exits 0 when every file is valid. Nodes, cables and reboot or power loss targets come from the deployed lab, so only `nw test run` checks them.
 
 ```sh
 nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml
@@ -48,7 +48,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `max_outage_s` | The limit: the longest allowed outage in seconds. Give a nonnegative limit for every named stream. |
 | `log` | Optional step-specific log rules. |
 
-If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/switch-reboot.yaml) show complete steps and explain the holds and limits.
+If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
 
 ### Typed actions
 

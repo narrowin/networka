@@ -101,26 +101,31 @@ with NetworkaClient() as client:
 Create a backup and download it:
 
 ```python
-from pathlib import Path
 from network_toolkit import NetworkaClient
 
-client = NetworkaClient()
-
-# Method 1: Using NetworkaClient.backup()
-result = client.backup(
-    target="router1",
-    download=True,
-    delete_remote=True,  # Clean up after download
-)
+with NetworkaClient() as client:
+    result = client.backup(
+        target="router1",
+        download=True,
+        delete_remote=True,  # Clean up after download
+    )
 
 for backup in result.device_results:
     if backup.success:
         print(f"{backup.device}: {backup.backup_dir}")
+```
 
-# Method 2: Using DeviceSession for more control
-from network_toolkit import DeviceSession
+For more control, run the RouterOS backup commands in one `DeviceSession`.
+Open it on its own, not while a client holds a session to the same device:
 
-with DeviceSession("router1", client.config) as session:
+```python
+from pathlib import Path
+from network_toolkit import DeviceSession, NetworkaClient
+
+with NetworkaClient() as client:
+    config = client.config
+
+with DeviceSession("router1", config) as session:
     # Create backup
     session.execute_command("/system/backup/save name=mybackup")
 
@@ -286,8 +291,8 @@ with DeviceSession(
 
 See `scripts/lib_demo_networka_programmatic.py` in the repository for a complete example that demonstrates:
 
-- Target selection strategies (config vs ad-hoc IP)
-- Persistent sessions for multiple commands
+- Target selection (inventory device or IP address)
+- One pooled session reused for several commands
 - Progress tracking with Rich
 - Compliance validation
 - Table-formatted results
@@ -296,8 +301,12 @@ See `scripts/lib_demo_networka_programmatic.py` in the repository for a complete
 Run it with:
 
 ```bash
-uv run scripts/lib_demo_networka_programmatic.py
+uv run --locked python scripts/lib_demo_networka_programmatic.py router1
+uv run --locked python scripts/lib_demo_networka_programmatic.py 192.0.2.10 --platform linux
 ```
+
+An inventory device uses its inventory credentials. An IP address uses
+`NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` or an SSH key.
 
 ## Next Steps
 
