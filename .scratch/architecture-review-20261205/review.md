@@ -152,8 +152,10 @@ One consistency defect is not a removal: `pyproject.toml`, `LICENSE`, README and
 - Step 2 is done in `93dc9e8`. The operator kept `.claude/agents/`, `.github/agents/`, `docs/pypi-setup.md`, `docs/cisco-ios-platform-mapping.md`, `ordsp` and `bin/task`. Thirteen of the deletions landed early inside commit `2c92600`.
 - Step 3: DEV-3 is done in `428cc06` (one pooled get-or-connect in `SessionPool.session`, one `resolve_targets`). DEV-2 is open; it touches `platforms/*/operations.py` and `api/routeros_upgrade.py`.
 - Step 5: done in `303d2ad` (factory and firmware names from the registry, IOS-XE subclasses IOS). Open: DEV-5, the Linux support level and an intent capability, which need the operator's answer; `intent.PLATFORMS` and the ad hoc Scrapli names in `ip_device.py` stay until then.
-- Step 4: LAB-3 is done in `f6298f0`. `test_started` records `format` 1, replay refuses another format by name, and a run without the field counts as format 1. The 26 and 27 November branches are gone (operator, 2026-12-06). The replay test with the saved Small MLAG cable-delay run waits for the operator's look at the run. LAB-2 (decode once, pure judge) and LAB-13 (replay overwrites `report.md`) are open.
-- License headers: Apache-2.0 in `51639bb` and `14c2f63` (operator, 2026-12-06). `config.py`, `tests/conftest.py` and `tests/test_config.py` still say MIT while another session edits them; the copyright holder is still a placeholder.
+- Step 4: LAB-3 is done in `f6298f0`. `test_started` records `format` 1, replay refuses another format by name, and a run without the field counts as format 1. The 26 and 27 November branches are gone (operator, 2026-12-06). The replay test with the saved Small MLAG cable-delay run is in `abe6c07`. LAB-13 is done in `7431385`: replay compares `result.json` and `report.md` and writes nothing, and ADR 0006 says so. LAB-2 (decode once, pure judge) is open.
+- TST-13 is done in `a86379d` (`lab_validation.py` needs `--target` or `--tag`). DEV-5 is done in `b054f2e` (Linux shown as experimental, with state checks).
+- License headers: Apache-2.0 everywhere (`51639bb`, `14c2f63`, and `9923786` from another session). The copyright holder is still a placeholder.
+- Next by ICE: DEV-10 with question 4 (delete `--transport` and `transport_type`), LAB-10 (quiet window verdict), LAB-8 (SIGTERM cleanup, needs a free lab), DEV-2 (`send_prompted` and reboot-aware close), LAB-2.
 - Step 6 is open and waits for the operator's answers to questions 7 and 8.
 
 ## Recommended order
