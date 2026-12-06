@@ -477,6 +477,12 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
     return lab_faults.SilenceLacp(_point(action[kind], at), clear, bond)
 
 
+def _with_verdict(window: dict[str, Any], verdict: Verdict) -> dict[str, Any]:
+    """The window measurement with its verdict placed before the streams."""
+    head = {key: value for key, value in window.items() if key != "streams"}
+    return {**head, "verdict": verdict, "streams": window["streams"]}
+
+
 def _fault_pairs(steps: Sequence[Step]) -> dict[int, int]:
     """Map install step number to mandatory later removal for each traffic rule."""
     active: dict[lab_faults.FaultKey, int] = {}
@@ -1641,10 +1647,11 @@ def _traffic(
         result["flood"] = flood
         part(flood["verdict"], f"Flood check: {flood.get('reason', flood['verdict'])}")
     quiet = traffic.quiet(measured, QUIET)
-    result["quiet"] = quiet
+    # An unclean quiet window makes the measurement unsound, not the network faulty (ADR 0012).
+    clean = all(counts["ok"] for counts in quiet["streams"].values())
+    result["quiet"] = _with_verdict(quiet, "pass" if clean else "error")
     if cutoff and completed:
         closing = traffic.quiet(measured, CLOSING)
-        result["closing"] = closing
         verdicts: list[Verdict] = []
         for name, counts in closing["streams"].items():
             if counts["ok"]:
@@ -1660,7 +1667,7 @@ def _traffic(
                 part(
                     "error", f"After the steps, {name} had insufficient ping evidence."
                 )
-        closing["verdict"] = rollup(verdicts)
+        result["closing"] = _with_verdict(closing, rollup(verdicts))
     for name, counts in quiet["streams"].items():
         check(
             counts["ok"],

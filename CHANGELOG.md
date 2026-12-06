@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A lab test report shows an unclean quiet window as `error` instead of `fail`, as the test verdict already was.
 - `nw config init` writes its MikroTik and Cisco example sequences to `sequences/mikrotik_routeros/` and `sequences/cisco_ios/` with a `sequences:` key, so Networka loads them; before, they went to `mikrotik/` and `cisco/` and were never used.
 - `ssh_strict_host_key_checking: false` skips the known-hosts check on OpenSSH 10 for command sessions and file transfer.
 - A RouterOS device waiting at its first-login licence prompt is reported as such instead of as an authentication timeout.

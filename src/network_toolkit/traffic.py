@@ -391,7 +391,9 @@ def _longest(outages: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def quiet(result: Mapping[str, Any], window: str) -> dict[str, Any]:
-    """The quiet window rule: no lost and no duplicate ping, and enough delivered.
+    """Measure a window against the quiet rule: no lost and no duplicate ping, and enough delivered.
+
+    Each stream gets `ok`; the judge sets the window verdict.
 
     Allow a 10 percent longer send interval on a busy host, and subtract one
     ping because the window edges can cut a ping interval.
@@ -416,7 +418,6 @@ def quiet(result: Mapping[str, Any], window: str) -> dict[str, Any]:
         "window": window,
         "start_s": measured["start_s"],
         "end_s": measured["end_s"],
-        "verdict": "pass" if all(s["ok"] for s in streams.values()) else "fail",
         "streams": streams,
     }
 

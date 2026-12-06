@@ -47,7 +47,8 @@ def test_outage_bounds_window_and_quiet_window():
     )
     assert result["windows"]["quiet window"]["streams"]["h1-to-h2"]["outage"] is None
     # The duplicate of seq 10 breaks the quiet window rule.
-    assert traffic.quiet(result, "quiet window")["verdict"] == "fail"
+    quiet = traffic.quiet(result, "quiet window")
+    assert quiet["streams"]["h1-to-h2"]["ok"] is False
 
 
 def test_kernel_drops_reads_the_tcpdump_summary() -> None:
