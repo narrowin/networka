@@ -1369,6 +1369,36 @@ def _populate_group_field_history(
             )
 
 
+# The top-level keys of config.yml that load_modular_config reads.
+_MAIN_CONFIG_KEYS = frozenset(
+    {
+        "general",
+        "devices",
+        "device_groups",
+        "groups",
+        "inventory",
+        "vendor_platforms",
+        "global_command_sequences",
+    }
+)
+
+
+def _reject_unknown_main_config_keys(main_config: Any, config_file: Path) -> None:
+    """Fail when config.yml is not a mapping or has a key the loader never reads."""
+    if not isinstance(main_config, dict):
+        msg = f"{config_file} must contain a YAML mapping, got {type(main_config).__name__}"
+        raise ConfigurationError(msg, details={"path": str(config_file)})
+    unknown = sorted(str(key) for key in main_config if key not in _MAIN_CONFIG_KEYS)
+    if unknown:
+        msg = (
+            f"Unknown top-level key in {config_file}: {', '.join(unknown)}. "
+            f"Allowed keys: {', '.join(sorted(_MAIN_CONFIG_KEYS))}"
+        )
+        raise ConfigurationError(
+            msg, details={"path": str(config_file), "keys": unknown}
+        )
+
+
 def load_modular_config(
     config_dir: Path, *, main_config_path: Path | None = None
 ) -> NetworkConfig:
@@ -1397,6 +1427,7 @@ def load_modular_config(
         except yaml.YAMLError as e:  # surface clear error for top-level file
             msg = "Invalid YAML in configuration file"
             raise ValueError(msg) from e
+        _reject_unknown_main_config_keys(main_config, config_file)
 
         # Load devices, groups, and sequences using helper functions
         device_defaults = _load_device_defaults(config_dir)

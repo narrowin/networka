@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from network_toolkit.config import load_config
 from network_toolkit.inventory.ssh_config import (
     SSHConfigOptions,
     enumerate_ssh_hosts,
@@ -199,12 +200,19 @@ Host switch-01
 
         # Verify content
         data = yaml.safe_load(output_file.read_text())
-        assert "router-01" in data
-        assert data["router-01"]["host"] == "10.1.0.1"
-        assert data["router-01"]["user"] == "admin"
-        assert data["router-01"]["port"] == 22
-        assert data["router-01"]["device_type"] == "generic"
-        assert data["router-01"]["_ssh_config_source"] == "router-01"
+        assert "router-01" in data["devices"]
+        assert data["devices"]["router-01"]["host"] == "10.1.0.1"
+        assert data["devices"]["router-01"]["user"] == "admin"
+        assert data["devices"]["router-01"]["port"] == 22
+        assert data["devices"]["router-01"]["device_type"] == "generic"
+        assert data["ssh_config_devices"] == ["router-01", "switch-01"]
+
+        # The written file loads as a devices file of a config directory.
+        (output_file.parent.parent / "config.yml").write_text("general: {}\n")
+        config = load_config(output_file.parent.parent, discover_default=False)
+        assert config.devices is not None
+        assert config.devices["router-01"].host == "10.1.0.1"
+        assert config.devices["switch-01"].user == "netadmin"
 
     def test_sync_preserves_manual_edits(
         self, ssh_config_file: Path, output_file: Path
@@ -224,8 +232,8 @@ Host switch-01
 
         # Manually edit the inventory
         data = yaml.safe_load(output_file.read_text())
-        data["router-01"]["device_type"] = "mikrotik_routeros"
-        data["router-01"]["tags"] = ["core", "production"]
+        data["devices"]["router-01"]["device_type"] = "mikrotik_routeros"
+        data["devices"]["router-01"]["tags"] = ["core", "production"]
         output_file.write_text(yaml.dump(data))
 
         # Re-sync
@@ -239,8 +247,8 @@ Host switch-01
 
         # Verify manual edits preserved
         data = yaml.safe_load(output_file.read_text())
-        assert data["router-01"]["device_type"] == "mikrotik_routeros"
-        assert data["router-01"]["tags"] == ["core", "production"]
+        assert data["devices"]["router-01"]["device_type"] == "mikrotik_routeros"
+        assert data["devices"]["router-01"]["tags"] == ["core", "production"]
 
     def test_sync_updates_ssh_fields(self, tmp_path: Path, output_file: Path) -> None:
         """Re-sync updates host/user/port if changed in SSH config."""
@@ -289,9 +297,9 @@ Host router-01
 
         # Verify updates
         data = yaml.safe_load(output_file.read_text())
-        assert data["router-01"]["host"] == "10.1.0.99"
-        assert data["router-01"]["user"] == "newadmin"
-        assert data["router-01"]["port"] == 2222
+        assert data["devices"]["router-01"]["host"] == "10.1.0.99"
+        assert data["devices"]["router-01"]["user"] == "newadmin"
+        assert data["devices"]["router-01"]["port"] == 2222
 
     def test_sync_prune_removes_old_hosts(
         self, tmp_path: Path, output_file: Path
@@ -349,8 +357,8 @@ Host router-01
 
         # Verify router-02 removed
         data = yaml.safe_load(output_file.read_text())
-        assert "router-01" in data
-        assert "router-02" not in data
+        assert "router-01" in data["devices"]
+        assert "router-02" not in data["devices"]
 
     def test_sync_dry_run(self, ssh_config_file: Path, output_file: Path) -> None:
         """--dry-run shows changes without writing."""
@@ -401,8 +409,8 @@ Host router-01
         assert "Added 1 hosts" in result.output
 
         data = yaml.safe_load(output_file.read_text())
-        assert "router-01" in data
-        assert "switch-01" not in data
+        assert "router-01" in data["devices"]
+        assert "switch-01" not in data["devices"]
 
     def test_sync_with_exclude_filter(
         self, ssh_config_file: Path, output_file: Path
@@ -430,8 +438,8 @@ Host router-01
         assert "Added 1 hosts" in result.output
 
         data = yaml.safe_load(output_file.read_text())
-        assert "router-01" in data
-        assert "switch-01" not in data
+        assert "router-01" in data["devices"]
+        assert "switch-01" not in data["devices"]
 
     def test_sync_with_default_device_type(
         self, ssh_config_file: Path, output_file: Path
@@ -458,12 +466,12 @@ Host router-01
         assert result.exit_code == 0, result.output
 
         data = yaml.safe_load(output_file.read_text())
-        assert data["router-01"]["device_type"] == "mikrotik_routeros"
+        assert data["devices"]["router-01"]["device_type"] == "mikrotik_routeros"
 
     def test_sync_does_not_touch_non_ssh_hosts(
         self, ssh_config_file: Path, output_file: Path
     ) -> None:
-        """Hosts without _ssh_config_source marker are not modified."""
+        """Devices not in ssh_config_devices are not modified."""
         from typer.testing import CliRunner
 
         from network_toolkit.cli import app
@@ -475,9 +483,11 @@ Host router-01
         output_file.write_text(
             yaml.dump(
                 {
-                    "manual-host": {
-                        "host": "192.168.1.1",
-                        "device_type": "cisco_iosxe",
+                    "devices": {
+                        "manual-host": {
+                            "host": "192.168.1.1",
+                            "device_type": "cisco_iosxe",
+                        }
                     }
                 }
             )
@@ -493,14 +503,14 @@ Host router-01
 
         # Verify manual host is preserved
         data = yaml.safe_load(output_file.read_text())
-        assert "manual-host" in data
-        assert data["manual-host"]["host"] == "192.168.1.1"
-        assert "_ssh_config_source" not in data["manual-host"]
+        assert "manual-host" in data["devices"]
+        assert data["devices"]["manual-host"]["host"] == "192.168.1.1"
+        assert data["ssh_config_devices"] == ["router-01", "switch-01"]
 
     def test_sync_prune_does_not_remove_non_ssh_hosts(
         self, tmp_path: Path, output_file: Path
     ) -> None:
-        """--prune only removes hosts with _ssh_config_source marker."""
+        """--prune only removes devices in ssh_config_devices."""
         from typer.testing import CliRunner
 
         from network_toolkit.cli import app
@@ -516,9 +526,11 @@ Host router-01
         output_file.write_text(
             yaml.dump(
                 {
-                    "manual-host": {
-                        "host": "192.168.1.1",
-                        "device_type": "cisco_iosxe",
+                    "devices": {
+                        "manual-host": {
+                            "host": "192.168.1.1",
+                            "device_type": "cisco_iosxe",
+                        }
                     }
                 }
             )
@@ -539,9 +551,9 @@ Host router-01
 
         assert result.exit_code == 0, result.output
 
-        # Verify manual host is preserved (no _ssh_config_source marker)
+        # Verify manual host is preserved (not in ssh_config_devices)
         data = yaml.safe_load(output_file.read_text())
-        assert "manual-host" in data
+        assert "manual-host" in data["devices"]
 
     def test_sync_removes_user_when_removed_from_ssh_config(
         self, tmp_path: Path, output_file: Path
@@ -592,9 +604,9 @@ Host router-01
 
         # Verify user was removed
         data = yaml.safe_load(output_file.read_text())
-        assert "router-01" in data
-        assert "user" not in data["router-01"]
-        assert data["router-01"]["port"] == 22
+        assert "router-01" in data["devices"]
+        assert "user" not in data["devices"]["router-01"]
+        assert data["devices"]["router-01"]["port"] == 22
 
     def test_sync_removes_port_when_removed_from_ssh_config(
         self, tmp_path: Path, output_file: Path
@@ -645,9 +657,9 @@ Host router-01
 
         # Verify port was removed
         data = yaml.safe_load(output_file.read_text())
-        assert "router-01" in data
-        assert "port" not in data["router-01"]
-        assert data["router-01"]["user"] == "admin"
+        assert "router-01" in data["devices"]
+        assert "port" not in data["devices"]["router-01"]
+        assert data["devices"]["router-01"]["user"] == "admin"
 
     def test_sync_dry_run_prefix(
         self, ssh_config_file: Path, output_file: Path

@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `nw sync ssh-config` writes the devices under `devices:` and lists the devices it manages under `ssh_config_devices:`, so the file loads as a devices file; before, it wrote the devices at the top level with `_ssh_config_source` and `_ssh_config_provenance` keys, and Networka loaded none of them. It stops without writing when the file holds other top-level keys, and prints `Error:` with the reason instead of a traceback.
+- `nw config init` lists the transports `system`, `ssh2` and `telnet` in the `config.yml` it writes, instead of `paramiko` and `ssh`.
 - After a firmware reboot or Cisco reload, the session is closed instead of only marked closed, so a reused session opens a new SSH connection and the old one no longer stays open. A restart the device did not acknowledge ends with a forced close instead of waiting for a logout.
 - `nw test run` stopped by SIGTERM or SIGHUP undoes its lab changes, writes the evidence and report, and exits `143` or `129`. Before, the run died at once and left faults, paused guests, captures and senders behind. A signal that arrives during a cleanup waits for it, later signals are ignored until the report is written, and a SIGHUP ignored under `nohup` stays ignored.
 - A lab test report shows an unclean quiet window as `error` instead of `fail`, as the test verdict already was.
