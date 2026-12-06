@@ -879,6 +879,9 @@ def _config_update_impl(
     if not config_dir.exists():
         ctx.print_error(f"Config directory not found: {config_dir}")
         raise typer.Exit(1)
+    if not config_dir.is_dir():
+        ctx.print_error(f"Config directory is not a directory: {config_dir}")
+        raise typer.Exit(1)
 
     # Handle --list-backups
     if list_backups:
