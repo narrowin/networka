@@ -5,10 +5,15 @@
 - RouterOS has two firmware paths:
   - `nw firmware upgrade`, `downgrade` and `bios` run through the platform
     operations (`platforms/mikrotik_routeros/operations.py`, `api/firmware.py`).
+    They confirm the running version, or RouterBOOT, after a
+    fresh boot, but compare no port state and keep no record.
   - `nw firmware stage` and `apply` run through `api/routeros_upgrade.py`. Only
     this path compares port state across the reboot, runs intent checks and
     keeps a record. It works on a group, refuses a release that is not newer,
     and so has no downgrade.
+- Failed `nw firmware` commands print a stray `Unexpected error: 1` after the
+  real reason: `commands/firmware.py` catches its own `typer.Exit(1)` in an
+  `except Exception`. The exit code is correct.
 - Cisco IOS and IOS-XE have only the platform-operations path. It uploads the
   image, sets the boot image or runs install, reloads and reports success
   without checking that the device came back with the new image.

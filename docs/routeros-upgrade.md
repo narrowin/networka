@@ -7,22 +7,21 @@ each device returned with the planned release and the same port state.
 
 ## Choose the firmware command
 
-Only `nw firmware stage` with `apply` and `nw cumulus-upgrade` check a device
-after its reboot. The other firmware commands report success once the device
-accepts the reboot, without checking that it came back with the new release.
+On RouterOS, every firmware command checks the device after its reboot, at
+different depths. Cisco firmware commands report success once the device
+accepts the reload, without checking that it came back with the new image.
 
 | Task | Command | Checks the device after the reboot |
 |---|---|---|
 | Upgrade RouterOS on a group to one newer release | `nw firmware stage`, then `nw firmware apply` (this page) | Yes: release, packages, port comparison, RouterBOOT and an optional intent file; writes an upgrade record |
-| Install one RouterOS package file without a plan | `nw firmware upgrade <device-or-group> <file.npk>` | No |
-| Downgrade RouterOS | `nw firmware downgrade <device-or-group> <file.npk>` | No |
-| Upgrade RouterBOOT without a RouterOS upgrade | `nw firmware bios <device-or-group>` | No |
+| Install one RouterOS package file without a plan | `nw firmware upgrade <device-or-group> <file.npk>` | Running version equals the uploaded package after a fresh boot; no port comparison, no record |
+| Downgrade RouterOS | `nw firmware downgrade <device-or-group> <file.npk>` | Running version equals the uploaded package after a fresh boot; no port comparison, no record |
+| Upgrade RouterBOOT without a RouterOS upgrade | `nw firmware bios <device-or-group>` | RouterBOARD `current-firmware` equals `upgrade-firmware` after a fresh boot |
 | Upgrade Cisco IOS or IOS-XE | `nw firmware upgrade`, `nw firmware downgrade` ([Cisco](vendors/cisco/index.md#firmware-management)) | No |
 | Upgrade Cumulus Linux | `nw cumulus-upgrade` ([Cumulus Linux upgrade](cumulus-upgrade.md)) | Yes, with `verify` after the console install |
 
 `stage` refuses a release that is not newer than the installed one, so it
-cannot downgrade. After `downgrade` or `bios`, read the running release
-yourself, for example with `nw run <device> "/system/resource/print"`.
+cannot downgrade; use `downgrade` for that.
 
 ## Prerequisites
 
