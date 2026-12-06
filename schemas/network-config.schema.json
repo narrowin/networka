@@ -185,6 +185,7 @@
       "description": "Configuration for a device group.",
       "properties": {
         "description": {
+          "default": "",
           "title": "Description",
           "type": "string"
         },
@@ -230,9 +231,6 @@
           "default": null
         }
       },
-      "required": [
-        "description"
-      ],
       "title": "DeviceGroup",
       "type": "object"
     },

@@ -50,12 +50,6 @@ from network_toolkit.api.platforms import (
     get_platform_details,
     list_platforms,
 )
-from network_toolkit.api.routerboard_upgrade import (
-    DeviceRouterboardUpgradeResult,
-    RouterboardUpgradeOptions,
-    RouterboardUpgradeResult,
-    upgrade_routerboard,
-)
 from network_toolkit.api.run import (
     DeviceCommandResult,
     DeviceSequenceResult,
@@ -85,7 +79,6 @@ __all__ = [
     # list
     "DeviceInfo",
     # routerboard
-    "DeviceRouterboardUpgradeResult",
     "DeviceSequenceResult",
     # firmware
     "DeviceUpgradeResult",
@@ -111,8 +104,6 @@ __all__ = [
     "PlatformListOptions",
     "PlatformListResult",
     "PlatformSummary",
-    "RouterboardUpgradeOptions",
-    "RouterboardUpgradeResult",
     "RunOptions",
     "RunResult",
     "RunTotals",
@@ -135,6 +126,5 @@ __all__ = [
     "run_backup",
     "run_commands",
     "upgrade_firmware",
-    "upgrade_routerboard",
     "upload_file",
 ]

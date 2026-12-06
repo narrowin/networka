@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Refuse to schedule a firmware reboot while another upgrade record has one scheduled, and cancel a scheduled reboot when `apply` is interrupted during the countdown.
 - Compare native JSON in saved `nw run` results with `nw diff --structured`, using DeepDiff's compact colored display with optional unique row keys and explicit path exclusions. JSON output retains structured changes.
 
+### Changed
+
+- `nw test run` and `nw test replay` require TShark 4.4 or later and stop at once with an older TShark.
+- Lab evidence records its `format`. A run saved by an earlier release replays only with that release.
+- A group's `description` is optional.
+
+### Removed
+
+- The `upgrade_routerboard` SDK function and its result types. Use `nw firmware bios`.
+
 ### Fixed
 
 - Save firmware apply PASS after all required reboots and checks complete.
