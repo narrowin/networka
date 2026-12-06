@@ -199,7 +199,7 @@ class TestPlatformRegistry:
 
     def test_planned_platforms(self):
         """Verify planned platforms are correctly configured."""
-        planned_platforms = ["nokia_srlinux", "cisco_iosxr", "linux", "generic"]
+        planned_platforms = ["nokia_srlinux", "cisco_iosxr", "generic"]
         for device_type in planned_platforms:
             info = PLATFORM_REGISTRY[device_type]
             assert info.status == PlatformStatus.PLANNED
@@ -278,13 +278,13 @@ class TestGetPlatformsByStatus:
     def test_get_planned_platforms(self):
         """Verify getting planned platforms."""
         platforms = get_platforms_by_status(PlatformStatus.PLANNED)
-        assert len(platforms) == 4  # nokia_srlinux, cisco_iosxr, linux, generic
+        assert len(platforms) == 3  # nokia_srlinux, cisco_iosxr, generic
         assert all(p.status == PlatformStatus.PLANNED for p in platforms.values())
 
     def test_get_experimental_platforms(self):
-        """Verify getting experimental platforms (currently none)."""
+        """Linux is experimental: it has state checks and no platform operations."""
         platforms = get_platforms_by_status(PlatformStatus.EXPERIMENTAL)
-        assert len(platforms) == 0
+        assert list(platforms) == ["linux"]
 
 
 class TestGetPlatformsByVendor:

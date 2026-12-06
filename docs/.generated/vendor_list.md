@@ -50,10 +50,10 @@
 
 ### Linux
 
-- **Generic Linux** [P]
+- **Generic Linux** [E]
   - Device Type: `linux`
-  - Status: planned
-  - Generic Linux hosts for scripting
+  - Status: experimental
+  - Linux hosts: state checks such as bond members and ping
 
 ### MikroTik
 

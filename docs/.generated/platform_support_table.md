@@ -9,7 +9,7 @@
 | Cisco NX-OS       | Cisco    | [S]    | No       | No     | [Guide](vendors/cisco/index.md)       |
 | Generic Device    | Generic  | [P]    | No       | No     | -                                     |
 | Juniper JunOS     | Juniper  | [S]    | No       | No     | [Guide](vendors/juniper/index.md)     |
-| Generic Linux     | Linux    | [P]    | No       | No     | -                                     |
+| Generic Linux     | Linux    | [E]    | No       | No     | -                                     |
 | MikroTik RouterOS | MikroTik | [I]    | Yes      | Yes    | [Guide](vendors/mikrotik/index.md)    |
 | Nokia SR Linux    | Nokia    | [P]    | No       | No     | [Guide](vendors/nokia/index.md)       |
 
