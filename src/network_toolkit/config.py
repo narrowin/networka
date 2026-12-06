@@ -1044,10 +1044,13 @@ def _load_devices(
     config_dir: Path,
     device_files: list[Path],
     device_defaults: dict[str, Any],
+    main_file: Path,
 ) -> tuple[dict[str, Any], dict[str, Path], set[str]]:
     """Load devices from YAML and CSV files.
 
     Track devices whose command sequences were inherited from shared defaults.
+    The main config file can itself be named devices.yml; its keys are
+    checked as a main config file.
     """
     all_devices: dict[str, Any] = {}
     device_sources: dict[str, Path] = {}
@@ -1072,7 +1075,9 @@ def _load_devices(
             try:
                 with device_file.open("r", encoding="utf-8") as df:
                     device_yaml_config = _reject_unknown_keys(
-                        yaml.safe_load(df) or {}, _DEVICES_FILE_KEYS, device_file
+                        yaml.safe_load(df) or {},
+                        _file_keys(device_file, main_file, _DEVICES_FILE_KEYS),
+                        device_file,
                     )
                     file_devices_node = cast(
                         dict[str, dict[str, Any]],
@@ -1101,8 +1106,12 @@ def _load_devices(
 def _load_groups(
     config_dir: Path,
     group_files: list[Path],
+    main_file: Path,
 ) -> tuple[dict[str, Any], dict[str, Path]]:
     """Load groups from YAML and CSV files.
+
+    The main config file can itself be named groups.yml; its keys are
+    checked as a main config file.
 
     Returns:
         Tuple of (groups dict, group_sources mapping)
@@ -1120,7 +1129,9 @@ def _load_groups(
             try:
                 with group_file.open("r", encoding="utf-8") as gf:
                     group_yaml_config = _reject_unknown_keys(
-                        yaml.safe_load(gf) or {}, _GROUPS_FILE_KEYS, group_file
+                        yaml.safe_load(gf) or {},
+                        _file_keys(group_file, main_file, _GROUPS_FILE_KEYS),
+                        group_file,
                     )
                     file_groups_node = cast(
                         dict[str, dict[str, Any]],
@@ -1162,7 +1173,9 @@ def _load_sequences(
             try:
                 with seq_file.open("r", encoding="utf-8") as sf:
                     seq_yaml_config = _reject_unknown_keys(
-                        yaml.safe_load(sf) or {}, _SEQUENCES_FILE_KEYS, seq_file
+                        yaml.safe_load(sf) or {},
+                        _file_keys(seq_file, config_file, _SEQUENCES_FILE_KEYS),
+                        seq_file,
                     )
                     # Track source paths for sequences
                     file_sequences = seq_yaml_config.pop("sequences", None) or {}
@@ -1434,6 +1447,16 @@ def _reject_unknown_keys(
     return data
 
 
+def _file_keys(path: Path, main_file: Path, allowed: frozenset[str]) -> frozenset[str]:
+    """Return the keys a discovered file may hold.
+
+    A file passed as the main config, such as a lab's devices.yml holding
+    general, devices and groups, is also found as a devices, groups or
+    sequences file; it may hold every main config key.
+    """
+    return _MAIN_CONFIG_KEYS if path == main_file else allowed
+
+
 def _validation_problems(error: ValidationError) -> str:
     """Name each failing field of a validation error, without its input value."""
     return "; ".join(
@@ -1476,11 +1499,11 @@ def load_modular_config(
         device_defaults = _load_device_defaults(config_dir)
         device_files = _discover_config_files(config_dir, "devices")
         all_devices, device_sources, sequence_defaults = _load_devices(
-            config_dir, device_files, device_defaults
+            config_dir, device_files, device_defaults, config_file
         )
 
         group_files = _discover_config_files(config_dir, "groups")
-        all_groups, group_sources = _load_groups(config_dir, group_files)
+        all_groups, group_sources = _load_groups(config_dir, group_files, config_file)
 
         (
             sequences_config,
