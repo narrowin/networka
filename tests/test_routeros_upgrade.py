@@ -1,4 +1,4 @@
-"""Tests for the port comparison of `nw firmware apply`."""
+"""Tests for the port comparison and progress output of `nw firmware apply`."""
 
 import time
 from pathlib import Path
@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from network_toolkit.api import routeros_upgrade
+from network_toolkit.commands.routeros_upgrade import _ApplyDisplay
 
 UP = {"status": "link-ok", "rate": "1Gbps", "full-duplex": True}
 DOWN = {"status": "no-link"}
@@ -130,3 +131,49 @@ def test_recover_fails_with_difference_on_judged_port(
     assert "ether3 status" in result["error"]
     assert "ether5" not in result["error"]
     assert result["evidence"]["excluded_ports"] == ["ether5"]
+
+
+def test_progress_stops_for_device_after_its_final_result(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    progress = routeros_upgrade.UpgradeProgress
+    display = _ApplyDisplay(
+        "core",
+        "7.25.2",
+        {"switch1": "192.0.2.11", "switch2": "192.0.2.12"},
+        tmp_path / "upgrade.json",
+        has_intent=False,
+    )
+    for event in (
+        progress("os_schedule", ("switch1", "switch2")),
+        progress("os_schedule", device="switch2", status="checking"),
+        progress(
+            "os_schedule",
+            device="switch1",
+            status="error",
+            detail="No reply before the cutoff.",
+        ),
+        # The worker run_group stopped waiting for reports after the cutoff.
+        progress("os_schedule", device="switch1", status="checking"),
+        progress("os_schedule", device="switch1", status="pass"),
+        progress("os_schedule", device="switch2", status="pass"),
+        progress("os_wait", ("switch1", "switch2")),
+        # A worker of the previous phase reports after the phase changed.
+        progress("os_schedule", device="switch1", status="fail", detail="late"),
+        None,
+    ):
+        display.events.put(event)
+
+    display.watch()
+
+    lines = capsys.readouterr().err.splitlines()
+    failures = [line for line in lines if " ERROR " in line or " FAIL " in line]
+    assert any(
+        "Registering and confirming RouterOS reboot" in line
+        and line.endswith("1 error · 1 passed")
+        for line in lines
+    )
+    assert len(failures) == 1
+    assert "ERROR switch1  192.0.2.11" in failures[0]
+    assert "No reply before the cutoff." in failures[0]
+    assert display.devices == {}

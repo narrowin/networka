@@ -131,6 +131,17 @@ class _ApplyDisplay:
             return "verified"
         return STATUS[status][0]
 
+    def _late(self, event: routeros_upgrade.UpgradeProgress) -> bool:
+        """Whether a device event arrives after that device's result is final.
+
+        A worker that `run_group` stopped waiting for at a cutoff keeps running
+        and may still report; its progress must not follow the ERROR shown.
+        """
+        if event.phase != self.activity.phase:
+            return True
+        shown = self.devices.get(event.device or "")
+        return shown is not None and shown.status in {"error", "fail"}
+
     def _render(self, console: Console) -> Group:
         step, title, timing = self._status()
         width, height = console.size
@@ -225,7 +236,7 @@ class _ApplyDisplay:
                                 self._draw(console, live)
                             self.activity = event
                             self.devices.clear()
-                        elif event.device:
+                        elif event.device and not self._late(event):
                             self.devices[event.device] = event
                             if event.status in {"error", "fail"}:
                                 failures[event.phase, event.device] = event
