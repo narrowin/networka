@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import signal
 import socket
 import time
@@ -44,18 +43,7 @@ def validate_target(
         msg = f"{operation} target {switch!r} must identify one lab device."
         raise lab.LabError(msg)
     device = client.devices[switch]
-    networks = json.loads(
-        lab.run(
-            [
-                "docker",
-                "inspect",
-                "--format",
-                "{{json .NetworkSettings.Networks}}",
-                node.container,
-            ]
-        )
-    )
-    live_addresses = {endpoint.get("IPAddress") for endpoint in networks.values()}
+    container = lab.containers(topology.name).get(switch)
     platform = (
         GUEST_PLATFORMS.get(node.kind)
         if power
@@ -65,7 +53,8 @@ def validate_target(
         platform is None
         or device.device_type != platform
         or device.host != node.address
-        or node.address not in live_addresses
+        or container is None
+        or container.address != node.address
     ):
         msg = f"{operation} target {switch!r} must be a supported switch at its topology management address."
         raise lab.LabError(msg)

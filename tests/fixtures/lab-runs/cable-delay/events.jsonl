@@ -1,4 +1,4 @@
-{"name": "test_started", "epoch_ns": 1795812391141249819, "mono_ns": 356588487229638, "test": "cable-delay", "lab": "small-mlag"}
+{"name": "test_started", "epoch_ns": 1795812391141249819, "mono_ns": 356588487229638, "test": "cable-delay", "lab": "small-mlag", "format": 2}
 {"name": "log_marker", "epoch_ns": 1795812391814063727, "mono_ns": 356589160044254, "which": "start", "text": "networka cable-delay start", "switches": ["switch1", "switch2"], "errors": {}}
 {"name": "state_checked", "epoch_ns": 1795812393451139893, "mono_ns": 356590797120087, "when": "before", "verdict": "pass"}
 {"name": "capture_started", "epoch_ns": 1795812393505876396, "mono_ns": 356590851857006, "point": "host1:bond0", "pcap": "captures/host1-bond0.pcap"}

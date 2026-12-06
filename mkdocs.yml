@@ -71,7 +71,7 @@ nav:
     - adr/0008-a-run-keeps-only-the-capture-slices-that-prove-its-verdict.md
     - adr/0009-switch-logs-come-from-one-collector-and-markers-prove-they-are-complete.md
     - adr/0010-networka-reaches-every-lab-node-over-ssh-at-the-address-containerlab-assigned.md
-    - adr/0011-a-reboot-is-the-switch-s-own-reboot-and-a-power-loss-pauses-the-guest-and-withdraws-carrier.md
+    - adr/0011-a-reboot-is-the-switch-s-own-reboot-and-a-power-loss-is-a-containerlab-stop.md
     - adr/0012-validity-checks-prove-the-measurement.md
     - adr/0013-device-state-is-read-as-the-device-s-own-json-not-parsed-from-text.md
     - adr/0014-a-check-has-three-verdicts-and-missing-evidence-never-passes.md

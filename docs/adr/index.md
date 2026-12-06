@@ -12,7 +12,7 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0008: A run keeps only the capture slices that prove its verdict](0008-a-run-keeps-only-the-capture-slices-that-prove-its-verdict.md)
 - [0009: Switch logs come from one collector, and markers prove they are complete](0009-switch-logs-come-from-one-collector-and-markers-prove-they-are-complete.md)
 - [0010: Networka reaches every lab node over SSH at the address containerlab assigned](0010-networka-reaches-every-lab-node-over-ssh-at-the-address-containerlab-assigned.md)
-- [0011: A reboot is the switch's own reboot, and a power loss pauses the guest and withdraws carrier](0011-a-reboot-is-the-switch-s-own-reboot-and-a-power-loss-pauses-the-guest-and-withdraws-carrier.md)
+- [0011: A reboot is the switch's own reboot, and a power loss is a containerlab stop](0011-a-reboot-is-the-switch-s-own-reboot-and-a-power-loss-is-a-containerlab-stop.md)
 - [0012: Validity checks prove the measurement](0012-validity-checks-prove-the-measurement.md)
 - [0013: Device state is read as the device's own JSON, not parsed from text](0013-device-state-is-read-as-the-device-s-own-json-not-parsed-from-text.md)
 - [0014: A check has three verdicts, and missing evidence never passes](0014-a-check-has-three-verdicts-and-missing-evidence-never-passes.md)

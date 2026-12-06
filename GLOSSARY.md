@@ -171,6 +171,10 @@ _Avoid_: wait, dwell, sleep
 The longest time a **step** allows after a **reboot** or the end of a **power loss** for every **state check** to pass again.
 _Avoid_: wait healthy, health timeout, boot timeout
 
+**Start deadline**:
+The longest time a **test** allows a freshly deployed **lab** for every **state check** to pass before the test starts.
+_Avoid_: readiness timeout, wait for lab, boot timeout
+
 **Fault**:
 The event a **test** injects to see how the network copes, such as a **reboot**, a **power loss**, a **cable** going down or a **traffic fault**; it is down while in effect and back when it ends.
 _Avoid_: scenario, failure, withdrawal and restoration, lost and restored, loss and return

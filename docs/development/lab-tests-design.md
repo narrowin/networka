@@ -17,9 +17,11 @@ and command usage.
   calls the RouterOS intent adapter over the pooled SSH session. Replay
   checks the command record, verifies native uptime against dispatch time, and
   judges the state check try that passed again from its saved intent evidence.
-- `lab_power.py` takes the topology's data cables down and pauses the named CHR guest.
-  It proves recovery with QEMU replies, carrier reads, a fresh RouterOS
-  uptime and the same full state check after recovery as a reboot.
+- `lab_power.py` stops and starts the named switches with containerlab, holds
+  the cables of named Linux nodes down and sets the facing RouterOS guest NICs
+  through QEMU. It proves recovery with the container states, carrier reads,
+  a fresh uptime of each switch and the same full state check after recovery
+  as a reboot.
 - `lab_faults.py` owns impairment queues and the typed ping and LACP filters. It
   checks command reads and counters and uses stream captures to verify a
   `cut_ping` outage or a configured round-trip delay check.

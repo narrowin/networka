@@ -55,7 +55,7 @@ LAB_FILE = "lab.yaml"
 EVENTS_FILE = "events.jsonl"
 # The layout of the evidence this judge reads, recorded in the test_started event.
 # Raise it when older evidence would be judged differently. A run saved without it is 1.
-EVIDENCE_FORMAT = 1
+EVIDENCE_FORMAT = 2
 SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
@@ -81,7 +81,7 @@ TEST_FIELDS = (
     ("name", "purpose", "lab", "steps"),
     ("source", "log", "flood", "watch_host_entries"),
 )
-LAB_FIELDS = (("state", "streams"), ("switch_log",))
+LAB_FIELDS = (("state", "streams"), ("switch_log", "start_deadline_s"))
 STREAM_FIELDS = (("name", "from", "to"), ())
 STEP_FIELDS = (
     ("name", "hold_s", "max_outage_s", "expected"),
@@ -188,6 +188,7 @@ class LabTest:
     steps: tuple[Step, ...]
     flood: lab_flood.Flood | None = None
     watch: lab_watch.Spec | None = None
+    start_deadline_s: float = 0
 
     def items(self) -> list[IntentItem]:
         """every check of every state check, in file order."""
@@ -657,6 +658,7 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
         _watch(raw["watch_host_entries"], f"{path}: watch_host_entries")
         if "watch_host_entries" in raw
         else None,
+        _seconds(lab_raw.get("start_deadline_s", 0), f"{lab_path}: start_deadline_s"),
     )
 
 
@@ -945,6 +947,8 @@ def run_test(
         "test_started", test=test.name, lab=the_lab.name, format=EVIDENCE_FORMAT
     )
     with record_errors(), session:
+        if test.start_deadline_s:
+            _pass_before_start(client, session, test, items, run_options)
         if log_path is not None:
             if log_path.is_file():
                 offset = log_path.stat().st_size
@@ -1013,6 +1017,28 @@ def _first_replies(pcaps: Mapping[str, Path], streams: Sequence[traffic.Stream])
         time.sleep(traffic.INTERVAL_NS / NS)
 
 
+def _pass_before_start(
+    client: NetworkaClient,
+    session: lab.Session,
+    test: LabTest,
+    items: list[IntentItem],
+    run_options: Mapping[str, Any],
+) -> None:
+    """Retry the lab state checks until they pass, within the start deadline.
+
+    A freshly deployed lab passes once its bonds and protocols have formed.
+    The tries are saved under recovery/0; the starting state check follows.
+    """
+    try:
+        with lab_reboot._deadline(test.start_deadline_s, "Start"):
+            lab_reboot.wait_recovered(
+                client, session, session.lab.name, 0, items, run_options, "start"
+            )
+    except lab.LabError as error:
+        msg = f"The lab state checks did not pass within the {test.start_deadline_s:g} s start deadline"
+        raise lab.LabError(msg) from error
+
+
 def _run_steps(
     client: NetworkaClient,
     test: LabTest,
@@ -1033,14 +1059,9 @@ def _run_steps(
             (test.flood.source, test.flood.receiver, *(str(p) for p in flood_members))
         )
     capture_points = test.ends() | set(cables) | extra
-    stopped_nodes = {
-        node
-        for plan in power_layouts.values()
-        if plan.containerlab
-        for node in plan.nodes
-    }
+    stopped_nodes = {node for plan in power_layouts.values() for node in plan.switches}
     if stopped_nodes & {lab.point(point).node for point in capture_points}:
-        msg = "Containerlab power actions need capture points outside the stopped nodes"
+        msg = "Power actions need capture points outside the switches they stop"
         raise lab.LabError(msg)
     pcaps = session.start_captures(sorted(capture_points))
     for stream in test.streams:
@@ -1891,39 +1912,21 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "recovery",
             f"full lab state after reboot of {event['switch']}: {event['verdict']}",
         )
-    if name.startswith("power_") and "containers" in event:
-        nodes = ", ".join(event["nodes"])
-        rows = {
-            "power_off_start": f"stopping {nodes} with Containerlab",
-            "power_off_observed": f"{nodes} stopped and data cables down",
-            "power_on_start": f"starting {nodes} with Containerlab",
-            "power_on_observed": f"{nodes} running and data cables up",
-        }
-        if name in rows:
-            return "power", rows[name]
-    if name.startswith("power_") and event.get("nodes", [event["switch"]]) != [
-        event["switch"]
-    ]:
-        nodes = f"{event['switch']} ({', '.join(event['nodes'])})"
-        rows = {
-            "power_off_start": f"taking down the data cables of {nodes} and stopping the guests",
-            "power_off_observed": f"{nodes} guests paused and all data cables down",
-            "power_on_start": f"resetting and resuming the guests of {nodes}",
-            "power_on_observed": f"{nodes} guests running and all data cables up",
-        }
-        if name in rows:
-            return "power", rows[name]
-    if name == "power_off_start":
-        return (
-            "power",
-            f"taking down the data cables of {event['switch']} and stopping its guest",
+    if name.startswith("power_") and name != "power_state_checked":
+        nodes = event.get("nodes", [event["switch"]])
+        who = (
+            event["switch"]
+            if nodes == [event["switch"]]
+            else f"{event['switch']} ({', '.join(nodes)})"
         )
-    if name == "power_off_observed":
-        return "power", f"{event['switch']} guest paused and all data cables down"
-    if name == "power_on_start":
-        return "power", f"resetting and resuming the guest of {event['switch']}"
-    if name == "power_on_observed":
-        return "power", f"{event['switch']} guest running and all data cables up"
+        rows = {
+            "power_off_start": f"cutting power to {who}",
+            "power_off_observed": f"{who} off and all data cables down",
+            "power_on_start": f"restoring power to {who}",
+            "power_on_observed": f"{who} running and all data cables up",
+        }
+        if name in rows:
+            return "power", rows[name]
     if name == "power_cleanup":
         return (
             "recovery",
@@ -1968,6 +1971,11 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
         )
     if name == "step_state_checked":
         return "state", f"{event['step']} {event['verdict']}"
+    if name == "start_state_checked":
+        return (
+            "state",
+            f"lab state before the test, try {event['try_number']}: {event['verdict']}",
+        )
     if name == "stream_cutoff":
         return "streams", "measurement ended; captures wait for final replies"
     if name == "repair_start":

@@ -17,12 +17,13 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -35,8 +36,12 @@ from network_toolkit.exceptions import NetworkToolkitError
 TOPOLOGY_DATA = "topology-data.json"
 # Local namespace commands, tcpdump startup, and child shutdown normally take milliseconds.
 LOCAL_TIMEOUT_S = 5.0
+# Containerlab reads every lab's containers from the runtime in about 0.1 s on the lab VM.
+INSPECT_TIMEOUT_S = 30.0
 # A veth changes carrier within milliseconds, so 1 s is ample to see the far end follow.
 CONFIRM_TIMEOUT_S = 1.0
+# Read carrier several times per 100 ms ping interval while it settles.
+CARRIER_POLL_S = 0.03
 # The QEMU monitor answers on the loopback within milliseconds, so 3 s only catches a hung one.
 QMP_TIMEOUT_S = 3.0
 
@@ -62,6 +67,17 @@ class Node:
     name: str
     kind: str
     container: str
+    address: str
+
+
+@dataclass(frozen=True)
+class Container:
+    """The container of one node as containerlab reports it."""
+
+    name: str
+    id: str
+    running: bool
+    pid: int
     address: str
 
 
@@ -98,6 +114,50 @@ def run(command: list[str], timeout: float = LOCAL_TIMEOUT_S) -> str:
         msg = f"{' '.join(command)} failed: {error}"
         raise LabError(msg) from error
     return done.stdout
+
+
+def poll[T](
+    read: Callable[[], T],
+    done: Callable[[T], bool],
+    what: str,
+    timeout: float = CONFIRM_TIMEOUT_S,
+) -> T:
+    """Read until `done` holds and return that reading; past `timeout` raise LabError."""
+    deadline = time.monotonic() + timeout
+    while True:
+        reading = read()
+        if done(reading):
+            return reading
+        if time.monotonic() >= deadline:
+            msg = f"{what} after {timeout:g} s: {reading}"
+            raise LabError(msg)
+        time.sleep(CARRIER_POLL_S)
+
+
+def containers(lab_name: str) -> dict[str, Container]:
+    """The containers of a lab by node name, running or stopped.
+
+    `inspect --all` reads the container runtime only; `inspect --name` would
+    parse the topology file again and fail on any missing bind path.
+    """
+    output = run(
+        ["containerlab", "inspect", "--all", "--details"], timeout=INSPECT_TIMEOUT_S
+    )
+    try:
+        rows = json.loads(output).get(lab_name, [])
+        return {
+            str(row["Labels"]["clab-node-name"]): Container(
+                str(row["Names"][0]).lstrip("/"),
+                str(row["ID"]),
+                row["State"] == "running",
+                int(row["Pid"]),
+                str((row.get("NetworkSettings") or {}).get("IPv4addr") or ""),
+            )
+            for row in rows
+        }
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
+        msg = f"containerlab inspect gave no usable details for lab {lab_name}: {error}"
+        raise LabError(msg) from error
 
 
 @dataclass(frozen=True)
@@ -283,22 +343,25 @@ def load_lab(directory: Path) -> Lab:
         msg = f"no deployed containerlab lab in {directory}: {TOPOLOGY_DATA} is missing"
         raise LabError(msg)
     lab = parse_topology(json.loads(data.read_text()))
-    template = '{{.Name}} {{.State.Running}} {{.State.Pid}} {{index .Config.Labels "containerlab"}}'
-    containers = [node.container for node in lab.nodes.values()]
+    if shutil.which("containerlab") is None:
+        msg = "lab tests need containerlab on root's PATH"
+        raise LabError(msg)
     try:
-        lines = run(
-            ["docker", "inspect", "--format", template, *containers]
-        ).splitlines()
+        found = containers(lab.name)
     except LabError as error:
         msg = f"lab {lab.name} is not deployed: {error.message}"
         raise LabError(msg) from error
     pids = {}
-    for node, line in zip(lab.nodes.values(), lines, strict=True):
-        name, running, pid, owner = line.split(" ", 3)
-        if name.lstrip("/") != node.container or running != "true" or owner != lab.name:
+    for node in lab.nodes.values():
+        container = found.get(node.name)
+        if (
+            container is None
+            or container.name != node.container
+            or not container.running
+        ):
             msg = f"lab {lab.name} is not deployed: container {node.container} is not running in it"
             raise LabError(msg)
-        pids[node.name] = int(pid)
+        pids[node.name] = container.pid
     return replace(lab, pids=pids)
 
 
@@ -634,27 +697,28 @@ class Session:
         )
         if errors:
             raise LabError(str(errors[0])) from errors[0]
-        seen: dict[str, int] = {}
         flags: dict[str, list[str]] = {}
-        deadline = time.monotonic() + CONFIRM_TIMEOUT_S
-        while len(seen) < len(far) and time.monotonic() < deadline:
-            for end in far:
-                flags[str(end)] = self.lab.link_state(end)["flags"]
-                if ("LOWER_UP" in flags[str(end)]) == up:
-                    seen.setdefault(str(end), time.monotonic_ns())
-            if len(seen) < len(far):
-                # Check carrier several times per 100 ms ping interval.
-                time.sleep(0.03)
-        confirmed = len(seen) == len(far)
+
+        def read() -> dict[str, list[str]]:
+            flags.update({str(end): self.lab.link_state(end)["flags"] for end in far})
+            return flags
+
+        try:
+            poll(
+                read,
+                lambda found: all(("LOWER_UP" in f) == up for f in found.values()),
+                f"carrier of {first} is not {state} at the far end",
+            )
+            confirmed, seen_ns = True, time.monotonic_ns()
+        except LabError:
+            confirmed, seen_ns = False, 0
         observed = self.mark(
             "cable_observed",
             point=str(first),
             state=state,
             far=[str(e) for e in far],
             flags=flags,
-            latency_s=(max(seen.values()) - applied["mono_ns"]) / 1e9
-            if seen and confirmed
-            else None,
+            latency_s=(seen_ns - applied["mono_ns"]) / 1e9 if confirmed else None,
             confirmed=confirmed,
         )
         if not confirmed:
