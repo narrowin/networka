@@ -1790,20 +1790,9 @@ def load_modular_config(
     except FileNotFoundError:
         # Re-raise FileNotFoundError as-is for missing config files
         raise
-    except ValidationError as e:
-        raise ConfigurationError(_describe_validation_error(config_dir, e)) from e
     except Exception as e:  # pragma: no cover - safety
         msg = f"Failed to load modular configuration from {config_dir}: {e}"
         raise ValueError(msg) from e
-
-
-def _describe_validation_error(config_dir: Path, error: ValidationError) -> str:
-    """Name each invalid field in one line without its value."""
-    problems = [
-        f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
-        for item in error.errors(include_input=False, include_url=False)
-    ]
-    return f"Invalid configuration in {config_dir}: " + "; ".join(problems)
 
 
 def _load_vendor_sequences(
