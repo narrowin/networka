@@ -6,7 +6,7 @@ For a live check, name the approved device and inspect the command output::
     uv run python scripts/lab_validation.py --config /path/to/lab-config --target lab-router
 
 Use `--list` to inspect the inventory without connecting. Without `--target`
-or `--tag`, the script selects every device. A pass means a command returned
+or `--tag`, the script connects to nothing and exits 1. A pass means a command returned
 nonempty output. Verify device identity and OS version in that output.
 """
 
@@ -116,10 +116,7 @@ def main() -> int:
                 print(f"No devices found with tag '{args.tag}'.")
                 return 1
         else:
-            targets = list(devices)
-
-        if not targets:
-            print("No targets selected.")
+            print("Error: name the approved device with --target or a group with --tag.")
             return 1
 
         return _check_devices(client, targets)

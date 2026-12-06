@@ -133,8 +133,8 @@ uv run --locked python scripts/lab_validation.py --config /path/to/lab-config --
 
 The script checks for command errors and nonempty output. With `--list` it
 only lists configured devices. For live checks, keep `--target` explicit.
-The script selects every device without either selector, and `--tag` can
-select several.
+Without either selector the script connects to nothing and exits 1, and
+`--tag` can select several devices.
 
 | Check | Evidence |
 | --- | --- |
