@@ -592,10 +592,7 @@ class TestNetworkConfigValidation:
         """Test network config with invalid device type loads successfully."""
         config_file = tmp_path / "invalid_device.yml"
         config_data = {
-            "general": {
-                "default_user": "admin",
-                "default_password": "admin",
-            },
+            "general": {},
             "devices": {
                 "invalid_device": {
                     "host": "192.168.1.1",
@@ -669,10 +666,7 @@ class TestNetworkConfigValidation:
         """Test network config with device group references."""
         config_file = tmp_path / "groups.yml"
         config_data = {
-            "general": {
-                "default_user": "admin",
-                "default_password": "admin",
-            },
+            "general": {},
             "devices": {
                 "device1": {
                     "host": "192.168.1.1",
@@ -714,10 +708,7 @@ class TestNetworkConfigValidation:
 
         config_file = tmp_path / "env_vars.yml"
         config_data = {
-            "general": {
-                "default_user": "admin",
-                "default_password": "admin",
-            },
+            "general": {},
             "devices": {
                 "env_device": {
                     "host": "192.168.1.1",
@@ -742,8 +733,6 @@ class TestNetworkConfigValidation:
         config_file = tmp_path / "file_ops.yml"
         config_data = {
             "general": {
-                "default_user": "admin",
-                "default_password": "admin",
                 "verify_checksums": False,
             },
             "devices": {

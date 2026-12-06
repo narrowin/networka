@@ -36,7 +36,7 @@ general:
                 "test_device1": {
                     "host": "192.168.1.100",
                     "device_type": "mikrotik_routeros",
-                    "groups": ["test_group"],
+                    "tags": ["test"],
                 }
             }
         }

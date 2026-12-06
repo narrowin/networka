@@ -279,7 +279,7 @@ def register(app: typer.Typer) -> None:
         try:
             result = diff_targets(options)
         except NetworkToolkitError as e:
-            # Map specific errors to exit code 2 for backward compatibility
+            # A missing saved output or an unknown target is a usage error: exit 2.
             if "Saved output is required" in str(e) or "Target(s) not found" in str(e):
                 ctx.print_error(f"Error: {e}")
                 raise typer.Exit(2) from None

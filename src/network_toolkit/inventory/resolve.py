@@ -160,21 +160,8 @@ def _resolve_simple(
             continue
         if config.device_groups and name in config.device_groups:
             group = config.device_groups[name]
-            members: list[str]
-            match_tags: list[str]
-
-            # Support legacy group formats used in tests/older configs.
-            if isinstance(group, list | tuple | set):
-                members = [str(m) for m in group]
-                match_tags = []
-            elif isinstance(group, dict):
-                members = [str(m) for m in (group.get("members") or [])]
-                match_tags = [str(t) for t in (group.get("match_tags") or [])]
-            else:
-                members = [str(m) for m in (getattr(group, "members", None) or [])]
-                match_tags = [
-                    str(t) for t in (getattr(group, "match_tags", None) or [])
-                ]
+            members = list(group.members or [])
+            match_tags = list(group.match_tags or [])
 
             for member in members:
                 _add_device(member)
@@ -182,7 +169,7 @@ def _resolve_simple(
             if match_tags and config.devices:
                 tags = set(match_tags)
                 for dev_name, dev in config.devices.items():
-                    dev_tags = set(getattr(dev, "tags", None) or [])
+                    dev_tags = set(dev.tags or [])
                     if tags.issubset(dev_tags):
                         _add_device(dev_name)
             continue

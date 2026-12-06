@@ -26,14 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `nw test replay` compares `report.md` as well as `result.json` byte for byte, names the file that differs and writes nothing to the evidence folder.
 - `nw platforms` shows Linux as experimental, with state checks.
 - A group's `description` is optional.
+- Config loading rejects unknown keys in `config.yml`, devices, groups and sequences files and names each key, for example a leftover `transport_type`, `default_user` or `transport_options`.
 
 ### Removed
 
-- The `--transport`/`-t` option of `nw run` and `nw cli`, the `transport_type` device key and `general.default_transport_type`, the `transport_type` argument of `NetworkaClient.run`, the `transport` field of device list, backup and firmware results and of the backup `manifest.json`, and the transport table in `nw config supported-types`. Each accepted only `scrapli`; Networka connects through Scrapli only. Configs that still set the keys load unchanged. `general.transport` keeps selecting the connection backend.
+- The `--transport`/`-t` option of `nw run` and `nw cli`, the `transport_type` device key and `general.default_transport_type`, the `transport_type` argument of `NetworkaClient.run`, the `transport` field of device list, backup and firmware results and of the backup `manifest.json`, and the transport table in `nw config supported-types`. Each accepted only `scrapli`; Networka connects through Scrapli only. `general.transport` keeps selecting the connection backend.
+- The hidden `--raw txt|json` option of `nw run`. Use `--output-mode raw` or `--output-mode json`.
 - The `upgrade_routerboard` SDK function and its result types. Use `nw firmware bios`.
 
 ### Fixed
 
+- `nw config init` writes its MikroTik and Cisco example sequences to `sequences/mikrotik_routeros/` and `sequences/cisco_ios/` with a `sequences:` key, so Networka loads them; before, they went to `mikrotik/` and `cisco/` and were never used.
 - `ssh_strict_host_key_checking: false` skips the known-hosts check on OpenSSH 10 for command sessions and file transfer.
 - A RouterOS device waiting at its first-login licence prompt is reported as such instead of as an authentication timeout.
 - `nw firmware apply` prints no progress for a device after its ERROR or FAIL is shown.

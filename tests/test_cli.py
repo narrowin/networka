@@ -152,7 +152,7 @@ class TestCLI:
                 str(config_file),
                 "lab_devices",
                 "system_info",
-                "--raw",
+                "--output-mode",
                 "json",
             ],
         )
@@ -549,8 +549,8 @@ class TestCLI:
                 str(config_file),
                 "test_device1",
                 "health_check",
-                "--raw",
-                "txt",
+                "--output-mode",
+                "raw",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -591,8 +591,8 @@ class TestCLI:
                 str(config_file),
                 "test_device1,test_device2",
                 "health_check",
-                "--raw",
-                "txt",
+                "--output-mode",
+                "raw",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -622,7 +622,7 @@ class TestCLI:
                 str(config_file),
                 "test_device1",
                 "/cmd",
-                "--raw",
+                "--output-mode",
                 "json",
             ],
         )
@@ -673,7 +673,7 @@ class TestCLI:
                 str(config_file),
                 "test_device1",
                 "health_check",
-                "--raw",
+                "--output-mode",
                 "json",
             ],
         )

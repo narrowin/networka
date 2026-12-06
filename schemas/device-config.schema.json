@@ -39,6 +39,7 @@
       "type": "object"
     },
     "DeviceConfig": {
+      "additionalProperties": false,
       "description": "Configuration for a single network device.\n\nAttributes\n----------\ndevice_type : SupportedDeviceType\n    Network driver type for connection establishment and command execution.\n    Determines which Scrapli platform definition to use for network operations.\n    Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'\n\nplatform : str | None\n    Hardware architecture platform for firmware operations.\n    Used to select correct firmware images for upgrades and hardware-specific operations.\n    Examples: 'x86', 'x86_64', 'arm', 'tile', 'mipsbe'\n    Optional - only required for firmware upgrade operations.",
       "properties": {
         "host": {
@@ -186,6 +187,7 @@
       "type": "object"
     },
     "DeviceGroup": {
+      "additionalProperties": false,
       "description": "Configuration for a device group.",
       "properties": {
         "description": {
@@ -320,6 +322,7 @@
       "type": "object"
     },
     "GeneralConfig": {
+      "additionalProperties": false,
       "description": "General configuration settings.",
       "properties": {
         "backup_dir": {
@@ -431,6 +434,7 @@
       "type": "object"
     },
     "GroupCredentials": {
+      "additionalProperties": false,
       "description": "Group-level credential configuration.",
       "properties": {
         "user": {

@@ -64,16 +64,11 @@ class TestTransportAbstraction:
 
         try:
             config = NetworkConfig(
-                general=GeneralConfig(
-                    transport_defaults={
-                        "scrapli": {"timeout_socket": 30, "auth_strict_key": False}
-                    },
-                ),
+                general=GeneralConfig(),
                 devices={
                     "test_device": DeviceConfig(
                         host="192.168.1.1",
                         port=2222,
-                        transport_options={"custom_param": "value"},
                     )
                 },
             )
@@ -82,8 +77,7 @@ class TestTransportAbstraction:
 
             assert params["host"] == "192.168.1.1"
             assert params["port"] == 2222
-            assert params["timeout_socket"] == 30  # From transport defaults
-            # Note: custom transport options may not be included in connection params
+            assert params["timeout_socket"] == 30
         finally:
             # Clean up environment variables
             for key in ["NW_USER_DEFAULT", "NW_PASSWORD_DEFAULT"]:

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from enum import Enum
 from pathlib import Path
 from typing import Annotated
 
@@ -27,13 +26,6 @@ from network_toolkit.common.output import OutputManager, OutputMode
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.ip_device import is_ip_list
 from network_toolkit.results_enhanced import ResultsManager
-
-
-class RawFormat(str, Enum):
-    """Supported raw output formats."""
-
-    TXT = "txt"
-    JSON = "json"
 
 
 def register(app: typer.Typer) -> None:
@@ -78,17 +70,8 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--output-mode",
                 "-o",
-                help="Output decoration mode: default, light, dark, no-color, raw",
+                help="Output decoration mode: default, light, dark, no-color, raw, json",
                 show_default=False,
-            ),
-        ] = None,
-        raw: Annotated[
-            RawFormat | None,
-            typer.Option(
-                "--raw",
-                help="Legacy raw output mode - use --output-mode raw instead",
-                show_default=False,
-                hidden=True,
             ),
         ] = None,
         interactive_auth: Annotated[
@@ -125,9 +108,6 @@ def register(app: typer.Typer) -> None:
         ] = False,
     ) -> None:
         """Execute a single command or a sequence on a device or a group."""
-        if raw is not None:
-            output_mode = OutputMode.RAW
-
         config = None
         if is_ip_list(target) and interactive_auth and device_type:
             from network_toolkit.config import create_minimal_config
@@ -144,7 +124,7 @@ def register(app: typer.Typer) -> None:
         config = ctx.config
         assert config is not None
         output_mgr = ctx.output_manager
-        json_mode = raw == RawFormat.JSON or output_mgr.mode == OutputMode.JSON
+        json_mode = output_mgr.mode == OutputMode.JSON
         if json_mode:
             output_mode = OutputMode.RAW
             output_mgr = OutputManager(OutputMode.RAW)

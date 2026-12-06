@@ -271,52 +271,54 @@ sequences:
     seq_file.write_text(sequences_content)
     framework_files.append(seq_file)
 
-    # Create vendor-specific directories (legacy naming for backward compat)
-    (sequences_dir / "mikrotik").mkdir(exist_ok=True)
-    (sequences_dir / "cisco").mkdir(exist_ok=True)
+    # Each directory name is the device_type its sequences apply to.
+    (sequences_dir / "mikrotik_routeros").mkdir(exist_ok=True)
+    (sequences_dir / "cisco_ios").mkdir(exist_ok=True)
 
     # Create vendor-specific sequences with warnings
     mikrotik_content = (
         warning
         + """# MikroTik RouterOS Sequences
-system_info:
-  description: "System information and status"
-  commands:
-    - "/system resource print"
-    - "/system identity print"
-    - "/system clock print"
+sequences:
+  system_info:
+    description: "System information and status"
+    commands:
+      - "/system resource print"
+      - "/system identity print"
+      - "/system clock print"
 
-interface_status:
-  description: "Interface status and configuration"
-  commands:
-    - "/interface print brief"
-    - "/ip address print"
+  interface_status:
+    description: "Interface status and configuration"
+    commands:
+      - "/interface print brief"
+      - "/ip address print"
 """
     )
 
     cisco_content = (
         warning
         + """# Cisco IOS Sequences
-system_info:
-  description: "System information and status"
-  commands:
-    - "show version"
-    - "show running-config | include hostname"
-    - "show clock"
+sequences:
+  system_info:
+    description: "System information and status"
+    commands:
+      - "show version"
+      - "show running-config | include hostname"
+      - "show clock"
 
-interface_status:
-  description: "Interface status and configuration"
-  commands:
-    - "show ip interface brief"
-    - "show interface status"
+  interface_status:
+    description: "Interface status and configuration"
+    commands:
+      - "show ip interface brief"
+      - "show interface status"
 """
     )
 
-    mik_file = sequences_dir / "mikrotik" / "system.yml"
+    mik_file = sequences_dir / "mikrotik_routeros" / "system.yml"
     mik_file.write_text(mikrotik_content)
     framework_files.append(mik_file)
 
-    cisco_file = sequences_dir / "cisco" / "system.yml"
+    cisco_file = sequences_dir / "cisco_ios" / "system.yml"
     cisco_file.write_text(cisco_content)
     framework_files.append(cisco_file)
 

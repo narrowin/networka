@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import paramiko
 
 from network_toolkit.device import DeviceSession
+from network_toolkit.device_transfers import verify_file_upload
 from network_toolkit.exceptions import DeviceExecutionError
 
 
@@ -72,9 +73,11 @@ class TestFileUpload(unittest.TestCase):
             mock_transport_class.return_value = mock_transport
             mock_sftp_class.return_value = mock_sftp
 
-            # Mock the verify method to return True
-            self.device_session._verify_file_upload = MagicMock(return_value=True)
-
+            verify = patch(
+                "network_toolkit.device.verify_file_upload", return_value=True
+            )
+            verify.start()
+            self.addCleanup(verify.stop)
             # Test upload
             result = self.device_session.upload_file(temp_file_path)
 
@@ -184,8 +187,11 @@ class TestFileUpload(unittest.TestCase):
             mock_checksum.return_value = "expected_checksum"
 
             # Test with checksum verification
-            result = self.device_session._verify_file_upload(
-                "test_file.rsc", expected_size=12, expected_checksum="expected_checksum"
+            result = verify_file_upload(
+                session=self.device_session,
+                remote_filename="test_file.rsc",
+                expected_size=12,
+                expected_checksum="expected_checksum",
             )
             self.assertTrue(result)
 
@@ -211,7 +217,9 @@ class TestFileUpload(unittest.TestCase):
             # Mock the download_file method to simulate download failure
             mock_download.return_value = False
 
-            result = self.device_session._verify_file_upload("missing_file.rsc")
+            result = verify_file_upload(
+                session=self.device_session, remote_filename="missing_file.rsc"
+            )
             self.assertFalse(result)
 
     @patch("network_toolkit.device_transfers.tempfile.NamedTemporaryFile")
@@ -233,7 +241,9 @@ class TestFileUpload(unittest.TestCase):
             # Mock the download_file method to raise an error
             mock_download.side_effect = DeviceExecutionError("Download failed")
 
-            result = self.device_session._verify_file_upload("test_file.rsc")
+            result = verify_file_upload(
+                session=self.device_session, remote_filename="test_file.rsc"
+            )
             self.assertFalse(result)
 
 
@@ -272,7 +282,11 @@ class TestFileUploadIntegration(unittest.TestCase):
             mock_sftp_class.return_value = mock_sftp
 
             # Mock the verify method to return True
-            session._verify_file_upload = MagicMock(return_value=True)
+            verify = patch(
+                "network_toolkit.device.verify_file_upload", return_value=True
+            )
+            verify.start()
+            self.addCleanup(verify.stop)
 
             # Test upload with custom filename
             custom_name = "custom_config.rsc"

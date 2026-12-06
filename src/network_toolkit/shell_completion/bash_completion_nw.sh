@@ -145,13 +145,11 @@ _nw() {
 			COMPREPLY=( $files $dirs )
 			return 0 ;;
 		--output-mode|-o)
-			COMPREPLY=( $(compgen -W "default light dark no-color raw" -- "$cur") ); return 0 ;;
+			COMPREPLY=( $(compgen -W "default light dark no-color raw json" -- "$cur") ); return 0 ;;
 		--layout)
 			COMPREPLY=( $(compgen -W "tiled even-horizontal even-vertical main-horizontal main-vertical" -- "$cur") ); return 0 ;;
 		--results-dir)
 			COMPREPLY=( $(compgen -d -- "$cur") ); return 0 ;;
-		--raw)
-			COMPREPLY=( $(compgen -W "txt json" -- "$cur") ); return 0 ;;
 		--platform|-p)
 			COMPREPLY=( $(compgen -W "mikrotik_routeros" -- "$cur") ); return 0 ;;
 		--port)
@@ -163,7 +161,7 @@ _nw() {
 	# Common options per command
 	local common_opts="--config -c --verbose -v --help -h"
 	local output_opts="--output-mode -o"
-	local run_opts="--store-results -s --results-dir --raw --interactive-auth -i --platform -p --port $output_opts $common_opts"
+	local run_opts="--store-results -s --results-dir --interactive-auth -i --platform -p --port $output_opts $common_opts"
 	local upload_opts="--remote-name -r --verify --no-verify --checksum-verify --no-checksum-verify --max-concurrent -j $common_opts"
 	local download_opts="--delete-remote --keep-remote --verify --no-verify $common_opts"
 	local config_backup_opts="$common_opts"

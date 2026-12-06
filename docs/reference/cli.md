@@ -108,7 +108,7 @@ $ nw run [OPTIONS] {target} {command_or_sequence}
 * `-v, --verbose`: Enable verbose logging
 * `-s, --store-results`: Store command results to files
 * `--results-dir <str>`: Override results directory
-* `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
+* `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw, json
 * `-i, --interactive-auth`: Prompt for username and password interactively
 * `-p, --platform <str>`: Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.
 * `--port <int range>`: SSH port when using IP addresses (default: 22)  [1&lt;=x&lt;=65535]

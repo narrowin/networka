@@ -170,7 +170,7 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
     """General configuration settings."""
 
     # Keep passwords out of validation errors.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
 
     # Private: configuration history for introspection
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
@@ -326,7 +326,7 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
     """
 
     # Keep passwords out of validation errors.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
 
     # Private: configuration history for introspection
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
@@ -364,7 +364,7 @@ class GroupCredentials(BaseModel):
     """Group-level credential configuration."""
 
     # Keep passwords out of validation errors.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
 
     user: str | None = None
     password: str | None = None
@@ -374,7 +374,7 @@ class DeviceGroup(ConfigHistoryMixin, BaseModel):
     """Configuration for a device group."""
 
     # Keep passwords out of validation errors.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
 
     # Private: configuration history for introspection
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
@@ -433,7 +433,7 @@ class NetworkConfig(BaseModel):
     """Complete Networka configuration."""
 
     # Keep passwords out of validation errors.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
 
     general: GeneralConfig = Field(default_factory=GeneralConfig)
     devices: dict[str, DeviceConfig] | None = None

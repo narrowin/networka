@@ -440,8 +440,9 @@ class DeviceSession:
             # Verify upload if requested
             if verify_upload:
                 logger.debug("Starting upload verification...")
-                verification_success = self._verify_file_upload(
-                    remote_filename,
+                verification_success = verify_file_upload(
+                    session=self,
+                    remote_filename=remote_filename,
                     expected_size=file_size,
                     expected_checksum=local_checksum if verify_checksum else None,
                     max_retries=5,
@@ -767,25 +768,6 @@ class DeviceSession:
     ) -> None:
         """Sync context manager exit."""
         self.disconnect()
-
-    # --- Thin wrappers for backward-compatible tests ---
-    def _verify_file_upload(
-        self,
-        remote_filename: str,
-        expected_size: int | None = None,
-        expected_checksum: str | None = None,
-        max_retries: int = 3,
-        retry_delay: float = 2.0,
-    ) -> bool:
-        """Check the uploaded file through `device_transfers.verify_file_upload`."""
-        return verify_file_upload(
-            session=self,
-            remote_filename=remote_filename,
-            expected_size=expected_size,
-            expected_checksum=expected_checksum,
-            max_retries=max_retries,
-            retry_delay=retry_delay,
-        )
 
     @property
     def is_connected(self) -> bool:

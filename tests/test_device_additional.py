@@ -178,7 +178,7 @@ class TestDeviceSessionAdditional:
 
         with (
             patch("network_toolkit.device.open_sftp") as mock_open_sftp,
-            patch.object(session, "_verify_file_upload", return_value=True),
+            patch("network_toolkit.device.verify_file_upload", return_value=True),
         ):
             result = session.upload_file(str(test_file), "test.txt")
 
@@ -443,7 +443,7 @@ class TestDeviceSessionAdditional:
 
         with (
             patch("network_toolkit.device.open_sftp") as mock_open_sftp,
-            patch.object(session, "_verify_file_upload", return_value=True),
+            patch("network_toolkit.device.verify_file_upload", return_value=True),
         ):
             # No remote filename specified - should use original name
             result = session.upload_file(str(test_file))
