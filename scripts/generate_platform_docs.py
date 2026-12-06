@@ -91,7 +91,7 @@ def generate_capability_matrix() -> str:
     lines = [
         "## Platform Capabilities Matrix",
         "",
-        "| Platform          | Firmware Upgrade | Firmware Downgrade | BIOS Upgrade | Config Backup | Comprehensive Backup |",
+        "| Platform          | Firmware Upgrade | Firmware Downgrade | RouterBOOT Upgrade | Config Backup | Comprehensive Backup |",
         "| ----------------- | ---------------- | ------------------ | ------------ | ------------- | -------------------- |",
     ]
 
@@ -109,7 +109,7 @@ def generate_capability_matrix() -> str:
         comp_bak = "Yes" if caps.comprehensive_backup else "No"
 
         lines.append(
-            f"| {info.display_name:<17} | {fw_up:<16} | {fw_down:<18} | {bios:<12} | {cfg_bak:<13} | {comp_bak:<20} |"
+            f"| {info.display_name:<17} | {fw_up:<16} | {fw_down:<18} | {bios:<18} | {cfg_bak:<13} | {comp_bak:<20} |"
         )
 
     lines.extend(

@@ -270,7 +270,7 @@ class CiscoIOSOperations(PlatformOperations):
         confirmation_timeout: float = 10.0,
         verify_before: bool = True,
     ) -> bool:
-        """BIOS upgrade is not applicable for Cisco devices."""
+        """RouterBOOT upgrade is not applicable for Cisco devices."""
         raise UnsupportedOperationError(self.get_platform_name(), "bios_upgrade")
 
     def create_backup(

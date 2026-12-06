@@ -254,7 +254,7 @@ class TestPlatformsInfoCommand:
         assert "Config Backup" in result.stdout
         assert "Firmware Upgrade" in result.stdout
         assert "Firmware Downgrade" in result.stdout
-        assert "BIOS Upgrade" in result.stdout
+        assert "RouterBOOT Upgrade" in result.stdout
         assert "Comprehensive Backup" in result.stdout
 
     def test_info_shows_documentation_path(self) -> None:

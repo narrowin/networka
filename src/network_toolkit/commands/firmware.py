@@ -592,7 +592,7 @@ def vendors() -> None:
     operations = [
         ("firmware_upgrade", "Firmware Upgrade"),
         ("firmware_downgrade", "Firmware Downgrade"),
-        ("bios_upgrade", "BIOS Upgrade"),
+        ("bios_upgrade", "RouterBOOT Upgrade"),
     ]
 
     for device_type, vendor_name in platforms.items():

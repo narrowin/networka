@@ -128,7 +128,7 @@ class PlatformOperations(ABC):
         confirmation_timeout: float = 10.0,
         verify_before: bool = True,
     ) -> bool:
-        """Upgrade device BIOS/RouterBOOT and reboot to apply.
+        """Upgrade the device boot firmware (RouterBOOT) and reboot to apply.
 
         Parameters
         ----------
@@ -142,7 +142,7 @@ class PlatformOperations(ABC):
         Returns
         -------
         bool
-            True if BIOS upgrade was initiated successfully
+            True if the RouterBOOT upgrade was initiated successfully
         """
         ...
 
