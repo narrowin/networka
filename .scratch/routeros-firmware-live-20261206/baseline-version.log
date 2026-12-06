@@ -1,0 +1,29 @@
+Executing command on device chr1
+Command: /system/resource/print
+
+Device: chr1
+OK [chr1] Success
+
+                   uptime: 1m13s
+                  version: 7.25.1
+               build-time: 2026-11-02 12:39:53
+              free-memory: 52.1MiB
+             total-memory: 256.0MiB
+                      cpu: ARM64
+                cpu-count: 1
+                 cpu-load: 20%
+           free-hdd-space: 68.7MiB
+          total-hdd-space: 82.2MiB
+  write-sect-since-reboot: 2016
+         write-sect-total: 2016
+        architecture-name: arm64
+               board-name: CHR QEMU QEMU Virtual Machine
+                 platform: MikroTik
+
+
+Run Summary
+  Target: chr1
+  Type: Command
+  Operation: /system/resource/print
+  Status: Success
+  Duration: 1.34s

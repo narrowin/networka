@@ -1,0 +1,27 @@
+Executing command on device chr1
+Command: /system/package/print; /log/print where topics~"system"
+
+Device: chr1
+OK [chr1] Success
+
+Columns: NAME, VERSION, BUILD-TIME, SIZE
+# NAME      VERSION  BUILD-TIME           SIZE
+0 routeros  7.25.2   2026-11-20 11:11:10  13.3MiB
+ 2026-12-06 13:25:52 system,warning omitting package system-7.24.7: newer
+package system-7.25.2 is already installed
+ 2026-12-06 13:25:52 system,info router rebooted by
+ssh:admin+ct511w4098h@172.30.206.1/reboot
+ 2026-12-06 13:26:04 system,info,account user admin logged in from 172.30.206.1
+via ssh
+ 2026-12-06 13:26:05 system,info,account user admin logged out from 172.30.206.1
+via ssh
+ 2026-12-06 13:26:19 system,info,account user admin logged in from 172.30.206.1
+via ssh
+
+
+Run Summary
+  Target: chr1
+  Type: Command
+  Operation: /system/package/print; /log/print where topics~"system"
+  Status: Success
+  Duration: 1.08s

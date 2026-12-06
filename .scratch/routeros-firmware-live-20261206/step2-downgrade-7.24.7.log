@@ -1,0 +1,8 @@
+Running sequence 'pre_maintenance' on chr1 before the firmware change...
+Downgrading firmware on chr1 and rebooting...
+[14:19:29] WARNING  Downgrading chr1 to system 7.24.7; the     operations.py:263
+                    device reboots
+[14:19:30] WARNING  Connection attempt 1/3 failed for chr1:        device.py:152
+                    Transport: session.Session authenticate: open
+                    failed
+OK Firmware downgrade confirmed after reboot: chr1

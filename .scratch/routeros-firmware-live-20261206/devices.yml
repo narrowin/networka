@@ -1,0 +1,9 @@
+general:
+  results_format: json
+  verify_checksums: true
+  ssh_known_hosts_file: /dev/null
+  ssh_strict_host_key_checking: false
+devices:
+  chr1:
+    host: 172.30.206.2
+    device_type: mikrotik_routeros

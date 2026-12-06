@@ -1,0 +1,38 @@
+{
+  "branch": "wf/routeros-firmware-check",
+  "networka_commit": "11f3431",
+  "lab": "fwcheck, one mikrotik_chr node, image mikrotik/chr:7.25.1 (arm64, TCG), 172.30.206.2",
+  "containerlab": "/usr/local/bin/containerlab in debian-clab (commit b58232c); the hook client from mikrotik-mlag-testsuite refused the official image (deploy-hooks-client.log, hooks-client-container.log)",
+  "baseline_version": "7.25.1",
+  "steps": [
+    {
+      "step": "1 upgrade 7.25.1 -> 7.25.2",
+      "exit": 1,
+      "nw_result": "chr1 did not return on a fresh boot within 600 s: connection refused",
+      "device_result": "7.25.2 installed and running (serial console); management VRF mgmt gone after reboot, SSH service bound to deleted VRF *1, 'socket failed: No such device'",
+      "judgement": "Correct FAIL: nw could not confirm. Cause is the lab management VRF, not the firmware check. Repaired with /ip/service/set ssh vrf=main on the console (lab-repair-ssh.log)."
+    },
+    {
+      "step": "2 downgrade 7.25.2 -> 7.24.7",
+      "exit": 0,
+      "nw_result": "OK Firmware downgrade confirmed after reboot: chr1",
+      "device_result": "routeros 7.24.7; log 'installed system-7.24.7'"
+    },
+    {
+      "step": "1b upgrade 7.24.7 -> 7.25.2",
+      "exit": 0,
+      "nw_result": "OK Firmware upgrade confirmed after reboot: chr1",
+      "device_result": "routeros 7.25.2"
+    },
+    {
+      "step": "3 upgrade with routeros-7.24.7 while running 7.25.2",
+      "exit": 1,
+      "nw_result": "Error on chr1: chr1 runs routeros 7.25.2 after the reboot, not the uploaded 7.24.7",
+      "device_result": "routeros 7.25.2; log 'omitting package system-7.24.7: newer package system-7.25.2 is already installed'"
+    }
+  ],
+  "other_findings": [
+    "Failed runs also print 'Unexpected error: 1': typer.Exit(1) raised inside the try is caught by except Exception in commands/firmware.py; present on main too."
+  ],
+  "destroy": "exit 0, no fwcheck container or network left"
+}

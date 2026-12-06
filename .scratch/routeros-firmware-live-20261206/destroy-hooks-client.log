@@ -1,0 +1,6 @@
+14:00:59 INFO Parsing & checking topology file=topology.clab.yml
+14:00:59 INFO Parsing & checking topology file=topology.clab.yml
+14:00:59 INFO Destroying lab name=fwcheck
+14:00:59 INFO Removed container name=clab-fwcheck-chr1
+14:00:59 INFO Removing host entries path=/etc/hosts
+14:00:59 INFO Removing SSH config path=/etc/ssh/ssh_config.d/clab-fwcheck.conf

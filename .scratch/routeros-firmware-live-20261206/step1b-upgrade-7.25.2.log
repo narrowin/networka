@@ -1,0 +1,8 @@
+[14:20:31] WARNING  Uploading firmware to chr1 and rebooting...  firmware.py:152
+[14:22:33] WARNING  Rebooting chr1 in 3.0s to install system   operations.py:217
+                    7.25.2
+[14:22:37] WARNING  Connection attempt 1/3 failed for chr1:        device.py:152
+                    Transport: session.Session authenticate: open
+                    failed
+Platform: MikroTik RouterOS
+OK Firmware upgrade confirmed after reboot: chr1

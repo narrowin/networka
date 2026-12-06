@@ -1,0 +1,17 @@
+Executing command on device chr1
+Command: /system/package/print
+
+Device: chr1
+OK [chr1] Success
+
+Columns: NAME, VERSION, BUILD-TIME, SIZE
+# NAME      VERSION  BUILD-TIME           SIZE
+0 routeros  7.24.7   2026-11-19 08:42:49  13.3MiB
+
+
+Run Summary
+  Target: chr1
+  Type: Command
+  Operation: /system/package/print
+  Status: Success
+  Duration: 0.88s

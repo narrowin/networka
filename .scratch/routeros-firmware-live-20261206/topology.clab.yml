@@ -1,0 +1,11 @@
+name: fwcheck
+mgmt:
+  network: fwcheck-mgmt
+  ipv4-subnet: 172.30.206.0/24
+topology:
+  nodes:
+    chr1:
+      kind: mikrotik_chr
+      image: mikrotik/chr:7.25.1
+      image-pull-policy: never
+      mgmt-ipv4: 172.30.206.2
