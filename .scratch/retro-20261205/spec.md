@@ -151,8 +151,11 @@ Answered 6 December.
   62 saved runs replay as saved, the other 9 were saved as ERROR and stay
   ERROR), nw-scicore `e986083` (lock `0681fb5c`; three saved runs under
   `tmp/networka` replay as saved). No live lab run on either new commit.
-  Still open: nw-scicore's `Makefile` comment on the pinned topology parser
-  and `scripts/upgrade-first-management.sh` (dated `nw`) need review.
+  nw-scicore `e44553c`: `make check` and the manual scenarios pass the
+  containerlab directory to `--lab`; the `jq` copy that dropped dummy ports is
+  gone (Networka skips them since `aced2ac`). Left as is:
+  `scripts/upgrade-first-management.sh` keeps its dated `nw` for the live
+  8 December maintenance.
 - **B2 Install from `main` with a visible commit.** Every build reports 0.5.2;
   operator-host installs were hand-made venvs checked by tree hash. Done when
   `nw --version` names the commit and one documented command installs from
