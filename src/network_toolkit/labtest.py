@@ -852,6 +852,12 @@ def _save_log(
         (folder / SYSLOG_FILE).write_bytes(added)
 
 
+def _require_tshark() -> None:
+    problem = traffic.tshark_problem()
+    if problem is not None:
+        raise LabTestError(problem)
+
+
 def run_test(
     client: NetworkaClient,
     test: LabTest,
@@ -864,6 +870,7 @@ def run_test(
     The evidence goes to `<save_dir>/<test file name>/`, which must not hold
     evidence yet. `run_options` are passed to the intent runs.
     """
+    _require_tshark()
     folder = Path(save_dir) / test.path.stem
     if folder.exists() and any(folder.iterdir()):
         msg = f"{folder} already holds evidence; save to another directory"
@@ -2519,6 +2526,7 @@ def replay(folder: str | Path) -> tuple[dict[str, Any], bool]:
     Also say if the result equals the saved result.json.
     """
     folder = Path(folder)
+    _require_tshark()
     computed = evaluate(folder)
     try:
         saved = (folder / RESULT_FILE).read_bytes()

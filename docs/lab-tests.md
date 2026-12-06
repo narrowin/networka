@@ -4,7 +4,7 @@
 
 ## Run and replay
 
-Start the lab using its own startup instructions. Run `nw test run` as root on the lab machine, the Linux machine that runs the lab's containers. The lab machine needs `docker`, `ip`, `nsenter`, `tcpdump`, `tshark`, and `ping` from iputils for explicit ICMP identifiers. Impairments and other traffic faults also need `tc` from iproute2 in root’s `PATH`, commonly under `/usr/sbin`. Pass the directory containing the generated `topology-data.json` to `--lab`. All nodes must be running, and the Networka inventory must supply SSH access for state checks, switch recovery, and log markers. An inventory device named after a lab node can omit its `host` field to use the node's management address.
+Start the lab using its own startup instructions. Run `nw test run` as root on the lab machine, the Linux machine that runs the lab's containers. The lab machine needs `docker`, `ip`, `nsenter`, `tcpdump`, `tshark` 4.4 or newer, and `ping` from iputils for explicit ICMP identifiers; `nw test run` and `nw test replay` stop at once with an older `tshark`, which cannot read the ping payloads. Impairments and other traffic faults also need `tc` from iproute2 in root’s `PATH`, commonly under `/usr/sbin`. Pass the directory containing the generated `topology-data.json` to `--lab`. All nodes must be running, and the Networka inventory must supply SSH access for state checks, switch recovery, and log markers. An inventory device named after a lab node can omit its `host` field to use the node's management address.
 
 Follow the [Small lab README](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/README.md) to start its qualified native CHR lab. With an installed `nw` available to `sudo`, run these commands from the Small lab repository root. For a reboot run, change the first line to `test_name=switch-reboot`. The README also shows how to run the same tests with `uv` from a Networka checkout.
 
@@ -16,7 +16,7 @@ sudo nw test run "tests/small/$test_name.yaml" \
 sudo nw test replay "$out/$test_name"
 ```
 
-Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` and permission to read the evidence and write the report. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
+Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` 4.4 or newer and permission to read the evidence and write the report. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
 ## Files that define a test
 

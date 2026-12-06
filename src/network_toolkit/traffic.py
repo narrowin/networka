@@ -41,6 +41,8 @@ SEND_GAP_LIMIT_NS = LATE_REPLY_NS - INTERVAL_NS // 2
 TSHARK_TIMEOUT_S = 60
 REQUEST, REPLY = 8, 0
 FIELDS = ("frame.time_epoch", "icmp.ident", "icmp.type", "icmp.seq", "@icmp")
+# TShark before 4.4 rejects the raw-bytes field `@icmp`, so every ping would read as lost.
+TSHARK_MINIMUM = (4, 4)
 ICMP_HEADER_LENGTH = 8
 ICMP_SEQUENCE_MODULUS = 1 << 16
 
@@ -87,6 +89,31 @@ def lost_text(lost: int, lower_s: float | None, upper_s: float | None) -> str:
     return (
         f"{count}, traffic stopped for {round(lower_s, 3):g} to {round(upper_s, 3):g} s"
     )
+
+
+def tshark_problem() -> str | None:
+    """Why the installed TShark cannot decode the captures, or None when it can."""
+    minimum = ".".join(map(str, TSHARK_MINIMUM))
+    args = ["tshark", "--version"]
+    try:
+        done = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=TSHARK_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"TShark {minimum} or newer is needed and cannot be started: {error}"
+    found = re.search(r"TShark \(Wireshark\) (\d+)\.(\d+)(\.\d+)?", done.stdout)
+    if found is None:
+        return (
+            f"TShark {minimum} or newer is needed; `tshark --version` names no version"
+        )
+    if (int(found.group(1)), int(found.group(2))) < TSHARK_MINIMUM:
+        version = found.group(0).removeprefix("TShark (Wireshark) ")
+        return f"TShark {version} found; nw test needs TShark {minimum} or newer"
+    return None
 
 
 def decode(pcap: Path) -> Frames:
