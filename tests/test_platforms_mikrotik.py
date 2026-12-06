@@ -36,8 +36,11 @@ def routeros_replies(command: str) -> str:
     """Reply as a device that rebooted into RouterOS 7.25.2 and its RouterBOOT."""
     if "/file/print" in command:
         return (
-            '{"name":"firmware.npk","package-name":"system","package-version":"7.25.2"}'
+            '{"name":"firmware.npk","package-name":"system",'
+            '"package-version":"7.25.2","package-architecture":"arm64"}'
         )
+    if "/system/resource/print" in command:
+        return '{"architecture-name":"arm64","board-name":"RB5009"}'
     if "/system/package/print" in command:
         return '{"name":"routeros","version":"7.25.2"}'
     if "uptime" in command:
@@ -93,6 +96,17 @@ class TestMikroTikRouterOSOperations:
         )
         with pytest.raises(DeviceExecutionError, match=r"runs routeros 7\.24\.5"):
             self.platform_ops.firmware_upgrade(mock_firmware_path)
+
+        # A package for another architecture stops before the reboot.
+        self.mock_session.reboot.reset_mock()
+        self.mock_session.execute_command.side_effect = lambda c: (
+            '{"architecture-name":"x86_64","board-name":"CHR"}'
+            if "/system/resource/print" in c
+            else routeros_replies(c)
+        )
+        with pytest.raises(DeviceExecutionError, match="built for arm64"):
+            self.platform_ops.firmware_upgrade(mock_firmware_path)
+        self.mock_session.reboot.assert_not_called()
 
     def test_firmware_upgrade_invalid_extension(self) -> None:
         """Test firmware upgrade with invalid file extension."""

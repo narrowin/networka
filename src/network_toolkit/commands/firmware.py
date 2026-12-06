@@ -134,7 +134,7 @@ def upgrade(
             total = len(result.results)
             ctx.output_manager.print_text(
                 style_manager.format_message("Completed:", StyleName.BOLD)
-                + f" {result.success_count}/{total} initiated"
+                + f" {result.success_count}/{total} succeeded"
             )
 
         if result.failed_count > 0:
@@ -358,7 +358,7 @@ def downgrade(
         total = len(members)
         ctx.output_manager.print_text(
             style_manager.format_message("Completed:", StyleName.BOLD)
-            + f" {total - failures}/{total} initiated"
+            + f" {total - failures}/{total} succeeded"
         )
         if failures:
             raise typer.Exit(1)
@@ -552,7 +552,7 @@ def bios(
         total = len(members)
         ctx.output_manager.print_text(
             style_manager.format_message("Completed:", StyleName.BOLD)
-            + f" {total - failures}/{total} initiated"
+            + f" {total - failures}/{total} succeeded"
         )
         if failures:
             raise typer.Exit(1)

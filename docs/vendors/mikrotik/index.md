@@ -84,7 +84,10 @@ name, and stop when RouterOS does not read it as a package for the device's
 architecture. Each command reports success only when the device accepts SSH on
 a fresh boot, judged by its uptime, and runs the uploaded version. Reconnect
 attempts start for up to 600 seconds after the restart command; otherwise, or
-when the device runs another version, it fails with the reason. Devices are
+when the device runs another version, it fails with the reason. An attempt
+started just before the deadline runs to its end, which with the default
+`connection_retries` and SSH timeouts can add about two minutes. SDK callers
+can pass `recovery_timeout` to the RouterOS platform operations. Devices are
 handled one after another. Unlike `apply`, these commands compare no port
 state and keep no record.
 

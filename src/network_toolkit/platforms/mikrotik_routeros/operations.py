@@ -11,6 +11,7 @@ from network_toolkit.api.routeros_upgrade import (
     BOOT_MARGIN,
     FILE,
     NS,
+    PACKAGE_ARCHITECTURE,
     UPTIME,
     fields,
     ros_json,
@@ -29,10 +30,13 @@ from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
     MIKROTIK_ROUTERBOARD_UPGRADE,
 )
 from network_toolkit.platforms.registry import get_platform_info
+from network_toolkit.transport.recovery_logging import report_recovery_retries
 
 logger = logging.getLogger(__name__)
 
-# Seconds a device has after the reboot command to accept SSH on a fresh boot.
+# Seconds after the reboot command during which reconnect attempts start. An
+# attempt started just before the deadline runs to its end, so the wait can
+# exceed this by one connect (connection_retries SSH attempts and their delays).
 RECOVERY_TIMEOUT = 600.0
 # Seconds between SSH attempts while the device restarts.
 RECOVERY_INTERVAL = 5.0
@@ -95,6 +99,18 @@ class MikroTikRouterOSOperations(PlatformOperations):
                 "as a package; the device was not rebooted"
             )
             raise DeviceExecutionError(msg, details={"file": row})
+        built_for = row.get("package-architecture")
+        if built_for:
+            device = ros_json(self.session, "/system/resource/print as-value")
+            runs = str(device.get("architecture-name") or "")
+            runs = PACKAGE_ARCHITECTURE.get(runs, runs)
+            if built_for != runs:
+                msg = (
+                    f"{remote_name} is built for {built_for}, but "
+                    f"{self.session.device_name} runs {runs or 'unknown'}; "
+                    "the device was not rebooted"
+                )
+                raise DeviceExecutionError(msg, details={"file": row})
         logger.info("RouterOS reads %s as %s %s", remote_name, name, version)
         return str(name), str(version)
 
@@ -125,9 +141,15 @@ class MikroTikRouterOSOperations(PlatformOperations):
         session = self.session
         deadline = sent + timeout
         last = "no SSH session yet"
+
+        def waiting(reason: str) -> None:
+            logger.info("Waiting for SSH on %s: %s", session.device_name, reason)
+
         while time.time() < deadline:
             try:
-                session.connect()
+                # Refused and timed-out attempts are expected while the device boots.
+                with report_recovery_retries(waiting):
+                    session.connect()
                 uptime = int(session.execute_command(UPTIME).strip()) / NS
                 if uptime <= time.time() - sent + BOOT_MARGIN:
                     return
