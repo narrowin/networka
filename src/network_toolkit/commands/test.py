@@ -9,9 +9,9 @@ from typing import Annotated, Any
 import typer
 from rich.table import Table
 
-from network_toolkit import lab_summary, labtest
+from network_toolkit import intent, lab_summary, labtest
 from network_toolkit.client import NetworkaClient
-from network_toolkit.commands.intent import EXIT_CODES, _error
+from network_toolkit.commands.intent import EXIT_CODES, _check_exit, _error, _message
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.credentials import prompt_for_credentials
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
@@ -163,6 +163,45 @@ def register(app: typer.Typer) -> None:
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
         raise typer.Exit(EXIT_CODES[labtest.rollup(verdicts)])
+
+    @test_app.command("check")
+    def check_cmd(
+        files: Annotated[list[Path], typer.Argument(help="Test files (YAML)")],
+        *,
+        config_file: Annotated[
+            Path,
+            typer.Option("--config", "-c", help="Configuration directory or file path"),
+        ] = DEFAULT_CONFIG_PATH,
+    ) -> None:
+        """Check test files and their lab file without a lab or a device.
+
+        Checks each test file and its lab file as 'nw test run' loads them, and
+        that every check of every state check names a device in the inventory
+        whose platform supports the check. It does not read the deployed lab, so
+        nodes, cables and reboot or power loss targets are checked only by
+        'nw test run'. Exit status: 0 valid, 1 one error line per problem.
+        """
+        problems: list[str] = []
+        with NetworkaClient(config_file) as client:
+            for file in files:
+                try:
+                    test = labtest.load_test(file)
+                    items = [
+                        *test.items(),
+                        *(
+                            item
+                            for step in test.steps
+                            for state_check in step.state_checks
+                            for item in state_check.checks
+                        ),
+                    ]
+                    problems += intent.intent_problems(client, items)
+                except Exception as error:  # no traceback for the operator
+                    problems.append(_message(error))
+        # Tests of one lab share its lab file: report each of its problems once.
+        raise _check_exit(
+            list(dict.fromkeys(problems)), f"{len(files)} test files valid"
+        )
 
     @test_app.command("replay")
     def replay_cmd(

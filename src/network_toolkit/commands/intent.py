@@ -45,11 +45,24 @@ def _print_report(ctx: CommandContext, report: intent.IntentReport) -> None:
     ctx.console.print(f"Intent verdict: {report.verdict}", markup=False)
 
 
+def _message(error: Exception) -> str:
+    message = error.message if isinstance(error, NetworkToolkitError) else str(error)
+    return message or type(error).__name__
+
+
 def _error(error: Exception) -> typer.Exit:
     """Print an error without a traceback and return the exit for status 2."""
-    message = error.message if isinstance(error, NetworkToolkitError) else str(error)
-    typer.echo(f"error: {message or type(error).__name__}", err=True)
+    typer.echo(f"error: {_message(error)}", err=True)
     return typer.Exit(2)
+
+
+def _check_exit(problems: list[str], valid: str) -> typer.Exit:
+    """Print each problem on its own line, or `valid`; return exit 1 or 0."""
+    for problem in problems:
+        typer.echo(f"error: {problem}", err=True)
+    if not problems:
+        typer.echo(valid)
+    return typer.Exit(1 if problems else 0)
 
 
 def register(app: typer.Typer) -> None:
@@ -105,6 +118,30 @@ def register(app: typer.Typer) -> None:
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
         raise typer.Exit(EXIT_CODES[report.verdict])
+
+    @intent_app.command("check")
+    def check_cmd(
+        file: Annotated[Path, typer.Argument(help="Intent file (YAML list of items)")],
+        *,
+        config_file: Annotated[
+            Path,
+            typer.Option("--config", "-c", help="Configuration directory or file path"),
+        ] = DEFAULT_CONFIG_PATH,
+    ) -> None:
+        """Check an intent file against the inventory without contacting a device.
+
+        Checks what 'nw intent run' checks before it reads a device: the file,
+        each item, its device in the inventory and that the device's platform
+        supports the check. Exit status: 0 valid, 1 one error line per problem.
+        """
+        try:
+            items = intent.load_intent(file)
+            with NetworkaClient(config_file) as client:
+                problems = intent.intent_problems(client, items)
+        except Exception as error:  # no traceback for the operator
+            problems = [_message(error)]
+            items = []
+        raise _check_exit(problems, f"{file}: valid, {len(items)} items")
 
     @intent_app.command("replay")
     def replay_cmd(

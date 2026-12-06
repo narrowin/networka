@@ -16,6 +16,12 @@ sudo nw test run "tests/small/$test_name.yaml" \
 sudo nw test replay "$out/$test_name"
 ```
 
+Check test files before a run with `nw test check`, which needs no lab, no root and no device. It loads each test file and its lab file as `nw test run` does, and checks that every check of every state check names an inventory device whose platform supports the check. It prints `error:` and one line per problem and exits 1, or exits 0 when every file is valid. Nodes, cables and reboot or power loss targets come from the deployed lab, so only `nw test run` checks them.
+
+```sh
+nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml
+```
+
 Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` 4.4 or newer and permission to read the evidence and write the report. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
 ## Files that define a test

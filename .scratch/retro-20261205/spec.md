@@ -157,6 +157,15 @@ Answered 6 December.
 - **B5 CHR `mgmt` VRF loss** during the lab upgrade (open in the same spec).
 - **B6 Check a lab file or intent file without devices.** Agents imported
   private functions (`intent._resolve`, `labtest._fill_hosts`) to validate.
+  Done 6 December: `nw test check FILES -c INVENTORY` and
+  `nw intent check FILE -c INVENTORY` load the files as `run` does and check
+  each check against the inventory (device, `device_type`, platform support)
+  with no lab and no device; one `error:` line per problem and exit 1, else
+  exit 0. `intent.intent_problems` is the public function. All tests in the
+  MLAG repository's labs and the nw-scicore tests pass; a missing device, a
+  Linux device given `mlag` and an unknown check each give one line. A schema
+  error in a file stops that file at its first error; nodes, cables and
+  reboot or power loss targets still need the deployed lab (`nw test run`).
 - **B7 Explorer sync names.** A device with the same name in another devices
   file replaces a synced device without a message; no per-device platform
   exception.

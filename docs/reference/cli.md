@@ -352,7 +352,7 @@ Initialize a Networka configuration in OS-appropriate location.
 Creates a complete starter configuration with:
 - .env file with credential templates
 - config.yml with core settings
-- devices/ with an empty device inventory
+- devices/ with MikroTik and Cisco examples
 - groups/ with tag-based and explicit groups
 - sequences/ with global and vendor-specific sequences
 - JSON schemas for YAML editor validation (optional)
@@ -1001,6 +1001,7 @@ $ nw intent [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `run`: Read every item from its device, check it,...
+* `check`: Check an intent file against the inventory...
 * `replay`: Check saved evidence again without devices.
 
 ### `nw intent run`
@@ -1024,6 +1025,29 @@ $ nw intent run [OPTIONS] {file}
 * `-s, --save <path>`: Directory for intent.yaml, evidence.json and results.json
 * `-c, --config <path>`: Configuration directory or file path  [default: /Users/md/Library/Application Support/networka]
 * `-i, --interactive-auth`: Prompt for username and password interactively
+* `--help`: Show this message and exit.
+
+### `nw intent check`
+
+Check an intent file against the inventory without contacting a device.
+
+Checks what &#x27;nw intent run&#x27; checks before it reads a device: the file,
+each item, its device in the inventory and that the device&#x27;s platform
+supports the check. Exit status: 0 valid, 1 one error line per problem.
+
+**Usage**:
+
+```console
+$ nw intent check [OPTIONS] {file}
+```
+
+**Arguments**:
+
+* `file <path>`: Intent file (YAML list of items)  [required]
+
+**Options**:
+
+* `-c, --config <path>`: Configuration directory or file path  [default: /Users/md/Library/Application Support/networka]
 * `--help`: Show this message and exit.
 
 ### `nw intent replay`
@@ -1063,6 +1087,7 @@ $ nw test [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `run`: Run each test in the lab, save its...
+* `check`: Check test files and their lab file...
 * `replay`: Rebuild the report and compare the result...
 * `summary`: Write the results table and worst-outage...
 
@@ -1089,6 +1114,31 @@ $ nw test run [OPTIONS] {files}...
 * `-s, --save <path>`: Directory for one evidence folder per test  [required]
 * `-c, --config <path>`: Configuration directory or file path  [default: /Users/md/Library/Application Support/networka]
 * `-i, --interactive-auth`: Prompt for username and password interactively
+* `--help`: Show this message and exit.
+
+### `nw test check`
+
+Check test files and their lab file without a lab or a device.
+
+Checks each test file and its lab file as &#x27;nw test run&#x27; loads them, and
+that every check of every state check names a device in the inventory
+whose platform supports the check. It does not read the deployed lab, so
+nodes, cables and reboot or power loss targets are checked only by
+&#x27;nw test run&#x27;. Exit status: 0 valid, 1 one error line per problem.
+
+**Usage**:
+
+```console
+$ nw test check [OPTIONS] {files}...
+```
+
+**Arguments**:
+
+* `files... <list[Path]>`: Test files (YAML)  [required]
+
+**Options**:
+
+* `-c, --config <path>`: Configuration directory or file path  [default: /Users/md/Library/Application Support/networka]
 * `--help`: Show this message and exit.
 
 ### `nw test replay`

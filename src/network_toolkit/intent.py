@@ -857,17 +857,19 @@ def validate_intent(intent: Any) -> list[Check]:
     if not isinstance(intent, list) or not intent:
         msg = "an intent must be a non-empty list of items"
         raise IntentError(msg)
-    checks = []
-    for number, item in enumerate(intent, 1):
-        where = getattr(item, "where", "") or f"item {number}"
-        try:
-            checks.append(validate(item))
-        except IntentError:
-            raise
-        except Exception as error:  # malformed input: name the item, never a traceback
-            msg = f"{where}: invalid item: {type(error).__name__}: {error}"
-            raise IntentError(msg) from None
-    return checks
+    return [_validate_numbered(item, number) for number, item in enumerate(intent, 1)]
+
+
+def _validate_numbered(item: Any, number: int) -> Check:
+    """`validate`, turning any other failure into an `IntentError` that names the item."""
+    where = getattr(item, "where", "") or f"item {number}"
+    try:
+        return validate(item)
+    except IntentError:
+        raise
+    except Exception as error:  # malformed input: name the item, never a traceback
+        msg = f"{where}: invalid item: {type(error).__name__}: {error}"
+        raise IntentError(msg) from None
 
 
 def validate(item: IntentItem) -> Check:
@@ -1120,15 +1122,32 @@ def _device_type(client: NetworkaClient, item: IntentItem) -> str:
     return device.device_type
 
 
-def resolve_intent(client: NetworkaClient, intent: list[IntentItem]) -> None:
-    """Raise `IntentError` unless every item can run on its device's platform.
+def intent_problems(client: NetworkaClient, intent: list[IntentItem]) -> list[str]:
+    """Every reason the intent cannot run, one line per item; reads no device.
 
-    Reads no device: each device must be in the inventory and its platform must
-    support the item's check, as `run_intent` requires before it collects.
+    Each item must pass `validate`, its device must be in the inventory with a
+    device_type, and that platform must support the item's check, as
+    `run_intent` requires before it collects.
     """
-    validate_intent(intent)
-    for item in intent:
-        _resolve(item, _device_type(client, item))
+    if not isinstance(intent, list) or not intent:
+        return ["an intent must be a non-empty list of items"]
+    problems = []
+    for number, item in enumerate(intent, 1):
+        try:
+            _validate_numbered(item, number)
+            _resolve(item, _device_type(client, item))
+        except IntentError as error:
+            problems.append(error.message)
+    return problems
+
+
+def resolve_intent(client: NetworkaClient, intent: list[IntentItem]) -> None:
+    """Raise `IntentError`, one line per problem, unless every item can run.
+
+    Reads no device; see `intent_problems`.
+    """
+    if problems := intent_problems(client, intent):
+        raise IntentError("\n".join(problems))
 
 
 def run_intent(
