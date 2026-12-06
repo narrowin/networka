@@ -52,6 +52,14 @@ Answered 6 December.
   in clear (Codex 11-30T15-37, 12-02T13-50 twice). Done when no config error
   prints a credential value and a missing `description` is accepted or named
   in one line. Where: `src/network_toolkit/config.py` and the CLI error output.
+  Done 6 December. Cause: `DeviceGroup.description` was required, and the
+  loader passed Pydantic's error text, which echoes `input_value`, to the CLI.
+  A group now loads without `description`. The config models and
+  `ExplorerSettings` hide input values in validation errors, and the loader
+  raises `ConfigurationError` with one line, for example `Invalid
+  configuration in <dir>: devices.r1.port: Input should be less than or equal
+  to 65535`. Checked with a throwaway config holding device and group
+  passwords (`nw list devices`, also with `--verbose`): no password printed.
 - **M2 Lab run of the merged `nw firmware apply`.** The port comparison and the
   upstream changes were joined on 5 December and have not run on a device.
   Done when, on the two-switch CHR lab, a disabled port gives FAIL naming the
@@ -63,6 +71,16 @@ Answered 6 December.
   before the 5 December commits. `nw --version` then prints config DEBUG lines,
   so another test in the same xdist worker leaves debug logging on. Done when
   ten full runs in a row pass. CI on every push to `main` makes this urgent.
+  Done 6 December. Cause: every CLI invocation calls `setup_logging`, which
+  replaces the root handlers and level for the whole process; eleven
+  `--verbose` CLI tests (for example `test_info_verbose_output`,
+  `test_list_devices_verbose`, `test_run_with_verbose`) left DEBUG and a
+  RichHandler on, so whichever ran before `test_root_version` in the same
+  worker decided the result. A `pytest_runtest_protocol` wrapper in
+  `tests/conftest.py` now restores root handlers, levels and
+  `logging.disable` after each test. A `--verbose` test followed by
+  `test_root_version` fails without the wrapper and passes with it; ten full
+  runs in a row passed (1070 tests each).
 - **M4 Push `ef5754d`.** Held back so the push does not race another
   session's uncommitted work in this checkout.
 
@@ -91,11 +109,11 @@ Answered 6 December.
   Done `1d8144e`: `docs/other-repositories.md`. Pointer line committed in
   mikrotik-mlag-testsuite `0b2d7b8`; in nw-scicore it is uncommitted in
   `AGENTS.md`, because that `main` is 1 ahead with other uncommitted
-  `AGENTS.md` lines. Not changed, left to each repository: mikrotik-mlag-
-  testsuite pins `vendor/networka-0.5.2+chr.5.tar.gz`, nw-scicore
-  `tests/pyproject.toml` pins `rev = "a97c415…"`; both need the
-  `branch = "main"` source, `uv lock`, a run of their tests and the vendored
-  archive removed; nw-scicore's `Makefile` and
+  `AGENTS.md` lines. mikrotik-mlag-testsuite `9f180f7` pins `main`
+  (`e46b60b`) and drops `vendor/`; 53 of 62 saved runs replay as saved, the
+  other 9 were saved as ERROR and stay ERROR. Still open: nw-scicore
+  `tests/pyproject.toml` pins `rev = "a97c415…"` and needs the
+  `branch = "main"` source, `uv lock` and a run of its tests; its `Makefile` and
   `scripts/upgrade-first-management.sh` use a dated `nw` and need review.
 - **B2 Install from `main` with a visible commit.** Every build reports 0.5.2;
   operator-host installs were hand-made venvs checked by tree hash. Done when
