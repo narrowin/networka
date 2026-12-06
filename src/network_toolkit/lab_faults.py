@@ -242,18 +242,19 @@ class TrafficActions:
     def __exit__(
         self, _kind: object, original: BaseException | None, _traceback: object
     ) -> None:
-        errors = []
-        for active in reversed(list(self.installed.values())):
-            try:
-                restored = self.remove(active)
-                _require(
-                    _restored(active, restored),
-                    f"{name(active.fault)} cleanup did not restore its qdisc",
-                )
-                self.session.mark("fault_cleanup", target=name(active.fault))
-            except Exception as error:
-                errors.append(f"{name(active.fault)} fault cleanup: {error}")
-        self.session.record_restore_errors(errors, original)
+        with lab.holding_stop_signal(raise_held=original is None):
+            errors = []
+            for active in reversed(list(self.installed.values())):
+                try:
+                    restored = self.remove(active)
+                    _require(
+                        _restored(active, restored),
+                        f"{name(active.fault)} cleanup did not restore its qdisc",
+                    )
+                    self.session.mark("fault_cleanup", target=name(active.fault))
+                except Exception as error:
+                    errors.append(f"{name(active.fault)} fault cleanup: {error}")
+            self.session.record_restore_errors(errors, original)
 
     def tc(self, end: lab.Point, *command: str) -> str:
         return self.topology.run(end.node, "tc", *command)

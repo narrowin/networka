@@ -123,7 +123,12 @@ def decode(pcap: Path) -> Frames:
     for name in FIELDS:
         args.extend(("-e", name))
     done = subprocess.run(
-        args, capture_output=True, text=True, timeout=TSHARK_TIMEOUT_S, check=False
+        args,
+        capture_output=True,
+        text=True,
+        timeout=TSHARK_TIMEOUT_S,
+        check=False,
+        start_new_session=True,  # A signal to Networka's process group spares it.
     )
     # A capture still being written can end in half a packet; tshark says so and decodes the rest.
     if done.returncode and "cut short in the middle of a packet" not in done.stderr:

@@ -23,9 +23,9 @@ import socket
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -48,6 +48,99 @@ QMP_TIMEOUT_S = 3.0
 
 class LabError(NetworkToolkitError):
     """The lab cannot be reached, or an action on it failed."""
+
+
+class Stopped(BaseException):
+    """SIGTERM or SIGHUP stopped a run; it unwinds like Ctrl-C so cleanup runs."""
+
+    def __init__(self, signum: int) -> None:
+        self.signum = signum
+        super().__init__(f"{signal.Signals(signum).name} received")
+
+
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+
+
+@dataclass
+class _StopState:
+    received: int | None = None
+    raised: bool = False
+    holding: int = 0
+
+
+_stop = _StopState()
+
+
+def _on_stop_signal(signum: int, _frame: object) -> None:
+    """Raise Stopped for the first signal unless cleanup holds it; ignore later ones."""
+    if _stop.received is not None:
+        return
+    _stop.received = signum
+    if not _stop.holding:
+        _stop.raised = True
+        raise Stopped(signum)
+
+
+@contextmanager
+def stop_on_signals() -> Iterator[None]:
+    """Turn the first SIGTERM or SIGHUP into Stopped while a run changes the lab.
+
+    A signal that is ignored on entry, as under nohup, stays ignored. Later
+    signals are ignored so they cannot cut the cleanup short; Ctrl-C still
+    interrupts it. Handlers can only be set in the main thread, so a run in
+    another thread keeps the default handling. An SDK caller's own handler is
+    replaced for the duration and restored afterwards.
+    """
+    _stop.received = None
+    _stop.raised = False
+    _stop.holding = 0
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    previous = {
+        number: signal.signal(number, _on_stop_signal)
+        for number in STOP_SIGNALS
+        if signal.getsignal(number) != signal.SIG_IGN
+    }
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, signal.SIG_DFL if handler is None else handler)
+
+
+def hold_stop_signal() -> None:
+    """Record a stop signal without raising until the matching release."""
+    _stop.holding += 1
+
+
+def release_stop_signal(*, raise_held: bool) -> None:
+    """End a hold. With `raise_held`, the outermost release raises a held signal."""
+    _stop.holding -= 1
+    if raise_held and not _stop.holding and _stop.received and not _stop.raised:
+        _stop.raised = True
+        raise Stopped(_stop.received)
+
+
+@contextmanager
+def holding_stop_signal(*, raise_held: bool) -> Iterator[None]:
+    """Hold a stop signal while lab changes are undone.
+
+    With `raise_held`, a signal that arrived during the hold is raised once
+    the cleanup has finished, unless an error is already propagating.
+    """
+    hold_stop_signal()
+    try:
+        yield
+    except BaseException:
+        release_stop_signal(raise_held=False)
+        raise
+    release_stop_signal(raise_held=raise_held)
+
+
+def stop_signal() -> int | None:
+    """The SIGTERM or SIGHUP received since `stop_on_signals` began, if any."""
+    return _stop.received
 
 
 class Point(NamedTuple):
@@ -104,8 +197,15 @@ def point(text: str) -> Point:
 def run(command: list[str], timeout: float = LOCAL_TIMEOUT_S) -> str:
     """Run one command and return its output; a failure raises LabError."""
     try:
+        # Its own session keeps a signal sent to Networka's process group, as on a
+        # terminal hangup or a systemd stop, from killing a cleanup command.
         done = subprocess.run(
-            command, capture_output=True, text=True, timeout=timeout, check=True
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=True,
+            start_new_session=True,
         )
     except subprocess.CalledProcessError as error:
         msg = f"{' '.join(command)} failed: {error.stderr.strip() or error.returncode}"
@@ -510,10 +610,11 @@ class Session:
     def __exit__(
         self, _kind: object, original: BaseException | None, _traceback: object
     ) -> None:
-        try:
-            self.stop()
-        except Exception as error:
-            self.record_restore_errors([f"stopping lab session: {error}"], original)
+        with holding_stop_signal(raise_held=original is None):
+            try:
+                self.stop()
+            except Exception as error:
+                self.record_restore_errors([f"stopping lab session: {error}"], original)
 
     def record_restore_errors(
         self, errors: list[str], original: BaseException | None

@@ -9,7 +9,7 @@ from typing import Annotated, Any
 import typer
 from rich.table import Table
 
-from network_toolkit import intent, lab_summary, labtest
+from network_toolkit import intent, lab, lab_summary, labtest
 from network_toolkit.client import NetworkaClient
 from network_toolkit.commands.intent import EXIT_CODES, _check_exit, _error, _message
 from network_toolkit.common.command_helpers import CommandContext
@@ -160,6 +160,14 @@ def register(app: typer.Typer) -> None:
                     _print_result(ctx, result)
                     ctx.print_info(f"Evidence saved in {save / test.path.stem}")
                     verdicts.append(result["verdict"])
+        except lab.Stopped as stopped:
+            typer.echo(
+                f"error: the run stopped: {stopped}. Cleanup ran; the evidence and "
+                f"report, with any change it could not undo, are in "
+                f"{save / test.path.stem}.",
+                err=True,
+            )
+            raise typer.Exit(128 + stopped.signum) from None
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
         raise typer.Exit(EXIT_CODES[labtest.rollup(verdicts)])

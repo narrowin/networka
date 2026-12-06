@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `nw test run` stopped by SIGTERM or SIGHUP undoes its lab changes, writes the evidence and report, and exits `143` or `129`. Before, the run died at once and left faults, paused guests, captures and senders behind. A signal that arrives during a cleanup waits for it, later signals are ignored until the report is written, and a SIGHUP ignored under `nohup` stays ignored.
 - A lab test report shows an unclean quiet window as `error` instead of `fail`, as the test verdict already was.
 - `nw config init` writes its MikroTik and Cisco example sequences to `sequences/mikrotik_routeros/` and `sequences/cisco_ios/` with a `sequences:` key, so Networka loads them; before, they went to `mikrotik/` and `cisco/` and were never used.
 - `ssh_strict_host_key_checking: false` skips the known-hosts check on OpenSSH 10 for command sessions and file transfer.

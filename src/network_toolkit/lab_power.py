@@ -254,20 +254,21 @@ class PowerActions:
     def __exit__(
         self, _kind: object, original: BaseException | None, _traceback: object
     ) -> None:
-        errors = []
-        for target, outage in self.active.items():
-            try:
-                self.restore(outage)
-                self._containers(outage.layout, running=True)
-                if outage.layout.switches:
-                    self.client.close()
-                self._observe(outage.layout, up=True)
-                self.session.mark(
-                    "power_cleanup", switch=target, nodes=list(outage.layout.nodes)
-                )
-            except Exception as error:
-                errors.append(f"{target} power cleanup: {error}")
-        self.session.record_restore_errors(errors, original)
+        with lab.holding_stop_signal(raise_held=original is None):
+            errors = []
+            for target, outage in self.active.items():
+                try:
+                    self.restore(outage)
+                    self._containers(outage.layout, running=True)
+                    if outage.layout.switches:
+                        self.client.close()
+                    self._observe(outage.layout, up=True)
+                    self.session.mark(
+                        "power_cleanup", switch=target, nodes=list(outage.layout.nodes)
+                    )
+                except Exception as error:
+                    errors.append(f"{target} power cleanup: {error}")
+            self.session.record_restore_errors(errors, original)
 
     def _link(self, end: lab.Point, *, up: bool) -> None:
         state = "up" if up else "down"

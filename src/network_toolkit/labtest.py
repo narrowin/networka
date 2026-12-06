@@ -952,41 +952,74 @@ def run_test(
     session.mark(
         "test_started", test=test.name, lab=the_lab.name, format=EVIDENCE_FORMAT
     )
-    with record_errors(), session:
-        if test.start_deadline_s:
-            _pass_before_start(client, session, test, items, run_options)
-        if log_path is not None:
-            if log_path.is_file():
-                offset = log_path.stat().st_size
-            _markers(
-                client, session, switches, marker(test, "start"), "start", run_options
+    with lab.stop_on_signals():
+        with record_errors(), session, _hold_stop_signal_on_exit():
+            if test.start_deadline_s:
+                _pass_before_start(client, session, test, items, run_options)
+            if log_path is not None:
+                if log_path.is_file():
+                    offset = log_path.stat().st_size
+                _markers(
+                    client,
+                    session,
+                    switches,
+                    marker(test, "start"),
+                    "start",
+                    run_options,
+                )
+            before = intent.run_intent(
+                client, items, folder / "state-before", **run_options
             )
-        before = intent.run_intent(
-            client, items, folder / "state-before", **run_options
-        )
-        session.mark("state_checked", when="before", verdict=before.verdict)
-        if before.verdict == "pass":
-            _run_steps(
-                client, test, session, items, sorted(cables), power_layouts, run_options
-            )
-    if session.stopped is None:
-        # An interrupt during cleanup can leave a sender, capture or cable outstanding.
-        with record_errors():
-            session.stop()
-    if log_path is not None:
-        end = marker(test, "end")
-        with record_errors():
-            _wait_for_repair_logs(session, test, switches, log_path, offset)
-        with record_errors():
-            _markers(client, session, switches, end, "end", run_options)
-        with record_errors():
-            _save_log(log_path, offset, folder, switches, end)
-    result = evaluate(folder)
-    (folder / RESULT_FILE).write_bytes(result_bytes(result))
-    (folder / REPORT_FILE).write_text(report(folder, result), encoding="utf-8")
+            session.mark("state_checked", when="before", verdict=before.verdict)
+            if before.verdict == "pass":
+                _run_steps(
+                    client,
+                    test,
+                    session,
+                    items,
+                    sorted(cables),
+                    power_layouts,
+                    run_options,
+                )
+        # The stop signal is held from the end of the steps until the report is written.
+        try:
+            if session.stopped is None:
+                # An interrupt during cleanup can leave a sender, capture or cable outstanding.
+                with record_errors():
+                    session.stop()
+            if log_path is not None:
+                end = marker(test, "end")
+                with record_errors():
+                    _wait_for_repair_logs(session, test, switches, log_path, offset)
+                with record_errors():
+                    _markers(client, session, switches, end, "end", run_options)
+                with record_errors():
+                    _save_log(log_path, offset, folder, switches, end)
+            signum = lab.stop_signal()
+            if signum is not None and interrupted is None:
+                # The signal came while cleanup held it, or code below swallowed it.
+                session.mark("run_error", reason=str(lab.Stopped(signum)))
+                interrupted = lab.Stopped(signum)
+            result = evaluate(folder)
+            (folder / RESULT_FILE).write_bytes(result_bytes(result))
+            (folder / REPORT_FILE).write_text(report(folder, result), encoding="utf-8")
+        finally:
+            lab.release_stop_signal(raise_held=False)
     if interrupted is not None:
         raise interrupted
     return result
+
+
+@contextmanager
+def _hold_stop_signal_on_exit() -> Iterator[None]:
+    """Start holding a stop signal as the steps end, before the session cleans up.
+
+    `run_test` releases the hold once the report is written.
+    """
+    try:
+        yield
+    finally:
+        lab.hold_stop_signal()
 
 
 def _streams_of(test: LabTest) -> list[traffic.Stream]:

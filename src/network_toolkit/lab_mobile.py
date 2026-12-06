@@ -131,19 +131,20 @@ class Actions:
     def __exit__(
         self, _kind: object, original: BaseException | None, _traceback: object
     ) -> None:
-        errors = []
-        for bond, member in list(self.moves.items()):
-            try:
-                self.select(lab.point(bond), member)
-                self.session.mark("mobile_move_restored", bond=bond, member=member)
-            except Exception as error:
-                errors.append(f"{bond} member return: {error}")
-        for bond in list(self.silences):
-            try:
-                self._remove(bond)
-            except Exception as error:
-                errors.append(f"{bond} silence cleanup: {error}")
-        self.session.record_restore_errors(errors, original)
+        with lab.holding_stop_signal(raise_held=original is None):
+            errors = []
+            for bond, member in list(self.moves.items()):
+                try:
+                    self.select(lab.point(bond), member)
+                    self.session.mark("mobile_move_restored", bond=bond, member=member)
+                except Exception as error:
+                    errors.append(f"{bond} member return: {error}")
+            for bond in list(self.silences):
+                try:
+                    self._remove(bond)
+                except Exception as error:
+                    errors.append(f"{bond} silence cleanup: {error}")
+            self.session.record_restore_errors(errors, original)
 
     def points(self, actions: Sequence[Action]) -> set[str]:
         """Read the topology and select the switch TAPs and affected witness ports."""
