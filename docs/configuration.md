@@ -39,8 +39,20 @@ Networka stops loading and names the problem when:
 - `config.yml` has a top-level key other than `general`, `devices`,
   `device_groups`, `groups`, `inventory`, `vendor_platforms` and
   `global_command_sequences`;
-- a device, a group or the `general:` section in `config.yml` contains a key
-  Networka does not know, such as a leftover `transport_type` or `username`.
+- a file has a top-level key other than these:
+    - devices file: `devices` and `ssh_config_devices`;
+    - groups file: `groups`;
+    - sequences file: `sequences`, and directly under `sequences/` also
+      `vendor_platforms`;
+- a device, its `overrides`, a group, a sequence or the `general:` section in
+  `config.yml` contains a key Networka does not know, such as a leftover
+  `transport_type` or `username`.
+
+An invalid file in `sequences/<platform>/` also stops `nw run` and the other
+commands that read sequences. Delete the `sequences/mikrotik/` and
+`sequences/cisco/` folders an older `nw config init` wrote: their files have
+no `sequences:` key and now stop loading. The current `nw config init` writes
+`sequences/mikrotik_routeros/` and `sequences/cisco_ios/`.
 
 A group name defined in two files is not an error; the file loaded last wins.
 A device without `device_type` uses `linux`.
