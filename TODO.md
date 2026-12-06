@@ -25,6 +25,16 @@
 
 ## Other open items
 
+- Docs: replace the hand-written output blocks with output from real runs
+  on the local labs: vendors/mikrotik, vendors/cisco, vendors/nokia,
+  running-commands.md, interactive-credentials.md and
+  reference/introspection.md.
+- README: the feature list still says "upgrade, downgrade, and BIOS" and
+  omits staged upgrades with port comparison, Explorer sync and
+  structured diff.
+- mkdocs.yml: the User guide is a flat list of 24 pages; group it by
+  task (inventory, running commands, firmware, lab tests and intent,
+  sessions).
 - The license headers name the copyright holder as "Network Team"; replace it
   with the legal name.
 - Two lab proofs still run TShark themselves: `lab_mobile._stamps` (ARP and
