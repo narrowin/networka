@@ -26,3 +26,4 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0022: Command sessions and file transfer follow one OpenSSH configuration](0022-command-sessions-and-file-transfer-follow-one-openssh-configuration.md)
 - [0023: `nw firmware apply` compares port state across the reboot itself](0023-nw-firmware-apply-compares-port-state-across-the-reboot-itself.md)
 - [0024: A renamed term keeps no alias](0024-a-renamed-term-keeps-no-alias.md)
+- [0025: A lab repository pins Networka to `main` and its lock file fixes the commit](0025-a-lab-repository-pins-networka-to-main-and-its-lock-file-fixes-the-commit.md)

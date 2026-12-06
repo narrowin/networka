@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+from importlib import metadata
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -83,6 +85,23 @@ app = typer.Typer(
 # Click-compatible command is created after all subcommands are registered below
 
 
+def _version_text() -> str:
+    """Return the version line, with the Git commit for an install from Git.
+
+    uv and pip record the commit of a Git install in ``direct_url.json``
+    (PEP 610); other installs show the version alone.
+    """
+    text = f"Networka (nw) version {__version__}"
+    try:
+        direct_url = metadata.distribution("networka").read_text("direct_url.json")
+        commit = json.loads(direct_url or "{}").get("vcs_info", {}).get("commit_id")
+    except metadata.PackageNotFoundError, ValueError, AttributeError:
+        commit = None
+    if commit:
+        text += f" (commit {commit[:12]})"
+    return text
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
@@ -123,7 +142,7 @@ def main(
     )
 
     if version:
-        CommandContext().print_info(f"Networka (nw) version {__version__}")
+        CommandContext().print_info(_version_text())
         raise typer.Exit()
 
     if ctx.invoked_subcommand is None:

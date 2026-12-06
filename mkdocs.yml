@@ -23,6 +23,7 @@ nav:
     - Cumulus Linux upgrade: cumulus-upgrade.md
     - Intent verification: intent.md
     - Lab tests: lab-tests.md
+    - Using nw from another repository: other-repositories.md
     - Output modes: output-modes.md
     - Backups: backups.md
     - File upload: file_upload.md
@@ -84,6 +85,7 @@ nav:
     - adr/0022-command-sessions-and-file-transfer-follow-one-openssh-configuration.md
     - adr/0023-nw-firmware-apply-compares-port-state-across-the-reboot-itself.md
     - adr/0024-a-renamed-term-keeps-no-alias.md
+    - adr/0025-a-lab-repository-pins-networka-to-main-and-its-lock-file-fixes-the-commit.md
 
 theme:
   name: material
