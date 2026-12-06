@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Lab tests: a test file, its run in a containerlab lab, the verdict and replay.
 
 A lab file holds what all tests of one lab share: the state checks, the

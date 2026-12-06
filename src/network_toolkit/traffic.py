@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Outage measurement for ping streams from packet captures.
 
 A capture point is written as `node:interface` and has one pcap. A stream is a
