@@ -66,6 +66,7 @@ needs a new staging record.
 | `--max-clock-skew` | Largest accepted difference between a device clock and this machine, in seconds | What your time source guarantees |
 | `--recovery-deadline` | Seconds from the reboot until every device must pass | The measured boot time of your slowest model, plus the time its ports need |
 | `--intent` | Recovery intent file, optional | Checks for every member |
+| `--exclude-port` | A port the port comparison does not judge, as `DEVICE:PORT`; repeatable | Ports whose state may change during the window, such as a powered device that restarts with the switch |
 
 `apply` shows the exact group for approval and then:
 
@@ -128,9 +129,25 @@ RouterOS  switch2  192.0.2.12  FAIL  Port state differs from before the reboot: 
 before the reboot and the last reading after it, in thousandths of a dBm, and
 are not judged.
 
+To leave a port out of the comparison, name it with its device:
+
+```bash
+uv run --locked nw firmware apply upgrade.json --config devices.yml \
+  --lead 120 --max-clock-skew 5 --recovery-deadline 600 \
+  --exclude-port switch1:ether5 --exclude-port switch2:ether5
+```
+
+An excluded port is still read and saved with every reading, and it never
+causes FAIL, also when the device no longer reports it. The device must be a
+member of the group. `apply` prints the excluded ports before the approval
+and at the end, and the record names them under `excluded_ports`, also in
+each reading after the reboot. Exclusions apply to the RouterOS and the
+RouterBOOT reboot. A rerun judges with the exclusions given to it; a saved
+result stands as described below.
+
 Keep `upgrade.json` with the change record. It holds the verdict of each
 device and of the group, the port readings, the schedule replies, the package
-state, the RouterBOOT results and the intent results as `os_checks` and
+state, the excluded ports, the RouterBOOT results and the intent results as `os_checks` and
 `boot_checks`, or `status: not_configured` without an intent file. A rerun
 keeps each result it replaces under `superseded`.
 
@@ -145,8 +162,8 @@ keeps each result it replaces under `superseded`.
 - **A port gives FAIL on a device that works.** Every difference counts,
   including a powered device that restarts with the switch and a cable that
   was connected or removed during the window. Choose a recovery deadline that
-  covers the time such ports need, and keep the ports unchanged during the
-  window.
+  covers the time such ports need, keep the ports unchanged during the
+  window, and name a port whose state may change with `--exclude-port`.
 - **ERROR with "Device did not return before the recovery deadline" or a
   failed session.** Once the device answers, run `apply` again with the same
   record and a `--recovery-deadline` that is longer than the time since the

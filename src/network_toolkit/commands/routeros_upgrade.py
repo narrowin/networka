@@ -288,6 +288,12 @@ class _ApplyDisplay:
 
     def _print_reboots(self) -> None:
         record = self.result or {}
+        if excluded := record.get("excluded_ports"):
+            typer.echo(
+                f"Excluded from port comparison: {_ports(excluded)}",
+                err=True,
+                color=False,
+            )
         for canceled in record.get("canceled_reboots", []):
             typer.echo(
                 f"Reboot {canceled['job']} canceled on every device",
@@ -332,6 +338,12 @@ class _ApplyDisplay:
                     f"+{_duration(timestamp - reboot['target'])} from schedule"
                 )
             typer.echo(summary, err=True, color=False)
+
+
+def _ports(excluded: dict[str, list[str]]) -> str:
+    return ", ".join(
+        f"{name}:{port}" for name, ports in excluded.items() for port in ports
+    )
 
 
 def _one_line(message: str) -> str:
@@ -410,6 +422,13 @@ def register(app: typer.Typer) -> None:
             Path | None,
             typer.Option(exists=True, dir_okay=False, help="Recovery intent file"),
         ] = None,
+        exclude_port: Annotated[
+            list[str] | None,
+            typer.Option(
+                metavar="DEVICE:PORT",
+                help="Port that the port comparison reads and saves but does not judge; repeatable",
+            ),
+        ] = None,
         config: ConfigOption = DEFAULT_CONFIG_PATH,
         yes: Annotated[
             bool,
@@ -424,6 +443,9 @@ def register(app: typer.Typer) -> None:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 staged = json.loads(record.read_text())
                 routeros_upgrade.read_upgrade_intent(staged, intent)
+                excluded = routeros_upgrade.excluded_ports(
+                    exclude_port or [], staged["members"]
+                )
                 addresses = {}
                 for name in staged["members"]:
                     address, _port = staged["inventory"][name]
@@ -433,6 +455,8 @@ def register(app: typer.Typer) -> None:
                     typer.echo(f"  {name}  {address}")
                 if intent is None:
                     typer.echo("No intent file configured")
+                if excluded:
+                    typer.echo(f"Excluded from port comparison: {_ports(excluded)}")
                 if not yes:
                     typer.confirm(
                         "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
@@ -457,6 +481,7 @@ def register(app: typer.Typer) -> None:
                         lead,
                         max_clock_skew,
                         recovery_deadline,
+                        excluded=excluded,
                         progress=display.events.put,
                     )
                     display.result = result

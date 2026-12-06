@@ -34,7 +34,7 @@ from network_toolkit.transport.recovery_logging import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
 
     from network_toolkit.client import NetworkaClient
     from network_toolkit.intent import IntentItem
@@ -198,16 +198,33 @@ def read_ports(session: DeviceSession) -> dict[str, dict[str, Any]]:
     }
 
 
+def excluded_ports(values: list[str], members: list[str]) -> dict[str, list[str]]:
+    """Map each `DEVICE:PORT` value to the ports the port comparison does not judge."""
+    excluded: dict[str, set[str]] = {}
+    for value in values:
+        device, _, port = value.partition(":")
+        if not device or not port:
+            msg = f"Excluded port {value!r} must be written DEVICE:PORT."
+            raise UpgradeError(msg)
+        if device not in members:
+            msg = f"Excluded port {value!r} names {device}, which is not in the group."
+            raise UpgradeError(msg)
+        excluded.setdefault(device, set()).add(port)
+    return {device: sorted(excluded[device]) for device in sorted(excluded)}
+
+
 def port_changes(
-    before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]
+    before: dict[str, dict[str, Any]],
+    after: dict[str, dict[str, Any]],
+    excluded: Collection[str] = (),
 ) -> list[str]:
-    """Name each port whose state differs; optical power is recorded, not judged."""
+    """Name each judged port whose state differs; optical power is recorded, not judged."""
 
     def shown(port: dict[str, Any], key: str) -> str:
         return json.dumps(port[key]) if key in port else "not reported"
 
     changes = []
-    for name in sorted(before.keys() | after.keys()):
+    for name in sorted((before.keys() | after.keys()) - set(excluded)):
         if name not in before or name not in after:
             when = "after" if name in before else "before"
             changes.append(f"{name} not reported {when} the reboot")
@@ -860,6 +877,7 @@ def recover(
     timeout: int,
     expected_bootloader: dict[str, str] | None = None,
     *,
+    excluded: dict[str, list[str]] | None = None,
     progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
     target = round_["target"]
@@ -907,6 +925,7 @@ def recover(
         deadline = deadlines[name]
         last = "Device did not return before the recovery deadline."
         require("ports" in starting, "No port reading from before the reboot.")
+        unjudged = (excluded or {}).get(name, [])
         differing: dict[str, Any] | None = None
         waiting_detail: str | None = None
 
@@ -931,6 +950,8 @@ def recover(
                 ):
                     entered = time.time()
                     state = read_device(session)
+                    if unjudged:
+                        state["excluded_ports"] = unjudged
                     if state["identity"] != starting["identity"]:
                         msg = "Device identity changed."
                         raise UpgradeMismatchError(msg)
@@ -973,7 +994,7 @@ def recover(
                     ):
                         msg = "The running RouterBOOT version differs from the pending version."
                         raise UpgradeMismatchError(msg)
-                    changes = port_changes(starting["ports"], state["ports"])
+                    changes = port_changes(starting["ports"], state["ports"], unjudged)
                     if changes:
                         # Links can return after SSH does: read again until the deadline.
                         differing = state
@@ -1071,9 +1092,14 @@ def apply(
     skew: float,
     timeout: int,
     *,
+    excluded: dict[str, list[str]] | None = None,
     progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
-    """Apply the staged upgrade, optionally observing progress from worker threads."""
+    """Apply the staged upgrade, optionally observing progress from worker threads.
+
+    `excluded` names, per device, the ports that are read and saved but not
+    judged by the port comparison.
+    """
     started = time.time()
     names = group_members(client, record["group"])
     require(
@@ -1106,8 +1132,15 @@ def apply(
             {item.device for item in checks} == set(names),
             "Provide recovery checks for each group member.",
         )
+    excluded = excluded or {}
+    require(
+        set(excluded) <= set(names),
+        "An excluded port names a device outside the group.",
+    )
     if record.get("applied"):
         return record
+    if record.get("excluded_ports", {}) != excluded:
+        replace(record, record, "excluded_ports", excluded, "excluded_ports")
     record["checks_sha256"] = intent_digest
     record["verdict"] = "error"
     save(path, record)
@@ -1161,7 +1194,15 @@ def apply(
     os_round = reboot_round(
         client, path, record, "os", starting, lead, skew, progress=progress
     )
-    os_result = recover(client, path, record, os_round, timeout, progress=progress)
+    os_result = recover(
+        client,
+        path,
+        record,
+        os_round,
+        timeout,
+        excluded=excluded,
+        progress=progress,
+    )
     if not save_phase(verdict(os_result)):
         return record
 
@@ -1309,6 +1350,7 @@ def apply(
             boot_round,
             timeout,
             {name: item["version"] for name, item in pending.items()},
+            excluded=excluded,
             progress=progress,
         )
         if not save_phase(verdict(boot_result)) or not check_intent("boot", boot_round):

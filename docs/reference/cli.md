@@ -660,6 +660,7 @@ $ nw firmware apply [OPTIONS] {record}
 * `--max-clock-skew <float range>`: Maximum clock offset in seconds  [x&gt;=0.001; required]
 * `--recovery-deadline <int range>`: Seconds from each reboot time to recovery  [x&gt;=10; required]
 * `--intent <file>`: Recovery intent file
+* `--exclude-port DEVICE:PORT`: Port that the port comparison reads and saves but does not judge; repeatable
 * `-c, --config <path>`: Configuration path  [default: /Users/md/Library/Application Support/networka]
 * `--yes`: Approve reboot of exactly the recorded group
 * `--help`: Show this message and exit.

@@ -19,5 +19,5 @@ On 2026-12-05 the operator chose a comparison that cannot be forgotten, in the o
 
 ## Consequences
 
-A powered device that restarts together with its switch counts as a difference, because a port cannot be excluded yet.
+A powered device that restarts together with its switch counts as a difference unless the operator names its port with `--exclude-port`.
 `apply` takes longer to fail when a link returns late, since it reads again until the deadline.
