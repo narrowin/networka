@@ -1,0 +1,116 @@
+# Retro 28 November – 5 December 2026: agent environment and field findings
+
+Sources: 6 Claude Code sessions in this repository and 24 Codex threads from
+nw-scicore and mikrotik-mlag-testsuite that used or changed Networka.
+A session that takes an item works from this file and records its result here.
+An item marked "own spec" gets `.scratch/<feature>/spec.md` when it starts.
+
+## What cost the most
+
+| Cost seen in the sessions | Item |
+|---|---|
+| Work and four reviews ran on a checkout 32 commits behind `origin/main` | Done (fetch-first rule), D1 |
+| Several sessions edited one checkout; hooks stash other sessions' files | D1 |
+| `uv run` failed everywhere because of an exact uv pin | Done |
+| Agents asked the operator to test; nothing named the local lab or Explorers | Done (local test targets) |
+| A feature was built without reading its spec and reversed a decision | Done (spec-first rule) |
+| Agents in other repositories learned `nw` from source and wrapped it in scripts | B1, B2 |
+| Avoided glossary words were caught only by reviewers | Done (word check), L5 |
+| The prompt hook contradicts CLAUDE.md (scores, certainty) | D2 |
+| Four `nw firmware apply` defects were found on production switches | Fixed upstream; M2 |
+| Review fan-outs cost millions of tokens for one minor finding | D5 |
+
+## Done
+
+- `3335659` uv accepts 0.13 patch releases; ruff skips `.scratch`.
+- `0fe61a3` `.agents/local-test-targets.md`, fetch-first and spec-first rules,
+  no ticket files, pre-commit check for 33 avoided glossary words.
+- `adccc81` port comparison in `nw firmware apply`, joined with upstream; a
+  saved result stands after the recovery deadline.
+- `ef5754d` (not pushed) eight glossary entries; ADR 0022, 0023, 0024; scope
+  of `nw sync explorer` in ADR 0021.
+
+## Decisions
+
+Answered 6 December.
+
+- D1 Parallel sessions: everything stays on `main` in this checkout, no
+  worktrees (operator, 6 December; replaces the worktree answer).
+- D2 Prompt hook: delete it; move "no AI attribution", the two avoided words
+  and KISS into `~/.claude/CLAUDE.md`. Drop the decision framework copy from
+  `.agents/AGENTS.md`.
+- D3 Lab repositories pin `networka` with `branch = "main"` in
+  `pyproject.toml`; `uv.lock` fixes the commit. Record as ADR 0025.
+- D4 Verify the merged `apply` with the lab run (M2) only, no new tests.
+- D5 Review: open again; the operator wants to trigger reviews.
+- D6 Done: the 5 December backups, `ordsp` and the merged worktrees are gone.
+
+## Must do
+
+- **M1 Password in config errors.** A group without `description` stops
+  config loading with a raw validation error that prints the group's password
+  in clear (Codex 11-30T15-37, 12-02T13-50 twice). Done when no config error
+  prints a credential value and a missing `description` is accepted or named
+  in one line. Where: `src/network_toolkit/config.py` and the CLI error output.
+- **M2 Lab run of the merged `nw firmware apply`.** The port comparison and the
+  upstream changes were joined on 5 December and have not run on a device.
+  Done when, on the two-switch CHR lab, a disabled port gives FAIL naming the
+  port, a rerun after the deadline keeps FAIL, the re-enabled port gives PASS,
+  and the upgrade record shows `applied: true` only with PASS. Lab files:
+  `.scratch/port-monitor-20261205/apply-lab/`, in the `debian-clab` VM.
+- **M3 Flaky `test_root_version`.** `tests/test_focused_coverage.py` fails in
+  about half of the full runs and passes alone; it also failed on upstream code
+  before the 5 December commits. `nw --version` then prints config DEBUG lines,
+  so another test in the same xdist worker leaves debug logging on. Done when
+  ten full runs in a row pass. CI on every push to `main` makes this urgent.
+- **M4 Push `ef5754d`.** Held back so the push does not race another
+  session's uncommitted work in this checkout.
+
+## Low-hanging
+
+- **L1 Prompt hook.** Apply D2.
+- **L2 CLI reference drift check.** A hook or CI step regenerates
+  `docs/reference/cli.md` and fails on a difference. Add the same for
+  `schemas/*.json` once the other session's schema rework lands.
+- **L3 TShark version.** With TShark older than 4.4, `nw test run` reports lost
+  traffic instead of an error (`-e @icmp` is rejected). Check the version at
+  start and stop with one clear line; name the minimum in `docs/lab-tests.md`.
+- **L4 `nwosctl`.** `~/.local/bin/nwosctl` points to a removed uv tool
+  (`narrowin-fastapi-backend`), so the `nwos-query` skill fails. Reinstall it.
+- **L5 Older words.** Docs and help text still say BIOS and pre-check. Replace
+  them with the glossary words, then add each cleaned word to the word check.
+- **L6 Housekeeping.** Apply D6.
+
+## Bigger items (own spec)
+
+- **B1 Using `nw` from another repository.** One thread opened
+  `routeros_upgrade.py` 97 times and `docs/intent.md` never, then wrapped `nw`
+  in a script. Done when one page covers installing a pinned Networka, finding
+  the inventory and the common commands, and the sibling repositories'
+  AGENTS.md point to it. Depends on D3.
+- **B2 Install from `main` with a visible commit.** Every build reports 0.5.2;
+  operator-host installs were hand-made venvs checked by tree hash. Done when
+  `nw --version` names the commit and one documented command installs from
+  `main`. Depends on D3.
+- **B3 RouterOS first-login licence prompt** is reported as an authentication
+  timeout. Detect the prompt and say so.
+- **B4 Port exclusion** for the port comparison (open in
+  `.scratch/upgrade-validation/spec.md`).
+- **B5 CHR `mgmt` VRF loss** during the lab upgrade (open in the same spec).
+- **B6 Check a lab file or intent file without devices.** Agents imported
+  private functions (`intent._resolve`, `labtest._fill_hosts`) to validate.
+- **B7 Explorer sync names.** A device with the same name in another devices
+  file replaces a synced device without a message; no per-device platform
+  exception.
+- **B8 Files left in consumer repositories:** `tests/.vscode/` and
+  `tests/schemas/` appeared in nw-scicore.
+- **B9 Example devices** `router1` and `switch1` in a host's default config.
+- **B10 Late progress line** after a cutoff in `apply` can contradict the ERROR
+  already shown; the saved verdict is unaffected.
+
+## In another session now
+
+Uncommitted in this checkout on 6 December, not ours: legacy agent files
+removed (`.specify/`, `docs/LLM_TASK_NOTES.md`, `.agents/plans/`, old plans
+under `docs/development/`, unused scripts), schema generation reworked, CI on
+every push to `main`.

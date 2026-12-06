@@ -1,8 +1,8 @@
 # Networka repository guidance
 
 Networka is a multi-vendor device automation CLI (`nw`) and Python SDK
-(`NetworkaClient`). Use the current runtime and APIs. Carry backward
-compatibility requirements only when the user explicitly requests them.
+(`NetworkaClient`). Change APIs, flags and file formats freely; keep old
+behaviour only when the operator asks for it.
 
 ## Repository map
 
@@ -21,9 +21,8 @@ compatibility requirements only when the user explicitly requests them.
 
 ## Setup and checks
 
-Use a uv release in the range set in `pyproject.toml`. Runtime requires Python 3.15
-or later. CI uses Python 3.15, and `.python-version` pins Python 3.15.2 for
-development. Run project CLIs, scripts, tests, and Python subprocesses through uv.
+Run every Python command through uv. `pyproject.toml` sets the uv range and
+`.python-version` the Python release.
 
 ```bash
 uv sync --locked --group dev --extra docs
@@ -60,9 +59,7 @@ artifact installation procedures.
   `test_client_session_reuse.py` and `test_session_pool.py` cover connection
   ownership. `test_nornir_simple_inventory_import.py` covers inventory mapping.
 - Repair existing tests and use existing entry points. Assert specific results
-  and isolate network access at the boundary where a case needs it. Create or
-  expand automated suites, fixtures, mock harnesses, or failure-injection
-  scripts only when the user explicitly requests those artifacts.
+  and isolate network access at the boundary where a case needs it.
 
 ## Scope and completion evidence
 
@@ -74,13 +71,6 @@ artifact installation procedures.
 - Before changing a feature, read `.scratch/<feature>/spec.md` when it exists.
   It records the operator's settled decisions; change one only on the
   operator's word, and record the change in the spec.
-- For meaningful decisions, classify the change as Two-way door, One-way door,
-  or No action/change. State the problem and desired outcome, compare real
-  options, then recommend one before acting. Score ICE = Impact × Confidence ×
-  Ease on 1–10 scales and explain each score. Rate the outcome, evidence behind
-  the estimates, and implementation effort. A Two-way door is contained and
-  reversible. Proceed with reasonable confidence. A One-way door is hard to
-  reverse or has broad impact. Get operator confirmation before crossing it.
 - Verify device behaviour on the local labs and local Explorer instances in
   [local-test-targets.md](local-test-targets.md) without asking. Obtain
   explicit authorization, with a named target and operation, for any other
@@ -88,9 +78,9 @@ artifact installation procedures.
 - Use [networka-verify](skills/networka-verify/SKILL.md) to verify a
   code or package change. Match the checks to the changed contract. Record
   commands, concrete observations, skips or warnings, and layers left untested.
-- In multi-agent work, the coordinator assigns scope and allows only one
-  agent to stage or commit at a time. Authors stage and commit their own
-  completed work after relevant checks and independent review.
+- Sessions share this checkout: commit only your own files, one session at a
+  time, after the relevant checks. A review runs when the operator asks for
+  one.
 - Run `git diff --check` before handing off changes. For commit and contribution
   conventions, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -112,16 +102,11 @@ artifact installation procedures.
 
 ## Agent skills
 
-Use [networka-review](skills/networka-review/SKILL.md) for a local code review
-against a Git reference: independent Standards, Spec, and Correctness reviews.
-It complements `networka-verify`, which executes checks for changed behavior.
+When the operator asks for a review, use
+[networka-review](skills/networka-review/SKILL.md): independent Standards,
+Spec and Correctness reviews against a Git reference.
 
 ### Specs
 
 Each feature has one spec at `.scratch/<feature>/spec.md` and no ticket files.
 See [issue-tracker.md](../docs/agents/issue-tracker.md).
-
-### Domain docs
-
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo
-root. See [domain.md](../docs/agents/domain.md).
