@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,6 +18,38 @@ import yaml
 from network_toolkit.config import NetworkConfig
 from network_toolkit.device import DeviceSession
 from network_toolkit.runtime import reset_runtime_settings
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(
+    item: pytest.Item, nextitem: pytest.Item | None
+) -> Iterator[None]:
+    """Restore process-wide logging after each test.
+
+    Every CLI invocation calls `setup_logging`, which replaces the root
+    handlers and level; `--verbose` leaves DEBUG on. Without this, the next
+    CLI test in the same worker prints config DEBUG lines into its output.
+    """
+    root = logging.getLogger()
+    level, handlers = root.level, list(root.handlers)
+    disabled = logging.root.manager.disable
+    loggers = {
+        name: (logger.level, logger.disabled)
+        for name, logger in logging.root.manager.loggerDict.items()
+        if isinstance(logger, logging.Logger)
+    }
+    yield
+    for handler in root.handlers:
+        if handler not in handlers:
+            handler.close()
+    root.handlers[:] = handlers
+    root.setLevel(level)
+    logging.disable(disabled)
+    for name, logger in logging.root.manager.loggerDict.items():
+        if isinstance(logger, logging.Logger):
+            logger_level, logger.disabled = loggers.get(name, (logging.NOTSET, False))
+            if logger.level != logger_level:
+                logger.setLevel(logger_level)
 
 
 @pytest.fixture(autouse=True)
