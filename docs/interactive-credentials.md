@@ -65,4 +65,4 @@ Executing on sw-acc1,sw-acc2: /system/clock/print
 ✓ Command completed successfully on sw-acc2
 ```
 
-Interactive prompts respect cancellations. Press `Ctrl+C` at any prompt to abort without making changes.
+Interactive prompts respect cancellations. Press `Ctrl+C` at any prompt to abort without making changes. `Ctrl+C` or end of input at the username or password prompt prints `Aborted.`; `nw intent run` and `nw test run` then exit 2, which is not a verdict, and other commands exit 1.

@@ -1006,7 +1006,8 @@ $ nw intent [OPTIONS] COMMAND [ARGS]...
 
 Read every item from its device, check it, and print the verdicts.
 
-Exit status: 0 pass, 1 fail, 2 error (not verified, or an unusable file).
+Exit status: 0 pass, 1 fail, 2 error (not verified, an unusable file,
+or an aborted credential prompt).
 
 **Usage**:
 
@@ -1094,7 +1095,7 @@ $ nw test [OPTIONS] COMMAND [ARGS]...
 Run each test in the lab, save its evidence, and print the verdicts.
 
 Needs root on the lab host. Exit status: 0 pass, 1 fail, 2 error (not
-verified, or an unusable file).
+verified, an unusable file, or an aborted credential prompt).
 
 **Usage**:
 

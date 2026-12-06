@@ -11,7 +11,13 @@ from rich.table import Table
 
 from network_toolkit import intent, lab, lab_summary, labtest
 from network_toolkit.client import NetworkaClient
-from network_toolkit.commands.intent import EXIT_CODES, _check_exit, _error, _message
+from network_toolkit.commands.intent import (
+    EXIT_CODES,
+    _aborted,
+    _check_exit,
+    _error,
+    _message,
+)
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.credentials import prompt_for_credentials
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
@@ -141,7 +147,7 @@ def register(app: typer.Typer) -> None:
         """Run each test in the lab, save its evidence, and print the verdicts.
 
         Needs root on the lab host. Exit status: 0 pass, 1 fail, 2 error (not
-        verified, or an unusable file).
+        verified, an unusable file, or an aborted credential prompt).
         """
         verdicts = []
         try:
@@ -168,6 +174,8 @@ def register(app: typer.Typer) -> None:
                 err=True,
             )
             raise typer.Exit(128 + stopped.signum) from None
+        except typer.Abort:
+            raise _aborted() from None
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
         raise typer.Exit(EXIT_CODES[labtest.rollup(verdicts)])

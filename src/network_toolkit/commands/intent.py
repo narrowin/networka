@@ -56,6 +56,15 @@ def _error(error: Exception) -> typer.Exit:
     return typer.Exit(2)
 
 
+def _aborted() -> typer.Exit:
+    """Print that a credential prompt was aborted; return the exit for status 2.
+
+    Ctrl-C or end of input at the username or password prompt is not a verdict.
+    """
+    typer.echo("Aborted.", err=True)
+    return typer.Exit(2)
+
+
 def _check_exit(problems: list[str], valid: str) -> typer.Exit:
     """Print each problem on its own line, or `valid`; return exit 1 or 0."""
     for problem in problems:
@@ -100,7 +109,8 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Read every item from its device, check it, and print the verdicts.
 
-        Exit status: 0 pass, 1 fail, 2 error (not verified, or an unusable file).
+        Exit status: 0 pass, 1 fail, 2 error (not verified, an unusable file,
+        or an aborted credential prompt).
         """
         try:
             ctx = CommandContext(config_file=config_file)
@@ -115,6 +125,8 @@ def register(app: typer.Typer) -> None:
             _print_report(ctx, report)
             if save is not None:
                 ctx.print_info(f"Evidence saved in {save}")
+        except typer.Abort:
+            raise _aborted() from None
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
         raise typer.Exit(EXIT_CODES[report.verdict])

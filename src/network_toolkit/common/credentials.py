@@ -53,8 +53,12 @@ def prompt_for_credentials(
     else:
         username = typer.prompt(username_prompt)
 
-    # Securely prompt for password (hidden input)
-    password = getpass.getpass(f"{password_prompt}: ")
+    # Securely prompt for password (hidden input). Ctrl-C or end of input
+    # aborts as at the username prompt, so callers see one kind of abort.
+    try:
+        password = getpass.getpass(f"{password_prompt}: ")
+    except KeyboardInterrupt, EOFError:
+        raise typer.Abort from None
 
     if not username.strip():
         msg = "Username cannot be empty"
