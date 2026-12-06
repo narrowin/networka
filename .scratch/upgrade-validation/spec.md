@@ -33,6 +33,13 @@ FAIL naming `ether3` with one port disabled after the reboot, the same FAIL
 on a rerun after the deadline, then PASS once the port was enabled again.
 The monitor query was also read on three CRS326-24G-2S+ at RouterOS 7.24.7.
 
+Verified again on 6 December after the join with upstream (optional intent,
+clock wait, live progress, `applied` only with PASS), on `main` 2f2e940 with
+the same lab: PASS with `applied: true`; FAIL naming `ether3` with the last
+reading kept and no `applied`; the same FAIL on a rerun after the deadline;
+PASS with `applied: true` on a new upgrade with the port enabled. Records:
+`.scratch/port-monitor-20261205/apply-lab/run4/`.
+
 Open:
 
 - A port cannot be excluded, so a powered device that restarts with the

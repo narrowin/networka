@@ -65,6 +65,13 @@ Answered 6 December.
   port, a rerun after the deadline keeps FAIL, the re-enabled port gives PASS,
   and the upgrade record shows `applied: true` only with PASS. Lab files:
   `.scratch/port-monitor-20261205/apply-lab/`, in the `debian-clab` VM.
+  Done 6 December on `main` 2f2e940, no defect found, no code change.
+  RouterOS 7.24.7 -> 7.25.2 on two CHR: all ports as before gave PASS with
+  `applied: true`; ether3 disabled after the reboot gave FAIL naming ether3,
+  the last reading (`no-link`) kept and no `applied`; a rerun 21 s after the
+  deadline, with ether3 enabled again, kept that FAIL; a new upgrade then gave
+  PASS with `applied: true`. Evidence: `apply-lab/run4/` (`README.md`). Not
+  verified: SFP ports and optics, RouterBOOT, physical switches.
 - **M3 Flaky `test_root_version`.** `tests/test_focused_coverage.py` fails in
   about half of the full runs and passes alone; it also failed on upstream code
   before the 5 December commits. `nw --version` then prints config DEBUG lines,
