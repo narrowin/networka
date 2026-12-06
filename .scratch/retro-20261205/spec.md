@@ -27,8 +27,12 @@ An item marked "own spec" gets `.scratch/<feature>/spec.md` when it starts.
   no ticket files, pre-commit check for 33 avoided glossary words.
 - `adccc81` port comparison in `nw firmware apply`, joined with upstream; a
   saved result stands after the recovery deadline.
-- `ef5754d` (not pushed) eight glossary entries; ADR 0022, 0023, 0024; scope
+- `ef5754d` eight glossary entries; ADR 0022, 0023, 0024; scope
   of `nw sync explorer` in ADR 0021.
+- `df85873` final ToFaRev review of `f6298f0..30cb165` (static, glm-5.3):
+  every M, L and B item checked, no blocking defect, two stale comments
+  fixed. Full checks on the final tree: 1082 tests pass, ruff, mypy and
+  `mkdocs build --strict` clean.
 
 ## Decisions
 
