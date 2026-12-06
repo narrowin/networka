@@ -36,7 +36,7 @@ _NAME_CHARS = frozenset(string.ascii_letters + string.digits + "_-")
 class ExplorerSettings(BaseModel):
     """The `inventory.explorer` section of `config.yml`."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     url: str
     networks: list[str | int] = Field(default_factory=list)

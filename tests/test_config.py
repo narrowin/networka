@@ -24,7 +24,7 @@ from network_toolkit.config import (
     load_dotenv_files,
 )
 from network_toolkit.credentials import EnvironmentCredentialManager
-from network_toolkit.exceptions import NetworkToolkitError
+from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
 
 
 class TestGeneralConfig:
@@ -332,7 +332,10 @@ class TestLoadConfig:
         with invalid_file.open("w") as f:
             yaml.dump(invalid_data, f)
 
-        with pytest.raises(Exception, match="Failed to load modular configuration"):
+        with pytest.raises(
+            ConfigurationError,
+            match=r"Invalid configuration in .*: general\.results_format: ",
+        ):
             load_config(invalid_file)
 
     def test_load_config_string_path(self, config_file: Path) -> None:

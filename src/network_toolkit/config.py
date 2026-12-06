@@ -13,7 +13,14 @@ from typing import Any, cast
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, PrivateAttr, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+)
 
 from network_toolkit.common.defaults import (
     DEFAULT_CONFIG_PATH,
@@ -161,6 +168,9 @@ def _omit_openssh_schema_default(schema: dict[str, Any]) -> None:
 
 class GeneralConfig(ConfigHistoryMixin, BaseModel):
     """General configuration settings."""
+
+    # Keep passwords out of validation errors.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     # Private: configuration history for introspection
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
@@ -316,6 +326,9 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
         Optional - only required for firmware upgrade operations.
     """
 
+    # Keep passwords out of validation errors.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     # Private: configuration history for introspection
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
 
@@ -352,6 +365,9 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
 class GroupCredentials(BaseModel):
     """Group-level credential configuration."""
 
+    # Keep passwords out of validation errors.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     user: str | None = None
     password: str | None = None
 
@@ -359,10 +375,13 @@ class GroupCredentials(BaseModel):
 class DeviceGroup(ConfigHistoryMixin, BaseModel):
     """Configuration for a device group."""
 
+    # Keep passwords out of validation errors.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     # Private: configuration history for introspection
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
 
-    description: str
+    description: str = ""
     members: list[str] | None = None
     match_tags: list[str] | None = None
     credentials: GroupCredentials | None = None
@@ -414,6 +433,9 @@ class CommandSequenceGroup(BaseModel):
 
 class NetworkConfig(BaseModel):
     """Complete Networka configuration."""
+
+    # Keep passwords out of validation errors.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     general: GeneralConfig = Field(default_factory=GeneralConfig)
     devices: dict[str, DeviceConfig] | None = None
@@ -1768,9 +1790,20 @@ def load_modular_config(
     except FileNotFoundError:
         # Re-raise FileNotFoundError as-is for missing config files
         raise
+    except ValidationError as e:
+        raise ConfigurationError(_describe_validation_error(config_dir, e)) from e
     except Exception as e:  # pragma: no cover - safety
         msg = f"Failed to load modular configuration from {config_dir}: {e}"
         raise ValueError(msg) from e
+
+
+def _describe_validation_error(config_dir: Path, error: ValidationError) -> str:
+    """Name each invalid field in one line without its value."""
+    problems = [
+        f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
+        for item in error.errors(include_input=False, include_url=False)
+    ]
+    return f"Invalid configuration in {config_dir}: " + "; ".join(problems)
 
 
 def _load_vendor_sequences(
