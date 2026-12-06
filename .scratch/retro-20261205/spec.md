@@ -170,7 +170,22 @@ Answered 6 December.
   verification failed"; the check used a pinned known_hosts file.
 - **B4 Port exclusion** for the port comparison (open in
   `.scratch/upgrade-validation/spec.md`).
+  Done `eb43841`: `nw firmware apply --exclude-port DEVICE:PORT`, repeatable.
+  A bare port name or a device outside the group stops with exit 2 before the
+  approval prompt. An excluded port is still read and saved, never causes
+  FAIL, and is listed under `excluded_ports` in the record and in the report
+  before the approval prompt and at the end. A changed set on a rerun keeps the old one
+  under `superseded`. Unit tests in `tests/test_routeros_upgrade.py`; no lab
+  upgrade run. Not covered: no reason is recorded with an exclusion, and a
+  port the device lacks is accepted without a warning.
 - **B5 CHR `mgmt` VRF loss** during the lab upgrade (open in the same spec).
+  Closed 6 December, no code change: the cause is the one in
+  `docs/vendors/mikrotik/chr-upgrade-lab.md` (`bd3cf5b`). A fresh CHR image
+  lacks its v7 conversion flag, so its first package installation erases its
+  VRFs and containerlab's `mgmt` VRF with them; SSH, bound to `mgmt`, stops
+  listening. M2's lab rebound SSH to `main` on the console after the reboot.
+  `docs/routeros-upgrade.md` now links the investigation under
+  Troubleshooting. Hardware was not examined.
 - **B6 Check a lab file or intent file without devices.** Agents imported
   private functions (`intent._resolve`, `labtest._fill_hosts`) to validate.
   Done 6 December: `nw test check FILES -c INVENTORY` and
@@ -208,6 +223,20 @@ Answered 6 December.
   example groups `office` and `critical` are still written.
 - **B10 Late progress line** after a cutoff in `apply` can contradict the ERROR
   already shown; the saved verdict is unaffected.
+  Done `abc96b9`: the `apply` progress display ignores a device's events once
+  it shows ERROR or FAIL in the current phase, and events from an earlier
+  phase. A unit test fails without the change. Only the display filters; other
+  progress callbacks still get the late events. Not seen on a real lab cutoff.
+- **B11 `ssh_strict_host_key_checking: false` on OpenSSH 10** failed with
+  "host key verification failed" (found in B3).
+  Done `0b2be3a`: Networka passed `UserKnownHostsFile=none` and
+  `GlobalKnownHostsFile=none`, and OpenSSH 10 rejects every key without a
+  known-hosts file. Both now point at `/dev/null`, and the Scrapli system
+  transport gets no known-hosts file when the check is off. Checked on a
+  throwaway CHR 7.24.5 in debian-clab (OpenSSH 10.0p2) with a wrong key in
+  known_hosts: `nw run` failed before and succeeded after, and `nw upload`
+  succeeded over SFTP. The Scrapli path without OpenSSH options has a unit
+  test only.
 
 ## In another session now
 

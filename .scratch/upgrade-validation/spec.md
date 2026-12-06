@@ -42,11 +42,15 @@ PASS with `applied: true` on a new upgrade with the port enabled. Records:
 
 Open:
 
-- A port cannot be excluded, so a powered device that restarts with the
-  switch counts as a difference.
 - The comparison across a reboot has not run on a switch with SFP ports.
-- In the lab both CHR switches lost their `mgmt` VRF during the upgrade and
-  SSH stopped listening. The cause is not investigated.
+
+Closed on 6 December:
+
+- Port exclusion: `--exclude-port DEVICE:PORT` (`eb43841`). The port is read
+  and saved but not judged. No reason is recorded with it.
+- The lab CHR switches lost their `mgmt` VRF because a fresh CHR image lacks
+  its v7 conversion flag; see `docs/vendors/mikrotik/chr-upgrade-lab.md`.
+  Lab images only.
 
 ## Current implementation
 

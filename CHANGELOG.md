@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare the link and SFP module state of every Ethernet port across each reboot in `nw firmware apply`, and save optical power without judging it.
 - Refuse to schedule a firmware reboot while another upgrade record has one scheduled, and cancel a scheduled reboot when `apply` is interrupted during the countdown.
 - Compare native JSON in saved `nw run` results with `nw diff --structured`, using DeepDiff's compact colored display with optional unique row keys and explicit path exclusions. JSON output retains structured changes.
+- `nw firmware apply --exclude-port DEVICE:PORT` keeps a named port out of the port comparison; the port is still read and saved, and the record lists it under `excluded_ports`.
+- `nw test check` and `nw intent check` check lab and intent files against the inventory without a lab or a device.
+- `nw --version` names the commit of an install from a Git source.
 
 ### Changed
 
@@ -28,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ssh_strict_host_key_checking: false` skips the known-hosts check on OpenSSH 10 for command sessions and file transfer.
+- A RouterOS device waiting at its first-login licence prompt is reported as such instead of as an authentication timeout.
+- `nw firmware apply` prints no progress for a device after its ERROR or FAIL is shown.
 - Loading a config no longer writes `schemas/` or `.vscode/settings.json` into the working directory; only `nw schema install` and `nw config init --install-schemas` write editor files.
 - Save firmware apply PASS after all required reboots and checks complete.
 - Report FAIL before ERROR for a firmware apply group, and keep a saved device result after its recovery deadline has passed.

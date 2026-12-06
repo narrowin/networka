@@ -183,3 +183,10 @@ keeps each result it replaces under `superseded`.
   approving another reboot.
 - **"Another upgrade has a reboot scheduled".** A device still holds a reboot
   from another record. Finish or cancel that upgrade first.
+- **A fresh CHR in a lab stops answering SSH after its first upgrade.** A
+  fresh CHR image lacks its v7 conversion flag, so its first package
+  installation erases its VRFs, and a service bound to a removed VRF such as
+  containerlab's `mgmt` stops listening. Prepare the image as described in the
+  [CHR upgrade investigation](vendors/mikrotik/chr-upgrade-lab.md) before you
+  configure the lab, or bind the service to `main` on the console after the
+  reboot.
