@@ -44,7 +44,6 @@ class TestDownload:
         mock_config.devices = {"test-device": MagicMock()}
         mock_config.device_groups = {}
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device session
         mock_session = MagicMock()
@@ -83,7 +82,6 @@ class TestDownload:
         mock_config.devices = {"test-device": MagicMock()}
         mock_config.device_groups = {}
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device session
         mock_session = MagicMock()
@@ -170,7 +168,6 @@ class TestDownload:
         mock_config.device_groups = {"test-group": mock_group}
         mock_config.get_group_members.return_value = ["device1", "device2"]
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device sessions
         mock_session = MagicMock()
@@ -204,7 +201,6 @@ class TestDownload:
         mock_config.device_groups = {"test-group": mock_group}
         mock_config.get_group_members.return_value = ["device1", "device2"]
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device sessions - first succeeds, second fails
         mock_session = MagicMock()
@@ -235,7 +231,6 @@ class TestDownload:
         mock_config.device_groups = {"test-group": mock_group}
         mock_config.get_group_members.return_value = ["device1"]
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device session to raise exception
         mock_session_class.return_value.__enter__.side_effect = Exception(
@@ -354,7 +349,6 @@ class TestDownload:
         mock_config.devices = {"test-device": MagicMock()}
         mock_config.device_groups = {}
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device session
         mock_session = MagicMock()
@@ -388,7 +382,6 @@ class TestDownload:
         mock_config.device_groups = {"test-group": mock_group}
         mock_config.get_group_members.return_value = ["device1"]
         mock_load_config.return_value = mock_config
-        mock_config.get_transport_type.return_value = "scrapli"
 
         # Mock device session
         mock_session = MagicMock()

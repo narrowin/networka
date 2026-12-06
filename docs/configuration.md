@@ -167,7 +167,7 @@ general:
 ```
 
 OpenSSH-backed operations follow OpenSSH's host-key policy when the setting is
-omitted. See [transport selection](transport.md) for how command sessions,
+omitted. See [transport settings](transport.md) for how command sessions,
 tmux panes, and SFTP apply the setting.
 
 #### ssh_known_hosts_file

@@ -77,7 +77,7 @@ Networka is built for network engineers who want to run commands now. Ansible ex
 ### **Developer & Integration Features**
 
 - **Type safety**: Full mypy type checking for reliability and maintainability
-- **Modern architecture**: Built with scalable scrapli and nornir support
+- **Modern architecture**: Connects through Scrapli 2 and reads Nornir SimpleInventory files
 - **Extensible design**: Plugin-friendly architecture for adding new vendors and operations
 - **Rich output**: Professional CLI interface with color coding and structured information display
 
@@ -101,7 +101,7 @@ uv run --locked nw --version
 uv run --locked nw --help
 ```
 
-Networka uses Scrapli 2 via the `scrapli==2026.11.12` distribution. An in-place upgrade replaces legacy Scrapli through pip or uv. Early candidate installations that included `scrapli2==2.0.4` should use a fresh environment. [Transport selection](https://narrowin.github.io/networka/transport/) · [Platform compatibility](https://narrowin.github.io/networka/platform-compatibility/)
+Networka uses Scrapli 2 via the `scrapli==2026.11.12` distribution. An in-place upgrade replaces legacy Scrapli through pip or uv. Early candidate installations that included `scrapli2==2.0.4` should use a fresh environment. [Transport settings](https://narrowin.github.io/networka/transport/) · [Platform compatibility](https://narrowin.github.io/networka/platform-compatibility/)
 
 ## Quick Start
 
@@ -156,7 +156,7 @@ nw run --platform cisco_iosxe 198.51.100.20 "show version" --interactive-auth
 - `device_type` is the logical platform used to select commands and the native connection definition.
 - The inventory `platform` field describes hardware architecture for firmware.
 - `--platform` names the logical platform for a raw IP target.
-- `--transport` selects the Scrapli driver family. The underlying connection backend defaults to OpenSSH. [Transport settings](https://narrowin.github.io/networka/transport/)
+- `general.transport` selects the connection backend, which defaults to OpenSSH. Networka connects through Scrapli only. [Transport settings](https://narrowin.github.io/networka/transport/)
 
 ## Quick links
 
@@ -196,7 +196,7 @@ Have a look through existing [Issues](https://github.com/narrowin/networka/issue
 - Development Guide → https://narrowin.github.io/networka/development/
 - Multi-Vendor Support → https://narrowin.github.io/networka/multi-vendor-support/
 - IP Address Support → https://narrowin.github.io/networka/ip-address-support/
-- Transport Selection → https://narrowin.github.io/networka/transport/
+- Transport settings → https://narrowin.github.io/networka/transport/
 - Environment Variables → https://narrowin.github.io/networka/environment-variables/
 - File Upload Guide → https://narrowin.github.io/networka/file_upload/
 - Interactive Credentials → https://narrowin.github.io/networka/interactive-credentials/

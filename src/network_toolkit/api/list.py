@@ -17,7 +17,6 @@ class DeviceInfo:
     name: str
     hostname: str
     device_type: str
-    transport: str
     groups: list[str]
     description: str | None = None
     tags: list[str] | None = None
@@ -71,7 +70,6 @@ def get_device_list(config: NetworkConfig) -> list[DeviceInfo]:
                     name=name,
                     hostname=device.host,
                     device_type=device.device_type,
-                    transport=config.get_transport_type(name),
                     groups=sorted(groups),
                     description=device.description,
                     tags=device.tags,
@@ -83,14 +81,12 @@ def get_device_list(config: NetworkConfig) -> list[DeviceInfo]:
     memberships = _group_memberships_by_source(catalog)
     devices: list[DeviceInfo] = []
     for entry in catalog.list_device_entries():
-        transport = entry.device.transport_type or config.general.default_transport_type
         groups = sorted(memberships.get((entry.ref.source_id, entry.name), set()))
         devices.append(
             DeviceInfo(
                 name=entry.name,
                 hostname=entry.device.host,
                 device_type=entry.device.device_type,
-                transport=transport,
                 groups=groups,
                 description=entry.device.description,
                 tags=entry.device.tags,

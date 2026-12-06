@@ -25,7 +25,6 @@ from network_toolkit.common.table_providers import (
     DeviceTypesInfoTableProvider,
     GroupInfoTableProvider,
     SequenceInfoTableProvider,
-    TransportTypesTableProvider,
 )
 from network_toolkit.config import NetworkConfig, load_inspection_config
 from network_toolkit.exceptions import NetworkToolkitError
@@ -194,13 +193,6 @@ def register(app: typer.Typer) -> None:
 
 def _show_supported_types_impl(ctx: CommandContext, verbose: bool) -> None:
     """Implementation logic for showing supported device types."""
-    # Show transport types first
-    transport_provider = TransportTypesTableProvider()
-    ctx.render_table(transport_provider, False)
-
-    ctx.print_blank_line()
-
-    # Show supported device types
     device_types_provider = DeviceTypesInfoTableProvider()
     ctx.render_table(device_types_provider, verbose)
 
@@ -212,14 +204,9 @@ def _show_supported_types_impl(ctx: CommandContext, verbose: bool) -> None:
     my_device:
       host: 192.168.1.1
       device_type: mikrotik_routeros
-      transport_type: scrapli  # Optional, defaults to scrapli
 
   # Use with IP addresses:
-  nw run 192.168.1.1 "/system/identity/print" --platform mikrotik_routeros
-
-  # Transport selection via config:
-  general:
-    default_transport_type: scrapli"""
+  nw run 192.168.1.1 "/system/identity/print" --platform mikrotik_routeros"""
         ctx.print_code_block(examples_text)
 
 

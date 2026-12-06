@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The `--transport`/`-t` option of `nw run` and `nw cli`, the `transport_type` device key and `general.default_transport_type`, the `transport_type` argument of `NetworkaClient.run`, the `transport` field of device list, backup and firmware results and of the backup `manifest.json`, and the transport table in `nw config supported-types`. Each accepted only `scrapli`; Networka connects through Scrapli only. Configs that still set the keys load unchanged. `general.transport` keeps selecting the connection backend.
 - The `upgrade_routerboard` SDK function and its result types. Use `nw firmware bios`.
 
 ### Fixed

@@ -27,7 +27,6 @@ from network_toolkit.common.output import OutputManager, OutputMode
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.ip_device import is_ip_list
 from network_toolkit.results_enhanced import ResultsManager
-from network_toolkit.transport.factory import get_transport_factory
 
 
 class RawFormat(str, Enum):
@@ -117,14 +116,6 @@ def register(app: typer.Typer) -> None:
                 max=SSH_PORT_MAX,
             ),
         ] = None,
-        transport_type: Annotated[
-            str | None,
-            typer.Option(
-                "--transport",
-                "-t",
-                help="Transport type to use for connections (currently only scrapli is supported). Defaults to configuration or scrapli.",
-            ),
-        ] = None,
         no_strict_host_key_checking: Annotated[
             bool,
             typer.Option(
@@ -134,14 +125,6 @@ def register(app: typer.Typer) -> None:
         ] = False,
     ) -> None:
         """Execute a single command or a sequence on a device or a group."""
-        # Validate transport type early to preserve current CLI behavior
-        if transport_type is not None:
-            try:
-                get_transport_factory(transport_type)
-            except ValueError as exc:
-                typer.echo(f"Error: {exc}", err=True)
-                raise typer.Exit(1) from exc
-
         if raw is not None:
             output_mode = OutputMode.RAW
 
@@ -246,7 +229,6 @@ def register(app: typer.Typer) -> None:
                 config=config,
                 device_type=device_type,
                 port=port,
-                transport_type=transport_type,
                 interactive_creds=interactive_creds,
                 store_results=store_results,
                 results_dir=results_dir,

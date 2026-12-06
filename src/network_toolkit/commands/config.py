@@ -26,7 +26,6 @@ from network_toolkit.common.output import (
 from network_toolkit.common.paths import default_config_root, default_modular_config_dir
 from network_toolkit.common.table_providers import (
     SupportedPlatformsTableProvider,
-    TransportTypesTableProvider,
 )
 from network_toolkit.config import load_config
 from network_toolkit.exceptions import (
@@ -1149,11 +1148,6 @@ def _config_validate_impl(
 
 def _show_supported_types_impl(ctx: CommandContext, *, verbose: bool) -> None:
     """Implementation logic for showing supported device types."""
-    transport_provider = TransportTypesTableProvider()
-    ctx.render_table(transport_provider, verbose=False)
-
-    ctx.output_manager.print_blank_line()
-
     platforms_provider = SupportedPlatformsTableProvider()
     ctx.render_table(platforms_provider, verbose)
 

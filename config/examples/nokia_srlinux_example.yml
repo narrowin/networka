@@ -1,5 +1,4 @@
 general:
-  default_transport_type: scrapli
   port: 22
   timeout: 30
 

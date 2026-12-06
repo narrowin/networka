@@ -90,7 +90,6 @@ def create_ip_device_config(
     device_type: str,
     hardware_platform: str | None = None,
     port: int | None = None,
-    transport_type: str | None = None,
 ) -> DeviceConfig:
     """
     Create a DeviceConfig from an IP address and device type.
@@ -101,16 +100,13 @@ def create_ip_device_config(
         IP address of the device
     device_type : str
         Network driver type identifier (e.g., 'mikrotik_routeros', 'cisco_iosxe')
-        This determines which Scrapli/transport driver to use for connections.
+        This determines which Scrapli platform definition to use for connections.
         Must be a valid SupportedDeviceType.
     hardware_platform : str | None
         Hardware platform architecture (e.g., 'x86', 'arm', 'tile')
         Used for firmware operations. Optional.
     port : int | None
         SSH port, defaults to 22 if not provided
-    transport_type : str | None
-        Transport type (currently only 'scrapli' is supported)
-        Defaults to configuration or 'scrapli'
 
     Returns
     -------
@@ -140,7 +136,6 @@ def create_ip_device_config(
         device_type=device_type,  # Validated above
         platform=hardware_platform,
         port=port,
-        transport_type=transport_type,
     )
 
 
@@ -150,7 +145,6 @@ def create_ip_based_config(
     base_config: NetworkConfig,
     hardware_platform: str | None = None,
     port: int | None = None,
-    transport_type: str | None = None,
 ) -> NetworkConfig:
     """
     Create a NetworkConfig with IP-based device configurations.
@@ -167,8 +161,6 @@ def create_ip_based_config(
         Hardware platform architecture for all IP devices (e.g., 'x86', 'arm')
     port : int | None
         SSH port for all IP devices, defaults to 22
-    transport_type : str | None
-        Transport type for all IP devices (currently only 'scrapli' is supported)
 
     Returns
     -------
@@ -187,7 +179,7 @@ def create_ip_based_config(
             msg = f"IP target '{ip}' conflicts with inventory device '{device_name}'"
             raise ValueError(msg)
         ip_devices[device_name] = create_ip_device_config(
-            ip, device_type, hardware_platform, port, transport_type
+            ip, device_type, hardware_platform, port
         )
 
     # Create new config with IP devices combined with existing devices

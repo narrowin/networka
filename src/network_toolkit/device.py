@@ -25,8 +25,8 @@ from network_toolkit.exceptions import (
     FileTransferError,
 )
 from network_toolkit.transport.cancellation import current_cancel
-from network_toolkit.transport.factory import get_transport_factory
 from network_toolkit.transport.recovery_logging import report_ssh_retry
+from network_toolkit.transport.scrapli_sync import ScrapliSyncTransport
 from network_toolkit.transport.sftp import open_sftp
 
 if TYPE_CHECKING:
@@ -72,7 +72,6 @@ class DeviceSession:
         config: NetworkConfig,
         username_override: str | None = None,
         password_override: str | None = None,
-        transport_override: str | None = None,
     ) -> None:
         """Initialize device session.
 
@@ -86,12 +85,9 @@ class DeviceSession:
             Override username (takes precedence over all other sources)
         password_override : str | None
             Override password (takes precedence over all other sources)
-        transport_override : str | None
-            Override transport type (takes precedence over all other sources)
         """
         self.device_name = device_name
         self.config = config
-        self.transport_override = transport_override
         self._transport: Transport | None = None
         self._connected = False
 
@@ -132,24 +128,17 @@ class DeviceSession:
             logger.debug(f"Device {self.device_name} already connected")
             return
 
-        # Get the transport type for this device
-        transport_type = self.config.get_transport_type(
-            self.device_name, self.transport_override
-        )
-        logger.info(
-            f"Connecting to device: {self.device_name} using transport: {transport_type}"
-        )
+        logger.info(f"Connecting to device: {self.device_name}")
 
         try:
             attempts = max(1, self.config.general.connection_retries)
-            transport_factory = get_transport_factory(transport_type)
             for attempt in range(1, attempts + 1):
                 cancel = current_cancel()
                 if cancel is not None and cancel.cancelled:
                     msg = "Operation cancelled before connecting"
                     raise DeviceConnectionError(msg)
-                transport = transport_factory.create_transport(
-                    self.device_name, self.config, self._connection_params
+                transport = ScrapliSyncTransport.from_connection_params(
+                    self._connection_params
                 )
                 try:
                     transport.open()
@@ -175,14 +164,6 @@ class DeviceSession:
                     self._connected = True
                     return
 
-        except NotImplementedError as e:
-            # Surface a friendly message for transports that are not ready yet
-            logger.error(
-                f"Transport not available for {self.device_name} using {transport_type}: {e}"
-            )
-            raise DeviceConnectionError(
-                str(e), details={"transport_type": transport_type}
-            ) from e
         except (TypeError, ValueError, KeyError) as e:
             logger.error(f"Invalid configuration for {self.device_name}: {e}")
             msg = f"Invalid configuration for {self.device_name}: {e}"
@@ -193,11 +174,8 @@ class DeviceSession:
         except Exception as e:
             reason = self._error_reason(e)
             if not report_ssh_retry(reason):
-                logger.error(
-                    f"Failed to connect to {self.device_name} using {transport_type}: "
-                    f"{reason}"
-                )
-            details = {"original_error": reason, "transport_type": transport_type}
+                logger.error(f"Failed to connect to {self.device_name}: {reason}")
+            details = {"original_error": reason}
             if any(marker in reason.lower() for marker in _AUTH_FAILURE_MARKERS):
                 msg = f"Authentication failed for {self.device_name}: {reason}"
                 raise DeviceAuthError(msg, details=details) from e
@@ -219,11 +197,7 @@ class DeviceSession:
 
         try:
             self._transport.close()
-
-            transport_type = self.config.get_transport_type(self.device_name)
-            logger.info(
-                f"Disconnected from {self.device_name} (transport: {transport_type})"
-            )
+            logger.info(f"Disconnected from {self.device_name}")
         except Exception as e:
             logger.warning(f"Error during disconnect from {self.device_name}: {e}")
         finally:

@@ -165,44 +165,6 @@ class GroupListTableProvider(BaseModel, BaseTableProvider):
         ]
 
 
-class TransportTypesTableProvider(BaseModel, BaseTableProvider):
-    """Provides transport types table data using Pydantic v2."""
-
-    def get_table_definition(self) -> TableDefinition:
-        """Get table definition for transport types."""
-        return TableDefinition(
-            title="Available Transport Types",
-            columns=[
-                TableColumn(header="Transport", style=StyleName.TRANSPORT),
-                TableColumn(header="Description", style=StyleName.OUTPUT),
-                TableColumn(header="Device Type Mapping", style=StyleName.INFO),
-            ],
-        )
-
-    def get_table_rows(self) -> list[list[str]]:
-        """Get table rows for transport types."""
-        return [
-            [
-                "scrapli",
-                "Async SSH/Telnet library with device-specific drivers",
-                "Direct (uses device_type as-is)",
-            ]
-        ]
-
-    def get_raw_output(self) -> str:
-        """Get raw mode output for transport types."""
-        return "transport=scrapli description=Async SSH/Telnet library with device-specific drivers mapping=Direct (uses device_type as-is)"
-
-    def get_verbose_info(self) -> list[str] | None:
-        """Get verbose information for transport types."""
-        return [
-            "Available transports: scrapli (default)",
-            "Transport selection via config:",
-            "  general:",
-            "    default_transport_type: scrapli",
-        ]
-
-
 class VendorSequencesTableProvider(BaseModel, BaseTableProvider):
     """Provider for sequence catalog tables."""
 
@@ -381,42 +343,6 @@ class SequenceInfoTableProvider(BaseModel, BaseTableProvider):
         return None
 
 
-class TransportInfoTableProvider(BaseModel, BaseTableProvider):
-    """Provider for transport types information table."""
-
-    def get_table_definition(self) -> TableDefinition:
-        return TableDefinition(
-            title="Available Transport Types",
-            columns=[
-                TableColumn(header="Transport", style=StyleName.DEVICE),
-                TableColumn(header="Description", style=StyleName.OUTPUT),
-                TableColumn(header="Device Type Mapping", style=StyleName.WARNING),
-            ],
-        )
-
-    def get_table_rows(self) -> list[list[str]]:
-        """Get transport types data."""
-        return [
-            [
-                "scrapli",
-                "Async SSH/Telnet library with device-specific drivers",
-                "Direct (uses device_type as-is)",
-            ]
-        ]
-
-    def get_raw_output(self) -> str | None:
-        """Get raw data for JSON/CSV output."""
-        lines = []
-        for row in self.get_table_rows():
-            transport, description, _mapping = row
-            lines.append(f"transport={transport} description={description}")
-        return "\n".join(lines)
-
-    def get_verbose_info(self) -> list[str] | None:
-        """Get additional verbose information."""
-        return ["Available transport types for device connections"]
-
-
 class DeviceTypesInfoTableProvider(BaseModel, BaseTableProvider):
     """Provider for device types information table."""
 
@@ -427,7 +353,6 @@ class DeviceTypesInfoTableProvider(BaseModel, BaseTableProvider):
                 TableColumn(header="Device Type", style=StyleName.DEVICE),
                 TableColumn(header="Description", style=StyleName.OUTPUT),
                 TableColumn(header="Platform Ops", style=StyleName.SUCCESS),
-                TableColumn(header="Transport Support", style=StyleName.WARNING),
             ],
         )
 
@@ -441,8 +366,7 @@ class DeviceTypesInfoTableProvider(BaseModel, BaseTableProvider):
         for device_type in sorted(device_types):
             description = device_descriptions.get(device_type, "No description")
             has_platform_ops = "✓" if device_type in platform_ops else "✗"
-            transport_support = "scrapli"
-            rows.append([device_type, description, has_platform_ops, transport_support])
+            rows.append([device_type, description, has_platform_ops])
 
         return rows
 
@@ -450,7 +374,7 @@ class DeviceTypesInfoTableProvider(BaseModel, BaseTableProvider):
         """Get raw data for JSON/CSV output."""
         lines = []
         for row in self.get_table_rows():
-            device_type, description, platform_ops, _transport = row
+            device_type, description, platform_ops = row
             lines.append(
                 f"device_type={device_type} description={description} platform_ops={platform_ops}"
             )
@@ -572,10 +496,6 @@ class DeviceInfoTableProvider(BaseModel, BaseTableProvider):
             )
 
         add_row("Timeout", f"{conn_params['timeout_socket']}s", "default")
-
-        # Transport type
-        transport_type = self.config.get_transport_type(self.device_name)
-        add_row("Transport Type", transport_type, "default")
 
         # Group memberships
         group_memberships = []

@@ -39,13 +39,11 @@ class DummyDeviceSession:
         config: NetworkConfig,
         username_override: str | None = None,
         password_override: str | None = None,
-        transport_override: str | None = None,
     ) -> None:
         self.device_name = device_name
         self.config = config
         self.username_override = username_override
         self.password_override = password_override
-        self.transport_override = transport_override
         self.commands: list[str] = []
 
     def __enter__(self) -> DummyDeviceSession:
@@ -466,10 +464,9 @@ def test_rejected_command_reply_reaches_result(
     transport.send_command.return_value = MagicMock(
         result="bad command name bogus (line 1 column 12)", failed=True
     )
-    factory = MagicMock()
-    factory.create_transport.return_value = transport
     monkeypatch.setattr(
-        "network_toolkit.device.get_transport_factory", lambda _name: factory
+        "network_toolkit.device.ScrapliSyncTransport.from_connection_params",
+        lambda _params: transport,
     )
 
     result = _run_pooled(sample_config, SessionPool(), "test_device1")

@@ -44,7 +44,6 @@ class DeviceBackupResult:
     device: str
     success: bool
     platform: str | None = None
-    transport: str | None = None
     backup_dir: Path | None = None
     text_outputs: dict[str, str] = field(default_factory=dict)
     downloaded_files: list[str] = field(default_factory=list)
@@ -103,7 +102,6 @@ def _perform_device_backup(
                     error=f"backup sequence 'backup_config' not defined for {device_name}",
                 )
 
-            transport_type = options.config.get_transport_type(device_name)
             platform_name = platform_ops.get_platform_name()
 
             # Create backup
@@ -117,7 +115,6 @@ def _perform_device_backup(
                     device=device_name,
                     success=False,
                     platform=platform_name,
-                    transport=transport_type,
                     error=f"Backup creation failed: {errors}",
                 )
 
@@ -171,7 +168,6 @@ def _perform_device_backup(
                 "device": device_name,
                 "timestamp": run_timestamp,
                 "platform": platform_name,
-                "transport": transport_type,
                 "text_outputs": list(backup_op_result.text_outputs.keys()),
                 "downloaded_files": downloaded_files,
                 "success": not download_errors,
@@ -184,7 +180,6 @@ def _perform_device_backup(
                 device=device_name,
                 success=not download_errors,
                 platform=platform_name,
-                transport=transport_type,
                 backup_dir=backup_dir,
                 text_outputs=backup_op_result.text_outputs,
                 downloaded_files=downloaded_files,

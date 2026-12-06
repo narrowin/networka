@@ -140,7 +140,7 @@ fields = history.get_all_fields()  # All tracked field names
 device = config.devices["router1"]
 
 # These methods come from ConfigHistoryMixin
-source = device.get_field_source("transport_type")
+source = device.get_field_source("port")
 if source:
-    print(f"transport_type came from {source.format_source()}")
+    print(f"port came from {source.format_source()}")
 ```

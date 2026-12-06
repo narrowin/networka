@@ -27,7 +27,6 @@ def mock_config():
         "group1": MagicMock(members=["dev1", "dev2"]),
     }
     config.get_group_members.return_value = ["dev1", "dev2"]
-    config.get_transport_type.return_value = "ssh"
     return config
 
 

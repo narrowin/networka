@@ -18,7 +18,7 @@ precedence and naming.
 
 OpenSSH uses its own host-key policy when
 `general.ssh_strict_host_key_checking` is omitted. Set it to `true` to
-require an already trusted key. See [transport selection](transport.md).
+require an already trusted key. See [transport settings](transport.md).
 
 If a previously known key has changed, verify the replacement fingerprint
 independently before updating the corresponding known-hosts entry.
@@ -33,7 +33,7 @@ nw platforms info mikrotik_routeros
 ```
 
 Use `general.timeout` for connection opening and `general.command_timeout`
-for command execution. See [transport selection](transport.md).
+for command execution. See [transport settings](transport.md).
 
 ## Windows notes
 

@@ -169,7 +169,7 @@ uv run nw run sw-acc1 system_info
 
 For Cisco IOS and IOS-XE, set `NW_ENABLE_PASSWORD_<DEVICE>` or
 `NW_ENABLE_PASSWORD_DEFAULT` when your device requires a separate enable
-password. See [transport selection](transport.md).
+password. See [transport settings](transport.md).
 
 ## Credential Resolution Order
 

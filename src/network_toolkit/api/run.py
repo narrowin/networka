@@ -29,7 +29,6 @@ from network_toolkit.ip_device import (
 from network_toolkit.results_enhanced import ResultsManager
 from network_toolkit.sequence_manager import SequenceManager
 from network_toolkit.session_pool import SessionPoolProtocol
-from network_toolkit.transport.factory import get_transport_factory
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +82,6 @@ class RunOptions:
     config: NetworkConfig
     device_type: str | None = None
     port: int | None = None
-    transport_type: str | None = None
     interactive_creds: InteractiveCredentials | None = None
     store_results: bool = False
     results_dir: str | None = None
@@ -115,13 +113,6 @@ class TargetResolutionError(NetworkToolkitError):
     def __init__(self, message: str, unknown_targets: list[str] | None = None) -> None:
         super().__init__(message, details={"unknown_targets": unknown_targets or []})
         self.unknown_targets = unknown_targets or []
-
-
-def _validate_transport(transport_type: str | None) -> None:
-    """Ensure the requested transport exists."""
-    if transport_type is None:
-        return
-    get_transport_factory(transport_type)
 
 
 def _apply_host_key_setting(
@@ -173,7 +164,6 @@ def _run_command_on_device(
     command: str,
     username_override: str | None,
     password_override: str | None,
-    transport_override: str | None,
     results_mgr: ResultsManager,
     session_pool: SessionPoolProtocol | None = None,
 ) -> DeviceCommandResult:
@@ -185,7 +175,6 @@ def _run_command_on_device(
                 command,
                 username_override,
                 password_override,
-                transport_override,
                 session_pool,
             )
         else:
@@ -194,7 +183,6 @@ def _run_command_on_device(
                 config,
                 username_override,
                 password_override,
-                transport_override,
             ) as session:
                 output = session.execute_command(command)
     except NetworkToolkitError as exc:
@@ -228,7 +216,6 @@ def _with_session_retry[T](
     config: NetworkConfig,
     username_override: str | None,
     password_override: str | None,
-    transport_override: str | None,
     session_pool: SessionPoolProtocol,
     execute_fn: Callable[[device_module.DeviceSession], T],
 ) -> T:
@@ -244,7 +231,6 @@ def _with_session_retry[T](
             config,
             username_override,
             password_override,
-            transport_override,
         )
 
     with session_pool.session(device_name, create_session) as session:
@@ -257,7 +243,6 @@ def _execute_with_session_pool(
     command: str,
     username_override: str | None,
     password_override: str | None,
-    transport_override: str | None,
     session_pool: SessionPoolProtocol,
 ) -> str:
     """Execute a single command using a pooled session with retry."""
@@ -266,7 +251,6 @@ def _execute_with_session_pool(
         config,
         username_override,
         password_override,
-        transport_override,
         session_pool,
         lambda s: s.execute_command(command),
     )
@@ -278,7 +262,6 @@ def _run_sequence_on_device(
     sequence_name: str,
     username_override: str | None,
     password_override: str | None,
-    transport_override: str | None,
     results_mgr: ResultsManager,
     sequence_manager: SequenceManager,
     session_pool: SessionPoolProtocol | None = None,
@@ -303,7 +286,6 @@ def _run_sequence_on_device(
                 outputs,
                 username_override,
                 password_override,
-                transport_override,
                 session_pool,
             )
         else:
@@ -312,7 +294,6 @@ def _run_sequence_on_device(
                 config,
                 username_override,
                 password_override,
-                transport_override,
             ) as session:
                 for cmd in commands:
                     outputs[cmd] = session.execute_command(cmd)
@@ -351,7 +332,6 @@ def _execute_sequence_with_session_pool(
     outputs: dict[str, str],
     username_override: str | None,
     password_override: str | None,
-    transport_override: str | None,
     session_pool: SessionPoolProtocol,
 ) -> None:
     """Execute a sequence using a pooled session and add each output to ``outputs``."""
@@ -365,7 +345,6 @@ def _execute_sequence_with_session_pool(
         config,
         username_override,
         password_override,
-        transport_override,
         session_pool,
         execute_all,
     )
@@ -376,7 +355,6 @@ def _prepare_config_for_ips(
     config: NetworkConfig,
     device_type: str | None,
     port: int | None,
-    transport_type: str | None,
 ) -> tuple[NetworkConfig, list[str]]:
     ips = extract_ips_from_target(target)
     if device_type is None:
@@ -389,9 +367,7 @@ def _prepare_config_for_ips(
         msg = f"Invalid device type '{device_type}'"
         raise TargetResolutionError(msg, unknown_targets=list(supported.keys()))
 
-    enriched_config = _create_ip_based_config(
-        ips, device_type, config, port=port, transport_type=transport_type
-    )
+    enriched_config = _create_ip_based_config(ips, device_type, config, port=port)
     return enriched_config, ips
 
 
@@ -414,8 +390,6 @@ def run_commands(options: RunOptions) -> RunResult:
         msg = f"SSH port must be an integer between {SSH_PORT_MIN} and {SSH_PORT_MAX}"
         raise NetworkToolkitError(msg)
 
-    _validate_transport(options.transport_type)
-
     config = options.config
     notices: list[str] = []
 
@@ -430,7 +404,6 @@ def run_commands(options: RunOptions) -> RunResult:
             config,
             options.device_type,
             options.port,
-            options.transport_type,
         )
         notices.append(
             f"Using IP addresses with device type '{options.device_type}': {', '.join(ips)}"
@@ -472,7 +445,6 @@ def run_commands(options: RunOptions) -> RunResult:
             sequence_name=options.command_or_sequence,
             username_override=username_override,
             password_override=password_override,
-            transport_override=options.transport_type,
             results_mgr=results_mgr,
             sequence_manager=sequence_manager,
             session_pool=options.session_pool,
@@ -525,7 +497,6 @@ def run_commands(options: RunOptions) -> RunResult:
         command=options.command_or_sequence,
         username_override=username_override,
         password_override=password_override,
-        transport_override=options.transport_type,
         results_mgr=results_mgr,
         session_pool=options.session_pool,
     )

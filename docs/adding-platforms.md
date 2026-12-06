@@ -27,7 +27,7 @@ An installed definition lets Networka select that name for a command
 session. Choose the logical type in inventory or pass it with `--platform`
 for a raw IP. A connection alias can select the same Scrapli definition as
 another platform while retaining its own sequence and operation names.
-See [transport selection](transport.md).
+See [transport settings](transport.md).
 
 ## Step-by-step implementation guide
 

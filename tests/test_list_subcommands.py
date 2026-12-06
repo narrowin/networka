@@ -164,7 +164,8 @@ class TestListCommand:
         result = runner.invoke(app, ["config", "supported-types"])
 
         assert result.exit_code == 0
-        assert "Transport Types" in result.output or "Device Types" in result.output
+        assert "Supported Platforms" in result.output
+        assert "Transport Types" not in result.output
 
     def test_list_supported_types_verbose(self) -> None:
         """Test config supported-types with verbose output."""
@@ -172,7 +173,7 @@ class TestListCommand:
         result = runner.invoke(app, ["config", "supported-types", "--verbose"])
 
         assert result.exit_code == 0
-        assert "Usage Examples" in result.output or "Transport Types" in result.output
+        assert "Platforms supported by the Networka transport layer" in result.output
 
     def test_list_devices_with_invalid_config(self) -> None:
         """Test list devices with invalid config file."""

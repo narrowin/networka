@@ -11,8 +11,6 @@ from network_toolkit.common.table_providers import (
     GroupInfoTableProvider,
     GroupListTableProvider,
     SupportedPlatformsTableProvider,
-    TransportInfoTableProvider,
-    TransportTypesTableProvider,
 )
 from network_toolkit.config import (
     DeviceConfig,
@@ -266,33 +264,6 @@ class TestSupportedPlatformsTableProvider:
         assert "Platforms supported by the Networka transport layer" in verbose_info
 
 
-class TestTransportTypesTableProvider:
-    """Test TransportTypesTableProvider implementation."""
-
-    def test_transport_types_table_definition(self) -> None:
-        """Test table definition for transport types."""
-        provider = TransportTypesTableProvider()
-
-        definition = provider.get_table_definition()
-
-        assert definition.title == "Available Transport Types"
-        assert len(definition.columns) == 3
-        assert definition.columns[0].header == "Transport"
-        assert definition.columns[1].header == "Description"
-        assert definition.columns[2].header == "Device Type Mapping"
-
-    def test_transport_types_table_rows(self) -> None:
-        """Test table rows for transport types."""
-        provider = TransportTypesTableProvider()
-
-        rows = provider.get_table_rows()
-
-        assert len(rows) >= 1
-        # Should include scrapli
-        transport_names = [row[0] for row in rows]
-        assert "scrapli" in transport_names
-
-
 class TestInfoTableProviders:
     """Test info-related table providers."""
 
@@ -346,16 +317,6 @@ class TestInfoTableProviders:
         assert rows["Device Count"] == "1"
         assert rows["Devices"] == "device1"
 
-    def test_transport_info_provider(self) -> None:
-        """Test TransportInfoTableProvider implementation."""
-        provider = TransportInfoTableProvider()
-
-        definition = provider.get_table_definition()
-        assert definition.title == "Available Transport Types"
-
-        rows = provider.get_table_rows()
-        assert len(rows) >= 1  # Should have transport data
-
     def test_device_types_info_provider(self) -> None:
         """Test DeviceTypesInfoTableProvider implementation."""
         provider = DeviceTypesInfoTableProvider()
@@ -387,7 +348,6 @@ class TestTableProviderIntegration:
                 ),
                 "switch1": DeviceConfig(
                     host="10.0.0.1",
-                    transport_type="nornir_netmiko",
                     device_type="cisco_iosxe",
                     user="cisco",
                     password="cisco",
@@ -434,24 +394,6 @@ class TestTableProviderIntegration:
         # Test verbose info exists
         verbose_info = provider.get_verbose_info()
         assert verbose_info is not None
-
-    def test_transport_types_provider_completeness(self) -> None:
-        """Test that TransportTypesTableProvider covers all transports."""
-        provider = TransportTypesTableProvider()
-
-        rows = provider.get_table_rows()
-
-        # Extract transport names
-        transport_names = [row[0] for row in rows]
-
-        # Should include core transport
-        assert "scrapli" in transport_names
-
-        # Test each row has required fields
-        for row in rows:
-            assert len(row) == 3  # transport, description, device type mapping
-            assert row[0]  # transport name not empty
-            assert row[1]  # description not empty
 
 
 class TestTableProviderEdgeCases:

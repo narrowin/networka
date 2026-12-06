@@ -311,16 +311,6 @@ class OutputManager:
         """
         return self._console.status(Text(message))
 
-    def print_transport_info(self, transport_type: str) -> None:
-        """Print transport information."""
-        if self.mode == OutputMode.RAW:
-            sys.stdout.write(f"transport={transport_type}\n")
-        else:
-            transport_label = self._style_manager.format_message(
-                "Transport:", self._style_name.TRANSPORT
-            )
-            self._console.print(f"{transport_label} {transport_type}")
-
     def print_running_command(self, command: str) -> None:
         """Print information about a running command."""
         if self.mode == OutputMode.RAW:

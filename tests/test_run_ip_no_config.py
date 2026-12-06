@@ -26,9 +26,6 @@ class TestMinimalConfig:
         """Test that minimal config has required default settings."""
         config = create_minimal_config()
 
-        # Should have default transport type
-        assert config.general.default_transport_type == "scrapli"
-
         # Should have default directories
         assert config.general.results_dir == "/tmp/results"
         assert config.general.backup_dir == "/tmp/backups"
@@ -55,7 +52,4 @@ class TestMinimalConfig:
         assert config1 is not config2
 
         # But should have same defaults
-        assert (
-            config1.general.default_transport_type
-            == config2.general.default_transport_type
-        )
+        assert config1.general == config2.general

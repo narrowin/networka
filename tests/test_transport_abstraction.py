@@ -8,7 +8,6 @@ import pytest
 
 from network_toolkit.config import DeviceConfig, GeneralConfig, NetworkConfig
 from network_toolkit.exceptions import OperationUnconfirmedError
-from network_toolkit.transport.factory import get_transport_factory
 from network_toolkit.transport.interfaces import Transport
 from network_toolkit.transport.openssh import ssh_command
 from network_toolkit.transport.scrapli_sync import (
@@ -19,22 +18,6 @@ from network_toolkit.transport.scrapli_sync import (
 
 class TestTransportAbstraction:
     """Test suite for transport abstraction."""
-
-    def test_get_transport_factory_scrapli(self):
-        """Test getting Scrapli transport factory."""
-        factory = get_transport_factory("scrapli")
-        assert factory is not None
-        assert hasattr(factory, "create_transport")
-
-    def test_get_transport_factory_nornir_not_available(self):
-        """Test that Nornir transport factory is not available yet."""
-        with pytest.raises(ValueError, match="Unknown transport type"):
-            get_transport_factory("nornir_netmiko")
-
-    def test_get_transport_factory_invalid(self):
-        """Test invalid transport type raises error."""
-        with pytest.raises(ValueError, match="Unknown transport type"):
-            get_transport_factory("invalid_transport")
 
     @patch.dict(
         os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
@@ -48,14 +31,9 @@ class TestTransportAbstraction:
         try:
             config = NetworkConfig(
                 general=GeneralConfig(),
-                devices={
-                    "test_device": DeviceConfig(
-                        host="192.168.1.1", transport_type="scrapli"
-                    )
-                },
+                devices={"test_device": DeviceConfig(host="192.168.1.1")},
             )
 
-            factory = get_transport_factory("scrapli")
             connection_params = config.get_device_connection_params("test_device")
 
             # Mock Scrapli to avoid actual connection
@@ -63,10 +41,8 @@ class TestTransportAbstraction:
                 mock_driver = MagicMock()
                 mock_scrapli.return_value = mock_driver
 
-                transport = factory.create_transport(
-                    device_name="test_device",
-                    config=config,
-                    connection_params=connection_params,
+                transport = ScrapliSyncTransport.from_connection_params(
+                    connection_params
                 )
 
                 assert transport is not None
@@ -76,22 +52,6 @@ class TestTransportAbstraction:
             for key in ["NW_USER_DEFAULT", "NW_PASSWORD_DEFAULT"]:
                 if key in os.environ:
                     del os.environ[key]
-
-    def test_config_transport_type_resolution(self):
-        """Test transport type resolution from config."""
-        config = NetworkConfig(
-            general=GeneralConfig(default_transport_type="scrapli"),
-            devices={
-                "device1": DeviceConfig(host="192.168.1.1"),  # No transport_type
-                "device2": DeviceConfig(host="192.168.1.2", transport_type="scrapli"),
-            },
-        )
-
-        # Device1 should use default
-        assert config.get_transport_type("device1") == "scrapli"
-
-        # Device2 should use device-specific
-        assert config.get_transport_type("device2") == "scrapli"
 
     @patch.dict(
         os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
@@ -105,7 +65,6 @@ class TestTransportAbstraction:
         try:
             config = NetworkConfig(
                 general=GeneralConfig(
-                    default_transport_type="scrapli",
                     transport_defaults={
                         "scrapli": {"timeout_socket": 30, "auth_strict_key": False}
                     },
@@ -123,7 +82,6 @@ class TestTransportAbstraction:
 
             assert params["host"] == "192.168.1.1"
             assert params["port"] == 2222
-            # Note: transport_type is not included in connection params
             assert params["timeout_socket"] == 30  # From transport defaults
             # Note: custom transport options may not be included in connection params
         finally:

@@ -13,7 +13,7 @@ download.
 
 With the `system` transport, downloads use OpenSSH with the same identity,
 route, and host-key settings as command sessions. Configured passwords can
-also be used without sshpass. See [transport selection](transport.md).
+also be used without sshpass. See [transport settings](transport.md).
 
 See which registered platforms implement configuration backup.
 

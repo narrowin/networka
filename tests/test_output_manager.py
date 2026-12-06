@@ -335,23 +335,6 @@ class TestOutputManagerThemes:
 class TestOutputManagerUtilityMethods:
     """Test OutputManager utility methods."""
 
-    def test_print_transport_info_normal_mode(self, capsys: Any) -> None:
-        """Test transport info printing in normal mode."""
-        manager = OutputManager(OutputMode.DEFAULT)
-        manager.print_transport_info("scrapli")
-
-        captured = capsys.readouterr()
-        assert "Transport:" in captured.out
-        assert "scrapli" in captured.out
-
-    def test_print_transport_info_raw_mode(self, capsys: Any) -> None:
-        """Test transport info printing in raw mode."""
-        manager = OutputManager(OutputMode.RAW)
-        manager.print_transport_info("scrapli")
-
-        captured = capsys.readouterr()
-        assert captured.out == "transport=scrapli\n"
-
     def test_print_running_command_normal_mode(self, capsys: Any) -> None:
         """Test running command printing in normal mode."""
         manager = OutputManager(OutputMode.DEFAULT)

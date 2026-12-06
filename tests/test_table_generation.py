@@ -8,7 +8,6 @@ from network_toolkit.common.table_providers import (
     DeviceListTableProvider,
     GroupListTableProvider,
     SupportedPlatformsTableProvider,
-    TransportTypesTableProvider,
 )
 from network_toolkit.config import (
     DeviceConfig,
@@ -223,40 +222,6 @@ class TestSupportedPlatformsTableProvider:
             assert isinstance(verbose_info, list)
 
 
-class TestTransportTypesTableProvider:
-    """Test TransportTypesTableProvider implementation."""
-
-    def test_transport_types_provider_creation(self) -> None:
-        """Test creating a TransportTypesTableProvider."""
-        provider = TransportTypesTableProvider()
-        assert provider is not None
-
-    def test_transport_types_table_definition(self) -> None:
-        """Test table definition structure."""
-        provider = TransportTypesTableProvider()
-
-        definition = provider.get_table_definition()
-        assert definition.title == "Available Transport Types"
-        assert len(definition.columns) >= 3
-
-    def test_transport_types_has_data(self) -> None:
-        """Test that transport types returns data."""
-        provider = TransportTypesTableProvider()
-
-        rows = provider.get_table_rows()
-        assert len(rows) > 0
-        # Should include scrapli
-        transport_names = [row[0] for row in rows]
-        assert "scrapli" in transport_names
-
-    def test_transport_types_raw_output(self) -> None:
-        """Test raw output generation."""
-        provider = TransportTypesTableProvider()
-
-        raw_output = provider.get_raw_output()
-        assert "scrapli" in raw_output
-
-
 class TestTableProviderIntegration:
     """Integration tests for table providers working together."""
 
@@ -276,12 +241,9 @@ class TestTableProviderIntegration:
         group_provider = GroupListTableProvider(groups=get_group_list(empty_config))
         assert group_provider.get_table_rows() == []
 
-        # Platform and transport providers should still return data
+        # The platform provider should still return data
         platform_provider = SupportedPlatformsTableProvider()
         assert len(platform_provider.get_table_rows()) > 0
-
-        transport_provider = TransportTypesTableProvider()
-        assert len(transport_provider.get_table_rows()) > 0
 
     def test_table_definitions_are_consistent(self) -> None:
         """Test that table definitions follow consistent patterns."""
@@ -295,7 +257,6 @@ class TestTableProviderIntegration:
             DeviceListTableProvider(devices=get_device_list(config)),
             GroupListTableProvider(groups=get_group_list(config)),
             SupportedPlatformsTableProvider(),
-            TransportTypesTableProvider(),
         ]
 
         for provider in providers:

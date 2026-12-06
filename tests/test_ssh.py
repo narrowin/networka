@@ -178,8 +178,6 @@ def test_ssh_device_opens_session(
                 "--config",
                 str(config_file),
                 target,
-                "--transport",
-                "scrapli",
                 "--no-attach",
                 "--no-sync",
             ],

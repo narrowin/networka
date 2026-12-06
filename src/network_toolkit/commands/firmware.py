@@ -98,11 +98,6 @@ def upgrade(
                         style_manager.format_message("Platform:", StyleName.WARNING)
                         + f" {dev_res.platform}"
                     )
-                if dev_res.transport != "unknown":
-                    ctx.output_manager.print_text(
-                        style_manager.format_message("Transport:", StyleName.WARNING)
-                        + f" {dev_res.transport}"
-                    )
                 ctx.output_manager.print_text(
                     style_manager.format_message(
                         f"OK {dev_res.message}: {dev_res.device_name}",
@@ -114,11 +109,6 @@ def upgrade(
                     ctx.output_manager.print_text(
                         style_manager.format_message("Platform:", StyleName.WARNING)
                         + f" {dev_res.platform}"
-                    )
-                if dev_res.transport != "unknown":
-                    ctx.output_manager.print_text(
-                        style_manager.format_message("Transport:", StyleName.WARNING)
-                        + f" {dev_res.transport}"
                     )
                 ctx.output_manager.print_text(
                     style_manager.format_message(

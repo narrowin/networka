@@ -123,10 +123,8 @@ def register(app: typer.Typer) -> None:
                 raise typer.Exit(1)
 
             if target_kind == "device":
-                transport_type = config.get_transport_type(target_name)
                 ctx.print_info("File Upload Details:")
                 ctx.print_info(f"  Device: {target_name}")
-                ctx.print_info(f"  Transport: {transport_type}")
                 ctx.print_info(f"  Local file: {local_file}")
                 ctx.print_info(f"  Remote name: {remote_name}")
                 ctx.print_info(f"  File size: {file_size:,} bytes")

@@ -85,10 +85,8 @@ def register(app: typer.Typer) -> None:
 
             if target_kind == "device":
                 # Show summary
-                transport_type = config.get_transport_type(target_name)
                 ctx.print_info("File Download Details:")
                 ctx.print_detail_line("Device", target_name)
-                ctx.print_detail_line("Transport", transport_type)
                 ctx.print_detail_line("Remote file", remote_file)
                 ctx.print_detail_line("Local path", str(local_path))
                 ctx.print_detail_line(

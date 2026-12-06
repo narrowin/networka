@@ -1,10 +1,11 @@
-# Transport selection
+# Transport settings
 
 Networka uses the Scrapli 2.0.4 implementation via the `scrapli==2026.11.12` distribution. This lets the resolver replace the legacy `scrapli` distribution in the same environment. Use a fresh environment if an early preview installed the separate `scrapli2` distribution.
 
-The driver family is `scrapli`. The CLI `--transport` option takes precedence
-over `transport_type` and `general.default_transport_type`. Set the connection
-backend with `general.transport` or a device's `overrides.transport`.
+Networka connects through Scrapli only
+([ADR 0017](adr/0017-networka-uses-scrapli-2-and-takes-the-platform-from-the-inventory-without-autodetection.md)).
+Set the connection backend with `general.transport` or a device's
+`overrides.transport`.
 
 The inventory's `device_type` or the IP target's `--platform` supplies the
 connection definition. Scrapli selects a named definition from its packaged

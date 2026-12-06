@@ -23,7 +23,7 @@
       "type": "object"
     },
     "DeviceConfig": {
-      "description": "Configuration for a single network device.\n\nAttributes\n----------\ndevice_type : SupportedDeviceType\n    Network driver type for connection establishment and command execution.\n    Determines which Scrapli/Netmiko platform driver to use for network operations.\n    Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'\n\nplatform : str | None\n    Hardware architecture platform for firmware operations.\n    Used to select correct firmware images for upgrades and hardware-specific operations.\n    Examples: 'x86', 'x86_64', 'arm', 'tile', 'mipsbe'\n    Optional - only required for firmware upgrade operations.",
+      "description": "Configuration for a single network device.\n\nAttributes\n----------\ndevice_type : SupportedDeviceType\n    Network driver type for connection establishment and command execution.\n    Determines which Scrapli platform definition to use for network operations.\n    Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'\n\nplatform : str | None\n    Hardware architecture platform for firmware operations.\n    Used to select correct firmware images for upgrades and hardware-specific operations.\n    Examples: 'x86', 'x86_64', 'arm', 'tile', 'mipsbe'\n    Optional - only required for firmware upgrade operations.",
       "properties": {
         "host": {
           "default": "",
@@ -120,18 +120,6 @@
           ],
           "default": null,
           "title": "Port"
-        },
-        "transport_type": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Transport Type"
         },
         "tags": {
           "anyOf": [
@@ -344,11 +332,6 @@
           "default": 30,
           "title": "Timeout",
           "type": "integer"
-        },
-        "default_transport_type": {
-          "default": "scrapli",
-          "title": "Default Transport Type",
-          "type": "string"
         },
         "ssh_config_file": {
           "default": true,

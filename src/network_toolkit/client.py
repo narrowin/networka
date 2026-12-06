@@ -88,7 +88,6 @@ class NetworkaClient:
         *,
         device_type: str | None = None,
         port: int | None = None,
-        transport_type: str | None = None,
         interactive_creds: InteractiveCredentials | None = None,
         store_results: bool = False,
         results_dir: str | None = None,
@@ -102,7 +101,6 @@ class NetworkaClient:
             command_or_sequence: Command string or sequence name to execute.
             device_type: Platform type (required for IP targets).
             port: SSH port (optional).
-            transport_type: Transport protocol (e.g., "ssh", "telnet").
             interactive_creds: Credentials to use if not in config.
             store_results: Whether to save output to files.
             results_dir: Directory to save results (if store_results is True).
@@ -119,7 +117,6 @@ class NetworkaClient:
             config=self.config,
             device_type=device_type,
             port=port,
-            transport_type=transport_type,
             interactive_creds=interactive_creds,
             store_results=store_results,
             results_dir=results_dir,

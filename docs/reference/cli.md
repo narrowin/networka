@@ -112,7 +112,6 @@ $ nw run [OPTIONS] {target} {command_or_sequence}
 * `-i, --interactive-auth`: Prompt for username and password interactively
 * `-p, --platform <str>`: Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.
 * `--port <int range>`: SSH port when using IP addresses (default: 22)  [1&lt;=x&lt;=65535]
-* `-t, --transport <str>`: Transport type to use for connections (currently only scrapli is supported). Defaults to configuration or scrapli.
 * `--no-strict-host-key-checking`: Disable strict SSH host key checking (insecure, use only in lab environments)
 * `--help`: Show this message and exit.
 
@@ -246,7 +245,6 @@ $ nw cli [OPTIONS] {target}
 * `-v, --verbose`: Enable debug logging
 * `-p, --platform <str>`: Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.
 * `--port <int>`: SSH port when using IP addresses (default: 22)
-* `-t, --transport <str>`: Transport type for connections (currently only scrapli is supported). Defaults to configuration or scrapli.
 * `--no-strict-host-key-checking`: Disable strict SSH host key checking (insecure, use only in lab environments)
 * `--help`: Show this message and exit.
 

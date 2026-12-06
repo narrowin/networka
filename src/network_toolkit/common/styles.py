@@ -36,7 +36,6 @@ class StyleName(str, Enum):
     SUMMARY = "summary"
     DIM = "dim"
     BOLD = "bold"
-    TRANSPORT = "transport"
     RUNNING = "running"
     CONNECTED = "connected"
     FAILED = "failed"
@@ -70,7 +69,6 @@ class StyleManager:
                 StyleName.SUMMARY.value: "blue",
                 StyleName.DIM.value: "dim",
                 StyleName.BOLD.value: "bold blue",
-                StyleName.TRANSPORT.value: "purple",
                 StyleName.RUNNING.value: "blue",
                 StyleName.CONNECTED.value: "green",
                 StyleName.FAILED.value: "red",
@@ -94,7 +92,6 @@ class StyleManager:
                 StyleName.SUMMARY.value: "bright_blue",
                 StyleName.DIM.value: "dim",
                 StyleName.BOLD.value: "bold bright_white",
-                StyleName.TRANSPORT.value: "bright_magenta",
                 StyleName.RUNNING.value: "bright_blue",
                 StyleName.CONNECTED.value: "bright_green",
                 StyleName.FAILED.value: "bright_red",
@@ -118,7 +115,6 @@ class StyleManager:
                 StyleName.SUMMARY.value: "blue",
                 StyleName.DIM.value: "dim",
                 StyleName.BOLD.value: "bold",
-                StyleName.TRANSPORT.value: "magenta",
                 StyleName.RUNNING.value: "blue",
                 StyleName.CONNECTED.value: "green",
                 StyleName.FAILED.value: "red",

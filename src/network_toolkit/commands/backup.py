@@ -36,8 +36,6 @@ def _print_results(ctx: CommandContext, result: BackupResult) -> None:
 
         if dev_result.platform:
             ctx.print_info(f"Platform: {dev_result.platform}")
-        if dev_result.transport:
-            ctx.print_info(f"Transport: {dev_result.transport}")
 
         if dev_result.success:
             if dev_result.backup_dir:

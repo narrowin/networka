@@ -13,9 +13,6 @@ Networka can use an existing Nornir **SimpleInventory** as its device/group inve
 
 ```yaml
 # config.yml
-general:
-  default_transport_type: scrapli
-
 inventory:
   source: nornir_simple
   nornir_inventory_dir: /path/to/clab-<lab-dir>

@@ -189,7 +189,6 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
         json_schema_extra=_omit_openssh_schema_default,
     )
     timeout: int = 30
-    default_transport_type: str = "scrapli"
     ssh_config_file: bool = True
     ssh_strict_host_key_checking: bool = Field(
         default=False,
@@ -316,7 +315,7 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
     ----------
     device_type : SupportedDeviceType
         Network driver type for connection establishment and command execution.
-        Determines which Scrapli/Netmiko platform driver to use for network operations.
+        Determines which Scrapli platform definition to use for network operations.
         Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'
 
     platform : str | None
@@ -344,7 +343,6 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
     user: str | None = None
     password: str | None = None
     port: int | None = Field(default=None, ge=SSH_PORT_MIN, le=SSH_PORT_MAX)
-    transport_type: str | None = None
     tags: list[str] | None = None
     overrides: DeviceOverrides | None = None
     command_sequences: dict[str, list[str]] | None = None
@@ -549,34 +547,6 @@ class NetworkConfig(BaseModel):
                         members.append(device_name)
 
         return members
-
-    def get_transport_type(
-        self, device_name: str, transport_override: str | None = None
-    ) -> str:
-        """
-        Get the transport type for a device.
-
-        Parameters
-        ----------
-        device_name : str
-            Name of the device
-        transport_override : str | None
-            Override transport type from CLI or other source
-
-        Returns
-        -------
-        str
-            Transport type (currently only 'scrapli' is supported)
-        """
-        # CLI override takes highest precedence
-        if transport_override:
-            return transport_override
-
-        if not self.devices or device_name not in self.devices:
-            return self.general.default_transport_type
-
-        device = self.devices[device_name]
-        return device.transport_type or self.general.default_transport_type
 
     def resolve_sequence_commands(
         self, sequence_name: str, device_name: str

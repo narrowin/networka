@@ -300,7 +300,6 @@ class TestBackupCommandIntegration:
             "device": "cisco1",
             "timestamp": "20251016_120000",
             "platform": "Cisco IOS",
-            "transport": "scrapli",
             "text_outputs": ["show_running-config.txt", "show_version.txt"],
             "downloaded_files": ["vlan.dat", "config.text"],
         }

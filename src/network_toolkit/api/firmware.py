@@ -41,7 +41,6 @@ class DeviceUpgradeResult:
     success: bool
     message: str
     platform: str = "unknown"
-    transport: str = "unknown"
     error_details: dict[str, object] | str | None = None
 
 
@@ -152,7 +151,6 @@ def _process_device_upgrade(
 
             logger.warning("Uploading firmware to %s and rebooting...", dev)
 
-            transport_type = options.config.get_transport_type(dev)
             try:
                 platform_name_obj = platform_ops.get_platform_name()
                 platform_name = str(platform_name_obj)
@@ -169,7 +167,6 @@ def _process_device_upgrade(
                     success=True,
                     message="OK Firmware upload initiated; device rebooting",
                     platform=platform_name,
-                    transport=transport_type,
                 )
 
             return DeviceUpgradeResult(
@@ -177,7 +174,6 @@ def _process_device_upgrade(
                 success=False,
                 message="FAIL Firmware upgrade failed to start",
                 platform=platform_name,
-                transport=transport_type,
             )
 
     except NetworkToolkitError as e:

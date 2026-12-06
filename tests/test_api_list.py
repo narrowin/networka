@@ -39,8 +39,6 @@ def mock_config():
 
     config.device_groups = {"group1": group1}
 
-    config.get_transport_type.return_value = "ssh"
-
     return config
 
 

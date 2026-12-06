@@ -113,12 +113,9 @@ def _resolve_targets(
     ctx: CommandContext,
     platform: str | None = None,
     port: int | None = None,
-    transport_type: str | None = None,
 ) -> Target:
     """Resolve comma-separated targets to a list of devices."""
-    resolver = DeviceResolver(
-        config, platform=platform, port=port, transport_type=transport_type
-    )
+    resolver = DeviceResolver(config, platform=platform, port=port)
     devices, unknowns = resolver.resolve_targets(targets)
 
     if unknowns:
@@ -348,14 +345,6 @@ def register(app: typer.Typer) -> None:
                 help="SSH port when using IP addresses (default: 22)",
             ),
         ] = None,
-        transport_type: Annotated[
-            str | None,
-            typer.Option(
-                "--transport",
-                "-t",
-                help="Transport type for connections (currently only scrapli is supported). Defaults to configuration or scrapli.",
-            ),
-        ] = None,
         no_strict_host_key_checking: Annotated[
             bool,
             typer.Option(
@@ -383,17 +372,6 @@ def register(app: typer.Typer) -> None:
             output_mode=OutputMode.DEFAULT, verbose=verbose, config_file=config_file
         )
 
-        # Validate transport type if provided
-        if transport_type is not None:
-            from network_toolkit.transport.factory import get_transport_factory
-
-            try:
-                # This will raise ValueError if transport_type is invalid
-                get_transport_factory(transport_type)
-            except ValueError as e:
-                ctx.print_error(str(e))
-                raise typer.Exit(1) from e
-
         try:
             config = load_config(config_file)
 
@@ -409,9 +387,7 @@ def register(app: typer.Typer) -> None:
                     raise typer.Exit(1)
 
                 ips = extract_ips_from_target(target)
-                config = create_ip_based_config(
-                    ips, device_type, config, port=port, transport_type=transport_type
-                )
+                config = create_ip_based_config(ips, device_type, config, port=port)
                 ctx.print_info(
                     f"Using IP addresses with platform '{device_type}': {', '.join(ips)}"
                 )
@@ -423,7 +399,6 @@ def register(app: typer.Typer) -> None:
                 ctx,
                 platform=device_type,
                 port=port,
-                transport_type=transport_type,
             )
 
             # Check platform capabilities after we have config and targets
