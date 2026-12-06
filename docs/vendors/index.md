@@ -17,4 +17,10 @@ nw firmware vendors
 nw platforms list --capability config_backup
 ```
 
-Note: Each vendor page follows the same structure so it’s easy to read and easy for tools/LLMs to parse: overview, identifiers, supported operations, firmware management, backups, built-in sequences, examples, and configuration tips. When adding a new vendor, mirror this structure for consistency.
+A vendor page covers what its platform status allows:
+
+- MikroTik and Cisco, with platform operations: identifiers, supported operations, firmware management, backups, packaged sequences, examples and tips.
+- Arista and Juniper, with sequences only: packaged sequences, and how to keep a configuration without `nw backup config`.
+- Nokia SR Linux, planned: running commands.
+
+When adding a vendor page, follow the page of a platform with the same status.

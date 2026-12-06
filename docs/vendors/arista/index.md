@@ -2,34 +2,48 @@
 
 Supported identifiers: `arista_eos`
 
-## Highlights
-
-The packaged Scrapli catalog includes `arista_eos`. Inspect the active
-definition and available sequences with `nw platforms info arista_eos`.
-The operations registry has no vendor-specific firmware or backup implementation.
+Networka runs commands and packaged sequences on EOS through the packaged
+Scrapli definition. EOS has no platform operations in Networka, so
+`nw firmware` and `nw backup config` stop with an unsupported-operation error.
+Inspect the active definition and the sequences with
+`nw platforms info arista_eos`.
 
 ## Quickstart
 
-### Run
-
 ```bash
 nw run --platform arista_eos 198.51.100.30 "show version" --interactive-auth
-```
-
-### Validate (expected output, trimmed)
-
-```
-Interactive authentication mode enabled
-Username: admin
-Password: ********
-Executing on 198.51.100.30: show version
-Arista ...
-Command completed successfully
-```
-
-## Examples
-
-```bash
 nw run eos1 "show version"
 ```
-See [user sequence examples](../../examples/user_sequences/README.md) for local overrides.
+
+## Packaged sequences
+
+- `system_info`: `show version`, `show inventory`, `show clock`,
+  `show environment`, `show processes top once`
+- `health_check`: `show processes top once`, `show memory`, `show clock`,
+  `show interfaces status`, `show logging last 10`
+- `interface_status`: `show interfaces status`, `show interfaces counters`,
+  `show interfaces description`, `show interfaces transceiver details`
+- `routing_info`: `show ip route`, `show ip ospf neighbor`,
+  `show ip bgp summary`, `show bfd neighbors`
+- `security_audit`: `show running-config section username`, `show aaa`,
+  `show ip access-lists`, `show logging`
+- `backup_config`: `show running-config`, `show startup-config`,
+  `show version`
+
+```bash
+nw run eos1 health_check
+nw info health_check --vendor arista_eos
+```
+
+Add your own EOS sequences under `sequences/arista_eos/` in your
+configuration directory; see the
+[user sequence examples](../../examples/user_sequences/README.md).
+
+## Backups
+
+To keep the configuration, run the `backup_config` sequence and store its
+output in the results directory:
+
+```bash
+nw run eos1 backup_config --store-results
+```
