@@ -53,6 +53,9 @@ if TYPE_CHECKING:
 TEST_FILE = "test.yaml"
 LAB_FILE = "lab.yaml"
 EVENTS_FILE = "events.jsonl"
+# The layout of the evidence this judge reads, recorded in the test_started event.
+# Raise it when older evidence would be judged differently. A run saved without it is 1.
+EVIDENCE_FORMAT = 1
 SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
@@ -938,7 +941,9 @@ def run_test(
                 interrupted = error
 
     offset = 0
-    session.mark("test_started", test=test.name, lab=the_lab.name)
+    session.mark(
+        "test_started", test=test.name, lab=the_lab.name, format=EVIDENCE_FORMAT
+    )
     with record_errors(), session:
         if log_path is not None:
             if log_path.is_file():
@@ -1362,11 +1367,18 @@ def _read_switch_log(
 def evaluate(folder: str | Path) -> dict[str, Any]:
     """Compute result.json from the files of one evidence folder, without the lab."""
     folder = Path(folder)
-    test = load_test(folder / TEST_FILE, folder / LAB_FILE)
     events = _events(folder / EVENTS_FILE)
     marks: dict[str, dict[str, Any]] = {}
     for event in events:
         marks.setdefault(event["name"], event)
+    recorded = marks.get("test_started", {}).get("format", 1)
+    if recorded != EVIDENCE_FORMAT:
+        msg = (
+            f"{folder / EVENTS_FILE}: the evidence has format {recorded}, and this nw "
+            f"judges format {EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
+        )
+        raise LabTestError(msg)
+    test = load_test(folder / TEST_FILE, folder / LAB_FILE)
     parts: list[Verdict] = []
     reasons: list[str] = []
     result: dict[str, Any] = {
@@ -1545,25 +1557,16 @@ def _traffic(
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         check(False, f"the captures can be decoded ({error})")
         return
-    if not cutoff:
-        # Legacy runs used this wording in result.json, which replay compares exactly.
-        for window in measured["windows"].values():
-            for counts in window["streams"].values():
-                if counts["outage"] is None:
-                    counts["summary"] = (
-                        f"no ping lost at one ping every {traffic.INTERVAL_NS // 1_000_000} ms"
-                    )
-    else:
-        for window in measured["windows"].values():
-            for counts in window["streams"].values():
-                if outage := counts["outage"]:
-                    lost = counts["lost"]
-                    pings = "ping" if lost == 1 else "pings"
-                    counts["summary"] = (
-                        f"{lost} {pings} lost in total at one ping every "
-                        f"{traffic.INTERVAL_NS // 1_000_000} ms, longest measured outage "
-                        f"{_outage_text(outage['lower_s'], outage['upper_s'])}"
-                    )
+    for window in measured["windows"].values():
+        for counts in window["streams"].values():
+            if outage := counts["outage"]:
+                lost = counts["lost"]
+                pings = "ping" if lost == 1 else "pings"
+                counts["summary"] = (
+                    f"{lost} {pings} lost in total at one ping every "
+                    f"{traffic.INTERVAL_NS // 1_000_000} ms, longest measured outage "
+                    f"{_outage_text(outage['lower_s'], outage['upper_s'])}"
+                )
     result["traffic"] = measured
     if not completed:
         measured["complete"] = False
@@ -2467,16 +2470,6 @@ def _report_events(
                         event["epoch_ns"] - zero,
                         "state",
                         f"{state_check['name']} {state_check['verdict']}",
-                    )
-                )
-    if not any(e["name"] == "stream_cutoff" for e in events):
-        for e in events:
-            if e["name"] == "steps_end":
-                rows.append(
-                    (
-                        e["epoch_ns"] - zero,
-                        "coverage",
-                        "This run recorded no stream cutoff; traffic after the steps was not judged.",
                     )
                 )
     if (

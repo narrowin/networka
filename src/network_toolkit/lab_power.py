@@ -22,9 +22,6 @@ from network_toolkit.traffic import NS
 if TYPE_CHECKING:
     from network_toolkit.client import NetworkaClient
 
-# Replies of every monitor command that the evidence keeps per guest.
-GUEST_REPLIES = ("uptime", "status", "stop", "system_reset", "cont")
-
 
 @dataclass(frozen=True)
 class Power:
@@ -582,15 +579,6 @@ def _event(
     return matches[0]
 
 
-def _per_node(event: Mapping[str, Any], node: str) -> Mapping[str, Any]:
-    """An event saved when power took one switch, with its replies keyed by that switch."""
-    return {
-        **event,
-        "nodes": [node],
-        **{key: {node: event[key]} for key in GUEST_REPLIES if key in event},
-    }
-
-
 def proof(
     folder: Path,
     events: Sequence[Mapping[str, Any]],
@@ -615,8 +603,6 @@ def proof(
             _event(events, "power_on_start", target, closing),
             _event(events, "power_on_observed", target, closing),
         ]
-        if "nodes" not in recorded[0]:
-            recorded = [_per_node(e, target) for e in recorded]
         start, stopped, dispatch, powered = recorded
         topology = lab.parse_topology(
             json.loads((folder / lab.TOPOLOGY_DATA).read_text())
