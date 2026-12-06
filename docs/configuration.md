@@ -21,16 +21,33 @@ networka/
 ├── groups/                    # Named groups and tag-based groups
 │   ├── core.yml
 │   └── teams.csv
-└── sequences/                 # Reusable command sequences per vendor or shared
+└── sequences/                 # Sequences for every platform, then one folder per platform
     ├── common.yml
-    └── mikrotik_routeros.yml
+    └── mikrotik_routeros/
+        └── system.yml
 ```
 
-Networka loads all files in these folders. Later files override earlier ones when names collide.
+Networka loads all files in these folders. A YAML file directly under
+`sequences/` holds sequences for every platform. A platform's own sequences go
+in `sequences/<platform>/`, named after the `device_type`, as `nw config init`
+writes them.
+
+Networka stops loading and names the problem when:
+
+- a device name is defined in two devices files; it names the device and both
+  files;
+- `config.yml` has a top-level key other than `general`, `devices`,
+  `device_groups`, `groups`, `inventory`, `vendor_platforms` and
+  `global_command_sequences`;
+- a device, a group or the `general:` section in `config.yml` contains a key
+  Networka does not know, such as a leftover `transport_type` or `username`.
+
+A group name defined in two files is not an error; the file loaded last wins.
+A device without `device_type` uses `linux`.
 
 ## Common concepts (applies to YAML and CSV)
 
-- Device name: unique identifier used on the CLI (e.g., `nw run router1 ...`).
+- Device name: unique identifier used on the CLI (e.g., `nw run router1 ...`). Define each device in one devices file.
 - Host: IP or DNS name to connect to.
 - `device_type` is the logical network OS used for definition and sequence selection, for example `mikrotik_routeros`.
 - `platform` in inventory is an optional hardware architecture such as `arm` for firmware selection.
@@ -43,7 +60,7 @@ For the active definition catalog, run `nw platforms list`.
 
 Networka can import inventory from a Nornir **SimpleInventory** file layout, including Containerlab’s generated `nornir-simple-inventory.yml`.
 
-Configure this in `config/config.yml`:
+Configure this in `config.yml`:
 
 ```yaml
 inventory:
@@ -70,7 +87,7 @@ YAML gives you clarity, comments, nesting, and future-proofing. Prefer it for ev
 ### Minimal device
 
 ```yaml
-# config/devices/router1.yml
+# devices/router1.yml
 devices:
   router1:
     host: 192.0.2.10
@@ -94,7 +111,7 @@ groups:
 ### Sequence example
 
 ```yaml
-# config/sequences/common.yml
+# sequences/common.yml
 sequences:
   router_summary:
     description: Basic RouterOS summary
@@ -125,9 +142,9 @@ rtr-01,192.168.1.254,mikrotik_routeros,Edge Router,arm,RB4011,Closet,router;edge
 
 ### Groups CSV
 
-Required: `name`, `description`
+Required: `name`
 
-Optional: `members` (semicolon-separated), `match_tags` (semicolon-separated)
+Optional: `description`, `members` (semicolon-separated), `match_tags` (semicolon-separated)
 
 ```csv
 name,description,members,match_tags
@@ -140,14 +157,14 @@ edge_devices,Edge routers and firewalls,,edge;firewall
 - Scope: Use YAML for sequences. Device and group inventories also support CSV.
 - Expressiveness: YAML supports comments, nesting, and complex structures; CSV is flat.
 - Multi-valued fields: In YAML, use lists; in CSV, use semicolon-separated values.
-- Merging/overrides: Both support file-level overrides by name; YAML is clearer for intent.
+- Duplicate names: a device name in two files stops loading; a group name in two files takes the file loaded last.
 - Editing: YAML with version control vs. CSV with spreadsheets—choose per team.
 
 Recommendation: Use YAML for long-term, reviewable configuration. Use CSV for quick imports or where spreadsheets are mandated.
 
 ## Mixing formats
 
-Device and group inventories can mix YAML and CSV. Keep each name in one file to make its source clear.
+Device and group inventories can mix YAML and CSV. A device name must appear in only one file, whatever its format.
 
 ## Next steps
 

@@ -12,7 +12,7 @@ The completions provide intelligent suggestions powered by the CLI itself:
 
 - **Commands**: All nw subcommands (info, run, list-\*, etc.)
 - **Device names**: Read from your active configuration
-- **Device groups**: From the `device_groups` section
+- **Device groups**: From the `groups:` key of your group files
 - **Command sequences**: Global, vendor, and device-specific sequences
 - **Sequence groups**: Predefined groups of command sequences
 - **Tags**: Available tags for tag-based operations
@@ -21,22 +21,34 @@ The completions provide intelligent suggestions powered by the CLI itself:
 
 ## Installation
 
-### Automatic Installation (Recommended)
+### With nw config init
 
-Use the provided installation script (supports bash/zsh):
+Create your configuration and install completion in one step:
+
+```bash
+nw config init --install-completions --shell zsh --activate-completions
+```
+
+Use `--shell bash` for bash. `--activate-completions` adds the source line to
+your shell's rc file.
+
+### Automatic Installation from a checkout
+
+From the root of a Networka checkout, use the installation script
+(supports bash/zsh):
 
 ```bash
 # Install system-wide (requires sudo)
-./install_completion.sh --system
+shell_completion/install_completion.sh --system
 
 # Install for current user only
-./install_completion.sh --user
+shell_completion/install_completion.sh --user
 
 # Show manual installation instructions
-./install_completion.sh --manual
+shell_completion/install_completion.sh --manual
 
 # Show help
-./install_completion.sh --help
+shell_completion/install_completion.sh --help
 ```
 
 ### Manual Installation (per shell)
@@ -256,14 +268,5 @@ To improve the completion:
 3. Improve performance for large config files
 4. Add support for additional file types
 5. Enhance error handling
-
-## Related Commands
-
-The completion also works with these command variations:
-
-- `networka` (alternative name)
-- `network-toolkit` (legacy name)
-
----
 
 **Note**: This completion requires bash 4.0+ and is tested on Linux and macOS with bash-completion 2.0+.

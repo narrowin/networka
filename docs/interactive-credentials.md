@@ -15,7 +15,7 @@ The project resolves credentials using the following priority chain (highest fir
 1. Interactive overrides supplied via `--interactive-auth`
 2. Device credentials defined in the modular configuration (`user` / `password` fields or device overrides)
 3. Device-scoped environment variables (`NW_USER_<DEVICE>`, `NW_PASSWORD_<DEVICE>`)
-4. Group-level credentials from the configuration or matching environment variables (`NW_USER_<GROUP>`, `NW_PASSWORD_<GROUP>`)
+4. Group-level credentials from the group's `credentials`, or matching environment variables (`NW_USER_<GROUP>`, `NW_PASSWORD_<GROUP>`) for a group that has a `credentials` key (`credentials: {}` is enough)
 5. Default environment variables (`NW_USER_DEFAULT`, `NW_PASSWORD_DEFAULT`)
 
 >.env files in the config directory are loaded automatically, but exported environment variables always win over values from a file.
@@ -32,7 +32,7 @@ NW_PASSWORD_DEFAULT=changeme
 NW_USER_SW_ACC1=opsuser
 NW_PASSWORD_SW_ACC1=s3cr3t
 
-# Group-level overrides
+# Group-level overrides; the group needs a credentials key
 NW_USER_ACCESS_SWITCHES=opsuser
 NW_PASSWORD_ACCESS_SWITCHES=groupsecret
 ```

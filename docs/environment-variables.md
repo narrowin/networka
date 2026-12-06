@@ -72,12 +72,23 @@ export NW_USER_SW_DIST1=admin
 export NW_PASSWORD_SW_DIST1=distribution_password
 ```
 
-### Group-Level Credentials (New Feature)
+### Group-Level Credentials
 
 You can set credentials for entire device groups using the pattern:
 
 - `NW_USER_GROUPNAME` - Username for all devices in the group
 - `NW_PASSWORD_GROUPNAME` - Password for all devices in the group
+
+Networka reads these variables only for a group that has a `credentials` key
+in its group file. An empty mapping is enough, and `nw sync explorer` writes
+one for each Explorer group:
+
+```yaml
+groups:
+  access_switches:
+    match_tags: [access]
+    credentials: {}
+```
 
 Group names should match those in `groups.yml`:
 
@@ -111,7 +122,7 @@ Networka automatically loads environment variables from `.env` files, making cre
 
 3. Run the tool directly - the `.env` file is loaded automatically:
    ```bash
-   nw run system_info sw-acc1
+   nw run sw-acc1 system_info
    ```
 
 #### .env File Locations
@@ -159,6 +170,17 @@ export NW_PASSWORD_DEFAULT=your_password
 uv run nw run sw-acc1 system_info
 ```
 
+## Other variables
+
+| Variable | Effect |
+|---|---|
+| `NW_CONFIG_DIR` | Configuration directory used when a command gets no `--config`. See [using nw from another repository](other-repositories.md). |
+| `NW_OUTPUT_MODE` | Output mode when no `--output-mode` is given. See [output modes](output-modes.md). |
+| `NW_EXPLORER_USER`, `NW_EXPLORER_PASSWORD` | Explorer login for `nw sync explorer`. See [Explorer inventory](explorer-inventory.md). |
+| `NW_ENABLE_PASSWORD_<DEVICE>`, `NW_ENABLE_PASSWORD_DEFAULT` | Cisco IOS and IOS-XE enable password. See [transport settings](transport.md). |
+| `SCRAPLI_DEFINITIONS_PATH` | Directory of Scrapli connection definitions that replaces the packaged ones. See [platform compatibility](platform-compatibility.md). |
+| `NW_SHOW_PLAINTEXT_PASSWORDS` | When true, `nw info` shows passwords instead of masking them. |
+
 ## Security Best Practices
 
 1. **Never commit `.env` files**: The `.env` file is already in `.gitignore` - keep it that way
@@ -178,7 +200,7 @@ Networka resolves credentials in this priority order:
 1. **Interactive credentials** (Highest) - When `--interactive-auth` is used
 2. **Device configuration** - Explicitly set credentials in device YAML files (supported but discouraged)
 3. **Device-specific environment variables** - `NW_USER_DEVICENAME` and `NW_PASSWORD_DEVICENAME`
-4. **Group-level credentials** - From group configuration or `NW_USER_GROUPNAME` and `NW_PASSWORD_GROUPNAME`
+4. **Group-level credentials** - From the group's `credentials` in its group file, or `NW_USER_GROUPNAME` and `NW_PASSWORD_GROUPNAME` for a group that has a `credentials` key
 5. **Default environment variables** (Lowest) - `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT`
 
 This precedence allows you to:
@@ -212,10 +234,11 @@ Check that:
 
 Check that:
 
-1. The group name in the environment variable matches exactly the group name in `groups.yml`
-2. The device is actually a member of the group (check with `nw list groups`)
-3. Use the correct format: `NW_USER_GROUPNAME` and `NW_PASSWORD_GROUPNAME`
-4. Group credentials have lower priority than device-specific credentials
+1. The group has a `credentials` key in its group file; `credentials: {}` is enough
+2. The group name in the environment variable matches exactly the group name in `groups.yml`
+3. The device is actually a member of the group (check with `nw list groups`)
+4. Use the correct format: `NW_USER_GROUPNAME` and `NW_PASSWORD_GROUPNAME`
+5. Group credentials have lower priority than device-specific credentials
 
 ### Verification
 

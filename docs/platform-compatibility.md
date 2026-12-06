@@ -1,6 +1,6 @@
 # Platform compatibility
 
-Networka uses the native Scrapli 2.0.4 driver. The host table summarizes available wheels and recorded checks.
+Networka uses the native Scrapli 2 driver from the `scrapli==2026.11.12` distribution. The host table summarizes available wheels and recorded checks.
 
 | Host | Compatibility and verification |
 | --- | --- |

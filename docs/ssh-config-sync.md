@@ -20,8 +20,11 @@ This uses sensible defaults:
 Override when needed:
 
 ```bash
-nw sync ssh-config ~/.ssh/config.d/routers -o routers.yml
+nw sync ssh-config ~/.ssh/config.d/routers -o ~/.config/networka/devices/routers.yml
 ```
+
+Networka loads only devices files in the `devices/` folder of its
+configuration directory, so keep `--output` there.
 
 **Expected output (first run):**
 
@@ -35,9 +38,11 @@ Wrote 5 devices to /home/user/.config/networka/devices/ssh-hosts.yml
 ```
 Added 1 hosts: new-server
 Updated 2 hosts: router1, switch1
-No changes (3 hosts unchanged)
 Wrote 6 devices to /home/user/.config/networka/devices/ssh-hosts.yml
 ```
+
+A run that changes nothing prints `No changes (5 hosts unchanged)` instead of
+the Added and Updated lines.
 
 ## Options reference
 
@@ -77,26 +82,29 @@ The sync tracks these fields from SSH config:
 
 All other fields in the YAML inventory are preserved across syncs.
 
-### The _ssh_config_source marker
+### The ssh_config_devices list
 
-Each synced host receives a `_ssh_config_source` marker field containing the SSH config Host name. This marker:
-
-- Identifies hosts that were synced from SSH config (vs manually created)
-- Ensures only SSH-synced hosts are updated or pruned on subsequent runs
-- Allows manual inventory entries to coexist safely with synced entries
-
-Example output:
+The output file is a normal devices file. Beside `devices:` it lists under
+`ssh_config_devices:` the devices the sync manages:
 
 ```yaml
-router1:
-  host: 192.168.1.1
-  device_type: generic
-  user: admin
-  port: 22
-  _ssh_config_source: router1
+# Written by 'nw sync ssh-config'. Each run sets host, user and port of the
+# devices in ssh_config_devices from the SSH config and keeps every other field.
+devices:
+  router1:
+    host: 192.168.1.1
+    device_type: generic
+    user: admin
+    port: 22
+ssh_config_devices:
+- router1
 ```
 
-Hosts without this marker are never modified by subsequent syncs.
+- Only devices in `ssh_config_devices` are updated or pruned on later runs.
+- A device you add to the file by hand, or remove from the list, is never
+  changed by the sync, also when the SSH config has a host of that name.
+- The sync stops without writing when the file has top-level keys other than
+  `devices` and `ssh_config_devices`.
 
 ## Filtering hosts
 
@@ -105,19 +113,19 @@ Use `--include` and `--exclude` to filter which hosts are synced. Both accept fn
 **Include only hosts matching a pattern:**
 
 ```bash
-nw sync ssh-config ~/.ssh/config -o devices.yml --include "router*" --include "switch*"
+nw sync ssh-config ~/.ssh/config --include "router*" --include "switch*"
 ```
 
 **Exclude specific hosts:**
 
 ```bash
-nw sync ssh-config ~/.ssh/config -o devices.yml --exclude "*.local" --exclude "jump-*"
+nw sync ssh-config ~/.ssh/config --exclude "*.local" --exclude "jump-*"
 ```
 
 **Combine include and exclude:**
 
 ```bash
-nw sync ssh-config ~/.ssh/config -o devices.yml --include "prod-*" --exclude "*-test"
+nw sync ssh-config ~/.ssh/config --include "prod-*" --exclude "*-test"
 ```
 
 Include is applied first, then exclude filters the result.
@@ -127,7 +135,7 @@ Include is applied first, then exclude filters the result.
 Preview changes without writing to the inventory file:
 
 ```bash
-nw sync ssh-config ~/.ssh/config -o devices.yml --dry-run
+nw sync ssh-config ~/.ssh/config --dry-run
 ```
 
 Output:
@@ -143,7 +151,7 @@ Output:
 Enable debug logging to see detailed parsing information:
 
 ```bash
-nw sync ssh-config ~/.ssh/config -o devices.yml --verbose
+nw sync ssh-config ~/.ssh/config --verbose
 ```
 
 ## Error handling
@@ -160,7 +168,7 @@ Please flatten your SSH config or specify the included file directly.
 **Solution**: Either flatten your SSH config or point directly at an included file:
 
 ```bash
-nw sync ssh-config ~/.ssh/config.d/routers -o routers.yml
+nw sync ssh-config ~/.ssh/config.d/routers
 ```
 
 ### Invalid YAML in inventory file
@@ -191,14 +199,16 @@ Add device-specific configuration after syncing:
 
 ```yaml
 # devices/ssh-hosts.yml
-router1:
-  host: 192.168.1.1
-  device_type: mikrotik_routeros    # Changed from generic
-  user: admin
-  port: 22
-  tags: [edge, critical]            # Added manually
-  description: Main edge router     # Added manually
-  _ssh_config_source: router1
+devices:
+  router1:
+    host: 192.168.1.1
+    device_type: mikrotik_routeros    # Changed from generic
+    user: admin
+    port: 22
+    tags: [edge, critical]            # Added manually
+    description: Main edge router     # Added manually
+ssh_config_devices:
+- router1
 ```
 
 These manual additions are preserved on subsequent syncs. Only `host`, `user`, and `port` are updated from SSH config.
@@ -211,7 +221,9 @@ SSH-synced inventory can coexist with:
 - Nornir/Containerlab inventory (via `inventory.source: nornir_simple`)
 - CSV imports
 
-Networka merges all sources; later files override earlier ones by device name.
+Networka merges all sources. A device name defined in two devices files stops
+loading and names both files; a name found in two inventory sources needs
+`--inventory-prefer`.
 
 ### Suggested workflow
 
@@ -232,7 +244,7 @@ Networka merges all sources; later files override earlier ones by device name.
 
 ### Updates not detected
 
-The sync only updates hosts with the `_ssh_config_source` marker. Manually created entries are never modified. If a host was manually created with the same name, the sync will skip it.
+The sync only updates devices listed under `ssh_config_devices` in the output file. Devices written by hand are never modified. If a device of the same name was written by hand, the sync skips it.
 
 ### Pruned hosts reappearing
 

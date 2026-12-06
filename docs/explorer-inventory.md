@@ -136,7 +136,8 @@ relative path is read from the config directory.
 ## Limits
 
 - A device in another file under `devices/` with the same name as a synced
-  device replaces it or is replaced by it without a message. Keep names apart.
+  device stops config loading, and the error names the device and both
+  files. Rename or remove one of them.
 - A per-device exception to `platform_map` is not possible.
 - The inventory is as old as the last run. Run the command again after
   changes in Explorer.
