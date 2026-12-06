@@ -567,12 +567,11 @@ def _event(
 
 
 def _rtt(
-    capture: Path,
+    frames: traffic.Frames,
     ident: int,
     windows: Sequence[tuple[int, int]],
 ) -> tuple[list[float], list[int]]:
-    """Median request to reply durations from source capture, in milliseconds."""
-    frames = traffic.decode(capture)
+    """Median request to reply durations from the source frames, in milliseconds."""
     samples: list[list[int]] = [[] for _ in windows]
     for (stream, kind, ping), stamps in frames.items():
         if stream != ident or kind != traffic.REQUEST:
@@ -602,7 +601,7 @@ def _delay_proof(
     fault: Impair,
     events: Sequence[Mapping[str, Any]],
     measured: Mapping[str, Any],
-    pcaps: Mapping[str, Path],
+    frames: Mapping[str, traffic.Frames],
     before: Mapping[str, Any],
     applied: Mapping[str, Any],
     clearing: Mapping[str, Any],
@@ -643,7 +642,7 @@ def _delay_proof(
         default=measured["end_ns"],
     )
     medians, samples = _rtt(
-        pcaps[stream["source"]],
+        frames[stream["source"]],
         stream["ident"],
         [
             (before_start, before["epoch_ns"]),
@@ -684,7 +683,7 @@ def proofs(
     items: list[intent.IntentItem],
     measured: Mapping[str, Any],
     hold_s: float,
-    pcaps: Mapping[str, Path],
+    frames: Mapping[str, traffic.Frames],
 ) -> dict[str, Any]:
     """Rebuild one complete fault and removal proof from command reads and captures."""
     result: dict[str, Any] = {"target": name(fault), "verdict": "error"}
@@ -776,7 +775,7 @@ def proofs(
                 fault,
                 events,
                 measured,
-                pcaps,
+                frames,
                 before,
                 applied,
                 clearing,
@@ -813,9 +812,7 @@ def proofs(
             # installed to clearing.
             sends = sorted(
                 stamps[0]
-                for (ident, kind, _), stamps in traffic.decode(
-                    pcaps[stream["source"]]
-                ).items()
+                for (ident, kind, _), stamps in frames[stream["source"]].items()
                 if ident == stream["ident"]
                 and kind == traffic.REQUEST
                 and start <= stamps[0] < measured["end_ns"]

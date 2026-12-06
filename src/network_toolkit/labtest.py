@@ -1612,8 +1612,20 @@ def _traffic(
         abs(stopped.get("clock_delta_ns", CLOCK_LIMIT_NS)) < CLOCK_LIMIT_NS,
         "the wall clock and the monotonic clock of the lab host agree within 50 ms",
     )
+    # Decode each capture once here; everything below judges these frames.
+    points = test.ends()
+    if test.flood:
+        points |= {
+            point
+            for point in lab_flood.capture_points(test.flood, events)
+            if point in pcaps
+            and traffic.check_capture(pcaps[point], pcaps[point].with_suffix(".log"))[
+                "valid"
+            ]
+        }
     try:
-        measured = traffic.measure(pcaps, _streams_of(test), windows)
+        frames = traffic.decode_points(pcaps, points)
+        measured = traffic.measure_frames(frames, _streams_of(test), windows)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         check(False, f"the captures can be decoded ({error})")
         return
@@ -1672,6 +1684,7 @@ def _traffic(
             test.flood,
             folder,
             events,
+            frames,
             len(test.streams) + 1,
             windows[0].start_ns,
             windows[-1].end_ns,
@@ -1724,7 +1737,7 @@ def _traffic(
             test.items(),
             measured,
             initial.hold_s,
-            pcaps,
+            frames,
         )
         fault_steps[opening] = fault_steps[clearing] = proof
         part(

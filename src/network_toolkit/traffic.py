@@ -24,7 +24,7 @@ import itertools
 import re
 import subprocess
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -173,6 +173,18 @@ def first_reply(frames: Frames, ident: int) -> int | None:
     return min(stamps, default=None)
 
 
+def decode_points(
+    captures: Mapping[str, Path], points: Iterable[str]
+) -> dict[str, Frames]:
+    """Decode the capture of every point once."""
+    wanted = sorted(set(points))
+    missing = [point for point in wanted if point not in captures]
+    if missing:
+        msg = f"No capture for {', '.join(missing)}"
+        raise ValueError(msg)
+    return {point: decode(captures[point]) for point in wanted}
+
+
 def measure(
     captures: Mapping[str, Path],
     streams: Sequence[Stream],
@@ -182,15 +194,7 @@ def measure(
     points = {s.source for s in streams} | {
         s.destination for s in streams if not s.source_only
     }
-    missing = sorted(points - captures.keys())
-    if missing:
-        msg = f"No capture for {', '.join(missing)}"
-        raise ValueError(msg)
-    return measure_frames(
-        {point: decode(captures[point]) for point in sorted(points)},
-        streams,
-        windows,
-    )
+    return measure_frames(decode_points(captures, points), streams, windows)
 
 
 def measure_frames(

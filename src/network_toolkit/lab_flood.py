@@ -239,10 +239,22 @@ def quiet_problems(
     return failures
 
 
+def capture_points(spec: Flood, events: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The capture points that the proof reads, without members it cannot read."""
+    points = {spec.source, spec.receiver}
+    try:
+        [ready] = [e for e in events if e["name"] == "flood_ready"]
+        points.update(str(member) for member in _members(spec, ready["readings"]))
+    except KeyError, IndexError, TypeError, ValueError, lab.LabError:
+        pass  # The proof reports why the members cannot be read.
+    return points
+
+
 def proof(
     spec: Flood,
     folder: Path,
     events: Sequence[Mapping[str, Any]],
+    frames: Mapping[str, traffic.Frames],
     first_ident: int,
     start_ns: int,
     end_ns: int,
@@ -273,7 +285,6 @@ def proof(
                 valid["valid"],
                 f"The flood capture at {point} is incomplete or dropped packets",
             )
-        frames = {point: traffic.decode(capture) for point, capture in captures.items()}
         for name, ident, destination in _flood_streams(spec, first_ident):
             [began] = [
                 e
