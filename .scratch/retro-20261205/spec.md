@@ -88,10 +88,23 @@ Answered 6 December.
   in a script. Done when one page covers installing a pinned Networka, finding
   the inventory and the common commands, and the sibling repositories'
   AGENTS.md point to it. Depends on D3.
+  Done `1d8144e`: `docs/other-repositories.md`. Pointer line committed in
+  mikrotik-mlag-testsuite `0b2d7b8`; in nw-scicore it is uncommitted in
+  `AGENTS.md`, because that `main` is 1 ahead with other uncommitted
+  `AGENTS.md` lines. Not changed, left to each repository: mikrotik-mlag-
+  testsuite pins `vendor/networka-0.5.2+chr.5.tar.gz`, nw-scicore
+  `tests/pyproject.toml` pins `rev = "a97c415…"`; both need the
+  `branch = "main"` source, `uv lock`, a run of their tests and the vendored
+  archive removed; nw-scicore's `Makefile` and
+  `scripts/upgrade-first-management.sh` use a dated `nw` and need review.
 - **B2 Install from `main` with a visible commit.** Every build reports 0.5.2;
   operator-host installs were hand-made venvs checked by tree hash. Done when
   `nw --version` names the commit and one documented command installs from
   `main`. Depends on D3.
+  Done `1d8144e`: `nw --version` adds `(commit <12 hex>)` from the
+  install's `direct_url.json`; checked with `uv tool install` and a
+  `branch = "main"` lab pin, both showed `1d8144e93fae`. Editable and
+  directory installs show the version alone. ADR 0025 records D3.
 - **B3 RouterOS first-login licence prompt** is reported as an authentication
   timeout. Detect the prompt and say so.
 - **B4 Port exclusion** for the port comparison (open in
