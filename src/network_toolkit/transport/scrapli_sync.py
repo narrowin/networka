@@ -30,7 +30,11 @@ from scrapli.exceptions import (
 from scrapli.ffi_types import Cancel
 from scrapli.transport import Options
 
-from network_toolkit.exceptions import DeviceExecutionError, OperationUnconfirmedError
+from network_toolkit.exceptions import (
+    DeviceConnectionError,
+    DeviceExecutionError,
+    OperationUnconfirmedError,
+)
 from network_toolkit.transport.cancellation import current_cancel
 from network_toolkit.transport.interfaces import CommandResult
 from network_toolkit.transport.openssh import (
@@ -47,6 +51,12 @@ logger = logging.getLogger(__name__)
 _ROUTEROS_SUFFIX = "+ct511w4098h"
 _LEGACY_ROUTEROS_SUFFIX = "+cet511w4098h"
 _NS_PER_SECOND = 1_000_000_000
+# A fresh RouterOS asks this before its first CLI prompt, so authentication waits.
+_ROUTEROS_LICENCE_PROMPT = "Do you want to see the software license?"
+_ROUTEROS_LICENCE_MESSAGE = (
+    "The device shows its RouterOS first-login licence prompt. "
+    "Log in once with an interactive SSH client and answer it, then retry."
+)
 # RouterOS reports a rejected command with one of these at the start of the reply.
 _ROUTEROS_ERROR_PREFIXES = (
     "syntax error",
@@ -122,6 +132,18 @@ def _transport_options(params: dict[str, Any]) -> Options:
     raise ValueError(msg)
 
 
+class _OpenScreen:
+    """Keep the end of what the device sends until the session is open."""
+
+    def __init__(self) -> None:
+        self.text = ""
+        self.active = True
+
+    def __call__(self, chunk: str) -> None:
+        if self.active:
+            self.text = (self.text + chunk)[-512:]
+
+
 class ScrapliSyncTransport:
     """Serialize access to each native session, including open and close."""
 
@@ -132,8 +154,10 @@ class ScrapliSyncTransport:
         *,
         routeros: bool = False,
         ssh_resources: ExitStack | None = None,
+        open_screen: _OpenScreen | None = None,
     ) -> None:
         self._driver = driver
+        self._open_screen = open_screen
         self._command_timeout_ns = command_timeout_ns
         self._routeros = routeros
         self._force_close = False
@@ -165,6 +189,7 @@ class ScrapliSyncTransport:
         logging_uid = (
             f"recovery-{get_ident()}" if retry_reporter.get() is not None else None
         )
+        open_screen = _OpenScreen() if routeros else None
         with ExitStack() as resources:
             if isinstance(options, TransportBinOptions) and options.override_open_args:
                 argv = options.override_open_args
@@ -191,6 +216,7 @@ class ScrapliSyncTransport:
                 session_options=SessionOptions(
                     return_char="\r" if routeros else None,
                     operation_timeout_ns=int(open_seconds * _NS_PER_SECOND),
+                    recorder_callback=open_screen,
                 ),
                 logging_uid=logging_uid,
             )
@@ -202,6 +228,7 @@ class ScrapliSyncTransport:
                 int(params.get("timeout_ops", 30) * _NS_PER_SECOND),
                 routeros=routeros,
                 ssh_resources=resources.pop_all(),
+                open_screen=open_screen,
             )
 
     def open(self) -> None:
@@ -213,7 +240,7 @@ class ScrapliSyncTransport:
                 )
                 self._driver.open(**cancel_options)
                 self._force_close = False
-            except Exception:
+            except Exception as exc:
                 if self._driver.ptr is not None:
                     try:
                         self._driver.close(force=True)
@@ -222,8 +249,13 @@ class ScrapliSyncTransport:
                             "Could not close the partially opened session",
                             exc_info=True,
                         )
+                screen = self._open_screen
+                if screen is not None and _ROUTEROS_LICENCE_PROMPT in screen.text:
+                    raise DeviceConnectionError(_ROUTEROS_LICENCE_MESSAGE) from exc
                 raise
             finally:
+                if self._open_screen is not None:
+                    self._open_screen.active = False
                 if self._ssh_resources is not None:
                     self._ssh_resources.close()
 

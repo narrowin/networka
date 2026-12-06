@@ -154,7 +154,8 @@ class DeviceSession:
                 try:
                     transport.open()
                 except Exception as exc:
-                    if attempt == attempts:
+                    # A device state such as a first-login prompt does not clear on retry.
+                    if attempt == attempts or isinstance(exc, DeviceConnectionError):
                         raise
                     reason = self._error_reason(exc)
                     if not report_ssh_retry(reason):
