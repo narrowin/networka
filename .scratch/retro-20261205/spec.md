@@ -115,13 +115,13 @@ Answered 6 December.
   and profile to `nwos-query`, or pin the tool to a branch.
 - **L5 Older words.** Docs and help text still say BIOS and pre-check. Replace
   them with the glossary words, then add each cleaned word to the word check.
-  Done 6 December (`766a508`, `f5b5624`, `76e7fdb`): help, log lines,
-  docstrings, capability labels and docs say RouterBOOT; the
+  Done 6 December (`766a508`, `76e7fdb`; BIOS restored in `84b26c9` on the
+  operator's word, and GLOSSARY.md no longer avoids it). The
   `--precheck-sequence`/`--skip-precheck` help and the vendor pages describe
   the sequence run before the firmware change. The word check now also
   catches pre-check, pre-flight check, post-check, bootloader and upgrade
   state. Kept: the command `nw firmware bios`, the flags and the capability
-  key `bios_upgrade`, so BIOS stays out of the word check; "port check" stays
+  key `bios_upgrade`; "port check" stays
   out because it matches "bridge-port check" in
   `docs/examples/intent/README.md`.
 - **L6 Housekeeping.** Apply D6.
