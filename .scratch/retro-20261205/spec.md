@@ -90,13 +90,41 @@ Answered 6 December.
 - **L2 CLI reference drift check.** A hook or CI step regenerates
   `docs/reference/cli.md` and fails on a difference. Add the same for
   `schemas/*.json` once the other session's schema rework lands.
+  Done 6 December (`76e7fdb`): pre-commit hook `generate-cli-docs` reruns
+  `scripts/generate_cli_docs.py` when a Python file under
+  `src/network_toolkit/`, the script or the reference changes, and fails when
+  the file changes (0.5 s). No CI step, as `main` gets no per-push CI.
+  `schemas/*.json` still open, waiting for the schema rework.
 - **L3 TShark version.** With TShark older than 4.4, `nw test run` reports lost
   traffic instead of an error (`-e @icmp` is rejected). Check the version at
   start and stop with one clear line; name the minimum in `docs/lab-tests.md`.
+  Done 6 December (`a4b3242`): `nw test run` and `nw test replay` first read
+  `tshark --version` and stop with exit 2 and one line, for example `TShark
+  4.2.2 found; nw test needs TShark 4.4 or newer`. Checked with a fake 4.2.2,
+  the host's 5.0.0 and debian-clab's `4.4.19.` string; no lab run.
 - **L4 `nwosctl`.** `~/.local/bin/nwosctl` points to a removed uv tool
   (`narrowin-fastapi-backend`), so the `nwos-query` skill fails. Reinstall it.
+  Done 6 December: the tool was installed from
+  `nwos-build-customers/docker/nwos-controller/fastapi`, whose branch
+  `feat/assistant-skills-cli` renamed the CLI to `nwos-query` in `ab63bfa24`
+  (also `NWOSCTL_*` variables and `~/.config/nwosctl`). The skill and the
+  profile still use `nwosctl`, so it was reinstalled with `uv tool install`
+  from the commit before the rename, `d85b4fa4f`, exported to a temporary
+  directory; `nwosctl --help` and `nwosctl doctor` run (the server at
+  localhost:32782 was not reachable). `uv tool upgrade` cannot rebuild it,
+  as the receipt names the removed temporary directory. Open: move the skill
+  and profile to `nwos-query`, or pin the tool to a branch.
 - **L5 Older words.** Docs and help text still say BIOS and pre-check. Replace
   them with the glossary words, then add each cleaned word to the word check.
+  Done 6 December (`766a508`, `f5b5624`, `76e7fdb`): help, log lines,
+  docstrings, capability labels and docs say RouterBOOT; the
+  `--precheck-sequence`/`--skip-precheck` help and the vendor pages describe
+  the sequence run before the firmware change. The word check now also
+  catches pre-check, pre-flight check, post-check, bootloader and upgrade
+  state. Kept: the command `nw firmware bios`, the flags and the capability
+  key `bios_upgrade`, so BIOS stays out of the word check; "port check" stays
+  out because it matches "bridge-port check" in
+  `docs/examples/intent/README.md`.
 - **L6 Housekeeping.** Apply D6.
 
 ## Bigger items (own spec)
