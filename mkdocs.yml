@@ -146,6 +146,10 @@ plugins:
             inherited_members: false
             filters: ["!^_"]
 
+# With --strict, a link to a missing heading fails the build.
+validation:
+  anchors: warn
+
 markdown_extensions:
   - abbr
   - admonition

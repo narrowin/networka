@@ -34,7 +34,10 @@ uv run --locked pytest
 
 For help changes, regenerate `docs/reference/cli.md` with
 `uv run --locked python scripts/generate_cli_docs.py`. For doc changes, use
-`uv run --locked --extra docs mkdocs build --strict`. See the
+`uv run --locked --extra docs mkdocs build --strict`. A change users can
+see (a command, option, file key, check, step or output) updates its docs
+page in the same commit. Paste output from a real run; never write output
+by hand. See the
 [development guide](../docs/development.md) for the offline CLI and clean
 artifact installation procedures.
 
