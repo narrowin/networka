@@ -1,0 +1,14 @@
+--- qdisc on host1:eth2 before the signal
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 1390375107693534403
+--- SIGHUP to 713503
+--- nw exit status: 0
+Test verdict: pass
+--- qdisc on host1:eth2 after the run
+qdisc noqueue 0: root refcnt 2
+--- leftover capture or ping processes
+none
+--- events from the fault on
+"name": "fault_installed" "name": "step_start" "name": "fault_clearing" "name": "fault_drained" "name": "fault_cleared" "name": "fault_member_checked" "name": "fault_state_checked" "name": "steps_end" "name": "state_checked" "name": "stream_cutoff" "name": "stopped" "name": "log_marker"
+--- result files
+report.md
+result.json

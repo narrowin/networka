@@ -1,0 +1,19 @@
+   Building networka @ file:///Users/md/git/narrowin/networka-lab8-base
+      Built networka @ file:///Users/md/git/narrowin/networka-lab8-base
+Uninstalled 1 package in 1ms
+Installed 1 package in 1ms
+--- qdisc on host1:eth2 before the signal
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 12231761815586098410
+--- sending SIGTERM to 693236
+--- nw exit status: 143
+--- qdisc on host1:eth2 after the run
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 12231761815586098410
+--- leftover capture or ping processes
+693450 tcpdump -U --immediate-mode -i bond0 -w /var/tmp/lab8/base-TERM/cable-delay/captures/host1-bond0.pcap
+693451 tcpdump -U --immediate-mode -i bond0 -w /var/tmp/lab8/base-TERM/cable-delay/captures/host2-bond0.pcap
+693452 tcpdump -U --immediate-mode -i bond0 -w /var/tmp/lab8/base-TERM/cable-delay/captures/host3-bond0.pcap
+--- events after the signal
+{"name": "fault_installing", "epoch_ns": 1796555060564779815, "mono_ns": 864892662643286, "number": 1, "target": "host1:eth2", "fault": {"point": "host1:eth2", "clear": false, "direction": "out", "los
+{"name": "fault_installed", "epoch_ns": 1796555060568606821, "mono_ns": 864892666470458, "number": 1, "target": "host1:eth2", "raw": {"host1:eth2": "qdisc netem 982: root refcnt 15 limit 1000 delay 50
+--- report lines
+grep: /var/tmp/lab8/base-TERM/cable-delay/report.md: No such file or directory

@@ -1,0 +1,23 @@
+--- qdisc on host1:eth2 before the signal
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 16044825143044542207
+--- sending SIGTERM to 691067
+error: the run stopped: SIGTERM received. Cleanup ran; the evidence and report, with any change it could not undo, are in /var/tmp/lab8/TERM/cable-delay.
+--- nw exit status: 143
+--- qdisc on host1:eth2 after the run
+qdisc noqueue 0: root refcnt 2
+--- leftover capture or ping processes
+none
+--- events after the signal
+{"name": "fault_installing", "epoch_ns": 1796555022663937285, "mono_ns": 864854761800672, "number": 1, "target": "host1:eth2", "fault": {"point": "host1:eth2", "clear": false, "direction": "out", "los
+{"name": "fault_installed", "epoch_ns": 1796555022666979873, "mono_ns": 864854764843302, "number": 1, "target": "host1:eth2", "raw": {"host1:eth2": "qdisc netem 982: root refcnt 15 limit 1000 delay 50
+{"name": "fault_drained", "epoch_ns": 1796555024813373561, "mono_ns": 864856911236865, "target": "host1:eth2", "raw": [{"kind": "netem", "handle": "982:", "root": true, "refcnt": 15, "options": {"limi
+{"name": "fault_cleanup", "epoch_ns": 1796555024816884650, "mono_ns": 864856914747996, "target": "host1:eth2"}
+{"name": "stream_cutoff", "epoch_ns": 1796555024816958067, "mono_ns": 864856914821246}
+{"name": "stopped", "epoch_ns": 1796555025319589757, "mono_ns": 864857417452936, "early_exits": [], "restore_errors": [], "clock_delta_ns": -1334}
+{"name": "run_error", "epoch_ns": 1796555025319700132, "mono_ns": 864857417563352, "reason": "SIGTERM received"}
+--- report lines
+5:- The run stopped: SIGTERM received
+9:| Step | Stream | Limit | Total lost pings | Longest measured outage | Verdict |
+44:| 5.952 | recovery | removed the rule for host1:eth2 during cleanup |
+46:| 6.454 | stopped | captures and streams stopped |
+47:| 6.454 | run error | SIGTERM received |

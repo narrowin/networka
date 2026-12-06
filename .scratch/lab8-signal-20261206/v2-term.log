@@ -1,0 +1,14 @@
+--- qdisc on host1:eth2 before the signal
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 957001399033923200
+--- SIGTERM to 711443
+--- nw exit status: 143
+error: the run stopped: SIGTERM received. Cleanup ran; the evidence and report, with any change it could not undo, are in /var/tmp/lab8/v2-term/cable-delay.
+--- qdisc on host1:eth2 after the run
+qdisc noqueue 0: root refcnt 2
+--- leftover capture or ping processes
+none
+--- events from the fault on
+"name": "fault_installed" "name": "fault_drained" "name": "fault_cleanup" "name": "stream_cutoff" "name": "stopped" "name": "run_error" "reason": "SIGTERM received" "name": "log_marker"
+--- result files
+report.md
+result.json

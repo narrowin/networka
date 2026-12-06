@@ -1,0 +1,17 @@
+--- qdisc on host1:eth2 before the signal
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 1909055438698682246
+--- SIGINT to 715755
+--- SIGTERM after 0.1s
+--- nw exit status: 130
+--- qdisc on host1:eth2 after the run
+qdisc noqueue 0: root refcnt 2
+--- leftover capture or ping processes
+none
+--- events from the fault on (seconds after fault_installed)
+  File "<string>", line 5
+    print(" ".join(f"{(e[\"epoch_ns\"] - t0) / 1e9:.2f}:{e[\"name\"]}" + (f"({e[\"reason\"]})" if "reason" in e else "") for e in ev if e["epoch_ns"] >= t0))
+                          ^
+SyntaxError: unexpected character after line continuation character
+--- result files
+report.md
+result.json

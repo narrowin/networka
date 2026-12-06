@@ -1,0 +1,24 @@
+--- qdisc on host1:eth2 before the signal
+qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 8696006736808606210
+--- sending SIGHUP to 692176
+--- sending SIGHUP again
+error: the run stopped: SIGHUP received. Cleanup ran; the evidence and report, with any change it could not undo, are in /var/tmp/lab8/HUPtwice/cable-delay.
+--- nw exit status: 129
+--- qdisc on host1:eth2 after the run
+qdisc noqueue 0: root refcnt 2
+--- leftover capture or ping processes
+none
+--- events after the signal
+{"name": "fault_installing", "epoch_ns": 1796555042590081549, "mono_ns": 864874687945102, "number": 1, "target": "host1:eth2", "fault": {"point": "host1:eth2", "clear": false, "direction": "out", "los
+{"name": "fault_installed", "epoch_ns": 1796555042593674929, "mono_ns": 864874691538816, "number": 1, "target": "host1:eth2", "raw": {"host1:eth2": "qdisc netem 982: root refcnt 15 limit 1000 delay 50
+{"name": "fault_drained", "epoch_ns": 1796555045168973896, "mono_ns": 864877266837200, "target": "host1:eth2", "raw": [{"kind": "netem", "handle": "982:", "root": true, "refcnt": 15, "options": {"limi
+{"name": "fault_cleanup", "epoch_ns": 1796555045172028026, "mono_ns": 864877269891455, "target": "host1:eth2"}
+{"name": "stream_cutoff", "epoch_ns": 1796555045172084985, "mono_ns": 864877269948205}
+{"name": "stopped", "epoch_ns": 1796555045675492551, "mono_ns": 864877773355854, "early_exits": [], "restore_errors": [], "clock_delta_ns": -4126}
+{"name": "run_error", "epoch_ns": 1796555045675718010, "mono_ns": 864877773581272, "reason": "SIGHUP received"}
+--- report lines
+5:- The run stopped: SIGHUP received
+9:| Step | Stream | Limit | Total lost pings | Longest measured outage | Verdict |
+44:| 6.433 | recovery | removed the rule for host1:eth2 during cleanup |
+46:| 6.937 | stopped | captures and streams stopped |
+47:| 6.937 | run error | SIGHUP received |
