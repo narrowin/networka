@@ -107,6 +107,10 @@ def _transport_options(params: dict[str, Any]) -> Options:
     if known_hosts:
         known_hosts = os.path.expanduser(known_hosts)
     if backend == "system":
+        # Without a path Scrapli sends UserKnownHostsFile=/dev/null. With a path,
+        # a changed key there still fails although strict checking is off.
+        if params.get("auth_strict_key") is False:
+            known_hosts = None
         return TransportBinOptions(
             enable_strict_key=strict,
             ssh_config_path=None if ssh_config else os.devnull,

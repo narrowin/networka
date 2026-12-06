@@ -46,8 +46,14 @@ def ssh_command(
     if strict is not None:
         command.extend(["-o", f"StrictHostKeyChecking={'yes' if strict else 'no'}"])
     if strict is False:
+        # OpenSSH 10 rejects every key when the known-hosts files are "none".
         command.extend(
-            ["-o", "UserKnownHostsFile=none", "-o", "GlobalKnownHostsFile=none"]
+            [
+                "-o",
+                f"UserKnownHostsFile={os.devnull}",
+                "-o",
+                f"GlobalKnownHostsFile={os.devnull}",
+            ]
         )
     elif known_hosts:
         path = (

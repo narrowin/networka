@@ -10,6 +10,7 @@ from network_toolkit.config import DeviceConfig, GeneralConfig, NetworkConfig
 from network_toolkit.exceptions import OperationUnconfirmedError
 from network_toolkit.transport.factory import get_transport_factory
 from network_toolkit.transport.interfaces import Transport
+from network_toolkit.transport.openssh import ssh_command
 from network_toolkit.transport.scrapli_sync import (
     ScrapliSyncTransport,
     _transport_options,
@@ -181,6 +182,28 @@ class TestScrapliSyncTransport:
     def test_known_hosts_file_passed_to_system_transport(self) -> None:
         options = _transport_options({"ssh_known_hosts_file": "~/lab/known_hosts"})
         assert options.known_hosts_path == os.path.expanduser("~/lab/known_hosts")
+
+    def test_disabled_strict_checking_ignores_known_hosts_file(self) -> None:
+        options = _transport_options(
+            {"auth_strict_key": False, "ssh_known_hosts_file": "~/lab/known_hosts"}
+        )
+        assert options.enable_strict_key is False
+        assert options.known_hosts_path is None
+
+    def test_disabled_strict_checking_reads_no_known_hosts_file(self) -> None:
+        argv = ssh_command(
+            {
+                "host": "r1",
+                "auth_strict_key": False,
+                "ssh_known_hosts_file": "~/lab/known_hosts",
+            }
+        )
+        assert "StrictHostKeyChecking=no" in argv
+        assert f"UserKnownHostsFile={os.devnull}" in argv
+        assert f"GlobalKnownHostsFile={os.devnull}" in argv
+        assert not any(
+            "lab/known_hosts" in arg or arg.endswith("=none") for arg in argv
+        )
 
     def test_known_hosts_file_unset_keeps_default(self) -> None:
         assert _transport_options({}).known_hosts_path is None
