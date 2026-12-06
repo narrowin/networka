@@ -14,6 +14,9 @@ from network_toolkit.cli import app
 
 runner = CliRunner()
 
+# Read the generated test config, not local files in the checkout's config/.
+pytestmark = pytest.mark.usefixtures("mock_repo_config")
+
 
 class TestPlatformsListCommand:
     """Tests for the 'nw platforms list' command."""
