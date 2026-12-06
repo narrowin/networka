@@ -1098,6 +1098,18 @@ def _load_device_defaults(config_dir: Path) -> dict[str, Any]:
         return {}
 
 
+def _reject_duplicate_device(
+    name: str, device_file: Path, device_sources: dict[str, Path]
+) -> None:
+    """Fail when a device name is already defined in another devices file."""
+    first_file = device_sources.get(name)
+    if first_file is not None and first_file != device_file:
+        msg = f"Device '{name}' is defined in both {first_file} and {device_file}"
+        raise ConfigurationError(
+            msg, details={"device": name, "files": [str(first_file), str(device_file)]}
+        )
+
+
 def _load_devices(
     config_dir: Path,
     device_files: list[Path],
@@ -1118,6 +1130,7 @@ def _load_devices(
         if device_file.suffix.lower() == ".csv":
             file_devices = _load_csv_devices(device_file)
             for _device_name, device_config in file_devices.items():
+                _reject_duplicate_device(_device_name, device_file, device_sources)
                 for key, default_value in device_defaults.items():
                     if getattr(device_config, key, None) is None:
                         setattr(device_config, key, default_value)
@@ -1135,7 +1148,9 @@ def _load_devices(
                     )
                     typed_file_devices: dict[str, dict[str, Any]] = {}
                     for _device_name, device_dict in file_devices_node.items():
-                        sequence_defaults.discard(_device_name)
+                        _reject_duplicate_device(
+                            _device_name, device_file, device_sources
+                        )
                         for key, default_value in device_defaults.items():
                             if key not in device_dict:
                                 device_dict[key] = default_value

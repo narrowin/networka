@@ -160,6 +160,12 @@ Answered 6 December.
 - **B7 Explorer sync names.** A device with the same name in another devices
   file replaces a synced device without a message; no per-device platform
   exception.
+  Done: config loading fails with `Device '<name>' is defined in both <file>
+  and <file>` when two devices files (YAML or CSV) define one name.
+  Out of scope: a per-device platform exception for `nw sync explorer`.
+  Not covered: an inline device in `config.yml` is still replaced by a devices
+  file of the same name, and a name repeated inside one YAML file keeps the
+  last entry.
 - **B8 Files left in consumer repositories:** `tests/.vscode/` and
   `tests/schemas/` appeared in nw-scicore.
   Seen again 6 December: running `nw` in nw-scicore rewrote its tracked
