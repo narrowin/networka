@@ -25,8 +25,8 @@ comparison without a verdict.
 - `sfp-rx-power` and `sfp-tx-power` are saved and not judged. No reading
   pair across a reboot exists yet for real optics.
 - User page: `docs/routeros-upgrade.md`. Research and options:
-  `upgrade-checks-research.md`. Lab records:
-  `.scratch/port-monitor-20261205/apply-lab/run2/`.
+  `upgrade-checks-research.md`. Lab records stay on the operator's machine,
+  not in the repository: `.scratch/port-monitor-20261205/apply-lab/run2/`.
 
 Verified on two CHR switches with a real upgrade from 7.24.7 to 7.25.2:
 FAIL naming `ether3` with one port disabled after the reboot, the same FAIL
@@ -37,8 +37,8 @@ Verified again on 6 December after the join with upstream (optional intent,
 clock wait, live progress, `applied` only with PASS), on `main` 2f2e940 with
 the same lab: PASS with `applied: true`; FAIL naming `ether3` with the last
 reading kept and no `applied`; the same FAIL on a rerun after the deadline;
-PASS with `applied: true` on a new upgrade with the port enabled. Records:
-`.scratch/port-monitor-20261205/apply-lab/run4/`.
+PASS with `applied: true` on a new upgrade with the port enabled. Records,
+on the operator's machine only: `.scratch/port-monitor-20261205/apply-lab/run4/`.
 
 Open:
 
