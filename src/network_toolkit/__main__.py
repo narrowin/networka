@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2025-present narrowin <contact@narrowin.com>
+# SPDX-FileCopyrightText: 2025-present narrowin <info@narrowin.com>
 #
 # SPDX-License-Identifier: Apache-2.0
 """Main entry point for Networka CLI when run as a module."""
