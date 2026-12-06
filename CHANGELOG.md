@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Loading a config no longer writes `schemas/` or `.vscode/settings.json` into the working directory; only `nw schema install` and `nw config init --install-schemas` write editor files.
 - Save firmware apply PASS after all required reboots and checks complete.
 - Report FAIL before ERROR for a firmware apply group, and keep a saved device result after its recovery deadline has passed.
 - Verify the original intent file before asking for reboot approval on a firmware apply resume.

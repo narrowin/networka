@@ -170,6 +170,13 @@ Answered 6 December.
   `tests/schemas/` appeared in nw-scicore.
   Seen again 6 December: running `nw` in nw-scicore rewrote its tracked
   `schemas/*.json`; those three files are still modified there.
+  Done: `load_config` exported JSON schemas and `.vscode/settings.json` into
+  the working directory whenever it looked like a project (`.git`,
+  `pyproject.toml`) and the schemas were a day old; that call is removed.
+  Editor files are written only by `nw schema install` (working directory)
+  and `nw config init --install-schemas` (config directory). nw-scicore's
+  modified `schemas/*.json` and stray `tests/.vscode/`, `tests/schemas/` are
+  not cleaned up here.
 - **B9 Example devices** `router1` and `switch1` in a host's default config.
 - **B10 Late progress line** after a cutoff in `apply` can contradict the ERROR
   already shown; the saved verdict is unaffected.

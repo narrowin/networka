@@ -937,7 +937,6 @@ def load_config(
                 # Load .env using the discovered directory and proceed as modular config
                 load_dotenv_files(env_path)
                 config = load_modular_config(env_path)
-                _auto_export_schemas_if_project()
                 return config
 
         # Prefer a repo-local ./config when running in a project/tests
@@ -945,7 +944,6 @@ def load_config(
         if discovered is not None:
             load_dotenv_files(discovered)
             config = load_modular_config(discovered)
-            _auto_export_schemas_if_project()
             return config
 
     # Load .env files to make environment variables available for credential resolution
@@ -966,7 +964,6 @@ def load_config(
                 # Reload .env with the discovered config directory to ensure correct precedence
                 load_dotenv_files(fallback)
                 config = load_modular_config(fallback)
-                _auto_export_schemas_if_project()
                 return config
             msg = f"Configuration directory not found: {config_path}"
             raise FileNotFoundError(msg)
@@ -978,7 +975,6 @@ def load_config(
         if config_path.suffix.lower() in {".yml", ".yaml"}:
             config_dir = config_path.parent
             config = load_modular_config(config_dir, main_config_path=config_path)
-            _auto_export_schemas_if_project()
             return config
         msg = "Unsupported configuration file; expected a YAML file (*.yml/*.yaml)."
         raise FileNotFoundError(msg)
@@ -990,7 +986,6 @@ def load_config(
         raise FileNotFoundError(msg)
 
     config = load_modular_config(config_path)
-    _auto_export_schemas_if_project()
     return config
 
 
@@ -1033,50 +1028,6 @@ def create_minimal_config() -> NetworkConfig:
         vendor_sequences=None,
         global_command_sequences=None,
     )
-
-
-def _auto_export_schemas_if_project() -> None:
-    """
-    Automatically export schemas if we're in a project directory.
-
-    Only exports if:
-    1. We're working with a local config (not global system config)
-    2. Schemas don't already exist or are outdated
-    3. Working directory appears to be a project (has .git, pyproject.toml, etc.)
-    """
-    import time
-    from pathlib import Path
-
-    # Check if this looks like a project directory
-    project_indicators = [
-        Path(".git"),
-        Path("pyproject.toml"),
-        Path("package.json"),
-        Path("Cargo.toml"),
-        Path("go.mod"),
-    ]
-
-    if not any(indicator.exists() for indicator in project_indicators):
-        logger.debug("Not in a project directory, skipping schema export")
-        return
-
-    schema_dir = Path("schemas")
-    schema_file = schema_dir / "network-config.schema.json"
-
-    # Check if schemas need updating (don't export every time)
-    if schema_file.exists():
-        # Check if schema is less than 1 day old
-        schema_age = time.time() - schema_file.stat().st_mtime
-        if schema_age < 86400:  # 24 hours
-            logger.debug("Schemas are up to date, skipping export")
-            return
-
-    try:
-        export_schemas_to_workspace()
-        logger.debug("Auto-exported JSON schemas for editor validation")
-    except Exception as e:
-        # Don't fail config loading if schema export fails
-        logger.debug(f"Failed to auto-export schemas: {e}")
 
 
 def _load_device_defaults(config_dir: Path) -> dict[str, Any]:
