@@ -169,7 +169,7 @@ Answered 6 December.
 - **B7 Explorer sync names.** A device with the same name in another devices
   file replaces a synced device without a message; no per-device platform
   exception.
-  Done: config loading fails with `Device '<name>' is defined in both <file>
+  Done `4c95c9e`: config loading fails with `Device '<name>' is defined in both <file>
   and <file>` when two devices files (YAML or CSV) define one name.
   Out of scope: a per-device platform exception for `nw sync explorer`.
   Not covered: an inline device in `config.yml` is still replaced by a devices
@@ -179,7 +179,7 @@ Answered 6 December.
   `tests/schemas/` appeared in nw-scicore.
   Seen again 6 December: running `nw` in nw-scicore rewrote its tracked
   `schemas/*.json`; those three files are still modified there.
-  Done: `load_config` exported JSON schemas and `.vscode/settings.json` into
+  Done `be63bea`: `load_config` exported JSON schemas and `.vscode/settings.json` into
   the working directory whenever it looked like a project (`.git`,
   `pyproject.toml`) and the schemas were a day old; that call is removed.
   Editor files are written only by `nw schema install` (working directory)
@@ -187,7 +187,7 @@ Answered 6 December.
   modified `schemas/*.json` and stray `tests/.vscode/`, `tests/schemas/` are
   not cleaned up here.
 - **B9 Example devices** `router1` and `switch1` in a host's default config.
-  Done: `nw config init` writes `devices/devices.yml` with `devices: {}`
+  Done `cb52f7a`: `nw config init` writes `devices/devices.yml` with `devices: {}`
   and a link to the configuration docs; examples stay in the docs. The
   example groups `office` and `critical` are still written.
 - **B10 Late progress line** after a cutoff in `apply` can contradict the ERROR
