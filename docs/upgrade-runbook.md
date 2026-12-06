@@ -5,7 +5,8 @@ Collect every RouterOS switch in a lab or customer upgrade group with one
 the whole group before and after your upgrade, then compare both saved bundles
 with one `nw diff` invocation.
 
-Perform the customer upgrade using your approved procedure between collections.
+Perform the customer upgrade using your approved procedure between collections,
+for example with [`nw firmware stage` and `apply`](routeros-upgrade.md).
 For containerlab verification, deploy the required RouterOS version directly
 and exercise collection and comparison with a controlled configuration change.
 
@@ -144,8 +145,8 @@ saved results. Review the differences before accepting the upgrade.
 | Uptime, last-link-up times and counters | Can reset or change across the reboot and collection interval. |
 | CPU load, free memory and free storage | Can change; investigate unexpectedly constrained resources. |
 | Interface running/disabled state, MTU and VRF assignment | Expect preservation unless planned. Investigate an in-service interface that becomes down or disabled. |
-| Ethernet `status`, `rate`, `full-duplex` and `auto-negotiation` | Expect preservation. Investigate a port that returns at another speed or without a link. |
-| `sfp-module-present`, `sfp-rx-loss`, `sfp-tx-fault`, and the module type, part number and serial | Expect preservation. Investigate a module that is no longer detected or reports a fault. |
+| Ethernet `status`, `rate`, `full-duplex` and `auto-negotiation` | Expect preservation. `nw firmware apply` already judges `status`, `rate` and `full-duplex` in its port comparison; review `auto-negotiation` here. |
+| `sfp-module-present`, `sfp-rx-loss`, `sfp-tx-fault`, and the module type, part number and serial | Expect preservation. `nw firmware apply` already judges `sfp-module-present`, the part number and the serial; review the fault fields and the module type here. |
 | `sfp-rx-power` and `sfp-tx-power` | Small changes are normal: two readings minutes apart differed by up to 68 (0.068 dB). Investigate a large change together with the link state. |
 | MAC addresses | Review changes explicitly; physical-interface MAC addresses should remain the same. |
 | VRFs and routing-table definitions | Expect preservation unless planned; investigate missing or unexpectedly changed entries. |

@@ -45,17 +45,22 @@ Sequence completed successfully
 ### Troubleshooting
 
 - Use `--interactive-auth` for ad-hoc credentials
-- Verify `device_type: cisco_iosxe` for named devices (use `cisco_iosxr` for IOS-XR, `cisco_nxos` for NX-OS)
+- Verify the `device_type` of named devices: `cisco_ios` for classic IOS, `cisco_iosxe` for IOS-XE, `cisco_nxos` for NX-OS
 - Increase timeouts if devices are slow
 
 ## Platform identifiers
 
-- device_type: `cisco_iosxe` (for IOS-XE and classic IOS devices)
-- device_type: `cisco_iosxr` (for IOS-XR devices)
-- device_type: `cisco_nxos` (for NX-OS devices)
-- Platform names: Cisco IOS, Cisco IOS-XE, Cisco IOS-XR, Cisco NX-OS
+| device_type | Platform | Status in Networka |
+|---|---|---|
+| `cisco_ios` | Cisco IOS (classic) | Implemented: firmware, backup and two packaged sequences |
+| `cisco_iosxe` | Cisco IOS-XE | Implemented: firmware, backup and packaged sequences |
+| `cisco_nxos` | Cisco NX-OS | Packaged sequences only; no firmware operations |
+| `cisco_iosxr` | Cisco IOS-XR | Planned |
 
-**Important**: Scrapli does not have a `cisco_ios` platform. Use `cisco_iosxe` for both IOS and IOS-XE devices.
+`cisco_ios` connects through Scrapli's IOS-XE definition, because Scrapli has
+no separate IOS definition. Its firmware operations and sequences are its own:
+set `cisco_ios` for classic IOS so that firmware uses the `boot system`
+workflow below.
 
 ## Supported operations
 
@@ -86,6 +91,12 @@ CLI shortcuts:
 - Upgrade: `nw firmware upgrade <device|group> <path/to/image.bin>`
 - Downgrade: `nw firmware downgrade <device|group> <path/to/older.bin>` (or `install rollback` for IOS-XE when available)
 
+Both report success once the device accepts the reload. Networka does not
+check that the device came back with the new image; run
+`nw run <device> "show version"` after the reload. RouterOS and Cumulus Linux
+have upgrade commands that check the device afterwards; see
+[which firmware command fits which task](../../routeros-upgrade.md#choose-the-firmware-command).
+
 Before firmware actions, Networka runs the `pre_maintenance` sequence by default. Override with `--precheck-sequence` or skip via `--skip-precheck`.
 
 ## Backups
@@ -102,9 +113,10 @@ nw platforms info cisco_iosxe
 nw info system_info --vendor cisco_iosxe
 ```
 
-The logical type `cisco_ios` uses the same native connection definition as
-IOS-XE. Sequence lookup still uses `cisco_ios`. Add IOS sequences to its own
-logical platform in configuration if needed.
+`cisco_ios` ships `backup_config` and `pre_maintenance`; check them with
+`nw platforms info cisco_ios`. The other packaged sequences, such as
+`interface_status`, ship for `cisco_iosxe` only. Add your own IOS sequences
+under `sequences/cisco_ios/` in your configuration directory.
 
 ## Examples
 

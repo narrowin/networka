@@ -56,27 +56,29 @@ Sequence completed successfully
 
 ## Supported operations
 
-- Firmware upgrade: yes (`nw firmware upgrade`) — file extension: `.npk`
+- Group upgrade with checks after the reboot: yes (`nw firmware stage`, then `nw firmware apply`) — see [RouterOS upgrade](../../routeros-upgrade.md)
+- Firmware upgrade of one package file: yes (`nw firmware upgrade`) — file extension: `.npk`
 - Firmware downgrade: yes (`nw firmware downgrade`) — file extension: `.npk`
-- BIOS/RouterBOARD upgrade: yes (`nw firmware bios`)
+- RouterBOOT upgrade: yes (`nw firmware bios`)
 - Configuration backup: yes (`nw backup config`)
 - A named RouterOS CHR switch can be rebooted as a [containerlab test step](../../lab-tests.md#files-that-define-a-test).
 
 ## Firmware management
 
-Workflow used by Networka (RouterOS operations):
+Upgrade a group with `nw firmware stage` and `nw firmware apply`. They verify
+the packages against their SHA-256, reboot the group at one instant, upgrade
+RouterBOOT, and check each device's release, packages and port state after
+each reboot. [RouterOS upgrade](../../routeros-upgrade.md) describes them and
+[which command fits which task](../../routeros-upgrade.md#choose-the-firmware-command).
 
-- Upload `.npk` package using SFTP.
-- Optional verification of packages with `/system/package/print`.
-- Reboot with interactive confirmation to apply the package.
+`stage` refuses a release that is not newer than the installed one. For a
+downgrade, or for RouterBOOT alone, use the older commands. They report
+success once the device accepts the reboot and do not check the device
+afterwards:
 
-CLI shortcuts:
-
-- Upgrade: `nw firmware upgrade <device|group> <path/to/firmware.npk>`
+- Upgrade: `nw firmware upgrade <device|group> <path/to/firmware.npk>` uploads the package over SFTP and reboots.
 - Downgrade: `nw firmware downgrade <device|group> <path/to/older.npk>`
-- RouterBOARD (BIOS): `nw firmware bios <device|group>` — schedules `/system/routerboard/upgrade` then reboots.
-
-To upgrade a whole group to one release with verified packages, a coordinated reboot and checks after it, see [RouterOS upgrade](../../routeros-upgrade.md).
+- RouterBOOT: `nw firmware bios <device|group>` runs `/system/routerboard/upgrade`, then reboots.
 
 Before firmware actions, Networka runs the `pre_maintenance` sequence by default. Override with `--precheck-sequence` or skip via `--skip-precheck`.
 

@@ -5,6 +5,25 @@ device of an inventory group to one exact release. Networka uploads and
 verifies the packages, reboots the group at a common instant, and checks that
 each device returned with the planned release and the same port state.
 
+## Choose the firmware command
+
+Only `nw firmware stage` with `apply` and `nw cumulus-upgrade` check a device
+after its reboot. The other firmware commands report success once the device
+accepts the reboot, without checking that it came back with the new release.
+
+| Task | Command | Checks the device after the reboot |
+|---|---|---|
+| Upgrade RouterOS on a group to one newer release | `nw firmware stage`, then `nw firmware apply` (this page) | Yes: release, packages, port comparison, RouterBOOT and an optional intent file; writes an upgrade record |
+| Install one RouterOS package file without a plan | `nw firmware upgrade <device-or-group> <file.npk>` | No |
+| Downgrade RouterOS | `nw firmware downgrade <device-or-group> <file.npk>` | No |
+| Upgrade RouterBOOT without a RouterOS upgrade | `nw firmware bios <device-or-group>` | No |
+| Upgrade Cisco IOS or IOS-XE | `nw firmware upgrade`, `nw firmware downgrade` ([Cisco](vendors/cisco/index.md#firmware-management)) | No |
+| Upgrade Cumulus Linux | `nw cumulus-upgrade` ([Cumulus Linux upgrade](cumulus-upgrade.md)) | Yes, with `verify` after the console install |
+
+`stage` refuses a release that is not newer than the installed one, so it
+cannot downgrade. After `downgrade` or `bios`, read the running release
+yourself, for example with `nw run <device> "/system/resource/print"`.
+
 ## Prerequisites
 
 - A named inventory group that contains only the RouterOS devices to upgrade.
@@ -47,6 +66,18 @@ Continue only when the output ends with `PASS  upgrade.json`. If staging does
 not pass, fix the cause and stage again with a new record path; files already
 on a device that match the plan are kept.
 
+Staging refuses a device when:
+
+- the plan's release is not newer than the installed release;
+- the plan omits a package the device has installed;
+- the device already has pending package changes.
+
+With an intent file, check it against the inventory before `apply`:
+
+```bash
+uv run --locked nw intent check recovery.yml --config devices.yml
+```
+
 ## Apply the upgrade
 
 ```bash
@@ -67,6 +98,7 @@ needs a new staging record.
 | `--recovery-deadline` | Seconds from the reboot until every device must pass | The measured boot time of your slowest model, plus the time its ports need |
 | `--intent` | Recovery intent file, optional | Checks for every member |
 | `--exclude-port` | A port the port comparison does not judge, as `DEVICE:PORT`; repeatable | Ports whose state may change during the window, such as a powered device that restarts with the switch |
+| `--yes` | Approve the reboot of exactly the recorded group without a prompt | Unattended runs whose group was reviewed beforehand |
 
 `apply` shows the exact group for approval and then:
 
