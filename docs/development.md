@@ -177,9 +177,19 @@ quality checks and dry run for the intended version.
 ./scripts/release.sh --version 1.0.0 --dry-run
 ```
 
-Pre-release verification records the commit checked. A real release updates
-version and changelog metadata, commits those changes, and pushes the branch
-and tag. GitHub Actions checks the release artifacts on Python 3.15 on
+`pre-release-check.sh` needs go-task (`task`) and no uncommitted changes to
+tracked files. On `main`, the local branch must equal `origin/main`. It runs
+`task lint`, `task format:check`, `task typecheck` and `task test:ci`, then
+writes the checked commit to `.pre-release-passed`.
+
+`release.sh` needs the same clean tree, the release branch checked out
+(`main`, or the one named with `--branch`), a `.pre-release-passed` for the
+current commit, a version such as `1.2.3` or `1.2.3rc1` without an existing
+`v` tag, and a `## [Unreleased]` section in `CHANGELOG.md`. The dry run
+checks all of these too. `--force` skips the branch and marker checks. A real
+release updates the version in `src/network_toolkit/__about__.py`,
+`CHANGELOG.md`, `CITATION.cff` and `uv.lock`, commits them, and pushes the
+branch and the `v` tag in one atomic push. GitHub Actions checks the release artifacts on Python 3.15 on
 Ubuntu and macOS and routes stable and prerelease
 publication to their respective indexes. For previous release evidence, see
 [Networka release qualification](development/networka-release-qualification.md).

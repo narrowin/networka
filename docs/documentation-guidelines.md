@@ -30,9 +30,17 @@ We design every page around one goal: help a new user succeed quickly. If a step
 
 ## Verification
 
-- Every command is tested via VS Code Test feature
-- Outputs are captured and trimmed to essentials
-- Links are checked by CI
+- Run every documented command before publishing it, and paste its real
+  output, trimmed to essentials. Never write output by hand.
+- The docs workflow (`.github/workflows/docs.yml`) regenerates
+  `docs/reference/cli.md` and the platform pages and runs
+  `mkdocs build --strict`. That fails on a link to a missing page, but it
+  only logs a missing anchor and does not check external links.
+- Pre-commit fails when `docs/reference/cli.md` differs from the help text
+  and when a page uses an avoided word from `GLOSSARY.md`.
+- Check external links locally with `task docs:test`, which builds the
+  docs, serves them and runs lychee in Docker through
+  `task docs:check-links`.
 
 ## Templates
 

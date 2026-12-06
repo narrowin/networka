@@ -50,7 +50,7 @@ The device checks cover the package upgrade and rollback, SSH command execution,
 
 The existing suite passed on Python 3.11–3.15 with 1,134 tests passed and 31 skipped per version in isolated source checkouts.
 
-The artifacts are in `dist/rebirth` in the local checkout. [Scrapli 2 installation](https://carlmontanari.github.io/scrapli/installation/) · [RouterOS 7.25 changelog](https://mikrotik.com/download/changelogs?channelFilter=stable&versionFilter=7.25) · [Cisco IOL in Containerlab](https://containerlab.dev/manual/kinds/cisco_iol/)
+[Scrapli 2 installation](https://carlmontanari.github.io/scrapli/installation/) · [RouterOS 7.25 changelog](https://mikrotik.com/download/changelogs?channelFilter=stable&versionFilter=7.25) · [Cisco IOL in Containerlab](https://containerlab.dev/manual/kinds/cisco_iol/)
 
 ## Published 0.2.0 and hosted checks
 
