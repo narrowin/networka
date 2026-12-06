@@ -61,7 +61,7 @@ Sequence completed successfully
 
 - Firmware upgrade: yes (`nw firmware upgrade`) — IOS ext: `.bin`, `.tar`; IOS-XE ext: `.bin`, `.pkg`
 - Firmware downgrade: yes (`nw firmware downgrade`) — same as upgrade workflow
-- BIOS upgrade: not applicable for IOS/IOS-XE (`nw firmware bios` not supported)
+- RouterBOOT upgrade: not applicable for IOS/IOS-XE (`nw firmware bios` not supported)
 - Configuration backup: yes (`nw backup config`)
 
 ## Firmware management
@@ -86,7 +86,7 @@ CLI shortcuts:
 - Upgrade: `nw firmware upgrade <device|group> <path/to/image.bin>`
 - Downgrade: `nw firmware downgrade <device|group> <path/to/older.bin>` (or `install rollback` for IOS-XE when available)
 
-Pre-checks: by default Networka runs the `pre_maintenance` sequence before firmware actions. Override with `--precheck-sequence` or skip via `--skip-precheck`.
+Before firmware actions, Networka runs the `pre_maintenance` sequence by default. Override with `--precheck-sequence` or skip via `--skip-precheck`.
 
 ## Backups
 

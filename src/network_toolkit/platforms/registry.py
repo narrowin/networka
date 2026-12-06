@@ -40,7 +40,7 @@ class PlatformCapabilities(BaseModel):
     Attributes:
         firmware_upgrade: Supports firmware upgrade operations
         firmware_downgrade: Supports firmware downgrade operations
-        bios_upgrade: Supports BIOS/bootloader upgrade operations
+        bios_upgrade: Supports RouterBOOT upgrade operations
         config_backup: Supports configuration backup
         comprehensive_backup: Supports comprehensive system backup
     """

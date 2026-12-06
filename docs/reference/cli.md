@@ -524,7 +524,7 @@ $ nw firmware [OPTIONS] COMMAND [ARGS]...
 
 * `upgrade`: Upgrade firmware on network devices.
 * `downgrade`: Downgrade firmware on network devices.
-* `bios`: Upgrade BIOS on network devices.
+* `bios`: Upgrade RouterBOOT on MikroTik devices.
 * `vendors`: Show which vendors support firmware...
 * `stage`: Upload and verify the approved RouterOS...
 * `apply`: Apply staged RouterOS, then RouterBOOT...
@@ -548,8 +548,8 @@ $ nw firmware upgrade [OPTIONS] {target_name} {firmware_file}
 
 **Options**:
 
-* `--precheck-sequence <str>`: Pre-check sequence name  [default: pre_maintenance]
-* `--skip-precheck`: Skip pre-check sequence
+* `--precheck-sequence <str>`: Sequence to run before the firmware change  [default: pre_maintenance]
+* `--skip-precheck`: Skip the sequence run before the firmware change
 * `-c, --config <path>`: Configuration file path  [default: /Users/md/Library/Application Support/networka]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
@@ -573,17 +573,17 @@ $ nw firmware downgrade [OPTIONS] {target_name} {firmware_file}
 
 **Options**:
 
-* `--precheck-sequence <str>`: Pre-check sequence name  [default: pre_maintenance]
-* `--skip-precheck`: Skip pre-check sequence
+* `--precheck-sequence <str>`: Sequence to run before the firmware change  [default: pre_maintenance]
+* `--skip-precheck`: Skip the sequence run before the firmware change
 * `-c, --config <path>`: Configuration file path  [default: /Users/md/Library/Application Support/networka]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
 ### `nw firmware bios`
 
-Upgrade BIOS on network devices.
+Upgrade RouterBOOT on MikroTik devices.
 
-Upgrades device BIOS/RouterBOOT using platform-specific implementations.
+Schedules the RouterBOOT upgrade, which the device applies when it reboots.
 
 **Usage**:
 
@@ -597,8 +597,8 @@ $ nw firmware bios [OPTIONS] {target_name}
 
 **Options**:
 
-* `--precheck-sequence <str>`: Pre-check sequence name  [default: pre_maintenance]
-* `--skip-precheck`: Skip pre-check sequence
+* `--precheck-sequence <str>`: Sequence to run before the firmware change  [default: pre_maintenance]
+* `--skip-precheck`: Skip the sequence run before the firmware change
 * `-c, --config <path>`: Configuration file path  [default: /Users/md/Library/Application Support/networka]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.

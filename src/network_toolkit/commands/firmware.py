@@ -37,10 +37,16 @@ def upgrade(
     target_name: Annotated[str, typer.Argument(help="Device or group name")],
     firmware_file: Annotated[Path, typer.Argument(help="Path to firmware file")],
     precheck_sequence: Annotated[
-        str, typer.Option("--precheck-sequence", help="Pre-check sequence name")
+        str,
+        typer.Option(
+            "--precheck-sequence", help="Sequence to run before the firmware change"
+        ),
     ] = "pre_maintenance",
     skip_precheck: Annotated[
-        bool, typer.Option("--skip-precheck", help="Skip pre-check sequence")
+        bool,
+        typer.Option(
+            "--skip-precheck", help="Skip the sequence run before the firmware change"
+        ),
     ] = False,
     config_file: Annotated[
         Path, typer.Option("--config", "-c", help="Configuration file path")
@@ -165,10 +171,16 @@ def downgrade(
     target_name: Annotated[str, typer.Argument(help="Device or group name")],
     firmware_file: Annotated[Path, typer.Argument(help="Path to firmware file")],
     precheck_sequence: Annotated[
-        str, typer.Option("--precheck-sequence", help="Pre-check sequence name")
+        str,
+        typer.Option(
+            "--precheck-sequence", help="Sequence to run before the firmware change"
+        ),
     ] = "pre_maintenance",
     skip_precheck: Annotated[
-        bool, typer.Option("--skip-precheck", help="Skip pre-check sequence")
+        bool,
+        typer.Option(
+            "--skip-precheck", help="Skip the sequence run before the firmware change"
+        ),
     ] = False,
     config_file: Annotated[
         Path, typer.Option("--config", "-c", help="Configuration file path")
@@ -261,7 +273,7 @@ def downgrade(
                     if precheck_sequence and not skip_precheck:
                         ctx.output_manager.print_text(
                             style_manager.format_message(
-                                f"Running precheck sequence '{precheck_sequence}' on {dev}...",
+                                f"Running sequence '{precheck_sequence}' on {dev} before the firmware change...",
                                 StyleName.INFO,
                             )
                         )
@@ -376,10 +388,16 @@ def downgrade(
 def bios(
     target_name: Annotated[str, typer.Argument(help="Device or group name")],
     precheck_sequence: Annotated[
-        str, typer.Option("--precheck-sequence", help="Pre-check sequence name")
+        str,
+        typer.Option(
+            "--precheck-sequence", help="Sequence to run before the firmware change"
+        ),
     ] = "pre_maintenance",
     skip_precheck: Annotated[
-        bool, typer.Option("--skip-precheck", help="Skip pre-check sequence")
+        bool,
+        typer.Option(
+            "--skip-precheck", help="Skip the sequence run before the firmware change"
+        ),
     ] = False,
     config_file: Annotated[
         Path, typer.Option("--config", "-c", help="Configuration file path")
@@ -388,9 +406,9 @@ def bios(
         bool, typer.Option("--verbose", "-v", help="Enable verbose output")
     ] = False,
 ) -> None:
-    """Upgrade BIOS on network devices.
+    """Upgrade RouterBOOT on MikroTik devices.
 
-    Upgrades device BIOS/RouterBOOT using platform-specific implementations.
+    Schedules the RouterBOOT upgrade, which the device applies when it reboots.
     """
     setup_logging("DEBUG" if verbose else "WARNING")
     ctx = CommandContext(config_file=config_file, verbose=verbose, output_mode=None)
@@ -427,7 +445,7 @@ def bios(
                 device_config = devices[dev]
                 device_type = device_config.device_type
 
-                # Check if platform supports BIOS upgrade
+                # Check if platform supports RouterBOOT upgrade
                 is_supported, error_msg = check_operation_support(
                     device_type, "bios_upgrade"
                 )
@@ -439,14 +457,14 @@ def bios(
                     )
                     return False
 
-                # Connect to device and perform BIOS upgrade
+                # Connect to device and perform RouterBOOT upgrade
                 with device_session(dev, config) as session:
                     platform_ops = get_platform_operations(session)
 
                     if precheck_sequence and not skip_precheck:
                         ctx.output_manager.print_text(
                             style_manager.format_message(
-                                f"Running precheck sequence '{precheck_sequence}' on {dev}...",
+                                f"Running sequence '{precheck_sequence}' on {dev} before the firmware change...",
                                 StyleName.INFO,
                             )
                         )
@@ -458,17 +476,17 @@ def bios(
 
                     ctx.output_manager.print_text(
                         style_manager.format_message(
-                            f"Upgrading BIOS on {dev} and rebooting...",
+                            f"Upgrading RouterBOOT on {dev} and rebooting...",
                             StyleName.WARNING,
                         )
                     )
 
-                    # Use platform-specific BIOS upgrade
+                    # Use platform-specific RouterBOOT upgrade
                     ok = platform_ops.bios_upgrade()
                     if ok:
                         ctx.output_manager.print_text(
                             style_manager.format_message(
-                                f"OK BIOS upgrade initiated; device rebooting: {dev}",
+                                f"OK RouterBOOT upgrade initiated; device rebooting: {dev}",
                                 StyleName.SUCCESS,
                             )
                         )
@@ -476,7 +494,7 @@ def bios(
 
                     ctx.output_manager.print_text(
                         style_manager.format_message(
-                            f"FAIL BIOS upgrade failed to start on {dev}",
+                            f"FAIL RouterBOOT upgrade failed to start on {dev}",
                             StyleName.ERROR,
                         )
                     )
@@ -522,7 +540,7 @@ def bios(
 
         ctx.output_manager.print_text(
             style_manager.format_message(
-                f"Starting BIOS upgrade for group '{target_name}' ({len(members)} devices)",
+                f"Starting RouterBOOT upgrade for group '{target_name}' ({len(members)} devices)",
                 StyleName.INFO,
             )
         )

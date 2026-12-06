@@ -143,7 +143,7 @@ def _process_device_upgrade(
 
             if options.precheck_sequence and not options.skip_precheck:
                 logger.info(
-                    "Running precheck sequence '%s' on %s...",
+                    "Running sequence '%s' on %s before the firmware change...",
                     options.precheck_sequence,
                     dev,
                 )

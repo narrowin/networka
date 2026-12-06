@@ -31,7 +31,7 @@ The Python library supports the core automation features of Networka. Some manag
 | **Config Backup** | `nw backup config` | `client.backup()` |
 | **Config Diff** | `nw diff` | `client.diff()` |
 | **Firmware Upgrade** | `nw firmware upgrade` | *Not yet supported* |
-| **RouterOS Upgrade** | `nw firmware bios` | *Not yet supported* |
+| **RouterBOOT Upgrade** | `nw firmware bios` | *Not yet supported* |
 | **Interactive SSH** | `nw cli` | *Not supported (interactive)* |
 | **Config Management** | `nw config ...` | *Not supported* |
 | **Inventory List** | `nw list` | *Access via `client.devices`* |
