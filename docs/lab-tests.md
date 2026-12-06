@@ -22,7 +22,7 @@ Check test files before a run with `nw test check`, which needs no lab, no root 
 nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml
 ```
 
-Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` 4.4 or newer and permission to read the evidence and write the report. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
+Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` 4.4 or newer and permission to read the evidence. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
 ## Files that define a test
 
@@ -101,7 +101,7 @@ A send pause longer than 450 ms leaves too much of the 500 ms reply deadline uno
 | --- | --- |
 | `0` | `pass`. The evidence verifies the applicable state, traffic, action and log checks. |
 | `1` | `fail`. A check found an actual violation, such as an excessive outage or a broken log rule. |
-| `2` | `error`. A run ended early, the starting state check did not pass, evidence could not decide a check, the input or lab was unusable, or replay found a result mismatch. |
+| `2` | `error`. A run ended early, the starting state check did not pass, evidence could not decide a check, the input or lab was unusable, or replay did not reproduce the saved result or report. |
 
 A failed check takes precedence over a check that gives `error` in a completed run and when combining verdicts across files. A recorded run error makes that run `error`. Networka saves `error` and re-raises an interrupt received during evidence collection. On Linux the interrupted command can exit `130` for SIGINT, while replay exits `2`.
 
@@ -159,4 +159,4 @@ The cell shows the number of `pass` tests out of all tests and the number of `er
 | `result.json` | Machine-readable verdict, checks, measured outages, limits and matching log lines. |
 | `report.md` | Verdict, traffic limits and measured outages, action evidence, matching switch log lines, and the chronology of state checks, actions and replies. |
 
-Replay uses the saved YAML and replies, regenerates `report.md`, and compares the freshly judged result byte for byte with the saved `result.json`. It leaves `result.json` and the raw evidence unchanged. A matching result keeps the saved verdict and its exit code. A difference exits 2 even if the verdict word is the same. The `test_started` event in `events.jsonl` records the evidence format; replay of another format stops with exit 2 and names both formats. A run saved without the field has format 1.
+Replay uses the saved YAML and replies and compares the freshly judged `result.json` and `report.md` byte for byte with the saved files. It writes nothing to the folder. A match keeps the saved verdict and its exit code. A difference in either file exits 2 and names the file, even if the verdict word is the same. The `test_started` event in `events.jsonl` records the evidence format; replay of another format stops with exit 2 and names both formats. A run saved without the field has format 1.

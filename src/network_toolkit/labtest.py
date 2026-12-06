@@ -2513,18 +2513,26 @@ def result_bytes(result: Mapping[str, Any]) -> bytes:
     return (json.dumps(result, indent=2) + "\n").encode("utf-8")
 
 
-def replay(folder: str | Path) -> tuple[dict[str, Any], bool]:
-    """Rebuild result.json and report.md from the original evidence.
+def replay(folder: str | Path) -> tuple[dict[str, Any], list[str]]:
+    """Judge the saved evidence again without writing to the folder.
 
-    Also say if the result equals the saved result.json.
+    Also name the saved files, result.json and report.md, that the new
+    judgement does not reproduce byte for byte.
     """
     folder = Path(folder)
     _require_tshark()
     computed = evaluate(folder)
-    try:
-        saved = (folder / RESULT_FILE).read_bytes()
-    except OSError as error:
-        msg = f"{folder / RESULT_FILE}: cannot read the saved result: {error}"
-        raise LabTestError(msg) from None
-    (folder / REPORT_FILE).write_text(report(folder, computed), encoding="utf-8")
-    return computed, result_bytes(computed) == saved
+    fresh = {
+        RESULT_FILE: result_bytes(computed),
+        REPORT_FILE: report(folder, computed).encode("utf-8"),
+    }
+    differs = []
+    for name, content in fresh.items():
+        try:
+            saved = (folder / name).read_bytes()
+        except OSError as error:
+            msg = f"{folder / name}: cannot read the saved file: {error}"
+            raise LabTestError(msg) from None
+        if content != saved:
+            differs.append(name)
+    return computed, differs

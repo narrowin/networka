@@ -352,7 +352,7 @@ Initialize a Networka configuration in OS-appropriate location.
 Creates a complete starter configuration with:
 - .env file with credential templates
 - config.yml with core settings
-- devices/ with MikroTik and Cisco examples
+- devices/ with an empty device inventory
 - groups/ with tag-based and explicit groups
 - sequences/ with global and vendor-specific sequences
 - JSON schemas for YAML editor validation (optional)
@@ -1088,7 +1088,7 @@ $ nw test [OPTIONS] COMMAND [ARGS]...
 
 * `run`: Run each test in the lab, save its...
 * `check`: Check test files and their lab file...
-* `replay`: Rebuild the report and compare the result...
+* `replay`: Judge saved lab evidence again and compare...
 * `summary`: Write the results table and worst-outage...
 
 ### `nw test run`
@@ -1143,10 +1143,11 @@ $ nw test check [OPTIONS] {files}...
 
 ### `nw test replay`
 
-Rebuild the report and compare the result bytes from saved lab evidence.
+Judge saved lab evidence again and compare the result and report bytes.
 
-Exit status: 0 pass, 1 fail, 2 error (not verified, unusable evidence,
-or a result that differs from the saved result.json).
+Writes nothing. Exit status: 0 pass, 1 fail, 2 error (not verified,
+unusable evidence, or a result.json or report.md that the replay
+does not reproduce).
 
 **Usage**:
 

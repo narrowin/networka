@@ -209,22 +209,21 @@ def register(app: typer.Typer) -> None:
             Path, typer.Argument(help="Evidence folder written by 'nw test run'")
         ],
     ) -> None:
-        """Rebuild the report and compare the result bytes from saved lab evidence.
+        """Judge saved lab evidence again and compare the result and report bytes.
 
-        Exit status: 0 pass, 1 fail, 2 error (not verified, unusable evidence,
-        or a result that differs from the saved result.json).
+        Writes nothing. Exit status: 0 pass, 1 fail, 2 error (not verified,
+        unusable evidence, or a result.json or report.md that the replay
+        does not reproduce).
         """
         try:
             ctx = CommandContext()
-            result, same = labtest.replay(directory)
+            result, differs = labtest.replay(directory)
             _print_result(ctx, result)
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
-        if not same:
-            typer.echo(
-                f"error: the replayed result differs from {directory / labtest.RESULT_FILE}",
-                err=True,
-            )
+        for name in differs:
+            typer.echo(f"error: the replay differs from {directory / name}", err=True)
+        if differs:
             raise typer.Exit(2)
         raise typer.Exit(EXIT_CODES[result["verdict"]])
 

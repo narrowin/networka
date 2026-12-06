@@ -17,10 +17,7 @@ RUN = Path(__file__).parent / "fixtures" / "lab-runs" / "cable-delay"
 def test_replay_gives_the_saved_result_and_report(tmp_path: Path) -> None:
     folder = shutil.copytree(RUN, tmp_path / "cable-delay")
 
-    result, same = labtest.replay(folder)
+    result, differs = labtest.replay(folder)
 
-    assert same
+    assert differs == []
     assert result["verdict"] == "pass"
-    assert (folder / labtest.REPORT_FILE).read_bytes() == (
-        RUN / labtest.REPORT_FILE
-    ).read_bytes()
