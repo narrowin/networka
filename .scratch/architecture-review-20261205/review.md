@@ -156,7 +156,8 @@ One consistency defect is not a removal: `pyproject.toml`, `LICENSE`, README and
 - TST-13 is done in `a86379d` (`lab_validation.py` needs `--target` or `--tag`). DEV-5 is done in `b054f2e` (Linux shown as experimental, with state checks).
 - License headers: Apache-2.0 everywhere (`51639bb`, `14c2f63`, and `9923786` from another session). The copyright holder is still a placeholder.
 - DEV-10 and question 4 are done in `73f56ae` (operator, 2026-12-06): Networka connects through Scrapli only; `--transport`, `transport_type`, `general.default_transport_type`, the factory and the transport result fields are gone. `ScrapliSyncTransport` keeps its name.
-- Next by ICE: LAB-10 (quiet window verdict), LAB-8 (SIGTERM cleanup, needs a free lab), DEV-2 (`send_prompted` and reboot-aware close), LAB-2.
+- Compatibility cleanup is done in `ec5d325` (operator, 2026-12-06: no compatibility for old flags): config models forbid unknown keys, the hidden `nw run --raw` and the test-only upload wrapper are gone, group resolution reads `DeviceGroup` only, and `nw config init` writes its vendor sequences where they load. LAB-10 is done in `5274895`: the judge sets the quiet window verdict, `error` when unclean.
+- Next by ICE: LAB-8 (SIGTERM cleanup, needs a free lab), DEV-2 (`send_prompted` and reboot-aware close), LAB-2.
 - Step 6 is open and waits for the operator's answers to questions 7 and 8.
 
 ## Recommended order
