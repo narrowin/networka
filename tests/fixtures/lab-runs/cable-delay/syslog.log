@@ -1,0 +1,4 @@
+2026-11-27T20:46:31.476135+00:00 switch1 script,info networka cable-delay start
+2026-11-27T20:46:31.807733+00:00 switch2 script,info networka cable-delay start
+2026-11-27T20:46:48.464674+00:00 switch1 script,info networka cable-delay end
+2026-11-27T20:46:48.512163+00:00 switch2 script,info networka cable-delay end

@@ -1,0 +1,22 @@
+{"name": "test_started", "epoch_ns": 1795812391141249819, "mono_ns": 356588487229638, "test": "cable-delay", "lab": "small-mlag"}
+{"name": "log_marker", "epoch_ns": 1795812391814063727, "mono_ns": 356589160044254, "which": "start", "text": "networka cable-delay start", "switches": ["switch1", "switch2"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1795812393451139893, "mono_ns": 356590797120087, "when": "before", "verdict": "pass"}
+{"name": "capture_started", "epoch_ns": 1795812393505876396, "mono_ns": 356590851857006, "point": "host1:bond0", "pcap": "captures/host1-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1795812393506088771, "mono_ns": 356590852068549, "point": "host2:bond0", "pcap": "captures/host2-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1795812393506351063, "mono_ns": 356590852330882, "point": "host3:bond0", "pcap": "captures/host3-bond0.pcap"}
+{"name": "stream_started", "epoch_ns": 1795812393561637985, "mono_ns": 356590907618304, "stream": "host1-to-host2", "ident": 1, "source": "host1:bond0", "destination": "host2:bond0", "address": "10.0.10.2", "log": "streams/host1-to-host2.log"}
+{"name": "stream_started", "epoch_ns": 1795812393563682698, "mono_ns": 356590909662767, "stream": "host2-to-host3", "ident": 2, "source": "host2:bond0", "destination": "host3:bond0", "address": "10.0.10.3", "log": "streams/host2-to-host3.log"}
+{"name": "quiet_checked", "epoch_ns": 1795812397367735936, "mono_ns": 356594713716422, "start_ns": 1795812393564634000, "problems": []}
+{"name": "step_start", "epoch_ns": 1795812397368018895, "mono_ns": 356594713998714, "step": "Delay on host1 cable"}
+{"name": "fault_installing", "epoch_ns": 1795812397369979316, "mono_ns": 356594715959302, "number": 1, "target": "host1:eth2", "fault": {"point": "host1:eth2", "clear": false, "direction": "out", "loss_percent": 0.0, "delay_ms": 50, "jitter_ms": 0, "delay_stream": "host1-to-host2"}, "points": ["host1:eth2"], "peer": "switch2:eth2", "addresses": ["", ""], "qdisc_before": {"host1:eth2": "qdisc noqueue 0: root refcnt 2 \n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"}, "bond": null}
+{"name": "fault_installed", "epoch_ns": 1795812397372869448, "mono_ns": 356594718849351, "number": 1, "target": "host1:eth2", "raw": {"host1:eth2": "qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 13349840434265411608\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"}}
+{"name": "step_start", "epoch_ns": 1795812402375326784, "mono_ns": 356599721307895, "step": "Cable delay cleared"}
+{"name": "fault_clearing", "epoch_ns": 1795812402375667910, "mono_ns": 356599721647812, "number": 2, "target": "host1:eth2"}
+{"name": "fault_drained", "epoch_ns": 1795812402381011797, "mono_ns": 356599726991908, "target": "host1:eth2", "raw": [{"kind": "netem", "handle": "982:", "root": true, "refcnt": 15, "options": {"limit": 1000, "seed": 13349840434265411608, "ecn": false, "gap": 0}, "bytes": 5506, "packets": 56, "drops": 0, "overlimits": 0, "requeues": 0, "backlog": 0, "qlen": 0}]}
+{"name": "fault_cleared", "epoch_ns": 1795812402383425886, "mono_ns": 356599729405788, "number": 2, "target": "host1:eth2", "opening": 1, "counters": {"host1:eth2": "qdisc netem 982: root refcnt 15 limit 1000 delay 50ms seed 13349840434265411608\n Sent 5506 bytes 56 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"}, "bond": null, "raw": {"host1:eth2": "qdisc noqueue 0: root refcnt 2 \n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"}}
+{"name": "fault_state_checked", "epoch_ns": 1795812403350850526, "mono_ns": 356600696831012, "switch": "host1:eth2", "number": 2, "try_number": 1, "verdict": "pass"}
+{"name": "steps_end", "epoch_ns": 1795812406352315177, "mono_ns": 356603698295830}
+{"name": "state_checked", "epoch_ns": 1795812407933356378, "mono_ns": 356605279336739, "when": "after", "verdict": "pass"}
+{"name": "stream_cutoff", "epoch_ns": 1795812407933527379, "mono_ns": 356605279507281}
+{"name": "stopped", "epoch_ns": 1795812408437985518, "mono_ns": 356605783965254, "early_exits": [], "restore_errors": [], "clock_delta_ns": -541}
+{"name": "log_marker", "epoch_ns": 1795812408515438991, "mono_ns": 356605861419477, "which": "end", "text": "networka cable-delay end", "switches": ["switch1", "switch2"], "errors": {}}

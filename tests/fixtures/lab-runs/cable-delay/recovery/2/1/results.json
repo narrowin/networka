@@ -1,0 +1,137 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "mlag",
+      "expected": {
+        "connected": true
+      },
+      "observed": {
+        "connected": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "mlag",
+      "expected": {
+        "connected": true
+      },
+      "observed": {
+        "connected": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "stp_mode",
+      "expected": "none",
+      "observed": "none",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "stp_mode",
+      "expected": "none",
+      "observed": "none",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host1",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host1",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host2",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host2",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host3",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host3",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}
