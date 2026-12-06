@@ -54,12 +54,11 @@ Answered 6 December.
   in one line. Where: `src/network_toolkit/config.py` and the CLI error output.
   Done 6 December. Cause: `DeviceGroup.description` was required, and the
   loader passed Pydantic's error text, which echoes `input_value`, to the CLI.
-  A group now loads without `description`. The config models and
-  `ExplorerSettings` hide input values in validation errors, and the loader
-  raises `ConfigurationError` with one line, for example `Invalid
-  configuration in <dir>: devices.r1.port: Input should be less than or equal
-  to 65535`. Checked with a throwaway config holding device and group
-  passwords (`nw list devices`, also with `--verbose`): no password printed.
+  A group now loads without `description`, and the config models and
+  `ExplorerSettings` hide input values in validation errors; the error still
+  names the field (`a10e9f7`, one-line formatter dropped in `0681fb5`).
+  Checked with a throwaway config holding device and group passwords
+  (`nw list devices`, also with `--verbose`): no password printed.
 - **M2 Lab run of the merged `nw firmware apply`.** The port comparison and the
   upstream changes were joined on 5 December and have not run on a device.
   Done when, on the two-switch CHR lab, a disabled port gives FAIL naming the
