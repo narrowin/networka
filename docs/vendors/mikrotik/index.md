@@ -72,13 +72,21 @@ each reboot. [RouterOS upgrade](../../routeros-upgrade.md) describes them and
 [which command fits which task](../../routeros-upgrade.md#choose-the-firmware-command).
 
 `stage` refuses a release that is not newer than the installed one. For a
-downgrade, or for RouterBOOT alone, use the older commands. They report
-success once the device accepts the reboot and do not check the device
-afterwards:
+downgrade, or for RouterBOOT alone, use the older commands:
 
 - Upgrade: `nw firmware upgrade <device|group> <path/to/firmware.npk>` uploads the package over SFTP and reboots.
 - Downgrade: `nw firmware downgrade <device|group> <path/to/older.npk>`
-- RouterBOOT: `nw firmware bios <device|group>` runs `/system/routerboard/upgrade`, then reboots.
+- RouterBOOT: `nw firmware bios <device|group>` runs `/system/routerboard/upgrade`, reboots, and after the fresh boot requires RouterBOARD `current-firmware` to equal `upgrade-firmware`.
+
+Before the reboot, `upgrade` and `downgrade` read the package name and version
+RouterOS reports for the uploaded file (`/file/print detail`), not the file
+name, and stop when RouterOS does not read it as a package for the device's
+architecture. Each command reports success only when the device accepts SSH on
+a fresh boot, judged by its uptime, and runs the uploaded version. Reconnect
+attempts start for up to 600 seconds after the restart command; otherwise, or
+when the device runs another version, it fails with the reason. Devices are
+handled one after another. Unlike `apply`, these commands compare no port
+state and keep no record.
 
 Before firmware actions, Networka runs the `pre_maintenance` sequence by default. Override with `--precheck-sequence` or skip via `--skip-precheck`.
 

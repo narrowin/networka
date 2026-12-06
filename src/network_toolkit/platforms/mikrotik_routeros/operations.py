@@ -6,10 +6,22 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from network_toolkit.api.routeros_upgrade import (
+    BOOT_MARGIN,
+    FILE,
+    NS,
+    UPTIME,
+    fields,
+    ros_json,
+)
 from network_toolkit.common.filename_utils import normalize_command_output_filename
-from network_toolkit.exceptions import DeviceConnectionError, DeviceExecutionError
+from network_toolkit.common.interactive_confirmation import ConfirmationPattern
+from network_toolkit.exceptions import (
+    DeviceConnectionError,
+    DeviceExecutionError,
+    NetworkToolkitError,
+)
 from network_toolkit.platforms.base import BackupResult, PlatformOperations
 from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
     MIKROTIK_PACKAGE_DOWNGRADE,
@@ -18,14 +30,143 @@ from network_toolkit.platforms.mikrotik_routeros.confirmation_patterns import (
 )
 from network_toolkit.platforms.registry import get_platform_info
 
-if TYPE_CHECKING:
-    pass
-
 logger = logging.getLogger(__name__)
+
+# Seconds a device has after the reboot command to accept SSH on a fresh boot.
+RECOVERY_TIMEOUT = 600.0
+# Seconds between SSH attempts while the device restarts.
+RECOVERY_INTERVAL = 5.0
 
 
 class MikroTikRouterOSOperations(PlatformOperations):
     """MikroTik RouterOS specific operations implementation."""
+
+    def _check_package_file(self, local_firmware_path: Path) -> None:
+        supported_extensions = self.get_supported_file_extensions()
+        if local_firmware_path.suffix.lower() not in supported_extensions:
+            expected_exts = ", ".join(supported_extensions)
+            msg = f"Invalid firmware file for RouterOS. Expected {expected_exts}, got {local_firmware_path.suffix}"
+            raise ValueError(msg)
+        if not local_firmware_path.exists():
+            msg = f"Firmware file not found: {local_firmware_path}"
+            raise FileNotFoundError(msg)
+        if not local_firmware_path.is_file():
+            msg = f"Path is not a file: {local_firmware_path}"
+            raise FileNotFoundError(msg)
+
+    def _upload_package(
+        self,
+        local_firmware_path: Path,
+        remote_filename: str | None,
+        verify_upload: bool,
+        verify_checksum: bool,
+    ) -> tuple[str, str]:
+        """Upload the NPK and return the package name and version RouterOS reads from it.
+
+        The version comes from RouterOS's own reading of the uploaded file, not
+        from the file name: a renamed file still reports what it installs, and
+        a file RouterOS does not recognize stops the operation before the reboot.
+        """
+        remote_name = remote_filename or local_firmware_path.name
+        if not FILE.fullmatch(remote_name):
+            msg = f"Unsafe NPK filename: {remote_name}"
+            raise ValueError(msg)
+        logger.info("Uploading %s to %s", remote_name, self.session.device_name)
+        if not self.session.upload_file(
+            local_path=local_firmware_path,
+            remote_filename=remote_filename,
+            verify_upload=verify_upload,
+            verify_checksum=verify_checksum,
+        ):
+            msg = f"Firmware file upload failed to {self.session.device_name}"
+            raise DeviceExecutionError(
+                msg, details={"reason": "Upload verification failed"}
+            )
+        row = ros_json(
+            self.session, f'/file/print detail as-value where name="{remote_name}"'
+        )
+        if isinstance(row, list):
+            row = row[0] if len(row) == 1 else None
+        name = row.get("package-name") if isinstance(row, dict) else None
+        version = row.get("package-version") if isinstance(row, dict) else None
+        if not name or not version:
+            msg = (
+                f"RouterOS on {self.session.device_name} does not read {remote_name} "
+                "as a package; the device was not rebooted"
+            )
+            raise DeviceExecutionError(msg, details={"file": row})
+        logger.info("RouterOS reads %s as %s %s", remote_name, name, version)
+        return str(name), str(version)
+
+    def _send_reboot(
+        self, command: str, pattern: ConfirmationPattern, timeout: float
+    ) -> str:
+        """Send a prompted restart command and return its error text, if any.
+
+        The device can drop SSH before the reply arrives, so an error here does
+        not decide the outcome; the fresh-boot check does.
+        """
+        try:
+            self.session.reboot(
+                command=command,
+                pattern=pattern,
+                timeout=timeout,
+                description=command,
+            )
+        except DeviceExecutionError as exc:
+            logger.info(
+                "%s on %s ended with: %s", command, self.session.device_name, exc
+            )
+            return str(exc)
+        return ""
+
+    def _wait_for_fresh_boot(self, sent: float, timeout: float, note: str) -> None:
+        """Reconnect once the device runs a boot that started after `sent`."""
+        session = self.session
+        deadline = sent + timeout
+        last = "no SSH session yet"
+        while time.time() < deadline:
+            try:
+                session.connect()
+                uptime = int(session.execute_command(UPTIME).strip()) / NS
+                if uptime <= time.time() - sent + BOOT_MARGIN:
+                    return
+                last = "the device still runs the boot from before the reboot"
+            except (NetworkToolkitError, OSError, ValueError) as exc:
+                last = str(exc)
+            session.disconnect()
+            time.sleep(max(0.0, min(RECOVERY_INTERVAL, deadline - time.time())))
+        msg = (
+            f"{session.device_name} did not return on a fresh boot within "
+            f"{timeout:.0f} s: {last}"
+        )
+        if note:
+            msg = f"{msg}; the restart command reported: {note}"
+        raise DeviceExecutionError(msg)
+
+    def _confirm_package(
+        self, package: tuple[str, str], sent: float, timeout: float, note: str
+    ) -> bool:
+        """Wait for the fresh boot and confirm the package runs at the uploaded version."""
+        name, wanted = package
+        self._wait_for_fresh_boot(sent, timeout, note)
+        # The NPK names the main package `system`; the running list calls it `routeros`.
+        installed = "routeros" if name == "system" else name
+        row = ros_json(
+            self.session, f'/system/package/print as-value where name="{installed}"'
+        )
+        if isinstance(row, list):
+            row = row[0] if len(row) == 1 else None
+        running = str(row.get("version") or "") if isinstance(row, dict) else ""
+        running = running.split()[0] if running.split() else "no version"
+        if running != wanted:
+            msg = (
+                f"{self.session.device_name} runs {installed} {running} after the "
+                f"reboot, not the uploaded {wanted}"
+            )
+            raise DeviceExecutionError(msg)
+        logger.info("%s runs %s %s", self.session.device_name, installed, running)
+        return True
 
     def firmware_upgrade(
         self,
@@ -35,178 +176,44 @@ class MikroTikRouterOSOperations(PlatformOperations):
         verify_checksum: bool = True,
         pre_reboot_delay: float = 3.0,
         confirmation_timeout: float = 10.0,
+        recovery_timeout: float = RECOVERY_TIMEOUT,
     ) -> bool:
-        """Upload RouterOS firmware package and reboot device to apply it.
+        """Upload a RouterOS package, reboot, and confirm the device runs it.
 
-        This is the existing implementation extracted from DeviceSession.upload_firmware_and_reboot
+        Returns True only after the device accepted SSH on a fresh boot within
+        `recovery_timeout` seconds and runs the uploaded package version.
         """
         if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
-
-        # Get supported extensions from registry
-        supported_extensions = self.get_supported_file_extensions()
-
-        # Validate firmware file extension
-        if local_firmware_path.suffix.lower() not in supported_extensions:
-            expected_exts = ", ".join(supported_extensions)
-            msg = f"Invalid firmware file for RouterOS. Expected {expected_exts}, got {local_firmware_path.suffix}"
-            raise ValueError(msg)
-
-        # Validate local firmware file
-        if not local_firmware_path.exists():
-            msg = f"Firmware file not found: {local_firmware_path}"
-            raise FileNotFoundError(msg)
-
-        if not local_firmware_path.is_file():
-            msg = f"Path is not a file: {local_firmware_path}"
-            raise FileNotFoundError(msg)
-
-        # Determine remote filename
-        remote_name = remote_filename or local_firmware_path.name
-
-        logger.warning(
-            f"🚨 NUCLEAR FIRMWARE DEPLOYMENT INITIATED on {self.session.device_name}!"
-        )
-        logger.warning(f"   Firmware file: {local_firmware_path}")
-        logger.warning(f"   Remote name: {remote_name}")
-        logger.warning("   This will REBOOT the device!")
+        self._check_package_file(local_firmware_path)
 
         try:
-            # Step 1: Upload the firmware file
-            logger.info(f"Step 1/3: Uploading firmware file {local_firmware_path.name}")
-            upload_success = self.session.upload_file(
-                local_path=local_firmware_path,
-                remote_filename=remote_filename,
-                verify_upload=verify_upload,
-                verify_checksum=verify_checksum,
+            package = self._upload_package(
+                local_firmware_path, remote_filename, verify_upload, verify_checksum
             )
-
-            if not upload_success:
-                msg = f"Firmware file upload failed to {self.session.device_name}"
-                raise DeviceExecutionError(
-                    msg,
-                    details={"reason": "Upload verification failed"},
-                )
-
-            logger.info("OK Firmware file uploaded successfully")
-
-            # Step 2: Optional verification of packages
-            logger.info("Step 2/3: Verifying firmware packages (optional)")
-            try:
-                package_result = self.session.execute_command("/system/package/print")
-                logger.debug(f"Current packages: {package_result}")
-            except DeviceExecutionError as e:
-                logger.warning(f"Could not verify packages (non-critical): {e}")
-
-            # Step 3: Nuclear reboot (firmware applied during boot)
             logger.warning(
-                f"Step 3/3: Rebooting in {pre_reboot_delay}s to apply firmware..."
+                "Rebooting %s in %ss to install %s %s",
+                self.session.device_name,
+                pre_reboot_delay,
+                *package,
             )
-            logger.warning("🚨 DEVICE WILL LOSE CONNECTION AND REBOOT! 🚨")
-
-            # Give operator a moment to panic and Ctrl+C if needed
             time.sleep(pre_reboot_delay)
-
-            # Send the reboot command and handle the confirmation prompt
-            logger.info("Sending reboot command...")
-
-            try:
-                logger.info("Executing reboot command with automatic confirmation...")
-                try:
-                    logger.debug("Sending reboot command: /system/reboot")
-                    # Use the standardized confirmation pattern for reboot
-                    response = self.session.reboot(
-                        command="/system/reboot",
-                        pattern=MIKROTIK_REBOOT,
-                        timeout=confirmation_timeout,
-                        description="firmware upgrade reboot",
-                    )
-
-                    logger.info(
-                        f"Interactive reboot command completed. Response: {response!r}"
-                    )
-
-                    logger.warning("🚨 NUCLEAR REBOOT EXECUTED! Device is rebooting...")
-                    logger.warning("🔄 Firmware will be applied during boot process...")
-                    logger.warning(
-                        "⏰ Boot process may take 2-5 minutes with firmware update"
-                    )
-                    logger.info("OK Firmware deployment command executed successfully")
-
-                    return True
-
-                except Exception as e:
-                    # The device might disconnect immediately after confirmation, which is expected
-                    error_str = str(e).lower()
-                    if any(
-                        phrase in error_str
-                        for phrase in [
-                            "connection",
-                            "disconnect",
-                            "timeout",
-                            "closed",
-                            "eof",
-                        ]
-                    ):
-                        logger.info(
-                            f"Device disconnected during reboot (expected): {e}"
-                        )
-                        logger.warning(
-                            "🚨 NUCLEAR REBOOT EXECUTED! Device is rebooting..."
-                        )
-                        logger.warning(
-                            "🔄 Firmware will be applied during boot process..."
-                        )
-                        logger.warning(
-                            "⏰ Boot process may take 2-5 minutes with firmware update"
-                        )
-
-                        return True
-                    else:
-                        logger.error(f"Unexpected error during reboot: {e}")
-                        msg = f"Reboot command failed: {e}"
-                        raise DeviceConnectionError(msg) from e
-
-            except Exception as e:
-                # The device might disconnect immediately, which is expected for reboot
-                if any(
-                    phrase in str(e).lower()
-                    for phrase in ["connection", "disconnect", "timeout", "closed"]
-                ):
-                    logger.info(f"Device disconnected during reboot (expected): {e}")
-                    logger.warning(
-                        "🚨 NUCLEAR REBOOT LIKELY EXECUTED! Device is rebooting..."
-                    )
-                    logger.warning("🔄 Firmware will be applied during boot process...")
-                    logger.warning(
-                        "⏰ Boot process may take 2-5 minutes with firmware update"
-                    )
-
-                    return True
-                else:
-                    logger.error(f"Unexpected error during reboot: {e}")
-                    msg = f"Reboot command failed: {e}"
-                    raise DeviceConnectionError(msg) from e
-
+            sent = time.time()
+            note = self._send_reboot(
+                "/system/reboot", MIKROTIK_REBOOT, confirmation_timeout
+            )
+            return self._confirm_package(package, sent, recovery_timeout, note)
+        except (
+            DeviceConnectionError,
+            DeviceExecutionError,
+            FileNotFoundError,
+            ValueError,
+        ):
+            raise
         except Exception as e:
-            logger.error(f"Nuclear firmware deployment failed: {e}")
-            if isinstance(
-                e,
-                DeviceConnectionError
-                | DeviceExecutionError
-                | FileNotFoundError
-                | ValueError,
-            ):
-                raise
-            else:
-                msg = (
-                    f"Nuclear firmware deployment failed on {self.session.device_name}"
-                )
-                raise DeviceExecutionError(
-                    msg,
-                    details={"error": str(e)},
-                ) from e
+            msg = f"Firmware upgrade failed on {self.session.device_name}: {e}"
+            raise DeviceExecutionError(msg, details={"error": str(e)}) from e
 
     def firmware_downgrade(
         self,
@@ -215,152 +222,57 @@ class MikroTikRouterOSOperations(PlatformOperations):
         verify_upload: bool = True,
         verify_checksum: bool = True,
         confirmation_timeout: float = 10.0,
+        recovery_timeout: float = RECOVERY_TIMEOUT,
     ) -> bool:
-        """Upload older RouterOS firmware package and schedule downgrade.
+        """Upload an older RouterOS package, downgrade, and confirm the device runs it.
 
-        This is the existing implementation from DeviceSession.downgrade_firmware_and_reboot
+        Returns True only after the device accepted SSH on a fresh boot within
+        `recovery_timeout` seconds and runs the uploaded package version.
         """
         if not self.session.is_connected:
             msg = "Device not connected"
             raise DeviceConnectionError(msg)
-
-        # Get supported extensions from registry
-        supported_extensions = self.get_supported_file_extensions()
-
-        # Validate firmware file extension
-        if local_firmware_path.suffix.lower() not in supported_extensions:
-            expected_exts = ", ".join(supported_extensions)
-            msg = f"Invalid firmware file for RouterOS. Expected {expected_exts}, got {local_firmware_path.suffix}"
-            raise ValueError(msg)
-
-        # Validate local firmware file
-        if not local_firmware_path.exists():
-            msg = f"Firmware file not found: {local_firmware_path}"
-            raise FileNotFoundError(msg)
-
-        if not local_firmware_path.is_file():
-            msg = f"Path is not a file: {local_firmware_path}"
-            raise FileNotFoundError(msg)
-
-        # Determine remote filename
-        remote_name = remote_filename or local_firmware_path.name
-
-        logger.warning(
-            f"🚨 FIRMWARE DOWNGRADE INITIATED on {self.session.device_name}!"
-        )
-        logger.warning(f"   Firmware file: {local_firmware_path}")
-        logger.warning(f"   Remote name: {remote_name}")
-        logger.warning("   This will REBOOT the device!")
+        self._check_package_file(local_firmware_path)
 
         try:
-            # Step 1: Upload the firmware file
-            logger.info(f"Step 1/4: Uploading firmware file {local_firmware_path.name}")
-            upload_success = self.session.upload_file(
-                local_path=local_firmware_path,
-                remote_filename=remote_filename,
-                verify_upload=verify_upload,
-                verify_checksum=verify_checksum,
+            package = self._upload_package(
+                local_firmware_path, remote_filename, verify_upload, verify_checksum
             )
-            if not upload_success:
-                msg = f"Firmware file upload failed to {self.session.device_name}"
-                raise DeviceExecutionError(
-                    msg,
-                    details={"reason": "Upload verification failed"},
-                )
-            logger.info("OK Firmware file uploaded successfully")
-
-            # Step 2: Optional verification of packages
-            logger.info("Step 2/4: Verifying firmware packages (optional)")
-            try:
-                package_result = self.session.execute_command("/system/package/print")
-                logger.debug(f"Current packages: {package_result}")
-            except DeviceExecutionError as e:
-                logger.warning(f"Could not verify packages (non-critical): {e}")
-
-            # Step 3: Schedule downgrade with interactive confirmation
-            logger.info(
-                "Step 3/4: Scheduling downgrade via '/system package downgrade'"
+            logger.warning(
+                "Downgrading %s to %s %s; the device reboots",
+                self.session.device_name,
+                *package,
             )
-            try:
-                logger.info(
-                    "Executing downgrade command with automatic confirmation..."
-                )
-                try:
-                    logger.debug("Sending downgrade command: /system/package/downgrade")
-                    # Use the standardized confirmation pattern for package downgrade
-                    response = self.session.reboot(
-                        command="/system/package/downgrade",
-                        pattern=MIKROTIK_PACKAGE_DOWNGRADE,
-                        timeout=confirmation_timeout,
-                        description="package downgrade",
-                    )
-
-                    logger.info(f"Downgrade command response: {response!r}")
-                    logger.warning("🚨 DOWNGRADE SCHEDULED! Device is rebooting...")
-                    logger.warning("🔄 Older firmware will be applied during boot...")
-                    logger.warning("⏰ Boot process may take 2-5 minutes")
-                    logger.info("OK Firmware downgrade command executed successfully")
-
-                    return True
-
-                except Exception as e:
-                    # The device might disconnect immediately after confirmation, which is expected
-                    error_str = str(e).lower()
-                    if any(
-                        phrase in error_str
-                        for phrase in [
-                            "connection",
-                            "disconnect",
-                            "timeout",
-                            "closed",
-                            "eof",
-                        ]
-                    ):
-                        logger.info(
-                            f"Device disconnected during downgrade (expected): {e}"
-                        )
-                        logger.warning("🚨 DOWNGRADE SCHEDULED! Device is rebooting...")
-                        logger.warning(
-                            "🔄 Older firmware will be applied during boot..."
-                        )
-
-                        return True
-                    else:
-                        logger.error(f"Unexpected error during downgrade: {e}")
-                        msg = f"Downgrade command failed: {e}"
-                        raise DeviceExecutionError(msg) from e
-
-            except Exception as e:
-                logger.error(f"Firmware downgrade command failed: {e}")
-                msg = f"Firmware downgrade failed on {self.session.device_name}"
-                raise DeviceExecutionError(msg) from e
-
+            sent = time.time()
+            note = self._send_reboot(
+                "/system/package/downgrade",
+                MIKROTIK_PACKAGE_DOWNGRADE,
+                confirmation_timeout,
+            )
+            return self._confirm_package(package, sent, recovery_timeout, note)
+        except (
+            DeviceConnectionError,
+            DeviceExecutionError,
+            FileNotFoundError,
+            ValueError,
+        ):
+            raise
         except Exception as e:
-            logger.error(f"Firmware downgrade failed: {e}")
-            if isinstance(
-                e,
-                DeviceConnectionError
-                | DeviceExecutionError
-                | FileNotFoundError
-                | ValueError,
-            ):
-                raise
-            else:
-                msg = f"Firmware downgrade failed on {self.session.device_name}"
-                raise DeviceExecutionError(
-                    msg,
-                    details={"error": str(e)},
-                ) from e
+            msg = f"Firmware downgrade failed on {self.session.device_name}: {e}"
+            raise DeviceExecutionError(msg, details={"error": str(e)}) from e
 
     def bios_upgrade(
         self,
         pre_reboot_delay: float = 3.0,
         confirmation_timeout: float = 10.0,
         verify_before: bool = True,
+        recovery_timeout: float = RECOVERY_TIMEOUT,
     ) -> bool:
-        """Upgrade RouterBOARD (RouterBOOT/BIOS) and reboot to apply.
+        """Upgrade RouterBOOT, reboot, and confirm the new RouterBOOT runs.
 
-        This is the existing implementation from DeviceSession.routerboard_upgrade_and_reboot
+        Returns True only after the device accepted SSH on a fresh boot within
+        `recovery_timeout` seconds and RouterBOARD current-firmware equals
+        upgrade-firmware.
         """
         if not self.session.is_connected:
             msg = "Device not connected"
@@ -376,105 +288,44 @@ class MikroTikRouterOSOperations(PlatformOperations):
                         f"Could not fetch RouterBOARD status (non-critical): {e}"
                     )
 
-            logger.info("Issuing RouterBOARD upgrade command...")
-            # RouterOS accepts both '/system routerboard upgrade' and with slashes
-            # This command requires interactive confirmation
             try:
-                logger.debug("Sending upgrade command with automatic confirmation...")
-                # Use the standardized confirmation pattern for RouterBOARD upgrade
-                upgrade_resp = self.session.send_prompted(
+                self.session.send_prompted(
                     command="/system/routerboard/upgrade",
                     pattern=MIKROTIK_ROUTERBOARD_UPGRADE,
                     timeout=confirmation_timeout,
                     description="RouterBOARD upgrade",
                 )
-                logger.debug(f"RouterBOARD upgrade response: {upgrade_resp}")
-                logger.info("✅ RouterBOARD upgrade scheduled (requires reboot)")
             except Exception as e:
-                logger.error(f"RouterBOARD upgrade command failed: {e}")
                 error_msg = f"RouterBOARD upgrade failed: {e}"
                 raise DeviceExecutionError(error_msg) from e
 
             logger.warning(
-                f"Rebooting in {pre_reboot_delay}s to apply RouterBOARD upgrade..."
+                "Rebooting %s in %ss to apply the RouterBOOT upgrade",
+                self.session.device_name,
+                pre_reboot_delay,
             )
-            logger.warning("🚨 DEVICE WILL LOSE CONNECTION AND REBOOT! 🚨")
             time.sleep(pre_reboot_delay)
-
-            logger.info("Sending reboot command...")
-            try:
-                logger.info("Executing reboot command with automatic confirmation...")
-                try:
-                    logger.debug("Sending reboot command: /system/reboot")
-                    # Use the correct confirmation pattern for MikroTik reboot
-                    response = self.session.reboot(
-                        command="/system/reboot",
-                        pattern=MIKROTIK_REBOOT,
-                        timeout=confirmation_timeout,
-                        description="RouterBOARD upgrade reboot",
-                    )
-
-                    logger.info(f"Reboot response: {response!r}")
-                    logger.warning("🚨 RouterBOARD UPGRADE REBOOT EXECUTED!")
-                    logger.warning("🔄 RouterBOOT/BIOS will be upgraded during boot...")
-                    logger.warning(
-                        "⏰ Boot process may take 3-10 minutes for BIOS upgrade"
-                    )
-                    logger.info("OK RouterBOARD upgrade initiated successfully")
-
-                    return True
-
-                except Exception as e:
-                    # The device might disconnect immediately after confirmation
-                    error_str = str(e).lower()
-                    if any(
-                        phrase in error_str
-                        for phrase in [
-                            "connection",
-                            "disconnect",
-                            "timeout",
-                            "closed",
-                            "eof",
-                        ]
-                    ):
-                        logger.info(
-                            f"Device disconnected during reboot (expected): {e}"
-                        )
-                        logger.warning("🚨 RouterBOARD UPGRADE REBOOT EXECUTED!")
-                        logger.warning(
-                            "🔄 RouterBOOT/BIOS will be upgraded during boot..."
-                        )
-
-                        return True
-                    else:
-                        logger.error(f"Unexpected error during reboot: {e}")
-                        msg = f"Reboot command failed: {e}"
-                        raise DeviceConnectionError(msg) from e
-
-            except Exception as e:
-                if any(
-                    phrase in str(e).lower()
-                    for phrase in ["connection", "disconnect", "timeout", "closed"]
-                ):
-                    logger.info(f"Device disconnected during reboot (expected): {e}")
-                    logger.warning("🚨 RouterBOARD UPGRADE REBOOT LIKELY EXECUTED!")
-
-                    return True
-                else:
-                    logger.error(f"Unexpected error during reboot: {e}")
-                    msg = f"Reboot command failed: {e}"
-                    raise DeviceConnectionError(msg) from e
-
+            sent = time.time()
+            note = self._send_reboot(
+                "/system/reboot", MIKROTIK_REBOOT, confirmation_timeout
+            )
+            self._wait_for_fresh_boot(sent, recovery_timeout, note)
+            board = fields(self.session.execute_command("/system/routerboard/print"))
+            current = board.get("current-firmware")
+            wanted = board.get("upgrade-firmware")
+            if not current or current != wanted:
+                msg = (
+                    f"{self.session.device_name} runs RouterBOOT {current or 'unknown'} "
+                    f"after the reboot, not {wanted or 'unknown'}"
+                )
+                raise DeviceExecutionError(msg)
+            logger.info("%s runs RouterBOOT %s", self.session.device_name, current)
+            return True
+        except DeviceConnectionError, DeviceExecutionError:
+            raise
         except Exception as e:
-            logger.error(f"RouterBOARD upgrade failed: {e}")
-            if isinstance(e, DeviceConnectionError | DeviceExecutionError):
-                raise
-            else:
-                msg = f"RouterBOARD upgrade failed on {self.session.device_name}"
-                raise DeviceExecutionError(
-                    msg,
-                    details={"error": str(e)},
-                ) from e
+            msg = f"RouterBOARD upgrade failed on {self.session.device_name}: {e}"
+            raise DeviceExecutionError(msg, details={"error": str(e)}) from e
 
     def create_backup(
         self,

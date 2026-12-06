@@ -285,9 +285,14 @@ def downgrade(
                         local_firmware_path=firmware_file
                     )
                     if ok:
+                        done = (
+                            "confirmed after reboot"
+                            if device_type == "mikrotik_routeros"
+                            else "initiated; device rebooting"
+                        )
                         ctx.output_manager.print_text(
                             style_manager.format_message(
-                                f"OK Firmware downgrade initiated; device rebooting: {dev}",
+                                f"OK Firmware downgrade {done}: {dev}",
                                 StyleName.SUCCESS,
                             )
                         )
@@ -474,9 +479,14 @@ def bios(
                     # Use platform-specific BIOS upgrade
                     ok = platform_ops.bios_upgrade()
                     if ok:
+                        done = (
+                            "confirmed after reboot"
+                            if device_type == "mikrotik_routeros"
+                            else "initiated; device rebooting"
+                        )
                         ctx.output_manager.print_text(
                             style_manager.format_message(
-                                f"OK BIOS upgrade initiated; device rebooting: {dev}",
+                                f"OK BIOS upgrade {done}: {dev}",
                                 StyleName.SUCCESS,
                             )
                         )

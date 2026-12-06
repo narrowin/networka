@@ -162,10 +162,16 @@ def _process_device_upgrade(
                 local_firmware_path=options.firmware_file
             )
             if ok:
+                # RouterOS returns only after it confirmed the running version.
+                message = (
+                    "Firmware upgrade confirmed after reboot"
+                    if device_type == "mikrotik_routeros"
+                    else "OK Firmware upload initiated; device rebooting"
+                )
                 return DeviceUpgradeResult(
                     device_name=dev,
                     success=True,
-                    message="OK Firmware upload initiated; device rebooting",
+                    message=message,
                     platform=platform_name,
                 )
 

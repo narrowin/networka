@@ -32,6 +32,19 @@ from network_toolkit.platforms.mikrotik_routeros.operations import (
 )
 
 
+def routeros_replies(command: str) -> str:
+    """Reply as a device that rebooted into RouterOS 7.25.2 and its RouterBOOT."""
+    if "/file/print" in command:
+        return (
+            '{"name":"firmware.npk","package-name":"system","package-version":"7.25.2"}'
+        )
+    if "/system/package/print" in command:
+        return '{"name":"routeros","version":"7.25.2"}'
+    if "uptime" in command:
+        return "5000000000"
+    return "current-firmware: 7.25.2\nupgrade-firmware: 7.25.2\n"
+
+
 class TestMikroTikRouterOSOperations:
     """Test MikroTik RouterOS platform operations."""
 
@@ -59,7 +72,7 @@ class TestMikroTikRouterOSOperations:
 
         # Mock successful upload
         self.mock_session.upload_file.return_value = True
-        self.mock_session.execute_command.return_value = "package list output"
+        self.mock_session.execute_command.side_effect = routeros_replies
 
         # Mock successful reboot
         self.mock_session.reboot.return_value = "reboot response"
@@ -70,6 +83,16 @@ class TestMikroTikRouterOSOperations:
         assert result is True
         self.mock_session.upload_file.assert_called_once()
         self.mock_session.reboot.assert_called_once()
+        self.mock_session.connect.assert_called_once()
+
+        # Another running version after the reboot is a failure.
+        self.mock_session.execute_command.side_effect = lambda c: (
+            '{"name":"routeros","version":"7.24.5"}'
+            if "/system/package/print" in c
+            else routeros_replies(c)
+        )
+        with pytest.raises(DeviceExecutionError, match=r"runs routeros 7\.24\.5"):
+            self.platform_ops.firmware_upgrade(mock_firmware_path)
 
     def test_firmware_upgrade_invalid_extension(self) -> None:
         """Test firmware upgrade with invalid file extension."""
@@ -115,6 +138,7 @@ class TestMikroTikRouterOSOperations:
         mock_firmware_path.suffix = ".npk"
         mock_firmware_path.exists.return_value = True
         mock_firmware_path.is_file.return_value = True
+        mock_firmware_path.name = "firmware.npk"
 
         # Mock failed upload
         self.mock_session.upload_file.return_value = False
@@ -136,7 +160,7 @@ class TestMikroTikRouterOSOperations:
 
         # Mock successful upload
         self.mock_session.upload_file.return_value = True
-        self.mock_session.execute_command.return_value = "package list output"
+        self.mock_session.execute_command.side_effect = routeros_replies
 
         # Mock successful downgrade
         self.mock_session.reboot.return_value = "downgrade response"
@@ -150,8 +174,7 @@ class TestMikroTikRouterOSOperations:
 
     def test_bios_upgrade_success(self) -> None:
         """Test successful BIOS/RouterBOARD upgrade."""
-        # Mock successful routerboard status check
-        self.mock_session.execute_command.return_value = "routerboard status"
+        self.mock_session.execute_command.side_effect = routeros_replies
 
         # Mock successful upgrade and reboot
         self.mock_session.send_prompted.return_value = "upgrade response"
@@ -252,6 +275,7 @@ class TestMikroTikRouterOSOperations:
 
         # Mock successful upload and reboot
         self.mock_session.upload_file.return_value = True
+        self.mock_session.execute_command.side_effect = routeros_replies
         self.mock_session.reboot.return_value = "reboot response"
 
         # Test firmware upgrade with custom delay

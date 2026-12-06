@@ -228,9 +228,15 @@ class TestCLI:
         # Should succeed
         assert result.exit_code == 0
 
+    # The RouterOS operations wait for the device to return; this test checks CLI wiring.
+    @patch("network_toolkit.commands.firmware.get_platform_operations")
     @patch("network_toolkit.device.DeviceSession")
     def test_firmware_downgrade_device(
-        self, mock_device_session: MagicMock, config_file: Path, firmware_file: Path
+        self,
+        mock_device_session: MagicMock,
+        mock_platform_ops: MagicMock,
+        config_file: Path,
+        firmware_file: Path,
     ) -> None:
         """Test firmware-downgrade on single device."""
         mock_session = MagicMock()
@@ -256,9 +262,15 @@ class TestCLI:
         )
         assert result.exit_code == 0
 
+    # The RouterOS operations wait for the device to return; this test checks CLI wiring.
+    @patch("network_toolkit.commands.firmware.get_platform_operations")
     @patch("network_toolkit.device.DeviceSession")
     def test_firmware_downgrade_group(
-        self, mock_device_session: MagicMock, config_file: Path, firmware_file: Path
+        self,
+        mock_device_session: MagicMock,
+        mock_platform_ops: MagicMock,
+        config_file: Path,
+        firmware_file: Path,
     ) -> None:
         """Test firmware-downgrade on group."""
         mock_session = MagicMock()
@@ -280,9 +292,14 @@ class TestCLI:
         )
         assert result.exit_code in [0, 1]
 
+    # The RouterOS operations wait for the device to return; this test checks CLI wiring.
+    @patch("network_toolkit.commands.firmware.get_platform_operations")
     @patch("network_toolkit.device.DeviceSession")
     def test_bios_upgrade_device(
-        self, mock_device_session: MagicMock, config_file: Path
+        self,
+        mock_device_session: MagicMock,
+        mock_platform_ops: MagicMock,
+        config_file: Path,
     ) -> None:
         """Test bios-upgrade on single device."""
         mock_session = MagicMock()
@@ -307,9 +324,14 @@ class TestCLI:
         )
         assert result.exit_code == 0
 
+    # The RouterOS operations wait for the device to return; this test checks CLI wiring.
+    @patch("network_toolkit.commands.firmware.get_platform_operations")
     @patch("network_toolkit.device.DeviceSession")
     def test_bios_upgrade_group(
-        self, mock_device_session: MagicMock, config_file: Path
+        self,
+        mock_device_session: MagicMock,
+        mock_platform_ops: MagicMock,
+        config_file: Path,
     ) -> None:
         """Test bios-upgrade on group."""
         mock_session = MagicMock()
