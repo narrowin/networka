@@ -10,6 +10,7 @@ import yaml
 
 from network_toolkit.common.logging import setup_logging
 from network_toolkit.common.paths import default_modular_config_dir
+from network_toolkit.config import SSH_CONFIG_DEVICES_KEY
 from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
 from network_toolkit.inventory.ssh_config import (
     SSHConfigOptions,
@@ -17,12 +18,11 @@ from network_toolkit.inventory.ssh_config import (
     parse_ssh_config,
 )
 
-# Lists the devices this command manages beside `devices:`, so that every
-# device entry holds only device keys and the file loads as an inventory file.
-SYNCED_DEVICES_KEY = "ssh_config_devices"
+# The devices this command manages are listed under SSH_CONFIG_DEVICES_KEY
+# beside `devices:`, so every device entry holds only device keys.
 HEADER = (
     "# Written by 'nw sync ssh-config'. Each run sets host, user and port of the\n"
-    f"# devices in {SYNCED_DEVICES_KEY} from the SSH config and keeps every other field.\n"
+    f"# devices in {SSH_CONFIG_DEVICES_KEY} from the SSH config and keeps every other field.\n"
 )
 
 # Default paths
@@ -81,11 +81,11 @@ def _load_existing_inventory(path: Path) -> tuple[dict[str, dict[str, Any]], set
         )
 
     unknown = sorted(
-        str(key) for key in data if key not in {"devices", SYNCED_DEVICES_KEY}
+        str(key) for key in data if key not in {"devices", SSH_CONFIG_DEVICES_KEY}
     )
     if unknown:
         msg = (
-            f"{path} has keys other than devices and {SYNCED_DEVICES_KEY}: "
+            f"{path} has keys other than devices and {SSH_CONFIG_DEVICES_KEY}: "
             f"{', '.join(unknown)}. Move the file away or choose another --output."
         )
         raise ConfigurationError(msg, details={"path": str(path), "keys": unknown})
@@ -97,9 +97,9 @@ def _load_existing_inventory(path: Path) -> tuple[dict[str, dict[str, Any]], set
         msg = f"devices in {path} must map each device name to its settings"
         raise ConfigurationError(msg, details={"path": str(path)})
 
-    synced = data.get(SYNCED_DEVICES_KEY) or []
+    synced = data.get(SSH_CONFIG_DEVICES_KEY) or []
     if not isinstance(synced, list) or not all(isinstance(n, str) for n in synced):
-        msg = f"{SYNCED_DEVICES_KEY} in {path} must be a list of device names"
+        msg = f"{SSH_CONFIG_DEVICES_KEY} in {path} must be a list of device names"
         raise ConfigurationError(msg, details={"path": str(path)})
 
     return devices, set(synced)
@@ -111,7 +111,7 @@ def _write_inventory(
     """Write the devices and, beside them, the names this command manages."""
     content = {
         "devices": devices,
-        SYNCED_DEVICES_KEY: [name for name in devices if name in synced],
+        SSH_CONFIG_DEVICES_KEY: [name for name in devices if name in synced],
     }
     body = yaml.safe_dump(
         content, default_flow_style=False, sort_keys=False, allow_unicode=True

@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `nw test replay` compares `report.md` as well as `result.json` byte for byte, names the file that differs and writes nothing to the evidence folder.
 - `nw platforms` shows Linux as experimental, with state checks.
 - A group's `description` is optional.
-- Config loading rejects unknown keys in `config.yml`, devices, groups and sequences files and names each key, for example a leftover `transport_type`, `default_user` or `transport_options`.
+- Config loading rejects unknown keys in `config.yml`, devices, groups and sequences files, both at the top level of each file and inside each entry, and names each key and file, for example a leftover `transport_type`, `default_user` or `transport_options`. A sequence file with an unknown key or an invalid definition now stops every command that loads sequences, such as `nw run` and `nw list sequences`; before, the file or definition was skipped with a warning. Delete the `sequences/mikrotik/` and `sequences/cisco/` folders that an older `nw config init` wrote into the config directory; Networka never loaded them, and their files have no `sequences:` key.
 
 ### Removed
 

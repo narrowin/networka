@@ -295,6 +295,9 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
 class DeviceOverrides(BaseModel):
     """Device-specific configuration overrides."""
 
+    # Keep passwords out of validation errors.
+    model_config = ConfigDict(hide_input_in_errors=True, extra="forbid")
+
     user: str | None = None
     password: str | None = None
     port: int | None = Field(default=None, ge=SSH_PORT_MIN, le=SSH_PORT_MAX)
@@ -400,6 +403,8 @@ class DeviceGroup(ConfigHistoryMixin, BaseModel):
 class VendorPlatformConfig(BaseModel):
     """Configuration for vendor platform support."""
 
+    model_config = ConfigDict(extra="forbid")
+
     description: str
     sequence_path: str
     default_files: list[str] = ["common.yml"]
@@ -407,6 +412,8 @@ class VendorPlatformConfig(BaseModel):
 
 class VendorSequence(BaseModel):
     """Vendor-specific command sequence definition."""
+
+    model_config = ConfigDict(extra="forbid")
 
     description: str
     category: str | None = None
@@ -1012,8 +1019,10 @@ def _load_device_defaults(config_dir: Path) -> dict[str, Any]:
 
     try:
         with defaults_file.open("r", encoding="utf-8") as df:
-            defaults_config: dict[str, Any] = yaml.safe_load(df) or {}
-            return defaults_config.get("defaults", {})
+            defaults_config = _reject_unknown_keys(
+                yaml.safe_load(df) or {}, _DEVICE_DEFAULTS_FILE_KEYS, defaults_file
+            )
+            return defaults_config.get("defaults") or {}
     except yaml.YAMLError as e:
         logger.warning(f"Invalid YAML in defaults file {defaults_file}: {e}")
         return {}
@@ -1062,7 +1071,9 @@ def _load_devices(
         else:
             try:
                 with device_file.open("r", encoding="utf-8") as df:
-                    device_yaml_config: dict[str, Any] = yaml.safe_load(df) or {}
+                    device_yaml_config = _reject_unknown_keys(
+                        yaml.safe_load(df) or {}, _DEVICES_FILE_KEYS, device_file
+                    )
                     file_devices_node = cast(
                         dict[str, dict[str, Any]],
                         device_yaml_config.get("devices", {}) or {},
@@ -1108,7 +1119,9 @@ def _load_groups(
         else:
             try:
                 with group_file.open("r", encoding="utf-8") as gf:
-                    group_yaml_config: dict[str, Any] = yaml.safe_load(gf) or {}
+                    group_yaml_config = _reject_unknown_keys(
+                        yaml.safe_load(gf) or {}, _GROUPS_FILE_KEYS, group_file
+                    )
                     file_groups_node = cast(
                         dict[str, dict[str, Any]],
                         group_yaml_config.get("groups", {}) or {},
@@ -1148,7 +1161,9 @@ def _load_sequences(
         if seq_file.suffix.lower() != ".csv":
             try:
                 with seq_file.open("r", encoding="utf-8") as sf:
-                    seq_yaml_config: dict[str, Any] = yaml.safe_load(sf) or {}
+                    seq_yaml_config = _reject_unknown_keys(
+                        yaml.safe_load(sf) or {}, _SEQUENCES_FILE_KEYS, seq_file
+                    )
                     # Track source paths for sequences
                     file_sequences = seq_yaml_config.pop("sequences", None) or {}
                     if not isinstance(file_sequences, dict):
@@ -1167,13 +1182,25 @@ def _load_sequences(
     global_command_sequences: dict[str, VendorSequence] = {}
     if global_sequences_raw:
         for seq_name, seq_data in global_sequences_raw.items():
-            if isinstance(seq_data, dict):
-                global_command_sequences[seq_name] = VendorSequence(**seq_data)
-            elif isinstance(seq_data, list):
-                global_command_sequences[seq_name] = VendorSequence(
-                    description=f"Global sequence: {seq_name}",
-                    commands=seq_data,
+            try:
+                if isinstance(seq_data, dict):
+                    global_command_sequences[seq_name] = VendorSequence.model_validate(
+                        seq_data
+                    )
+                elif isinstance(seq_data, list):
+                    global_command_sequences[seq_name] = VendorSequence(
+                        description=f"Global sequence: {seq_name}",
+                        commands=seq_data,
+                    )
+            except ValidationError as error:
+                source = global_sequence_sources.get(seq_name, config_file)
+                msg = (
+                    f"Invalid sequence '{seq_name}' in {source}: "
+                    f"{_validation_problems(error)}"
                 )
+                raise ConfigurationError(
+                    msg, details={"sequence": seq_name, "path": str(source)}
+                ) from None
 
     return (
         sequences_config,
@@ -1369,7 +1396,7 @@ def _populate_group_field_history(
             )
 
 
-# The top-level keys of config.yml that load_modular_config reads.
+# The top-level keys each config file may hold; the loaders read nothing else.
 _MAIN_CONFIG_KEYS = frozenset(
     {
         "general",
@@ -1381,22 +1408,38 @@ _MAIN_CONFIG_KEYS = frozenset(
         "global_command_sequences",
     }
 )
+# `nw sync ssh-config` lists the devices it manages beside `devices:`.
+SSH_CONFIG_DEVICES_KEY = "ssh_config_devices"
+_DEVICES_FILE_KEYS = frozenset({"devices", SSH_CONFIG_DEVICES_KEY})
+_DEVICE_DEFAULTS_FILE_KEYS = frozenset({"defaults"})
+_GROUPS_FILE_KEYS = frozenset({"groups"})
+_SEQUENCES_FILE_KEYS = frozenset({"sequences", "vendor_platforms"})
+_VENDOR_SEQUENCES_FILE_KEYS = frozenset({"sequences"})
 
 
-def _reject_unknown_main_config_keys(main_config: Any, config_file: Path) -> None:
-    """Fail when config.yml is not a mapping or has a key the loader never reads."""
-    if not isinstance(main_config, dict):
-        msg = f"{config_file} must contain a YAML mapping, got {type(main_config).__name__}"
-        raise ConfigurationError(msg, details={"path": str(config_file)})
-    unknown = sorted(str(key) for key in main_config if key not in _MAIN_CONFIG_KEYS)
+def _reject_unknown_keys(
+    data: Any, allowed: frozenset[str], path: Path
+) -> dict[str, Any]:
+    """Return a config file's mapping; fail on another shape or an unknown key."""
+    if not isinstance(data, dict):
+        msg = f"{path} must contain a YAML mapping, got {type(data).__name__}"
+        raise ConfigurationError(msg, details={"path": str(path)})
+    unknown = sorted(str(key) for key in data if key not in allowed)
     if unknown:
         msg = (
-            f"Unknown top-level key in {config_file}: {', '.join(unknown)}. "
-            f"Allowed keys: {', '.join(sorted(_MAIN_CONFIG_KEYS))}"
+            f"Unknown top-level key in {path}: {', '.join(unknown)}. "
+            f"Allowed keys: {', '.join(sorted(allowed))}"
         )
-        raise ConfigurationError(
-            msg, details={"path": str(config_file), "keys": unknown}
-        )
+        raise ConfigurationError(msg, details={"path": str(path), "keys": unknown})
+    return data
+
+
+def _validation_problems(error: ValidationError) -> str:
+    """Name each failing field of a validation error, without its input value."""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in item['loc']) or 'value'}: {item['msg']}"
+        for item in error.errors()
+    )
 
 
 def load_modular_config(
@@ -1427,7 +1470,7 @@ def load_modular_config(
         except yaml.YAMLError as e:  # surface clear error for top-level file
             msg = "Invalid YAML in configuration file"
             raise ValueError(msg) from e
-        _reject_unknown_main_config_keys(main_config, config_file)
+        _reject_unknown_keys(main_config, _MAIN_CONFIG_KEYS, config_file)
 
         # Load devices, groups, and sequences using helper functions
         device_defaults = _load_device_defaults(config_dir)
@@ -1830,10 +1873,11 @@ def load_vendor_sequence_file(path: Path) -> dict[str, VendorSequence]:
         logger.warning("Cannot load sequences from %s: %s", path, error)
         return {}
 
-    definitions = loaded.get("sequences", {}) if isinstance(loaded, dict) else None
+    data = _reject_unknown_keys(loaded, _VENDOR_SEQUENCES_FILE_KEYS, path)
+    definitions = data.get("sequences") or {}
     if not isinstance(definitions, dict):
-        logger.warning("Expected a sequences mapping in %s", path)
-        return {}
+        msg = f"Expected a sequences mapping in {path}"
+        raise ConfigurationError(msg, details={"path": str(path)})
 
     sequences: dict[str, VendorSequence] = {}
     for name, body in definitions.items():
@@ -1844,9 +1888,10 @@ def load_vendor_sequence_file(path: Path) -> dict[str, VendorSequence]:
             payload = {"description": "", **body} if isinstance(body, dict) else body
             sequence = VendorSequence.model_validate(payload)
         except ValidationError as error:
-            logger.warning("Invalid sequence %s in %s: %s", name, path, error)
-            # Keep the known name out of the raw command path.
-            sequence = VendorSequence(description="", commands=[])
+            msg = f"Invalid sequence '{name}' in {path}: {_validation_problems(error)}"
+            raise ConfigurationError(
+                msg, details={"sequence": name, "path": str(path)}
+            ) from None
         sequence.set_source_path(path)
         sequences[name] = sequence
     return sequences

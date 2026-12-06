@@ -478,7 +478,6 @@ csv-group,CSV defined group,,router;edge"""
                 "yaml-sequence": {
                     "description": "YAML defined sequence",
                     "commands": ["/system/identity/print", "/system/clock/print"],
-                    "tags": ["system"],
                 }
             }
         }

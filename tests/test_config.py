@@ -664,7 +664,8 @@ class TestNetworkConfigValidation:
 
     def test_network_config_device_group_references(self, tmp_path: Path) -> None:
         """Test network config with device group references."""
-        config_file = tmp_path / "groups.yml"
+        # Not groups.yml: the loader would also read that name as a groups file.
+        config_file = tmp_path / "group_refs.yml"
         config_data = {
             "general": {},
             "devices": {
