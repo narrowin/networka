@@ -12,6 +12,7 @@ from network_toolkit.config import (
     _merge_configs,
     load_modular_config,
 )
+from network_toolkit.exceptions import ConfigurationError
 
 
 class TestCSVLoading:
@@ -383,7 +384,7 @@ sw-csv-sub,192.168.1.3,mikrotik_routeros,Subdirectory CSV,mipsbe,CRS326,Lab,swit
 
     def test_load_modular_config_missing_main_config(self, tmp_path):
         """Test loading modular config without main config file."""
-        with pytest.raises(FileNotFoundError, match="Main config file not found"):
+        with pytest.raises(ConfigurationError, match="Main config file not found"):
             load_modular_config(tmp_path)
 
     def test_load_modular_config_invalid_yaml(self, tmp_path):

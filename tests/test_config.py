@@ -24,7 +24,7 @@ from network_toolkit.config import (
     load_dotenv_files,
 )
 from network_toolkit.credentials import EnvironmentCredentialManager
-from network_toolkit.exceptions import NetworkToolkitError
+from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
 
 
 class TestGeneralConfig:
@@ -307,12 +307,14 @@ class TestLoadConfig:
     def test_load_config_file_not_found(self, temp_dir: Path) -> None:
         """Test loading nonexistent configuration file."""
         nonexistent_file = temp_dir / "nonexistent.yml"
-        with pytest.raises(FileNotFoundError, match="Configuration file not found"):
+        with pytest.raises(ConfigurationError, match="Configuration file not found"):
             load_config(nonexistent_file)
 
     def test_load_config_invalid_yaml(self, invalid_config_file: Path) -> None:
         """Test loading invalid YAML configuration."""
-        with pytest.raises(ValueError, match="Invalid YAML in configuration file"):
+        with pytest.raises(
+            ConfigurationError, match="Invalid YAML in configuration file"
+        ):
             load_config(invalid_config_file)
 
     def test_load_config_empty_file(self, temp_dir: Path) -> None:
@@ -895,8 +897,10 @@ class TestModularConfigLoading:
         fragment_data = {"devices": "not_a_dict"}
         fragment_file.write_text(yaml.safe_dump(fragment_data))
 
-        # Should raise ValueError for invalid structure
-        with pytest.raises(ValueError, match="Failed to load modular configuration"):
+        # Should raise ConfigurationError for invalid structure
+        with pytest.raises(
+            ConfigurationError, match="Failed to load modular configuration"
+        ):
             load_config(config_dir)
 
     def test_modular_config_vendor_sequence_errors(self, tmp_path: Path) -> None:
@@ -941,8 +945,8 @@ class TestModularConfigLoading:
         config_dir = tmp_path / "config"
         config_dir.mkdir()
 
-        # Missing config.yml - should raise FileNotFoundError
-        with pytest.raises(FileNotFoundError, match="Main config file not found"):
+        # Missing config.yml - should raise ConfigurationError
+        with pytest.raises(ConfigurationError, match="Main config file not found"):
             load_config(config_dir)
 
         # Create config.yml - should work even without other files (they're optional now)

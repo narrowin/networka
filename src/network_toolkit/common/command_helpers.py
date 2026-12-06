@@ -41,11 +41,15 @@ class CommandContext:
         self.verbose = verbose
         self.config_file = config_file or DEFAULT_CONFIG_PATH
 
+        load_error: NetworkToolkitError | None = None
         if config is None:
             if verbose and output_mode != OutputMode.RAW:
                 setup_logging("DEBUG")
             if require_config:
-                config = load_config(self.config_file)
+                try:
+                    config = load_config(self.config_file)
+                except NetworkToolkitError as error:
+                    load_error = error
             elif self.config_file.exists():
                 try:
                     config = load_config(self.config_file)
@@ -81,6 +85,8 @@ class CommandContext:
         self.output_mode = self.mode
         self.style_manager = self.output_manager.style_manager
         self.console = self.output_manager.console
+        if load_error is not None:
+            self.handle_error(load_error)
 
     @property
     def table_generator(self) -> TableGenerator:

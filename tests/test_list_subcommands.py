@@ -183,7 +183,8 @@ class TestListCommand:
         )
 
         assert result.exit_code == 1
-        assert "Unexpected error" in result.output
+        assert "Unexpected error" not in result.output
+        assert "Configuration file not found: /nonexistent/config.yml" in result.output
 
     def test_list_groups_with_invalid_config(self) -> None:
         """Test list groups with invalid config file."""
@@ -193,7 +194,8 @@ class TestListCommand:
         )
 
         assert result.exit_code == 1
-        assert "Unexpected error" in result.output
+        assert "Unexpected error" not in result.output
+        assert "Configuration file not found: /nonexistent/config.yml" in result.output
 
     def test_list_sequences_with_invalid_config(self) -> None:
         """Test list sequences with invalid config file."""

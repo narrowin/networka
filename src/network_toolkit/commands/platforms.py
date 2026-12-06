@@ -223,7 +223,7 @@ def register(app: typer.Typer) -> None:
         """Show the connection definition, vendor operations, and platform sequences."""
         try:
             config = load_inspection_config(None)
-        except (ConfigurationError, OSError, ValueError) as exc:
+        except ConfigurationError as exc:
             CommandContext(config=NetworkConfig()).print_error(str(exc))
             raise typer.Exit(1) from None
         ctx = CommandContext(config=config)

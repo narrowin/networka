@@ -141,19 +141,25 @@ def load_dotenv_files(config_path: Path | None = None) -> None:
     original_nw_vars = {k: v for k, v in os.environ.items() if k.startswith("NW_")}
 
     # Load .env from current working directory first (lowest priority)
-    cwd_env = Path.cwd() / ".env"
-    if cwd_env.exists():
-        logger.debug(f"Loading .env from current directory: {cwd_env.resolve()}")
-        load_dotenv(cwd_env, override=False)
+    try:
+        cwd_env = Path.cwd() / ".env"
+        if cwd_env.exists():
+            logger.debug(f"Loading .env from current directory: {cwd_env.resolve()}")
+            load_dotenv(cwd_env, override=False)
 
-    # Load .env from config directory (if config_path provided)
-    if config_path:
-        config_dir = config_path.parent if config_path.is_file() else config_path
-        config_env = config_dir / ".env"
-        if config_env.exists():
-            logger.debug(f"Loading .env from config directory: {config_env.resolve()}")
-            # This will override any values loaded from cwd .env
-            load_dotenv(config_env, override=True)
+        # Load .env from config directory (if config_path provided)
+        if config_path:
+            config_dir = config_path.parent if config_path.is_file() else config_path
+            config_env = config_dir / ".env"
+            if config_env.exists():
+                logger.debug(
+                    f"Loading .env from config directory: {config_env.resolve()}"
+                )
+                # This will override any values loaded from cwd .env
+                load_dotenv(config_env, override=True)
+    except OSError as exc:
+        msg = f"Cannot read .env file: {exc}"
+        raise ConfigurationError(msg) from exc
 
     # Finally, restore any environment variables that existed BEFORE we started loading .env files
     # This ensures that environment variables set by the user have the highest precedence
@@ -887,7 +893,7 @@ def load_config(
     - Modular directory: a directory containing config.yml and optional
       devices/, groups/, sequences/ subdirs and/or companion YAML/CSV files.
       If a directory is supplied, it must contain config.yml. Missing
-      config.yml raises FileNotFoundError("Main config file not found").
+      config.yml raises ConfigurationError("Main config file not found").
 
     Additionally, passing a direct path to a config.yml file is supported and
     will be treated as the parent directory in modular mode.
@@ -895,9 +901,9 @@ def load_config(
     Legacy single-file YAML mode is not supported.
 
     When no --config is provided elsewhere, callers should pass DEFAULT_CONFIG_PATH.
-    If the default user config directory does not exist, we will fall back to
-    discovering a local 'config' directory relative to the current working
-    directory (or its ancestors), or NW_CONFIG_DIR if set.
+    With that default, a set NW_CONFIG_DIR is used and must name a directory;
+    otherwise a local 'config' directory relative to the current working
+    directory (or its ancestors) is preferred over the default path.
     """
 
     # Normalize input
@@ -910,11 +916,13 @@ def load_config(
         env_dir = os.environ.get("NW_CONFIG_DIR")
         if env_dir:
             env_path = Path(env_dir)
-            if env_path.exists() and env_path.is_dir():
-                # Load .env using the discovered directory and proceed as modular config
-                load_dotenv_files(env_path)
-                config = load_modular_config(env_path)
-                return config
+            if not env_path.is_dir():
+                msg = f"NW_CONFIG_DIR must name a configuration directory: {env_path}"
+                raise ConfigurationError(msg)
+            # Load .env using the discovered directory and proceed as modular config
+            load_dotenv_files(env_path)
+            config = load_modular_config(env_path)
+            return config
 
         # Prefer a repo-local ./config when running in a project/tests
         discovered = _resolve_fallback_config_path(config_path)
@@ -932,7 +940,7 @@ def load_config(
         # Explicit file path provided
         if config_path.suffix.lower() in {".yml", ".yaml"}:
             msg = f"Configuration file not found: {config_path}"
-            raise FileNotFoundError(msg)
+            raise ConfigurationError(msg)
         # Default path missing — surface clearly but without probing CWD
         if discover_default and config_path == DEFAULT_CONFIG_PATH:
             # Attempt best-effort fallback discovery for local development/tests
@@ -943,9 +951,9 @@ def load_config(
                 config = load_modular_config(fallback)
                 return config
             msg = f"Configuration directory not found: {config_path}"
-            raise FileNotFoundError(msg)
+            raise ConfigurationError(msg)
         msg = f"Configuration path not found: {config_path}"
-        raise FileNotFoundError(msg)
+        raise ConfigurationError(msg)
 
     # Direct file path: treat any *.yml/*.yaml as the main modular config file
     if config_path.is_file():
@@ -954,13 +962,13 @@ def load_config(
             config = load_modular_config(config_dir, main_config_path=config_path)
             return config
         msg = "Unsupported configuration file; expected a YAML file (*.yml/*.yaml)."
-        raise FileNotFoundError(msg)
+        raise ConfigurationError(msg)
 
     # Modular directory mode — must contain config.yml
     direct_config_file = config_path / "config.yml"
     if not direct_config_file.exists():
         msg = f"Main config file not found: {direct_config_file}"
-        raise FileNotFoundError(msg)
+        raise ConfigurationError(msg)
 
     config = load_modular_config(config_path)
     return config
@@ -974,7 +982,7 @@ def load_inspection_config(config_file: Path | None) -> NetworkConfig:
         env_path = Path(env_dir)
         if not env_path.is_dir():
             msg = f"NW_CONFIG_DIR must name a configuration directory: {env_path}"
-            raise FileNotFoundError(msg)
+            raise ConfigurationError(msg)
         return load_config(env_path, discover_default=False)
     discovered = _resolve_fallback_config_path(DEFAULT_CONFIG_PATH)
     if selected := discovered or (
@@ -1485,7 +1493,7 @@ def load_modular_config(
         config_file = main_config_path or (config_dir / "config.yml")
         if not config_file.exists():
             msg = f"Main config file not found: {config_file}"
-            raise FileNotFoundError(msg)
+            raise ConfigurationError(msg)
 
         try:
             with config_file.open("r", encoding="utf-8") as f:
@@ -1816,16 +1824,13 @@ def load_modular_config(
 
     except yaml.YAMLError as e:
         msg = f"Invalid YAML in modular configuration: {config_dir}"
-        raise ValueError(msg) from e
+        raise ConfigurationError(msg) from e
     except NetworkToolkitError:
         # Preserve domain-specific configuration/validation errors.
         raise
-    except FileNotFoundError:
-        # Re-raise FileNotFoundError as-is for missing config files
-        raise
     except Exception as e:  # pragma: no cover - safety
         msg = f"Failed to load modular configuration from {config_dir}: {e}"
-        raise ValueError(msg) from e
+        raise ConfigurationError(msg) from e
 
 
 def _load_vendor_sequences(
