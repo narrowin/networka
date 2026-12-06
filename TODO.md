@@ -32,8 +32,6 @@
 - mkdocs.yml: the User guide is a flat list of 24 pages; group it by
   task (inventory, running commands, firmware, lab tests and intent,
   sessions).
-- The license headers name the copyright holder as "Network Team"; replace it
-  with the legal name.
 - Two lab proofs still run TShark themselves: `lab_mobile._stamps` (ARP and
   host frames) and `lab_distribution._packets` (UDP). No saved run covers
   them, so a change there cannot be checked by replay yet.

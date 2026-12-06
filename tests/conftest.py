@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2025-present Network Team <network@company.com>
+# SPDX-FileCopyrightText: 2025-present narrowin <contact@narrowin.com>
 #
 # SPDX-License-Identifier: Apache-2.0
 """Pytest configuration and fixtures."""
