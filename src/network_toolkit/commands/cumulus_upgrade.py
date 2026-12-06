@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Cumulus image staging and ONIE handoff commands."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Typed traffic faults and their namespace and replay evidence."""
 
 from __future__ import annotations

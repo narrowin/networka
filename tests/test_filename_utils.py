@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Tests for filename normalization utilities."""
 
 from network_toolkit.common.filename_utils import (

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Additional device tests for coverage improvement."""
 
 from __future__ import annotations

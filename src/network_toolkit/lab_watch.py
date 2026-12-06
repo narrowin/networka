@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Sample RouterOS bridge host entries alongside timed lab steps."""
 
 from __future__ import annotations

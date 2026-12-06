@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Results summary: a Markdown table and an SVG chart from saved `nw test` runs.
 
 A summary file in the lab repository lists the labs as rows and the modes as

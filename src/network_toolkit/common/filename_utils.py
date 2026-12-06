@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Centralized filename normalization utilities for backup and results."""
 
 from __future__ import annotations

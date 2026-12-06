@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Helper utilities for consistent command styling and output."""
 
 from __future__ import annotations

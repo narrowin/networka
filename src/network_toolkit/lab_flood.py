@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """The flood check: broadcast and unknown-unicast frames must not return to their sender."""
 
 from __future__ import annotations

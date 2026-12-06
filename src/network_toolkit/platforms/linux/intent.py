@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Read and normalize Linux bonding evidence for the intent checks.
 
 The evidence is the iproute2 JSON of the bond and its members from the

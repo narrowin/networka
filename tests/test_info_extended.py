@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Tests for group and mixed-target information in `nw info`."""
 
 from __future__ import annotations

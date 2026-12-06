@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Read and normalize RouterOS evidence for the intent checks.
 
 Every command is read as native JSON: `:serialize to=json` of the command's

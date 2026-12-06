@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Abrupt power loss and recovery of containerlab nodes: RouterOS CHR, Cumulus VX and Linux hosts."""
 
 from __future__ import annotations

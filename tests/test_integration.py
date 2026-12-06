@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2025-present Network Team <network@company.com>
 #
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Integration tests for the complete toolkit."""
 
 from __future__ import annotations

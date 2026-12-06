@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Tests for Cisco IOS vendor-specific backup operations."""
 
 from unittest.mock import MagicMock

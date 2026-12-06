@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Measure UDP flow distribution from the packet captures of a lab test."""
 
 from __future__ import annotations

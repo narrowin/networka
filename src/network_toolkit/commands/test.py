@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Run lab tests in a containerlab lab, or replay their saved evidence."""
 
 from __future__ import annotations

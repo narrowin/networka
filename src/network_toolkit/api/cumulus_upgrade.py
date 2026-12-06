@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Stage Cumulus images and record a single operator-controlled ONIE activation."""
 
 from __future__ import annotations

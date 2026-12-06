@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Integration tests for backup functionality.
 
 Tests the complete backup workflow from platform operations through

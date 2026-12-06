@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """CLI validation, sequence discovery and minimal configuration contracts."""
 
 from __future__ import annotations

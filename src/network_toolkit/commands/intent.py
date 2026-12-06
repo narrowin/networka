@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Run an intent file against devices, or replay saved intent evidence."""
 
 from __future__ import annotations

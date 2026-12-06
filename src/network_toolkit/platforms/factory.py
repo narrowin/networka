@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Platform factory for creating platform-specific operation handlers."""
 
 from __future__ import annotations

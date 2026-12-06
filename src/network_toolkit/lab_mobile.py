@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Move or silence an active-backup lab bond and replay proof from Ethernet captures."""
 
 from __future__ import annotations

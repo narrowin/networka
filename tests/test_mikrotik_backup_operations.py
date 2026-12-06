@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Tests for MikroTik RouterOS vendor-specific backup operations."""
 
 from unittest.mock import MagicMock

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Base platform abstraction classes for network device operations."""
 
 from __future__ import annotations

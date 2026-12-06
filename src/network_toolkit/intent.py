@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Device-state intent: neutral checks, intent files, run and replay.
 
 A platform module collects replies through `NetworkaClient.run` and keeps

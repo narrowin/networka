@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Table data providers for centralized table generation using Pydantic v2."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Platform abstraction layer for vendor-specific network device operations."""
 
 from network_toolkit.platforms.base import PlatformOperations, UnsupportedOperationError

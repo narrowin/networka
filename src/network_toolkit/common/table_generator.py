@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Centralized table generation system for Networka."""
 
 from __future__ import annotations
