@@ -149,10 +149,12 @@ One consistency defect is not a removal: `pyproject.toml`, `LICENSE`, README and
 ## Progress
 
 - Step 1 is dropped. The operator pushes to `main` all the time, so CI stays on pull requests; checks run locally before a push.
-- Step 2 is done but not committed (2026-12-05). The operator kept `.claude/agents/`, `.github/agents/`, `docs/pypi-setup.md`, `docs/cisco-ios-platform-mapping.md`, `ordsp` and `bin/task`. Thirteen of the deletions landed early inside commit `2c92600`.
+- Step 2 is done in `93dc9e8`. The operator kept `.claude/agents/`, `.github/agents/`, `docs/pypi-setup.md`, `docs/cisco-ios-platform-mapping.md`, `ordsp` and `bin/task`. Thirteen of the deletions landed early inside commit `2c92600`.
 - Step 3: DEV-3 is done in `428cc06` (one pooled get-or-connect in `SessionPool.session`, one `resolve_targets`). DEV-2 is open; it touches `platforms/*/operations.py` and `api/routeros_upgrade.py`.
 - Step 5: done in `303d2ad` (factory and firmware names from the registry, IOS-XE subclasses IOS). Open: DEV-5, the Linux support level and an intent capability, which need the operator's answer; `intent.PLATFORMS` and the ad hoc Scrapli names in `ip_device.py` stay until then.
-- Steps 4 and 6 are open and wait for the operator's answers to questions 5, 7 and 8.
+- Step 4: LAB-3 is done in `f6298f0`. `test_started` records `format` 1, replay refuses another format by name, and a run without the field counts as format 1. The 26 and 27 November branches are gone (operator, 2026-12-06). The replay test with the saved Small MLAG cable-delay run waits for the operator's look at the run. LAB-2 (decode once, pure judge) and LAB-13 (replay overwrites `report.md`) are open.
+- License headers: Apache-2.0 in `51639bb` and `14c2f63` (operator, 2026-12-06). `config.py`, `tests/conftest.py` and `tests/test_config.py` still say MIT while another session edits them; the copyright holder is still a placeholder.
+- Step 6 is open and waits for the operator's answers to questions 7 and 8.
 
 ## Recommended order
 
