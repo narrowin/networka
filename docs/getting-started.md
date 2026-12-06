@@ -44,9 +44,8 @@ Initialize a modular configuration to reuse named devices or groups.
 nw config init
 ```
 
-Within the configuration directory, edit the generated `router1`
-entry under `devices/`. If you started with an empty configuration,
-add it in a file such as `devices/router1.yml`.
+Within the configuration directory, add the device under `devices/`,
+in a file such as `devices/router1.yml`.
 
 ```yaml
 devices:

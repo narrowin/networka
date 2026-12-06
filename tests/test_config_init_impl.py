@@ -13,8 +13,8 @@ from network_toolkit.commands.config import (
     _config_init_impl,
     activate_shell_completion,
     create_config_yml,
+    create_devices_file,
     create_env_file,
-    create_example_devices,
     create_example_groups,
     create_example_sequences,
     detect_shell,
@@ -52,10 +52,10 @@ class TestConfigInitCore:
         assert "output_mode: default" in content
         assert "log_level: INFO" in content
 
-    def test_create_example_devices(self, tmp_path: Path) -> None:
-        """Test example device files creation."""
+    def test_create_devices_file(self, tmp_path: Path) -> None:
+        """The devices file holds no example devices."""
         devices_dir = tmp_path / "devices"
-        create_example_devices(devices_dir)
+        create_devices_file(devices_dir)
 
         assert devices_dir.exists()
         devices_file = devices_dir / "devices.yml"
@@ -63,11 +63,9 @@ class TestConfigInitCore:
         assert devices_file.exists()
 
         devices_content = devices_file.read_text()
-        assert "devices:" in devices_content
-        assert "router1:" in devices_content
-        assert "switch1:" in devices_content
-        assert "host: 192.168.1.1" in devices_content
-        assert "device_type: mikrotik_routeros" in devices_content
+        assert "devices: {}" in devices_content
+        assert "router1" not in devices_content
+        assert "switch1" not in devices_content
 
     def test_create_example_groups(self, tmp_path: Path) -> None:
         """Test example group files creation."""
@@ -303,7 +301,7 @@ class TestConfigInitImpl:
 
     @patch("network_toolkit.commands.config.create_env_file")
     @patch("network_toolkit.commands.config.create_config_yml")
-    @patch("network_toolkit.commands.config.create_example_devices")
+    @patch("network_toolkit.commands.config.create_devices_file")
     @patch("network_toolkit.commands.config.create_example_groups")
     @patch("network_toolkit.commands.config.create_example_sequences")
     def test_config_init_impl_dry_run(
@@ -327,7 +325,7 @@ class TestConfigInitImpl:
 
     @patch("network_toolkit.commands.config.create_env_file")
     @patch("network_toolkit.commands.config.create_config_yml")
-    @patch("network_toolkit.commands.config.create_example_devices")
+    @patch("network_toolkit.commands.config.create_devices_file")
     @patch("network_toolkit.commands.config.create_example_groups")
     @patch("network_toolkit.commands.config.create_example_sequences")
     def test_config_init_impl_real_run(

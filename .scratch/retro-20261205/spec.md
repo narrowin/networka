@@ -178,6 +178,9 @@ Answered 6 December.
   modified `schemas/*.json` and stray `tests/.vscode/`, `tests/schemas/` are
   not cleaned up here.
 - **B9 Example devices** `router1` and `switch1` in a host's default config.
+  Done: `nw config init` writes `devices/devices.yml` with `devices: {}`
+  and a link to the configuration docs; examples stay in the docs. The
+  example groups `office` and `critical` are still written.
 - **B10 Late progress line** after a cutoff in `apply` can contradict the ERROR
   already shown; the saved verdict is unaffected.
 

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `nw config init` writes an empty device inventory instead of the example devices `router1` and `switch1`.
 - Config loading fails when two devices files define the same device name, and names the device and both files.
 - `nw test run` and `nw test replay` require TShark 4.4 or later and stop at once with an older TShark.
 - Lab evidence records its `format`. A run saved by an earlier release replays only with that release.

@@ -169,29 +169,13 @@ general:
     config_file.write_text(config_content)
 
 
-def create_example_devices(devices_dir: Path) -> None:
-    """Create example device configurations."""
+def create_devices_file(devices_dir: Path) -> None:
+    """Create an empty device inventory file."""
     devices_dir.mkdir(parents=True, exist_ok=True)
 
-    devices_content = """# Example Device Configurations
-devices:
-  router1:
-    host: 192.168.1.1
-    device_type: mikrotik_routeros
-    platform: tile
-    description: "Main office router"
-    tags:
-      - office
-      - critical
-
-  switch1:
-    host: 192.168.1.2
-    device_type: cisco_iosxe
-    platform: x86
-    description: "Access switch"
-    tags:
-      - switch
-      - access
+    devices_content = """# Device inventory. Add your devices here; for the format see
+# https://narrowin.github.io/networka/configuration/
+devices: {}
 """
 
     (devices_dir / "devices.yml").write_text(devices_content)
@@ -718,8 +702,8 @@ def _config_init_impl(
         create_config_yml(target_path)
         ctx.print_success(f"Created main configuration: {target_path / 'config.yml'}")
 
-        create_example_devices(target_path / "devices")
-        ctx.print_success(f"Created example devices: {target_path / 'devices'}")
+        create_devices_file(target_path / "devices")
+        ctx.print_success(f"Created empty device inventory: {target_path / 'devices'}")
 
         create_example_groups(target_path / "groups")
         ctx.print_success(f"Created example groups: {target_path / 'groups'}")
@@ -1242,7 +1226,7 @@ def register(app: typer.Typer) -> None:
         Creates a complete starter configuration with:
         - .env file with credential templates
         - config.yml with core settings
-        - devices/ with MikroTik and Cisco examples
+        - devices/ with an empty device inventory
         - groups/ with tag-based and explicit groups
         - sequences/ with global and vendor-specific sequences
         - JSON schemas for YAML editor validation (optional)

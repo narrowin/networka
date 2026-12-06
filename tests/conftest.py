@@ -301,7 +301,6 @@ def test_config_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """
     from network_toolkit.commands.config import (
         create_config_yml,
-        create_example_devices,
         create_example_groups,
         create_example_sequences,
     )
@@ -317,7 +316,20 @@ def test_config_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
     # Use the existing config init functions - single source of truth!
     create_config_yml(config_dir)
-    create_example_devices(config_dir / "devices")
+    (config_dir / "devices" / "devices.yml").write_text(
+        """devices:
+  router1:
+    host: 192.168.1.1
+    device_type: mikrotik_routeros
+    platform: tile
+    tags: [office, critical]
+  switch1:
+    host: 192.168.1.2
+    device_type: cisco_iosxe
+    platform: x86
+    tags: [switch, access]
+"""
+    )
     create_example_groups(config_dir / "groups")
     create_example_sequences(config_dir / "sequences")
 

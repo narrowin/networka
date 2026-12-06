@@ -52,7 +52,7 @@ site, or `task docs:serve` to preview it.
 ### Offline CLI walkthrough
 
 From the checkout after the locked setup, run this Bash block. It uses
-a temporary example inventory and keeps optional sequences, schema,
+a temporary configuration and keeps optional sequences, schema,
 and shell completion installation disabled. It clears color overrides
 inside the block to exercise default rendering with redirected output.
 
@@ -86,8 +86,6 @@ inside the block to exercise default rendering with redirected output.
     grep -F -- 'No such option: --not-an-option' "$work_dir/bad-option.txt"
 
     grep -F 'Configuration is valid!' "$work_dir/validate.txt"
-    grep -Fw router1 "$work_dir/devices.txt"
-    grep -Fw switch1 "$work_dir/devices.txt"
     grep -Fw office "$work_dir/groups.txt"
     grep -Fw critical "$work_dir/groups.txt"
     grep -Fw system_info "$work_dir/sequences.txt"

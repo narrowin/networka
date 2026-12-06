@@ -352,7 +352,7 @@ Initialize a Networka configuration in OS-appropriate location.
 Creates a complete starter configuration with:
 - .env file with credential templates
 - config.yml with core settings
-- devices/ with MikroTik and Cisco examples
+- devices/ with an empty device inventory
 - groups/ with tag-based and explicit groups
 - sequences/ with global and vendor-specific sequences
 - JSON schemas for YAML editor validation (optional)
