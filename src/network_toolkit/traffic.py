@@ -116,27 +116,56 @@ def tshark_problem() -> str | None:
     return None
 
 
-def decode(pcap: Path) -> Frames:
-    """Every echo request and reply in one capture, in capture order."""
-    args = ["tshark", "-n", "-r", str(pcap), "-Y", "icmp", "-T", "fields"]
-    args += ["-E", "occurrence=f"]
-    for name in FIELDS:
-        args.extend(("-e", name))
+def tshark(
+    pcap: Path,
+    args: Sequence[str],
+    timeout: float = TSHARK_TIMEOUT_S,
+    *,
+    partial: bool = False,
+) -> str:
+    """TShark's output for one capture, which Networka feeds it through a pipe.
+
+    Ubuntu's AppArmor profile for TShark lets it open files only in /tmp and
+    /var/tmp, and tcpdump leaves its pcaps owned by its own user, so TShark
+    must not open the pcap itself. With `partial`, a capture still being
+    written may end in half a packet; TShark says so and decodes the rest.
+    A failure raises OSError or subprocess.SubprocessError.
+    """
+    command = ["tshark", "-n", "-r", "-", *args]
     done = subprocess.run(
-        args,
+        command,
+        input=pcap.read_bytes(),
         capture_output=True,
-        text=True,
-        timeout=TSHARK_TIMEOUT_S,
+        timeout=timeout,
         check=False,
         start_new_session=True,  # A signal to Networka's process group spares it.
     )
-    # A capture still being written can end in half a packet; tshark says so and decodes the rest.
-    if done.returncode and "cut short in the middle of a packet" not in done.stderr:
+    stdout = done.stdout.decode(errors="replace")
+    stderr = done.stderr.decode(errors="replace")
+    if done.returncode and not (
+        partial and "cut short in the middle of a packet" in stderr
+    ):
         raise subprocess.CalledProcessError(
-            done.returncode, args, done.stdout, done.stderr
+            done.returncode, [*command, f"< {pcap}"], stdout, stderr
         )
+    return stdout
+
+
+def tshark_failure(error: Exception) -> str:
+    """The reason a TShark read failed: its last error line, else the error itself."""
+    stderr = getattr(error, "stderr", None)
+    lines = stderr.strip().splitlines() if isinstance(stderr, str) else []
+    return lines[-1] if lines else str(error)
+
+
+def decode(pcap: Path) -> Frames:
+    """Every echo request and reply in one capture, in capture order."""
+    args = ["-Y", "icmp", "-T", "fields", "-E", "occurrence=f"]
+    for name in FIELDS:
+        args.extend(("-e", name))
+    output = tshark(pcap, args, partial=True)
     frames: Frames = defaultdict(list)
-    for line in done.stdout.splitlines():
+    for line in output.splitlines():
         stamp, ident, kind, seq, raw = line.split("\t")
         if ident and kind in ("0", "8"):
             # iputils can retry a sequence after a send error with a new timestamp.

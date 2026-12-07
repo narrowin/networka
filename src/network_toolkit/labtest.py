@@ -1082,16 +1082,19 @@ def _streams_of(test: LabTest) -> list[traffic.Stream]:
 def _first_replies(pcaps: Mapping[str, Path], streams: Sequence[traffic.Stream]) -> int:
     """The epoch ns by which every stream had its first reply, read from the captures.
 
-    A capture that holds no packet yet cannot be decoded, so it counts as no reply.
+    A capture that holds no packet yet cannot be decoded, so it counts as no reply
+    until the deadline; a capture still unreadable then is named as unreadable.
     """
     deadline = time.monotonic() + FIRST_REPLY_S
     while True:
         firsts: dict[str, int | None] = {}
+        unread: dict[str, str] = {}
         for stream in streams:
             try:
                 frames = traffic.decode(pcaps[stream.source])
-            except subprocess.SubprocessError:
+            except (OSError, subprocess.SubprocessError) as error:
                 frames = {}
+                unread[stream.name] = traffic.tshark_failure(error)
             firsts[stream.name] = traffic.first_reply(frames, stream.ident)
         found = [v for v in firsts.values() if v is not None]
         if len(found) == len(streams):
@@ -1099,6 +1102,9 @@ def _first_replies(pcaps: Mapping[str, Path], streams: Sequence[traffic.Stream])
         if time.monotonic() > deadline:
             silent = ", ".join(n for n, v in firsts.items() if v is None)
             msg = f"no reply within {FIRST_REPLY_S:g} s for {silent}"
+            if unread:
+                reasons = "; ".join(f"{n}: {r}" for n, r in unread.items())
+                msg += f"; TShark cannot read the source capture of {reasons}"
             raise lab.LabError(msg)
         # A new request can yield another first reply once per ping interval.
         time.sleep(traffic.INTERVAL_NS / NS)

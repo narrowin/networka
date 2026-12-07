@@ -179,21 +179,12 @@ def run(session: lab.Session, spec: Distribution, number: int) -> None:
 
 
 def _packets(pcap: Path, marker: str) -> Counter[tuple[int, int]]:
-    output = lab.run(
-        [
-            "tshark",
-            "-n",
-            "-r",
-            str(pcap),
-            "-Y",
-            f"udp.dstport == {PORT}",
-            "-T",
-            "fields",
-            "-e",
-            "udp.payload",
-        ],
-        timeout=30,
-    )
+    args = ["-Y", f"udp.dstport == {PORT}", "-T", "fields", "-e", "udp.payload"]
+    try:
+        output = traffic.tshark(pcap, args, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        msg = f"TShark cannot read {pcap}: {traffic.tshark_failure(error)}"
+        raise lab.LabError(msg) from error
     packets: Counter[tuple[int, int]] = Counter()
     for line in output.splitlines():
         payload = line.replace(":", "")

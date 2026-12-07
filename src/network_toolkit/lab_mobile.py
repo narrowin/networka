@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -392,21 +393,12 @@ def _pcap(folder: Path, events: Sequence[Mapping[str, Any]], point: str) -> Path
 
 
 def _stamps(pcap: Path, display_filter: str) -> Sequence[int]:
-    rows = lab.run(
-        [
-            "tshark",
-            "-n",
-            "-r",
-            str(pcap),
-            "-Y",
-            display_filter,
-            "-T",
-            "fields",
-            "-e",
-            "frame.time_epoch",
-        ],
-        timeout=traffic.TSHARK_TIMEOUT_S,
-    )
+    args = ["-Y", display_filter, "-T", "fields", "-e", "frame.time_epoch"]
+    try:
+        rows = traffic.tshark(pcap, args)
+    except (OSError, subprocess.SubprocessError) as error:
+        msg = f"TShark cannot read {pcap}: {traffic.tshark_failure(error)}"
+        raise lab.LabError(msg) from error
     return [int(Decimal(stamp) * traffic.NS) for stamp in rows.splitlines()]
 
 
