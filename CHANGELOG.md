@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A step whose steadily sent pings already show an outage above its limit fails with that lower bound, even when the sender paused afterwards or the run stopped, for example when fault recovery exceeded its deadline. Such a run is `fail` instead of `error` when every validity check passed; replay of a saved run with such a step reports the new verdict.
 - `nw config init` writes an empty device inventory instead of the example devices `router1` and `switch1`.
 - Config loading fails when two devices files define the same device name, and names the device and both files.
 - `nw test run` and `nw test replay` require TShark 4.4 or later and stop at once with an older TShark.

@@ -740,6 +740,62 @@ def judge(
     return "error", f"{text}, which straddles {limit:g} s"
 
 
+# Why a step's traffic is diagnostic only, and which pings before it still count.
+CADENCE_INVALID = "Sender cadence was invalid in this step."
+STEP_STOPPED = "The step stopped before it completed."
+STEADY_PINGS = {
+    CADENCE_INVALID: "before the sender paused",
+    STEP_STOPPED: "before the run stopped",
+}
+
+
+def _outage_above_limit(
+    outages: Sequence[Mapping[str, Any]],
+    pauses: Sequence[Mapping[str, Any]],
+    window: str,
+    limit: float,
+) -> dict[str, Any] | None:
+    """The longest outage of a window whose lower bound alone exceeds the limit.
+
+    The lower bound runs from the first to the last lost ping of one outage.
+    It proves the outage only when the sender kept its pace between them, so
+    an outage with a send pause inside it gives None. A pause or a stop after
+    the last lost ping cannot shorten what the earlier pings show.
+    """
+    bounds = [
+        {"lost": outage["lost"], "lower_s": outage["lower_s"], "upper_s": None}
+        for outage in outages
+        if window in outage["windows"]
+        and outage["lost"]
+        and not any(
+            pause["from_s"] < outage["ends_s"] and outage["begins_s"] < pause["to_s"]
+            for pause in pauses
+        )
+    ]
+    proven = [bound for bound in bounds if judge(bound, limit)[0] == "fail"]
+    return max(proven, key=lambda outage: outage["lower_s"], default=None)
+
+
+def _test_verdict(
+    parts: Sequence[Verdict], result: Mapping[str, Any], *, untried: bool
+) -> Verdict:
+    """The verdict of the whole test from its parts.
+
+    A run error or a starting state that does not pass leaves the test
+    untried, which is error, unless a step's traffic already proves an outage
+    above its limit and every validity check passed. Such a failure stands
+    however the run ended.
+    """
+    if not untried:
+        return rollup(parts)
+    proven = all(check["ok"] for check in result["validity"]) and any(
+        stream["verdict"] == "fail"
+        for step in result["steps"]
+        for stream in step["streams"].values()
+    )
+    return "fail" if proven else "error"
+
+
 def rollup(verdicts: Sequence[Verdict]) -> Verdict:
     """fail if anything fails, else error if anything is error, else pass."""
     return "fail" if "fail" in verdicts else "error" if "error" in verdicts else "pass"
@@ -1602,9 +1658,8 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
             part(after["verdict"], f"The state after the test is {after['verdict']}.")
     elif before is not None and before["verdict"] == "pass" and not reasons:
         part("error", "The steps did not finish.")
-    # A run error or a starting state that does not pass leaves the test untried.
     untried = "run_error" in marks or before is None or before["verdict"] != "pass"
-    result["verdict"] = "error" if untried else rollup(parts)
+    result["verdict"] = _test_verdict(parts, result, untried=untried)
     return result
 
 
@@ -1836,10 +1891,32 @@ def _traffic(
                 overlaps(pause, window) and not covered(name, pause, step.name)
                 for pause in measured_stream["send_pauses"]
             ):
-                diagnostic_reason = "Sender cadence was invalid in this step."
+                diagnostic_reason = CADENCE_INVALID
             elif not completed and n == len(starts) - 1:
-                diagnostic_reason = "The step stopped before it completed."
-            if diagnostic_reason:
+                diagnostic_reason = STEP_STOPPED
+            steady = STEADY_PINGS.get(diagnostic_reason or "")
+            above = (
+                _outage_above_limit(
+                    measured_stream["outages"],
+                    measured_stream["send_pauses"],
+                    step.name,
+                    limit,
+                )
+                if steady
+                else None
+            )
+            if above is not None:
+                outage = above
+                pings = "ping" if above["lost"] == 1 else "pings"
+                summary = (
+                    f"{above['lost']} {pings} lost in total at one ping every "
+                    f"{traffic.INTERVAL_NS // 1_000_000} ms, longest measured outage "
+                    f"{_outage_text(above['lower_s'], None)}"
+                )
+                verdict, reason = judge(above, limit, summary=summary)
+                reason += f", proven by the pings sent {steady}"
+                diagnostic_reason = None
+            elif diagnostic_reason:
                 verdict, reason = "error", diagnostic_reason
                 summary = (
                     f"Diagnostic only: {counts['lost']} pings recorded lost, "
