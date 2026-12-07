@@ -7,6 +7,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 import yaml
@@ -31,20 +32,18 @@ _ROUTEROS_COUNTERS = (
     "rs-fec-corrected",
     "rs-fec-uncorrected",
 )
-_ROUTEROS_OPTICS = (
-    "status",
-    "rate",
-    "sfp-module-present",
-    "sfp-type",
-    "sfp-vendor-name",
-    "sfp-vendor-part-number",
-    "sfp-vendor-serial",
-    "sfp-rx-power",
-    "sfp-tx-power",
-    "sfp-rx-loss",
-    "sfp-tx-fault",
-    "fec",
-)
+_ROUTEROS_MODULE = {
+    "sfp-vendor-name": "maker",
+    "sfp-vendor-part-number": "part",
+    "sfp-vendor-serial": "serial",
+    "sfp-type": "identifier",
+    "sfp-module-present": "present",
+    "sfp-rx-loss": "rx_loss",
+    "sfp-tx-fault": "tx_fault",
+    "fec": "fec",
+    "rate": "rate",
+}
+_ROUTEROS_OPTICS = (*_ROUTEROS_MODULE, "status", "sfp-rx-power", "sfp-tx-power")
 
 Counter = int | tuple[int, ...]
 
@@ -195,42 +194,21 @@ def _routeros_monitor(output: str, known: set[str]) -> list[PortReading]:
             msg = "Ethernet monitor record has no interface name"
             raise ValueError(msg)
         module = {
-            name: row[key]
-            for key, name in (
-                ("sfp-vendor-name", "maker"),
-                ("sfp-vendor-part-number", "part"),
-                ("sfp-vendor-serial", "serial"),
-                ("sfp-type", "identifier"),
-                ("sfp-module-present", "present"),
-                ("sfp-rx-loss", "rx_loss"),
-                ("sfp-tx-fault", "tx_fault"),
-                ("fec", "fec"),
-                ("rate", "rate"),
-            )
-            if key in row
+            name: row[key] for key, name in _ROUTEROS_MODULE.items() if key in row
         }
         for name in ("present", "rx_loss", "tx_fault"):
             if name in module:
                 module[name] = module[name] in (True, "yes", "true")
         status = row.get("status")
+        powers = []
+        if module.get("present") is not False:
+            for direction in ("rx", "tx"):
+                measured = _power(row.get(f"sfp-{direction}-power"), millidbm=native)
+                if measured is not None:
+                    powers.append(Power(direction, measured))
+        carrier = status == "link-ok" if status is not None else None
         readings.append(
-            PortReading(
-                port,
-                carrier=status == "link-ok" if status is not None else None,
-                cage=port,
-                module=module,
-                power=[
-                    Power(direction, reading)
-                    for direction in ("rx", "tx")
-                    if (
-                        reading := _power(
-                            row.get(f"sfp-{direction}-power"), millidbm=native
-                        )
-                    )
-                    is not None
-                    and module.get("present") is not False
-                ],
-            )
+            PortReading(port, carrier=carrier, cage=port, module=module, power=powers)
         )
     return readings
 
@@ -283,30 +261,13 @@ def _module_inventory(output: str) -> list[PortReading]:
     if len(starts) != 6:
         msg = "unexpected Cumulus pluggables columns"
         raise ValueError(msg)
+    fields = ("identifier", "maker", "part", "serial", "revision")
     readings = []
     for line in lines[2:]:
-        cells = [
-            line[a:b].strip()
-            for a, b in zip(starts, [*starts[1:], len(line)], strict=False)
-        ]
-        if _NOS_PORT.fullmatch(cells[0]):
-            port = cells[0]
-            readings.append(
-                PortReading(
-                    port,
-                    cage=port,
-                    module={
-                        "present": True,
-                        **dict(
-                            zip(
-                                ("identifier", "maker", "part", "serial", "revision"),
-                                cells[1:],
-                                strict=False,
-                            )
-                        ),
-                    },
-                )
-            )
+        port, *values = (line[a:b].strip() for a, b in pairwise([*starts, len(line)]))
+        if _NOS_PORT.fullmatch(port):
+            module = {"present": True, **dict(zip(fields, values, strict=True))}
+            readings.append(PortReading(port, cage=port, module=module))
     return readings
 
 
@@ -338,28 +299,24 @@ def _nvue_detail(output: str) -> list[PortReading]:
         if view.get("status") in ("Inserted", "Removed"):
             module["present"] = view["status"] == "Inserted"
         powers = []
-        if module.get("medium") in ("Optical module", "Active cable"):
-            for lane, channel in (view.get("channel") or {}).items():
-                for direction in ("rx", "tx"):
-                    values = channel.get(f"{direction}-power") or {}
-                    if (reading := _power(values.get("power"))) is not None:
-                        powers.append(
-                            Power(
-                                direction,
-                                reading,
-                                str(lane),
-                                {
-                                    name: threshold
-                                    for name in _LIMITS
-                                    if (
-                                        threshold := _power(
-                                            values.get(f"{name}-threshold")
-                                        )
-                                    )
-                                    is not None
-                                },
-                            )
-                        )
+        channels = (
+            view.get("channel")
+            if module.get("medium") in ("Optical module", "Active cable")
+            else None
+        )
+        for lane, channel in (channels or {}).items():
+            for direction in ("rx", "tx"):
+                values = channel.get(f"{direction}-power") or {}
+                reading = _power(values.get("power"))
+                if reading is None:
+                    continue
+                limits = {
+                    name: threshold
+                    for name in _LIMITS
+                    if (threshold := _power(values.get(f"{name}-threshold")))
+                    is not None
+                }
+                powers.append(Power(direction, reading, str(lane), limits))
         readings.append(PortReading(port, cage=port, module=module, power=powers))
     return readings
 
@@ -378,18 +335,12 @@ def _nvue_thresholds(port: str, output: str) -> list[PortReading]:
         lane = re.match(r"^(?:[\w-]+)?\s+(\d+)\s+", line)
         values = [_power(m[0]) for m in re.finditer(_DBM, line)]
         if lane and len(values) == 5 and (reading := values[0]) is not None:
-            powers.append(
-                Power(
-                    direction[:2],
-                    reading,
-                    f"channel-{lane[1]}",
-                    {
-                        name: limit
-                        for name, limit in zip(_LIMITS, values[1:], strict=True)
-                        if limit is not None
-                    },
-                )
-            )
+            limits = {
+                name: limit
+                for name, limit in zip(_LIMITS, values[1:], strict=True)
+                if limit is not None
+            }
+            powers.append(Power(direction[:2], reading, f"channel-{lane[1]}", limits))
     return [PortReading(port, cage=port, power=powers)]
 
 

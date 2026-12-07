@@ -33,7 +33,7 @@ _TIME = re.compile(
 
 class Link(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    endpoints: tuple[tuple[str, str], tuple[str, str]]
+    endpoints: tuple[Endpoint, Endpoint]
     expected_up: bool = False
 
 
@@ -68,14 +68,12 @@ class Reply:
         }
 
 
-@dataclass(frozen=True)
-class Observation:
-    reply: Reply
-    reading: PortReading
+Observation = tuple[Reply, PortReading]
 
 
 @dataclass
 class Cage:
+    members: list[str] = field(default_factory=list)
     module: dict[str, Any] = field(default_factory=dict)
     module_evidence: dict[str, str | None] | None = None
     powers: dict[tuple[str | None, str], tuple[Power, Reply]] = field(
@@ -84,21 +82,20 @@ class Cage:
     serials: list[tuple[datetime, str]] = field(default_factory=list)
 
     def update(self, value: PortReading, reply: Reply) -> None:
-        serial = value.module.get("serial")
-        previous = self.module.get("serial")
-        if (serial and previous and serial != previous) or value.module.get(
-            "present"
-        ) is False:
-            self.module.clear()
-            self.powers.clear()
-        self.module.update(value.module)
         if value.module:
+            serial = value.module.get("serial")
+            previous = self.module.get("serial")
+            if (serial and previous and serial != previous) or value.module.get(
+                "present"
+            ) is False:
+                self.module.clear()
+                self.powers.clear()
+            self.module.update(value.module)
             self.module_evidence = reply.reference()
-        if isinstance(serial, str) and serial and reply.at:
-            self.serials.append((reply.at, serial))
-        self.powers.update(
-            {(power.lane, power.direction): (power, reply) for power in value.power}
-        )
+            if isinstance(serial, str) and serial and reply.at:
+                self.serials.append((reply.at, serial))
+        for power in value.power:
+            self.powers[power.lane, power.direction] = power, reply
 
 
 def _timestamp(value: object) -> datetime | None:
@@ -188,25 +185,26 @@ def _observations(
                 {"device": reply.device, "source": reply.source, "error": str(error)}
             )
             continue
-        for reading in readings or []:
-            ports[(reply.device, reading.port)].append(Observation(reply, reading))
+        for reading in readings or ():
+            ports[reply.device, reading.port].append((reply, reading))
     return ports
 
 
-def _intervals(observations: list[Observation], cage: Cage) -> list[dict[str, Any]]:
+def _intervals(
+    observations: list[Observation], cage: Cage | None
+) -> list[dict[str, Any]]:
     series: dict[str, dict[datetime, list[Observation]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    for obs in observations:
-        if obs.reading.counters and obs.reply.at is not None:
-            series[obs.reply.command][obs.reply.at].append(obs)
+    for reply, reading in observations:
+        if reading.counters and reply.at is not None:
+            series[reply.command][reply.at].append((reply, reading))
     intervals = []
-    serial_history = sorted(cage.serials, reverse=True)
+    serial_history = sorted(cage.serials, reverse=True) if cage else []
     for samples in series.values():
-        times = sorted(samples)
-        for start, end in pairwise(times):
-            before, after = samples[start][0], samples[end][0]
-            first, last = before.reading, after.reading
+        for start, end in pairwise(sorted(samples)):
+            before, first = samples[start][0]
+            after, last = samples[end][0]
             common = first.counters.keys() & last.counters.keys()
             values: dict[str, Counter] = {}
             for key in sorted(common):
@@ -226,9 +224,9 @@ def _intervals(observations: list[Observation], cage: Cage) -> list[dict[str, An
                 serials.add(serial)
             status = "comparable"
             if any(
-                item.reading != group[0].reading
+                reading != group[0][1]
                 for group in (samples[start], samples[end])
-                for item in group[1:]
+                for _, reading in group[1:]
             ):
                 status = "conflicting-samples"
             elif first.counter_identity != last.counter_identity:
@@ -245,8 +243,8 @@ def _intervals(observations: list[Observation], cage: Cage) -> list[dict[str, An
             elapsed = (end - start).total_seconds()
             intervals.append(
                 {
-                    "before": before.reply.reference(),
-                    "after": after.reply.reference(),
+                    "before": before.reference(),
+                    "after": after.reference(),
                     "seconds": elapsed,
                     "status": status,
                     "carrier_dropped": first.carrier is True and last.carrier is False,
@@ -323,16 +321,15 @@ def _power_report(cage: Cage, metadata: ReportMetadata) -> list[dict[str, Any]]:
 
 def _findings(port: dict[str, Any], *, expected_up: bool) -> list[tuple[int, str]]:
     intervals = port["intervals"]
-    delta = intervals[0]["deltas"] if intervals else {}
+    latest = intervals[0] if intervals else {}
+    delta = latest.get("deltas", {})
 
     def increased(key: str) -> bool:
         value: Counter = delta.get(key, 0)
         return any(value) if isinstance(value, tuple) else value > 0
 
     results = []
-    if (expected_up and port["carrier"] is False) or (
-        intervals and intervals[0]["carrier_dropped"]
-    ):
+    if (expected_up and port["carrier"] is False) or latest.get("carrier_dropped"):
         results.append((1, "carrier-down"))
     if increased("rx-fcs-error") or increased("rx-crc-errors"):
         results.append((2, "rx-fcs-or-crc-increased"))
@@ -349,22 +346,17 @@ def _findings(port: dict[str, Any], *, expected_up: bool) -> list[tuple[int, str
         )
     ):
         results.append((3, "interface-errors-increased"))
-    optics = port.get("power", [])
+    crossings = {limit for row in port.get("power", []) for limit in row["crossings"]}
     if port["module"].get("rx_loss") or port["module"].get("tx_fault"):
         results.append((4, "optical-signal-fault"))
     if any(
         limit.endswith("alarm") or limit == "receiver-sensitivity"
-        for power in optics
-        for limit in power["crossings"]
+        for limit in crossings
     ):
         results.append((4, "optical-limit-crossed"))
-    if any(
-        limit.endswith("warning") for power in optics for limit in power["crossings"]
-    ):
+    if any(limit.endswith("warning") for limit in crossings):
         results.append((5, "optical-warning-crossed"))
-    if port.get("scope") != "cage" and (
-        not intervals or intervals[0]["status"] != "comparable"
-    ):
+    if port["scope"] != "cage" and latest.get("status") != "comparable":
         results.append((8, "counter-interval-missing-or-unusable"))
     return results
 
@@ -372,30 +364,26 @@ def _findings(port: dict[str, Any], *, expected_up: bool) -> list[tuple[int, str
 def _rank_links(
     ports: dict[Endpoint, dict[str, Any]], metadata: ReportMetadata
 ) -> list[dict[str, Any]]:
-    remaining = ports.copy()
     links = []
 
     def add(endpoints: list[Endpoint], *, expected_up: bool) -> None:
         views = []
         rank = 9
         for device, port in endpoints:
-            view = remaining.pop(
-                (device, port),
-                {
+            view = ports.get((device, port))
+            if view is None:
+                view = {
                     "device": device,
                     "port": port,
                     "carrier": None,
                     "scope": "missing",
                     "module": {},
                     "intervals": [],
-                },
-            )
-            findings = _findings(view, expected_up=expected_up)
+                }
+            findings = sorted(_findings(view, expected_up=expected_up))
             if findings:
-                rank = min(rank, *(priority for priority, _ in findings))
-            views.append(
-                {**view, "findings": [reason for _, reason in sorted(findings)]}
-            )
+                rank = min(rank, findings[0][0])
+            views.append({**view, "findings": [reason for _, reason in findings]})
         links.append({"rank": rank, "expected_up": expected_up, "endpoints": views})
 
     seen: set[Endpoint] = set()
@@ -405,7 +393,7 @@ def _rank_links(
             raise ValueError(msg)
         seen.update(link.endpoints)
         add(sorted(link.endpoints), expected_up=link.expected_up)
-    for endpoint in sorted(remaining):
+    for endpoint in ports.keys() - seen:
         add([endpoint], expected_up=False)
     return sorted(
         links,
@@ -416,18 +404,76 @@ def _rank_links(
     )
 
 
+def _port_views(
+    observations: dict[Endpoint, list[Observation]], metadata: ReportMetadata
+) -> dict[Endpoint, dict[str, Any]]:
+    cages: dict[Endpoint, Cage] = defaultdict(Cage)
+    views: dict[Endpoint, dict[str, Any]] = {}
+    for (device, port), readings in observations.items():
+        carrier = None
+        carrier_evidence = None
+        cage_name = None
+        for reply, reading in sorted(
+            readings,
+            key=lambda item: (item[0].at is not None, item[0].at, item[0].source),
+        ):
+            if reading.cage:
+                cage_name = reading.cage
+                cages[device, cage_name].update(reading, reply)
+            if reading.carrier is not None:
+                carrier = reading.carrier
+                carrier_evidence = reply.reference()
+        if all(reply.command.startswith(("nv ", "net ")) for reply, _ in readings):
+            continue
+        view = views[device, port] = {
+            "device": device,
+            "port": port,
+            "scope": "interface",
+            "carrier": carrier,
+            "carrier_evidence": carrier_evidence,
+            "module": {},
+            "intervals": [],
+        }
+        if cage_name:
+            view["cage"] = cage_name
+            cages[device, cage_name].members.append(port)
+
+    for (device, port), view in views.items():
+        cage_name = view.get("cage")
+        cage = cages[device, cage_name] if cage_name else None
+        view["intervals"] = _intervals(observations[device, port], cage)
+    for (device, cage_name), cage in sorted(cages.items()):
+        if not cage.module and not cage.powers:
+            continue
+        if len(cage.members) == 1:
+            view = views[device, cage.members[0]]
+        else:
+            view = views.setdefault(
+                (device, cage_name),
+                {
+                    "device": device,
+                    "port": cage_name,
+                    "scope": "cage",
+                    "carrier": None,
+                    "intervals": [],
+                },
+            )
+            view["cage_members"] = sorted(cage.members)
+        view.update(
+            module=cage.module,
+            module_evidence=cage.module_evidence,
+            power=_power_report(cage, metadata),
+        )
+    return views
+
+
 def build_optics_report(
     paths: list[Path], *, metadata_path: Path | None = None
 ) -> dict[str, Any]:
     """Read saved replies and report optical power and matched counter intervals."""
     try:
-        metadata = (
-            ReportMetadata.model_validate(
-                yaml.safe_load(metadata_path.read_text()) or {}
-            )
-            if metadata_path
-            else ReportMetadata()
-        )
+        data = yaml.safe_load(metadata_path.read_text()) if metadata_path else None
+        metadata = ReportMetadata.model_validate(data or {})
         parts = [
             (limit.maker.strip().casefold(), limit.part)
             for limit in metadata.receiver_limits
@@ -440,75 +486,7 @@ def build_optics_report(
         if not observations:
             msg = "no supported Ethernet or transceiver replies"
             raise ValueError(msg)
-        cages: dict[Endpoint, Cage] = defaultdict(Cage)
-        cage_ports: dict[Endpoint, set[Endpoint]] = defaultdict(set)
-        port_cage: dict[Endpoint, Endpoint] = {}
-        views: dict[Endpoint, dict[str, Any]] = {}
-        for endpoint, readings in observations.items():
-            device, port = endpoint
-            carrier = None
-            carrier_evidence = None
-            has_interface = any(
-                obs.reply.command.startswith("ip ")
-                or not obs.reply.command.startswith(("nv ", "net "))
-                for obs in readings
-            )
-            for obs in sorted(
-                readings,
-                key=lambda obs: (
-                    obs.reply.at is not None,
-                    obs.reply.at,
-                    obs.reply.source,
-                ),
-            ):
-                reading = obs.reading
-                if reading.cage:
-                    cage_key = (device, reading.cage)
-                    port_cage[endpoint] = cage_key
-                    cages[cage_key].update(reading, obs.reply)
-                    if has_interface:
-                        cage_ports[cage_key].add(endpoint)
-                if reading.carrier is not None:
-                    carrier = reading.carrier
-                    carrier_evidence = obs.reply.reference()
-            if has_interface:
-                views[endpoint] = {
-                    "device": device,
-                    "port": port,
-                    "scope": "interface",
-                    "carrier": carrier,
-                    "carrier_evidence": carrier_evidence,
-                    "module": {},
-                }
-        for endpoint, view in views.items():
-            mapped_cage = port_cage.get(endpoint)
-            cage = cages[mapped_cage] if mapped_cage is not None else Cage()
-            view["intervals"] = _intervals(observations[endpoint], cage)
-            if mapped_cage is not None:
-                view["cage"] = mapped_cage[1]
-        for (device, cage_name), cage in sorted(cages.items()):
-            if not cage.module and not cage.powers:
-                continue
-            members = cage_ports[(device, cage_name)]
-            if len(members) == 1:
-                view = views[next(iter(members))]
-            else:
-                view = views.setdefault(
-                    (device, cage_name),
-                    {
-                        "device": device,
-                        "port": cage_name,
-                        "scope": "cage",
-                        "carrier": None,
-                        "intervals": [],
-                    },
-                )
-                view["cage_members"] = [port for _, port in sorted(members)]
-            view.update(
-                module=cage.module,
-                module_evidence=cage.module_evidence,
-                power=_power_report(cage, metadata),
-            )
+        views = _port_views(observations, metadata)
         return {"links": _rank_links(views, metadata), "issues": issues}
     except (OSError, ValueError, yaml.YAMLError) as error:
         raise NetworkToolkitError(str(error)) from error
