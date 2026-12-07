@@ -93,6 +93,65 @@ evidence. Differences do not by themselves judge whether an upgrade succeeded.
 Use intent checks separately for requirements such as a link being up.
 The existing text and heuristic comparison modes keep their behavior.
 
+## Rank optical links from saved replies
+
+Use `nw optics report` with saved Networka results to review link state,
+counter deltas and transceiver diagnostics together. The report reads files
+locally. It accepts JSONL from `nw run --output-mode json` and JSON results
+from `nw run --store-results`, including directories of those JSON results.
+
+```bash
+uv run nw optics report ./before ./after ./optics.jsonl \
+  --metadata ./optics-metadata.yml --output-mode json > ./optics-report.json
+```
+
+The qualified replies are RouterOS Ethernet `print terse`, `print stats`
+and `monitor … once`, and Cumulus `ip -br link show`, `ip -s -s -j link show`,
+NCLU or NVUE pluggable inventory, NVUE transceiver detail and NVUE interface
+transceiver thresholds. For RouterOS Ethernet statistics and monitor replies,
+the report accepts the legacy tables and native JSON. RouterOS statistics
+also accept a single interface's `as-value` reply. RouterOS monitor integers
+are milli-dBm, and a scalar power reading has no lane assignment.
+
+Record the UTC collection time before each counter poll if capturing JSONL
+directly. A line such as `2026-12-07T15:05:18Z` or
+`COUNTERS_A 01 2026-12-07T15:05:18Z` timestamps subsequent replies.
+The JSON results written by `--store-results` carry their own timestamps.
+The report compares consecutive, timestamped replies to the same exact
+command on each device and interface. It preserves the raw counter names
+and source references. Interface identity changes, observed module changes,
+counter decreases, and conflicting samples leave the interval unusable.
+Rates are calculated only for comparable counters. A missing counter stays
+absent in the report. RouterOS counter arrays keep their shape and are
+compared element by element when the shape matches. Array positions have no
+optical lane assignment.
+
+The optional metadata file supplies name aliases, verified peer endpoints,
+and published receiver sensitivity for exact maker and part matches.
+Set `expected_up` where the mapped link should carry traffic. If a peer is
+unknown, the report shows the known endpoint by itself. Cumulus cage power
+is reported once when several breakout interfaces share that cage.
+
+```yaml
+links:
+  - endpoints: [[switch-a, swp1], [switch-b, swp1]]
+    expected_up: true
+aliases:
+  saved-switch-a: switch-a
+```
+
+An entry under `receiver_limits` takes `maker`, `part`, `sensitivity_dbm` and
+`source`. The report uses a published limit for RX when the reply has no
+module thresholds. Missing power or limits stay empty. The JSON report
+retains per-reading sources, threshold crossings, low-side margins,
+interval status and collection issues. Reports rank expected carrier loss
+first, followed by FCS or CRC growth, other interface errors, optical faults
+or limit crossings, optical warnings, and missing counter coverage. For
+ranking, each interface uses its latest interval. Rank 9 means there is no
+ranked finding in the available evidence. Exit 0 means the report was
+generated, including when it contains findings or collection issues. Bad
+inputs or a complete absence of supported replies produce exit 2.
+
 For a verified whole-group example, see the
 [three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).
 It includes the actual colored comparison output and downloadable saved bundles.

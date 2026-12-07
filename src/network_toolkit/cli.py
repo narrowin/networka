@@ -32,6 +32,7 @@ from network_toolkit.commands.firmware import register as register_firmware
 from network_toolkit.commands.info import register as register_info
 from network_toolkit.commands.intent import register as register_intent
 from network_toolkit.commands.list import register as register_list
+from network_toolkit.commands.optics import register as register_optics
 from network_toolkit.commands.platforms import register as register_platforms
 from network_toolkit.commands.run import register as register_run
 from network_toolkit.commands.schema import register as register_schema
@@ -164,6 +165,7 @@ register_firmware(app)
 register_cumulus_upgrade(app)
 register_complete(app)
 register_diff(app)
+register_optics(app)
 register_schema(app)
 register_ssh(app)
 register_sync(app)

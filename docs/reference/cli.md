@@ -44,6 +44,7 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `backup`: Backup operations for network devices
 * `firmware`: Firmware management operations
 * `cumulus-upgrade`: Stage Cumulus images and verify an...
+* `optics`: Report on saved interface and transceiver...
 * `schema`: JSON schema management commands
 * `sync`: Sync inventory from external sources
 * `platforms`: Inspect Scrapli definitions and registered...
@@ -782,6 +783,44 @@ $ nw cumulus-upgrade status [OPTIONS] {directory}
 
 **Options**:
 
+* `--help`: Show this message and exit.
+
+## `nw optics`
+
+Report on saved interface and transceiver replies.
+
+**Usage**:
+
+```console
+$ nw optics [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `report`: Rank links by carrier state, counter...
+
+### `nw optics report`
+
+Rank links by carrier state, counter deltas and optical power.
+
+**Usage**:
+
+```console
+$ nw optics report [OPTIONS] {evidence}...
+```
+
+**Arguments**:
+
+* `evidence... <list[Path]>`: Saved Networka JSONL, JSON or result directories.  [required]
+
+**Options**:
+
+* `--metadata <path>`: YAML with peer endpoints, aliases and published part limits.
+* `-o, --output-mode <default|light|dark|no-color|raw|json>`
 * `--help`: Show this message and exit.
 
 ## `nw schema`
