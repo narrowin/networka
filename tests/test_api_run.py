@@ -26,7 +26,7 @@ from network_toolkit.exceptions import (
     DeviceExecutionError,
     OperationUnconfirmedError,
 )
-from network_toolkit.sequence_manager import SequenceManager
+from network_toolkit.sequence_manager import SequenceManager, SequenceRecord
 from network_toolkit.session_pool import SessionPool
 
 
@@ -176,8 +176,8 @@ def _force_sequence(monkeypatch: pytest.MonkeyPatch, commands: list[str]) -> Non
         "network_toolkit.api.run.SequenceManager.exists", lambda _self, _name: True
     )
     monkeypatch.setattr(
-        "network_toolkit.api.run.SequenceManager.resolve",
-        lambda _self, _name, _device: commands,
+        "network_toolkit.api.run.SequenceManager.get_record",
+        lambda _self, name, _device: SequenceRecord(name=name, commands=commands),
     )
 
 

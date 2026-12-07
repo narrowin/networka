@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from network_toolkit.cli import app
 from network_toolkit.exceptions import DeviceExecutionError
+from network_toolkit.sequence_manager import SequenceRecord
 
 
 class TestRunCommand:
@@ -47,10 +48,9 @@ class TestRunCommand:
 
         with patch("network_toolkit.api.run.SequenceManager") as mock_sm:
             sm_inst = mock_sm.return_value
-            sm_inst.resolve.return_value = [
-                "/system/identity/print",
-                "/system/resource/print",
-            ]
+            sm_inst.get_record.return_value = SequenceRecord(
+                "system_info", ["/system/identity/print", "/system/resource/print"]
+            )
 
             with patch("network_toolkit.device.DeviceSession") as mock_session_cls:
                 sess = MagicMock()
@@ -227,7 +227,7 @@ class TestRunCommand:
 
         with patch("network_toolkit.api.run.SequenceManager") as mock_sm:
             sm_inst = mock_sm.return_value
-            sm_inst.resolve.side_effect = Exception("Sequence not found")
+            sm_inst.get_record.side_effect = Exception("Sequence not found")
 
             result = runner.invoke(
                 app,
@@ -478,8 +478,8 @@ class TestRunCommandEdgeCases:
                 return_value=sequence,
             ),
             patch(
-                "network_toolkit.api.run.SequenceManager.resolve",
-                return_value=["/system/identity/print"],
+                "network_toolkit.api.run.SequenceManager.get_record",
+                return_value=SequenceRecord("health_check", ["/system/identity/print"]),
             ),
         ):
             result = CliRunner().invoke(

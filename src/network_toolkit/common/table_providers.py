@@ -333,6 +333,11 @@ class SequenceInfoTableProvider(BaseModel, BaseTableProvider):
         rows.extend(
             [f"Command {i}", command] for i, command in enumerate(record.commands, 1)
         )
+        for minimum, commands in record.commands_by_version.items():
+            rows.extend(
+                [f"Command {i} from {minimum}", command]
+                for i, command in enumerate(commands, 1)
+            )
         return rows
 
     def get_raw_output(self) -> str:

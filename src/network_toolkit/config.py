@@ -20,6 +20,7 @@ from pydantic import (
     PrivateAttr,
     ValidationError,
     field_validator,
+    model_validator,
 )
 
 from network_toolkit.common.defaults import (
@@ -27,6 +28,7 @@ from network_toolkit.common.defaults import (
     SSH_PORT_MAX,
     SSH_PORT_MIN,
 )
+from network_toolkit.common.versions import version_key
 
 # from network_toolkit.common.paths import default_modular_config_dir
 from network_toolkit.credentials import (
@@ -426,9 +428,27 @@ class VendorSequence(BaseModel):
     timeout: int | None = None
     device_types: list[str] | None = None
     commands: list[str]
+    commands_by_version: dict[str, list[str]] = Field(default_factory=dict)
 
     # Private: where this vendor sequence was loaded from
     _source_path: Path | None = PrivateAttr(default=None)
+
+    @model_validator(mode="after")
+    def validate_commands_by_version(self) -> VendorSequence:
+        if not self.commands_by_version:
+            return self
+        if not self.commands or any(
+            not commands for commands in self.commands_by_version.values()
+        ):
+            msg = (
+                "Versioned sequences need nonempty default and versioned command lists"
+            )
+            raise ValueError(msg)
+        versions = {version_key(version) for version in self.commands_by_version}
+        if len(versions) != len(self.commands_by_version):
+            msg = "Minimum software versions must be distinct"
+            raise ValueError(msg)
+        return self
 
     def set_source_path(self, path: Path) -> None:
         """Set the source path where this vendor sequence was defined."""

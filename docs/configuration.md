@@ -136,6 +136,35 @@ sequences:
 Global definitions are a fallback after platform and device-local sequences.
 See the [resolution order](multi-vendor-support.md#sequence-resolution-order).
 
+### Select commands by RouterOS version
+
+Use `commands_by_version` in a YAML sequence to select commands for the
+device's running software. Quote each minimum version. `nw run` reads the
+RouterOS version in the same session as the sequence and records the version
+reply alongside the selected commands. It uses the highest minimum that the
+device meets, including an exact match. Devices below every minimum use
+`commands`. A prerelease sorts below its corresponding final release.
+
+```yaml
+sequences:
+  optics_state:
+    description: Optical interface state in the format supported by the device
+    device_types: [mikrotik_routeros]
+    commands:
+      - '/interface/ethernet/monitor [find where name~"^(sfp|qsfp)"] once'
+    commands_by_version:
+      '7.20.8':
+        - ':put [:serialize to=json options=json.no-string-conversion [/interface/ethernet/monitor [find where name~"^(sfp|qsfp)"] once as-value]]'
+```
+
+Choose the minimum that you have verified for the commands and hardware in
+your inventory. `nw info` displays all configured commands without opening
+a session. If Networka cannot read or parse a version, `nw run` reports a
+device error before sending the selected commands. Live selection is
+available for RouterOS through `nw run` and the corresponding library
+operation. Use separately saved outputs to compare results collected with
+different commands.
+
 ## CSV {#csv}
 
 Use CSV if your source of truth is a spreadsheet. It’s convenient for bulk imports. Keep it simple and map columns to the same concepts as YAML.

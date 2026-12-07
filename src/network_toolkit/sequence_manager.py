@@ -17,10 +17,11 @@ Resolution order (highest wins):
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from network_toolkit.common.paths import user_sequences_dir
+from network_toolkit.common.versions import version_key
 from network_toolkit.config import (
     NetworkConfig,
     VendorSequence,
@@ -47,6 +48,24 @@ class SequenceRecord:
     source: SequenceSource | None = None
     vendor: str | None = None
     device: str | None = None
+    commands_by_version: dict[str, list[str]] = field(default_factory=dict)
+
+    def select_commands(self, version: str | None = None) -> list[str]:
+        """Select the commands for the highest minimum the device meets."""
+        if not self.commands_by_version:
+            return list(self.commands)
+        if version is None:
+            msg = f"Sequence '{self.name}' needs a live software version. Use 'nw run'."
+            raise NetworkToolkitError(msg)
+        try:
+            current = version_key(version)
+        except ValueError as exc:
+            msg = f"Cannot select commands for sequence '{self.name}': {exc}"
+            raise NetworkToolkitError(msg) from exc
+        for minimum in sorted(self.commands_by_version, key=version_key, reverse=True):
+            if current >= version_key(minimum):
+                return list(self.commands_by_version[minimum])
+        return list(self.commands)
 
 
 class SequenceManager:
@@ -174,12 +193,12 @@ class SequenceManager:
         self, sequence_name: str, device_name: str | None = None
     ) -> list[str] | None:
         """Return commands from the winning record for the requested device."""
-        record = (
-            self.list_device_sequences(device_name).get(sequence_name)
-            if device_name
-            else None
-        )
-        return list(record.commands) if record is not None else None
+        record = self.get_record(sequence_name, device_name) if device_name else None
+        return record.select_commands() if record is not None else None
+
+    def get_record(self, sequence_name: str, device_name: str) -> SequenceRecord | None:
+        """Return the winning sequence definition, including version requirements."""
+        return self.list_device_sequences(device_name).get(sequence_name)
 
     def exists(self, sequence_name: str) -> bool:
         """Recognize sequence names even when they do not apply to a target."""
@@ -307,5 +326,6 @@ class SequenceManager:
             category=vseq.category,
             timeout=vseq.timeout,
             device_types=vseq.device_types,
+            commands_by_version=vseq.commands_by_version,
             source=SequenceSource(origin=origin, path=vseq._source_path),
         )

@@ -16,6 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from network_toolkit.cli import app
+from network_toolkit.sequence_manager import SequenceRecord
 
 
 class TestCLI:
@@ -555,7 +556,9 @@ class TestCLI:
         # Force sequence resolution to a deterministic set
         sm_instance = mock_sm.return_value
         sm_instance.exists.return_value = True
-        sm_instance.resolve.return_value = ["c1", "c2"]
+        sm_instance.get_record.return_value = SequenceRecord(
+            "health_check", ["c1", "c2"]
+        )
         mock_session = MagicMock()
         mock_session.execute_command.side_effect = ["out1", "out2"]
         mock_session.__enter__ = MagicMock(return_value=mock_session)
@@ -591,7 +594,9 @@ class TestCLI:
         caplog.set_level(logging.WARNING)
         sm_instance = mock_sm.return_value
         sm_instance.exists.return_value = True
-        sm_instance.resolve.return_value = ["c1", "c2"]
+        sm_instance.get_record.return_value = SequenceRecord(
+            "health_check", ["c1", "c2"]
+        )
         mock_session = MagicMock()
         # Two commands per device; group of two devices
         mock_session.execute_command.side_effect = [
@@ -678,7 +683,9 @@ class TestCLI:
         caplog.set_level(logging.WARNING)
         sm_instance = mock_sm.return_value
         sm_instance.exists.return_value = True
-        sm_instance.resolve.return_value = ["c1", "c2"]
+        sm_instance.get_record.return_value = SequenceRecord(
+            "health_check", ["c1", "c2"]
+        )
 
         mock_session = MagicMock()
         mock_session.execute_command.side_effect = ["o1", "o2"]

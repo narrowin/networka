@@ -28,9 +28,11 @@ from network_toolkit.ip_device import (
 )
 from network_toolkit.results_enhanced import ResultsManager
 from network_toolkit.sequence_manager import SequenceManager
-from network_toolkit.session_pool import SessionPoolProtocol
+from network_toolkit.session_pool import SessionPoolProtocol, device_session
 
 logger = logging.getLogger(__name__)
+
+_ROUTEROS_VERSION_COMMAND = ":put [/system/resource/get version]"
 
 
 @dataclass(slots=True)
@@ -268,8 +270,8 @@ def _run_sequence_on_device(
 ) -> DeviceSequenceResult:
     outputs: dict[str, str] = {}
     try:
-        commands = sequence_manager.resolve(sequence_name, device_name)
-        if not commands:
+        record = sequence_manager.get_record(sequence_name, device_name)
+        if record is None:
             msg = f"Sequence '{sequence_name}' not found for device '{device_name}'"
             return DeviceSequenceResult(
                 device=device_name,
@@ -278,25 +280,30 @@ def _run_sequence_on_device(
                 error=msg,
             )
 
-        if session_pool is not None:
-            _execute_sequence_with_session_pool(
+        if record.commands_by_version:
+            platform = (config.devices or {})[device_name].device_type
+            if platform != "mikrotik_routeros":
+                msg = f"Versioned sequences are not supported on platform '{platform}'"
+                raise NetworkToolkitError(msg)
+
+        with device_session(
+            device_name,
+            partial(
+                device_module.DeviceSession,
                 device_name,
                 config,
-                commands,
-                outputs,
                 username_override,
                 password_override,
-                session_pool,
-            )
-        else:
-            with device_module.DeviceSession(
-                device_name,
-                config,
-                username_override,
-                password_override,
-            ) as session:
-                for cmd in commands:
-                    outputs[cmd] = session.execute_command(cmd)
+            ),
+            session_pool,
+        ) as session:
+            version = None
+            if record.commands_by_version:
+                reply = session.execute_command(_ROUTEROS_VERSION_COMMAND)
+                outputs[_ROUTEROS_VERSION_COMMAND] = reply
+                version = reply.strip().split(" (", 1)[0]
+            for cmd in record.select_commands(version):
+                outputs[cmd] = session.execute_command(cmd)
     except NetworkToolkitError as exc:
         return DeviceSequenceResult(
             device=device_name,
@@ -322,31 +329,6 @@ def _run_sequence_on_device(
         outputs=outputs,
         error=None,
         stored_paths=stored_paths,
-    )
-
-
-def _execute_sequence_with_session_pool(
-    device_name: str,
-    config: NetworkConfig,
-    commands: list[str],
-    outputs: dict[str, str],
-    username_override: str | None,
-    password_override: str | None,
-    session_pool: SessionPoolProtocol,
-) -> None:
-    """Execute a sequence using a pooled session and add each output to ``outputs``."""
-
-    def execute_all(session: device_module.DeviceSession) -> None:
-        for cmd in commands:
-            outputs[cmd] = session.execute_command(cmd)
-
-    _with_session_retry(
-        device_name,
-        config,
-        username_override,
-        password_override,
-        session_pool,
-        execute_all,
     )
 
 
