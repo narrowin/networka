@@ -95,13 +95,13 @@ The existing text and heuristic comparison modes keep their behavior.
 
 ## Rank optical links from saved replies
 
-Use `nw optics report` with saved Networka results to review link state,
+Use `nw report optics` with saved Networka results to review link state,
 counter deltas and transceiver diagnostics together. The report reads files
 locally. It accepts JSONL from `nw run --output-mode json` and JSON results
 from `nw run --store-results`, including directories of those JSON results.
 
 ```bash
-uv run nw optics report ./before ./after ./optics.jsonl \
+uv run nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --output-mode json > ./optics-report.json
 ```
 

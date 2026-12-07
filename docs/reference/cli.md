@@ -44,7 +44,7 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `backup`: Backup operations for network devices
 * `firmware`: Firmware management operations
 * `cumulus-upgrade`: Stage Cumulus images and verify an...
-* `optics`: Report on saved interface and transceiver...
+* `report`: Generate reports from saved evidence.
 * `schema`: JSON schema management commands
 * `sync`: Sync inventory from external sources
 * `platforms`: Inspect Scrapli definitions and registered...
@@ -785,14 +785,14 @@ $ nw cumulus-upgrade status [OPTIONS] {directory}
 
 * `--help`: Show this message and exit.
 
-## `nw optics`
+## `nw report`
 
-Report on saved interface and transceiver replies.
+Generate reports from saved evidence.
 
 **Usage**:
 
 ```console
-$ nw optics [OPTIONS] COMMAND [ARGS]...
+$ nw report [OPTIONS] COMMAND [ARGS]...
 ```
 
 **Options**:
@@ -801,16 +801,16 @@ $ nw optics [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `report`: Rank links by carrier state, counter...
+* `optics`: Rank links by carrier state, counter...
 
-### `nw optics report`
+### `nw report optics`
 
 Rank links by carrier state, counter deltas and optical power.
 
 **Usage**:
 
 ```console
-$ nw optics report [OPTIONS] {evidence}...
+$ nw report optics [OPTIONS] {evidence}...
 ```
 
 **Arguments**:

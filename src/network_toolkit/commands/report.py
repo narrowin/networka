@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Render the saved optics evidence report."""
+"""Generate reports from saved Networka evidence."""
 
 from pathlib import Path
 from typing import Annotated
@@ -15,10 +15,10 @@ from network_toolkit.exceptions import NetworkToolkitError
 
 
 def register(app: typer.Typer) -> None:
-    optics = typer.Typer(help="Report on saved interface and transceiver replies.")
+    report = typer.Typer(help="Generate reports from saved evidence.")
 
-    @optics.command()
-    def report(
+    @report.command()
+    def optics(
         evidence: Annotated[
             list[Path],
             typer.Argument(help="Saved Networka JSONL, JSON or result directories."),
@@ -60,4 +60,4 @@ def register(app: typer.Typer) -> None:
         for issue in result["issues"]:
             ctx.print_warning(f"{issue['source']}: {issue['error']}", issue["device"])
 
-    app.add_typer(optics, name="optics")
+    app.add_typer(report, name="report")

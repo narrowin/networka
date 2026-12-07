@@ -56,7 +56,7 @@ See [configuration](configuration.md), [Nornir & Containerlab inventory](nornir-
 | Check device state against an intent file | `nw intent run <file> --save <dir>` ([intent](intent.md)) |
 | Run lab tests | `sudo nw test run <tests>... --lab clab-<name> --save <dir>` ([lab tests](lab-tests.md)) |
 | Judge a saved run again | `nw test replay <dir>`, `nw intent replay <dir>` |
-| Rank optical links using saved replies | `nw optics report <evidence>...` ([optics report](results.md#rank-optical-links-from-saved-replies)) |
+| Rank optical links using saved replies | `nw report optics <evidence>...` ([optics report](results.md#rank-optical-links-from-saved-replies)) |
 | Write the README results table | `nw test summary <summary.yaml>` |
 | Upgrade RouterOS | `nw firmware stage`, then `nw firmware apply` ([RouterOS upgrade](routeros-upgrade.md)) |
 | Upgrade Cumulus Linux | `nw cumulus-upgrade stage`, `plan`, `apply`, `verify` ([Cumulus Linux upgrade](cumulus-upgrade.md)) |
