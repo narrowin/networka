@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A missed `start_deadline_s` names each state check that still failed on the last finished try, with its device and the expected and observed values or the reason, or says that no try finished. Before, the error only said the checks did not pass within the deadline.
 - A step whose steadily sent pings already show an outage above its limit fails with that lower bound, even when the sender paused afterwards or the run stopped, for example when fault recovery exceeded its deadline. Such a run is `fail` instead of `error` when every validity check passed; replay of a saved run with such a step reports the new verdict.
 - `nw config init` writes an empty device inventory instead of the example devices `router1` and `switch1`.
 - Config loading fails when two devices files define the same device name, and names the device and both files.

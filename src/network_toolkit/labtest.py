@@ -1178,14 +1178,40 @@ def _pass_before_start(
     A freshly deployed lab passes once its bonds and protocols have formed.
     The tries are saved under recovery/0; the starting state check follows.
     """
+    tries: list[intent.IntentReport] = []
     try:
         with lab_reboot._deadline(test.start_deadline_s, "Start"):
             lab_reboot.wait_recovered(
-                client, session, session.lab.name, 0, items, run_options, "start"
+                client,
+                session,
+                session.lab.name,
+                0,
+                items,
+                run_options,
+                "start",
+                tries=tries,
             )
     except lab.LabError as error:
-        msg = f"The lab state checks did not pass within the {test.start_deadline_s:g} s start deadline"
+        msg = _start_deadline_message(test.start_deadline_s, tries)
         raise lab.LabError(msg) from error
+
+
+def _start_deadline_message(seconds: float, tries: list[intent.IntentReport]) -> str:
+    """Name the checks that still failed on the last finished try, and on which device."""
+    msg = f"The lab state checks did not pass within the {seconds:g} s start deadline"
+    if not tries:
+        return f"{msg}; no try of the checks finished"
+    failing = [
+        f"{item.device} {item.check}: "
+        + (
+            result.reason
+            if result.reason
+            else f"expected {result.expected}, observed {result.observed}"
+        )
+        for item, result in tries[-1].results
+        if result.verdict != "pass"
+    ]
+    return f"{msg}; still failing on try {len(tries)}: " + "; ".join(failing)
 
 
 def _run_steps(
