@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from shlex import quote
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol
 
 import paramiko
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -112,13 +112,13 @@ def digest(value: Any) -> str:
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
-def _atomic_write(path: Path, text: str) -> None:
+def _atomic_write(path: Path, content: str | bytes) -> None:
     with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, delete=False
+        mode="wb", dir=path.parent, delete=False
     ) as stream:
         temporary = Path(stream.name)
         try:
-            stream.write(text)
+            stream.write(content.encode() if isinstance(content, str) else content)
             stream.flush()
             os.fsync(stream.fileno())
             stream.close()
@@ -160,6 +160,9 @@ def open_report(directory: Path, *, create: bool = False) -> Iterator[Report]:
             msg = f"Report is in use: {directory}"
             raise ValueError(msg) from None
         data = intent.load_json(path.read_text()) if path.exists() or not create else {}
+        if not isinstance(data, dict):
+            msg = f"Expected a JSON object in {path}"
+            raise ValueError(msg)
         yield Report(directory, data)
 
 
@@ -168,7 +171,9 @@ class _LinuxSession:
         self.transport = transport
         self.timeout = timeout
 
-    def command(self, command: str) -> tuple[int, str]:
+    def command(self, command: str, *, privileged: bool = False) -> tuple[int, str]:
+        if privileged:
+            command = f"sudo -n {command}"
         with self.transport.open_session(timeout=self.timeout) as channel:
             channel.settimeout(self.timeout)
             channel.set_combine_stderr(True)
@@ -189,8 +194,12 @@ class _LinuxSession:
                 sftp.put(str(image), path)
 
 
-def _read(session: _LinuxSession, command: str) -> str:
-    status, output = session.command(command)
+class CommandSession(Protocol):
+    def command(self, command: str, *, privileged: bool = False) -> tuple[int, str]: ...
+
+
+def _read(session: CommandSession, command: str, *, privileged: bool = False) -> str:
+    status, output = session.command(command, privileged=privileged)
     if status or not output:
         msg = f"{command!r} returned status {status}: {output}"
         raise ValueError(msg)
@@ -203,7 +212,7 @@ def _linux_session(client: NetworkaClient, name: str) -> Iterator[_LinuxSession]
         yield _LinuxSession(transport, client.config.general.command_timeout)
 
 
-def _identity(session: _LinuxSession, method: str) -> dict[str, str]:
+def _identity(session: CommandSession, method: str) -> dict[str, str]:
     release_info = dict(
         line.split("=", 1)
         for line in _read(session, "cat /etc/os-release").splitlines()
@@ -222,7 +231,7 @@ def _identity(session: _LinuxSession, method: str) -> dict[str, str]:
         msg = f"{method} cannot use {architecture} with virtualization {machine}"
         raise ValueError(msg)
     if method == "onie":
-        eeprom = _read(session, "sudo -n decode-syseeprom")
+        eeprom = _read(session, "decode-syseeprom", privileged=True)
         serials = re.findall(r"(?mi)^.*?\b0x23\s+\d+\s+(\S+)\s*$", eeprom)
         models = re.findall(r"(?mi)^.*?\b0x22\s+\d+\s+(\S+)\s*$", eeprom)
         if len(serials) != 1 or len(models) != 1:
@@ -320,7 +329,7 @@ def _targets(client: NetworkaClient, stage: Stage) -> dict[str, dict[str, Any]]:
     return targets
 
 
-def _remote_artifact(session: _LinuxSession, path: str) -> dict[str, Any] | None:
+def _remote_artifact(session: CommandSession, path: str) -> dict[str, Any] | None:
     name = quote(path)
     status, reply = session.command(
         f"test -f {name} && test ! -L {name} || exit 3; "
@@ -520,6 +529,42 @@ def _stage_record(report: Report) -> Stage:
     return Stage.model_validate(report.data["request"]["stage"])
 
 
+def check_dispatch_evidence(
+    path: Path, plan: DispatchPlan, identities: dict[str, dict[str, str]]
+) -> None:
+    names = [member.device for member in plan.devices]
+    if len(names) != len(identities) or set(names) != identities.keys():
+        msg = "Dispatch must list each prepared device exactly once"
+        raise ValueError(msg)
+    if len({member.console.strip() for member in plan.devices}) != len(names):
+        msg = "Each device requires its own independently verified console route"
+        raise ValueError(msg)
+    plan.timing_evidence.check(path.parent)
+    for member in plan.devices:
+        identity = identities[member.device]
+        if member.serial != identity["serial"]:
+            msg = (
+                f"Console serial differs from the recorded identity for {member.device}"
+            )
+            raise ValueError(msg)
+        for evidence in (
+            member.platform_eligibility,
+            member.oob_rehearsal,
+            member.backup,
+            member.restore,
+            member.rollback_image,
+            member.rollback_rehearsal,
+        ):
+            evidence.check(path.parent)
+        starting_release = identity["release"]
+        if (
+            member.rollback_image.path.name
+            != f"cumulus-linux-{starting_release}-mlx-amd64.bin"
+        ):
+            msg = f"{member.device} rollback image must identify {starting_release}"
+            raise ValueError(msg)
+
+
 def activation_plan(
     report: Report, path: Path, plan: DispatchPlan
 ) -> tuple[str, dict[str, Any]]:
@@ -544,44 +589,17 @@ def activation_plan(
     ):
         msg = "Set future dispatch and recovery times with time reserved for rollback"
         raise ValueError(msg)
-    names = [member.device for member in plan.devices]
-    if len(names) != len(stage.devices) or set(names) != stage.devices.keys():
-        msg = "Dispatch must list each staged device exactly once"
-        raise ValueError(msg)
-    if len({member.console.strip() for member in plan.devices}) != len(names):
-        msg = "Each device requires its own independently verified console route"
-        raise ValueError(msg)
-    plan.timing_evidence.check(path.parent)
-    entries = {}
-    for member in plan.devices:
-        entry = data["devices"][member.device]["staging"][-1]
-        if member.serial != entry["after"]["serial"]:
-            msg = f"Console serial differs from staging evidence for {member.device}"
-            raise ValueError(msg)
-        for evidence in (
-            member.platform_eligibility,
-            member.oob_rehearsal,
-            member.backup,
-            member.restore,
-            member.rollback_image,
-            member.rollback_rehearsal,
-        ):
-            evidence.check(path.parent)
-        starting_release = entry["after"]["release"]
-        if (
-            member.rollback_image.path.name
-            != f"cumulus-linux-{starting_release}-mlx-amd64.bin"
-        ):
-            msg = f"{member.device} rollback image must identify {starting_release}"
-            raise ValueError(msg)
-        entries[member.device] = entry
+    entries = {name: data["devices"][name]["staging"][-1] for name in stage.devices}
+    check_dispatch_evidence(
+        path, plan, {name: entry["after"] for name, entry in entries.items()}
+    )
     _, intent_digest = _stage_items(report.directory, stage)
     if intent_digest != data["request"]["intent_sha256"]:
         msg = "The staged intent file changed"
         raise ValueError(msg)
     binding = {
         "request": data["request"],
-        "staging": entries,
+        "staging": {member.device: entries[member.device] for member in plan.devices},
         "dispatch": plan.model_dump(mode="json"),
     }
     return digest(binding), binding

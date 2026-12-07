@@ -43,7 +43,6 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `config`: Configuration management commands
 * `backup`: Backup operations for network devices
 * `firmware`: Firmware management operations
-* `cumulus-upgrade`: Stage Cumulus images and verify an...
 * `report`: Generate reports from saved evidence.
 * `schema`: JSON schema management commands
 * `sync`: Sync inventory from external sources
@@ -524,8 +523,8 @@ $ nw firmware [OPTIONS] COMMAND [ARGS]...
 * `downgrade`: Downgrade firmware on network devices.
 * `bios`: Upgrade BIOS on network devices.
 * `vendors`: Show which vendors support firmware...
-* `stage`: Upload and verify the approved RouterOS...
-* `apply`: Apply staged RouterOS, then RouterBOOT...
+* `stage`: Upload and verify approved firmware while...
+* `apply`: Apply staged firmware or resume...
 
 ### `nw firmware upgrade`
 
@@ -619,28 +618,31 @@ $ nw firmware vendors [OPTIONS]
 
 ### `nw firmware stage`
 
-Upload and verify the approved RouterOS package set without scheduling a reboot.
+Upload and verify approved firmware while the devices are running.
 
 **Usage**:
 
 ```console
-$ nw firmware stage [OPTIONS] {group} {plan} {record}
+$ nw firmware stage [OPTIONS] {target} {plan} {record}
 ```
 
 **Arguments**:
 
-* `group <str>`: [required]
+* `target <str>`: Named device or inventory group  [required]
 * `plan <file>`: [required]
 * `record <path>`: [required]
 
 **Options**:
 
+* `--image <file>`: Cumulus installer or VX disk image
+* `--intent <file>`: Cumulus recovery intent file
+* `--dispatch <file>`: Cumulus ONIE dispatch plan to review
 * `-c, --config <path>`: Configuration path  [default: /Users/md/Library/Application Support/networka]
 * `--help`: Show this message and exit.
 
 ### `nw firmware apply`
 
-Apply staged RouterOS, then RouterBOOT where required, to the approved group.
+Apply staged firmware or resume verification from the upgrade record.
 
 **Usage**:
 
@@ -650,139 +652,22 @@ $ nw firmware apply [OPTIONS] {record}
 
 **Arguments**:
 
-* `record <file>`: [required]
+* `record <path>`: [required]
 
 **Options**:
 
-* `--lead <int range>`: Seconds allowed to register and confirm each reboot  [x&gt;=35; required]
-* `--max-clock-skew <float range>`: Maximum clock offset in seconds  [x&gt;=0.001; required]
-* `--recovery-deadline <int range>`: Seconds from each reboot time to recovery  [x&gt;=10; required]
-* `--intent <file>`: Recovery intent file
-* `--exclude-port DEVICE:PORT`: Port that the port comparison reads and saves but does not judge; repeatable
+* `--lead <int range>`: Seconds allowed to register and confirm each RouterOS reboot  [x&gt;=35]
+* `--max-clock-skew <float range>`: Maximum RouterOS clock offset in seconds  [x&gt;=0.001]
+* `--recovery-deadline <int range>`: Seconds from each RouterOS reboot time to recovery  [x&gt;=10]
+* `--intent <file>`: RouterOS recovery intent file
+* `--exclude-port DEVICE:PORT`: Port that the RouterOS port comparison reads and saves but does not judge; repeatable
+* `--yes`: Approve the reboot of exactly the recorded RouterOS group
+* `--dispatch <file>`: Cumulus ONIE dispatch plan to review or approve
+* `--approve <str>`: Reviewed Cumulus ONIE approval SHA-256
+* `--device <str>`: One device from the SSH ONIE dispatch plan
+* `--receipt <file>`: Cumulus console or validation receipt
+* `--status`: Print the saved upgrade record
 * `-c, --config <path>`: Configuration path  [default: /Users/md/Library/Application Support/networka]
-* `--yes`: Approve reboot of exactly the recorded group
-* `--help`: Show this message and exit.
-
-## `nw cumulus-upgrade`
-
-Stage Cumulus images and verify an approved ONIE console install
-
-**Usage**:
-
-```console
-$ nw cumulus-upgrade [OPTIONS] COMMAND [ARGS]...
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-**Commands**:
-
-* `stage`: Copy and hash image bytes while preserving...
-* `plan`: Show the exact group and console handoff...
-* `apply`: Recheck every staged device and grant a...
-* `verify`: Record console evidence and check...
-* `status`: Read the durable group and per-device report.
-
-### `nw cumulus-upgrade stage`
-
-Copy and hash image bytes while preserving the running OS and boot.
-
-**Usage**:
-
-```console
-$ nw cumulus-upgrade stage [OPTIONS] {directory} {manifest} {image}
-```
-
-**Arguments**:
-
-* `directory <path>`: Private directory for report.json and intent.yaml  [required]
-* `manifest <path>`: JSON group and approved image and software  [required]
-* `image <path>`: Approved local image file  [required]
-
-**Options**:
-
-* `--intent <path>`: Configuration and forwarding intent file
-* `-c, --config <path>`: Inventory configuration  [default: /Users/md/Library/Application Support/networka]
-* `--help`: Show this message and exit.
-
-### `nw cumulus-upgrade plan`
-
-Show the exact group and console handoff for explicit approval.
-
-**Usage**:
-
-```console
-$ nw cumulus-upgrade plan [OPTIONS] {directory} {dispatch}
-```
-
-**Arguments**:
-
-* `directory <path>`: Private directory for report.json and intent.yaml  [required]
-* `dispatch <path>`: JSON dispatch order, window and recovery evidence  [required]
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-### `nw cumulus-upgrade apply`
-
-Recheck every staged device and grant a single ONIE console handoff.
-
-**Usage**:
-
-```console
-$ nw cumulus-upgrade apply [OPTIONS] {directory} {dispatch}
-```
-
-**Arguments**:
-
-* `directory <path>`: Private directory for report.json and intent.yaml  [required]
-* `dispatch <path>`: The reviewed JSON dispatch plan  [required]
-
-**Options**:
-
-* `--approve <str>`: Exact approval SHA-256 printed by plan  [required]
-* `-c, --config <path>`: Inventory configuration  [default: /Users/md/Library/Application Support/networka]
-* `--help`: Show this message and exit.
-
-### `nw cumulus-upgrade verify`
-
-Record console evidence and check management, software and forwarding.
-
-**Usage**:
-
-```console
-$ nw cumulus-upgrade verify [OPTIONS] {directory} {receipt}
-```
-
-**Arguments**:
-
-* `directory <path>`: Private directory for report.json and intent.yaml  [required]
-* `receipt <path>`: JSON per-device dispatch evidence and console logs  [required]
-
-**Options**:
-
-* `-c, --config <path>`: Inventory configuration  [default: /Users/md/Library/Application Support/networka]
-* `--help`: Show this message and exit.
-
-### `nw cumulus-upgrade status`
-
-Read the durable group and per-device report.
-
-**Usage**:
-
-```console
-$ nw cumulus-upgrade status [OPTIONS] {directory}
-```
-
-**Arguments**:
-
-* `directory <path>`: Private directory for report.json and intent.yaml  [required]
-
-**Options**:
-
 * `--help`: Show this message and exit.
 
 ## `nw report`

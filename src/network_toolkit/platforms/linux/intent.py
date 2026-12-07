@@ -107,6 +107,30 @@ def _rows(evidence: Mapping[str, Any], command: str) -> list[dict]:
     return rows
 
 
+def _interface_link(interface: str) -> str:
+    return f"ip -j link show dev {intent.name(interface, 'interface')}"
+
+
+def read_interface(
+    client: NetworkaClient, device: str, interface: str, **run_options: Any
+) -> dict[str, Reply]:
+    command = _interface_link(interface)
+    return {command: intent.read(client, device, command, run_options)}
+
+
+def interface_up(evidence: Mapping[str, Any], interface: str) -> bool:
+    row = _one(_rows(evidence, _interface_link(interface)), f"link for {interface}")
+    flags = row.get("flags")
+    if (
+        row.get("ifname") != interface
+        or not isinstance(flags, list)
+        or not all(isinstance(flag, str) for flag in flags)
+    ):
+        msg = f"{interface} has no usable link flags"
+        raise ValueError(msg)
+    return "LOWER_UP" in flags
+
+
 def _int(data: Mapping[str, Any], key: str, what: str) -> int:
     value = data.get(key)
     if not isinstance(value, int) or isinstance(value, bool):

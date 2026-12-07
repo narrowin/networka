@@ -612,9 +612,7 @@ def vendors() -> None:
 
 def register(app: typer.Typer) -> None:
     """Register the unified firmware command with the main CLI app."""
-    from network_toolkit.commands.routeros_upgrade import (
-        register as register_routeros_upgrade,
-    )
+    from network_toolkit.commands.staged_firmware import register as register_staged
 
-    register_routeros_upgrade(firmware_app)
-    app.add_typer(firmware_app, rich_help_panel="Vendor-Specific Remote Operations")
+    register_staged(firmware_app)
+    app.add_typer(firmware_app, rich_help_panel="Remote Operations")

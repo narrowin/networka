@@ -99,6 +99,8 @@ class IntentError(NetworkToolkitError):
 
 def platform(device_type: str) -> ModuleType:
     """Return the readers and normalizers for a Networka device type."""
+    if device_type == "cumulus_linux":
+        device_type = "linux"
     if device_type not in PLATFORMS:
         supported = ", ".join(sorted(PLATFORMS))
         msg = f"no intent checks for platform {device_type!r}; supported: {supported}"

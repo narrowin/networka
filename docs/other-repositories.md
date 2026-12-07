@@ -59,7 +59,7 @@ See [configuration](configuration.md), [Nornir & Containerlab inventory](nornir-
 | Rank optical links using saved replies | `nw report optics <evidence>...` ([optics report](results.md#rank-optical-links-from-saved-replies)) |
 | Write the README results table | `nw test summary <summary.yaml>` |
 | Upgrade RouterOS | `nw firmware stage`, then `nw firmware apply` ([RouterOS upgrade](routeros-upgrade.md)) |
-| Upgrade Cumulus Linux | `nw cumulus-upgrade stage`, `plan`, `apply`, `verify` ([Cumulus Linux upgrade](cumulus-upgrade.md)) |
+| Upgrade Cumulus Linux | `nw firmware stage`, then `nw firmware apply` ([Cumulus Linux upgrade](cumulus-upgrade.md)) |
 | Copy devices from Explorer | `nw sync explorer` ([Explorer inventory](explorer-inventory.md)) |
 
 `run` and `replay` of `nw intent` and `nw test` exit 0 for PASS, 1 for FAIL and 2 for ERROR.

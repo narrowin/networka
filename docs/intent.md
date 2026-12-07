@@ -217,7 +217,7 @@ Neutral checks compare only the fields named in `expected`.
 | `lacp_partner_system` | `bond`, `member` | LACP system `priority` and `mac` the partner sends | Yes | Yes |
 | `bond_members` | `bond` | Member ports of the bond, as a sorted list (like ANTA's VerifyPortChannels); every member row must name its port | Yes | Yes |
 | `host_entry` | `bridge`, `mac` | Port of the bridge host entry, `null` without one; an entry for the MAC on another bridge is `error` | Yes | No |
-| `interface_up` | `interface` | Carrier | Yes | No |
+| `interface_up` | `interface` | Carrier | Yes | Yes |
 | `ping` | `dest`, `count` (1 to 100), optional `interface` and `vrf` (on Linux one of the two) | `sent`, `received`, `reachable` (every echo request answered) | Yes | Yes |
 
 `ping` is the production counterpart of the pings of a lab stream. Streams
@@ -324,9 +324,14 @@ expected value matches.
 
 ## Linux commands
 
+Devices registered as `cumulus_linux` use the same readers and normalizers
+for the supported Linux checks. For `interface_up`, `LOWER_UP` in the
+iproute2 link flags means the interface has carrier.
+
 | Reader | Command | Checked live |
 | --- | --- | --- |
 | `read_bond` | `ip -j -d link show dev <bond>` and `ip -j -d link show master <bond>`, as two reads | Yes, iproute2 6.15, without a Networka `linux` device |
+| `read_interface` | `ip -j link show dev <interface>` | Yes, using `cumulus_linux` inventory on a Linux lab node |
 | `read_ping` | `ping -n -c <count> -W 1 [-I <interface or vrf>] <dest>` | Yes |
 | `read_vlan_membership` | `bridge -j vlan show` | Yes, iproute2 6.15, without a Networka `linux` device |
 
@@ -349,8 +354,8 @@ state of 0, so `lacp_member` fails.
 
 ## Add a platform
 
-This section is written for adding Cumulus Linux; no Cumulus module exists
-yet. Read `src/network_toolkit/platforms/linux/intent.py` as the smallest
+This section outlines a future Cumulus-specific module for checks beyond the
+shared Linux readers. Read `src/network_toolkit/platforms/linux/intent.py` as the smallest
 complete platform module: readers, normalizers, one platform-specific
 check, `PARAM_RULES` and the `claim` call. The Cumulus sources below come
 from the NVIDIA guides and the provisional Cumulus checks in
@@ -480,7 +485,7 @@ For Cumulus:
 | `mlag` `state` | none | No: the state word is each platform's own |
 | `lacp_member`, `lacp_partner_system`, `bond_members` | `ip -j -d link show dev <bond>` and `ip -j -d link show master <bond>`, the Linux reader and normalizers | Yes, `lacp_partner_system` with `mac` only |
 | `host_entry` | `bridge -j fdb show br <bridge>`, `ifname` of the MAC | Yes, with an existence read of the bridge |
-| `interface_up` | `nv show interface --output json`, `link.oper-status` | Yes |
+| `interface_up` | `ip -j link show dev <interface>`, the Linux reader | Yes |
 | `ping` | `ping -n -c <count> -W 1 [-I <interface or vrf>] <dest>`, the Linux reader | Yes |
 
 The member and FDB queries return no rows both for an empty bridge and for

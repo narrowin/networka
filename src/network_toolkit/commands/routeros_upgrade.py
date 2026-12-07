@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console, Group
@@ -19,15 +19,10 @@ from rich.text import Text
 
 from network_toolkit.api import routeros_upgrade
 from network_toolkit.client import NetworkaClient
-from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.exceptions import NetworkToolkitError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-ConfigOption = Annotated[
-    Path, typer.Option("--config", "-c", help="Configuration path")
-]
 
 STEPS = ("Preflight", "Schedule", "RouterOS", "Intent", "RouterBOOT")
 PHASES = {
@@ -397,108 +392,79 @@ def _finish(record: dict, path: Path) -> None:
         raise typer.Exit(1 if decision == "fail" else 2)
 
 
-def register(app: typer.Typer) -> None:
-    @app.command("stage")
-    def stage(
-        group: str,
-        plan: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-        record: Path,
-        config: ConfigOption = DEFAULT_CONFIG_PATH,
-    ) -> None:
-        """Upload and verify the approved RouterOS package set without scheduling a reboot."""
-        try:
-            with NetworkaClient(config) as client:
-                result = routeros_upgrade.stage(client, group, plan, record)
-        except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(2) from exc
-        _finish(result, record)
+def stage(group: str, plan: Path, record: Path, config: Path) -> None:
+    try:
+        with NetworkaClient(config) as client:
+            result = routeros_upgrade.stage(client, group, plan, record)
+    except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    _finish(result, record)
 
-    @app.command("apply")
-    def apply(
-        record: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-        lead: Annotated[
-            int,
-            typer.Option(
-                min=35, help="Seconds allowed to register and confirm each reboot"
-            ),
-        ],
-        max_clock_skew: Annotated[
-            float, typer.Option(min=0.001, help="Maximum clock offset in seconds")
-        ],
-        recovery_deadline: Annotated[
-            int, typer.Option(min=10, help="Seconds from each reboot time to recovery")
-        ],
-        intent: Annotated[
-            Path | None,
-            typer.Option(exists=True, dir_okay=False, help="Recovery intent file"),
-        ] = None,
-        exclude_port: Annotated[
-            list[str] | None,
-            typer.Option(
-                metavar="DEVICE:PORT",
-                help="Port that the port comparison reads and saves but does not judge; repeatable",
-            ),
-        ] = None,
-        config: ConfigOption = DEFAULT_CONFIG_PATH,
-        yes: Annotated[
-            bool,
-            typer.Option("--yes", help="Approve reboot of exactly the recorded group"),
-        ] = False,
-    ) -> None:
-        """Apply staged RouterOS, then RouterBOOT where required, to the approved group."""
-        import fcntl
 
-        try:
-            with record.with_name(f"{record.name}.lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                staged = json.loads(record.read_text())
-                routeros_upgrade.read_upgrade_intent(staged, intent)
-                excluded = routeros_upgrade.excluded_ports(
-                    exclude_port or [], staged["members"]
+def apply(
+    record: Path,
+    lead: int,
+    max_clock_skew: float,
+    recovery_deadline: int,
+    intent: Path | None,
+    exclude_port: list[str] | None,
+    config: Path,
+    *,
+    yes: bool,
+) -> None:
+    import fcntl
+
+    try:
+        with record.with_name(f"{record.name}.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            staged = json.loads(record.read_text())
+            routeros_upgrade.read_upgrade_intent(staged, intent)
+            excluded = routeros_upgrade.excluded_ports(
+                exclude_port or [], staged["members"]
+            )
+            addresses = {}
+            for name in staged["members"]:
+                address, _port = staged["inventory"][name]
+                addresses[name] = address
+            typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
+            for name, address in addresses.items():
+                typer.echo(f"  {name}  {address}")
+            if intent is None:
+                typer.echo("No intent file configured")
+            if excluded:
+                typer.echo(f"Excluded from port comparison: {_ports(excluded)}")
+            if not yes:
+                typer.confirm(
+                    "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
+                    abort=True,
                 )
-                addresses = {}
-                for name in staged["members"]:
-                    address, _port = staged["inventory"][name]
-                    addresses[name] = address
-                typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
-                for name, address in addresses.items():
-                    typer.echo(f"  {name}  {address}")
-                if intent is None:
-                    typer.echo("No intent file configured")
-                if excluded:
-                    typer.echo(f"Excluded from port comparison: {_ports(excluded)}")
-                if not yes:
-                    typer.confirm(
-                        "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
-                        abort=True,
-                    )
-                with (
-                    _progress(
-                        staged["group"],
-                        staged["release"],
-                        addresses,
-                        record,
-                        has_intent=intent is not None,
-                    ) as display,
-                    NetworkaClient(config) as client,
-                ):
-                    display.result = staged
-                    result = routeros_upgrade.apply(
-                        client,
-                        record,
-                        staged,
-                        intent,
-                        lead,
-                        max_clock_skew,
-                        recovery_deadline,
-                        excluded=excluded,
-                        progress=display.events.put,
-                    )
-                    display.result = result
-        except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
-            typer.echo(f"{exc}\nRecord: {record}", err=True)
-            raise typer.Exit(2) from exc
-        if intent is None and result["verdict"] == "pass":
-            typer.echo("Firmware recovery passed · no intent file configured")
-        _finish(result, record)
+            with (
+                _progress(
+                    staged["group"],
+                    staged["release"],
+                    addresses,
+                    record,
+                    has_intent=intent is not None,
+                ) as display,
+                NetworkaClient(config) as client,
+            ):
+                display.result = staged
+                result = routeros_upgrade.apply(
+                    client,
+                    record,
+                    staged,
+                    intent,
+                    lead,
+                    max_clock_skew,
+                    recovery_deadline,
+                    excluded=excluded,
+                    progress=display.events.put,
+                )
+                display.result = result
+    except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
+        typer.echo(f"{exc}\nRecord: {record}", err=True)
+        raise typer.Exit(2) from exc
+    if intent is None and result["verdict"] == "pass":
+        typer.echo("Firmware recovery passed · no intent file configured")
+    _finish(result, record)

@@ -18,7 +18,7 @@ accepts the reload, without checking that it came back with the new image.
 | Downgrade RouterOS | `nw firmware downgrade <device-or-group> <file.npk>` | Running version equals the uploaded package after a fresh boot; no port comparison, no record |
 | Upgrade RouterBOOT without a RouterOS upgrade | `nw firmware bios <device-or-group>` | RouterBOARD `current-firmware` equals `upgrade-firmware` after a fresh boot |
 | Upgrade Cisco IOS or IOS-XE | `nw firmware upgrade`, `nw firmware downgrade` ([Cisco](vendors/cisco/index.md#firmware-management)) | No |
-| Upgrade Cumulus Linux | `nw cumulus-upgrade` ([Cumulus Linux upgrade](cumulus-upgrade.md)) | Yes, with `verify` after the console install |
+| Upgrade Cumulus Linux | `nw firmware stage`, then `nw firmware apply` ([Cumulus Linux upgrade](cumulus-upgrade.md)) | Yes: management, approved intent and operator validation evidence |
 
 `stage` refuses a release that is not newer than the installed one, so it
 cannot downgrade; use `downgrade` for that.
