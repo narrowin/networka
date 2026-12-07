@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -70,7 +70,7 @@ class TestSSHHostKeyVerificationIntegration:
 
         with patch("network_toolkit.transport.scrapli_sync.Cli") as driver:
             with DeviceSession("test_device", config):
-                driver.return_value.open.assert_called_once_with()
+                driver.return_value.open.assert_called_once_with(cancel=ANY)
 
         driver.assert_called_once()
         options = driver.call_args.kwargs["transport_options"]

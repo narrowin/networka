@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 import os
 import re
+import select
+import subprocess
 from contextlib import ExitStack
 from importlib.resources import files
 from pathlib import Path
 from threading import Lock, Timer, get_ident
+from time import monotonic
 from typing import Any
 
 from scrapli import (
@@ -58,6 +61,10 @@ _ROUTEROS_LICENCE_MESSAGE = (
     "The device shows its RouterOS first-login licence prompt. "
     "Log in once with an interactive SSH client and answer it, then retry."
 )
+_ROUTEROS_LICENCE_QUESTION = re.compile(rb"software license\? \[Y/n\]:?\s*$")
+_ROUTEROS_CLI_PROMPT = re.compile(rb"\][^\r\n\]]{0,16}>\s*$")
+# Drivers whose native open could not be stopped; their callbacks must stay alive.
+_ABANDONED_DRIVERS: list[Cli] = []
 # RouterOS reports a rejected command with one of these at the start of the reply.
 _ROUTEROS_ERROR_PREFIXES = (
     "syntax error",
@@ -160,6 +167,69 @@ def _transport_options(params: dict[str, Any]) -> Options:
     raise ValueError(msg)
 
 
+class _LicencePromptError(Exception):
+    """The session did not open because RouterOS asked its licence question."""
+
+
+def _decline_routeros_licence(params: dict[str, Any], timeout: float) -> bool:
+    """Answer "n" to the RouterOS licence question in one interactive OpenSSH login.
+
+    RouterOS asks once per device, before the first CLI prompt, and only an
+    interactive login clears it. Returns whether the login reached the CLI prompt.
+    """
+    argv = ssh_command(params, unattended=True)
+    password = params.get("auth_password")
+    argv[1:1] = ["-tt", "-o", "NumberOfPasswordPrompts=1"] if password else ["-tt"]
+    with ssh_launcher(argv, password) as command:
+        return _answer_licence_on_pty(command, timeout)
+
+
+def _answer_licence_on_pty(command: list[str], timeout: float) -> bool:
+    primary, secondary = os.openpty()
+    try:
+        process = subprocess.Popen(
+            command,
+            stdin=secondary,
+            stdout=secondary,
+            stderr=secondary,
+            start_new_session=True,
+        )
+    finally:
+        os.close(secondary)
+    screen = b""
+    end = monotonic() + timeout
+    quit_sent = False
+    try:
+        while (left := end - monotonic()) > 0:
+            ready, _, _ = select.select([primary], [], [], min(left, 0.5))
+            if not ready:
+                if process.poll() is not None:
+                    return False
+                continue
+            try:
+                chunk = os.read(primary, 4096)
+            except OSError:
+                return False
+            if not chunk:
+                return False
+            screen = (screen + chunk)[-512:]
+            if _ROUTEROS_LICENCE_QUESTION.search(screen):
+                os.write(primary, b"n\r")
+                screen = b""
+            elif _ROUTEROS_CLI_PROMPT.search(screen):
+                os.write(primary, b"/quit\r")
+                quit_sent = True
+                return True
+        return False
+    finally:
+        try:
+            process.wait(timeout=5 if quit_sent else 0)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        os.close(primary)
+
+
 class _OpenScreen:
     """Keep the end of what the device sends until the session is open."""
 
@@ -183,8 +253,11 @@ class ScrapliSyncTransport:
         routeros: bool = False,
         ssh_resources: ExitStack | None = None,
         open_screen: _OpenScreen | None = None,
+        licence_params: dict[str, Any] | None = None,
     ) -> None:
         self._driver = driver
+        # Connection parameters for declining the RouterOS licence question once.
+        self._licence_params = licence_params
         self._open_screen = open_screen
         self._command_timeout_ns = command_timeout_ns
         self._routeros = routeros
@@ -257,35 +330,70 @@ class ScrapliSyncTransport:
                 routeros=routeros,
                 ssh_resources=resources.pop_all(),
                 open_screen=open_screen,
+                licence_params={**params, "auth_username": username}
+                if routeros and isinstance(options, TransportBinOptions)
+                else None,
             )
 
     def open(self) -> None:
+        try:
+            self._open_native()
+        except _LicencePromptError as exc:
+            params, self._licence_params = self._licence_params, None
+            if params is None:
+                raise DeviceConnectionError(_ROUTEROS_LICENCE_MESSAGE) from exc
+            timeout = min(
+                params.get("timeout_socket", 30), params.get("timeout_transport", 30)
+            )
+            cancel = current_cancel()
+            if cancel is not None:
+                timeout = cancel.remaining_timeout(timeout)
+            if not _decline_routeros_licence(params, timeout):
+                raise DeviceConnectionError(_ROUTEROS_LICENCE_MESSAGE) from exc
+            logger.info("Declined the RouterOS first-login licence text")
+            # The SSH launcher answers one password prompt, so reopen from scratch.
+            fresh = self.from_connection_params(params)
+            fresh._licence_params = None
+            fresh.open()
+            self._driver = fresh._driver
+            self._open_screen = fresh._open_screen
+            self._ssh_resources = None
+
+    def _open_native(self) -> None:
         with self._lock, report_native_retries(self._driver.logger):
+            current = current_cancel()
+            cancel = current.native if current is not None else Cancel()
             try:
-                cancel = current_cancel()
-                cancel_options: dict[str, Any] = (
-                    {"cancel": cancel.native} if cancel is not None else {}
-                )
-                self._driver.open(**cancel_options)
+                self._driver.open(cancel=cancel)
                 self._force_close = False
             except Exception as exc:
-                if self._driver.ptr is not None:
-                    try:
-                        self._driver.close(force=True)
-                    except Exception:
-                        logger.debug(
-                            "Could not close the partially opened session",
-                            exc_info=True,
-                        )
+                self._close_partial_open()
                 screen = self._open_screen
                 if screen is not None and _ROUTEROS_LICENCE_PROMPT in screen.text:
-                    raise DeviceConnectionError(_ROUTEROS_LICENCE_MESSAGE) from exc
+                    raise _LicencePromptError from exc
+                raise
+            except BaseException:
+                # A signal deadline or Ctrl-C leaves libscrapli opening on its own
+                # thread with callbacks into Python; stop it before they are freed.
+                cancel.cancel()
+                self._close_partial_open()
+                if self._driver.ptr is not None:
+                    _ABANDONED_DRIVERS.append(self._driver)
                 raise
             finally:
                 if self._open_screen is not None:
                     self._open_screen.active = False
                 if self._ssh_resources is not None:
                     self._ssh_resources.close()
+
+    def _close_partial_open(self) -> None:
+        if self._driver.ptr is not None:
+            try:
+                self._driver.close(force=True)
+            except Exception:
+                logger.debug(
+                    "Could not close the partially opened session", exc_info=True
+                )
 
     def close(self) -> None:
         with self._lock:

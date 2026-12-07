@@ -1,19 +1,25 @@
 """Test the transport abstraction implementation."""
 
 import os
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from scrapli.exceptions import OperationException
 
 from network_toolkit.config import DeviceConfig, GeneralConfig, NetworkConfig
-from network_toolkit.exceptions import OperationUnconfirmedError
+from network_toolkit.exceptions import DeviceConnectionError, OperationUnconfirmedError
 from network_toolkit.transport.interfaces import Transport
 from network_toolkit.transport.openssh import ssh_command
 from network_toolkit.transport.scrapli_sync import (
     ScrapliSyncTransport,
+    _answer_licence_on_pty,
+    _OpenScreen,
     _transport_options,
 )
+
+_MODULE = "network_toolkit.transport.scrapli_sync"
 
 
 class TestTransportAbstraction:
@@ -180,3 +186,108 @@ class TestScrapliSyncTransport:
         )
         params = config.get_device_connection_params("r1")
         assert params["ssh_known_hosts_file"] == "/etc/lab_known_hosts"
+
+
+# Stands in for an SSH login to a fresh RouterOS: it asks the licence question,
+# then shows the CLI prompt and records every reply it reads.
+_FRESH_ROUTEROS = """
+import sys
+from pathlib import Path
+
+log = Path(sys.argv[1])
+sys.stdout.write("MikroTik RouterOS\\r\\nDo you want to see the software license? [Y/n]: ")
+sys.stdout.flush()
+log.write_text(sys.stdin.readline().strip() + "\\n")
+sys.stdout.write("\\r\\n[admin@CHR] > ")
+sys.stdout.flush()
+with log.open("a") as out:
+    out.write(sys.stdin.readline().strip() + "\\n")
+"""
+
+
+class _Interrupt(BaseException):
+    """A non-Exception exit such as a signal deadline."""
+
+
+class TestRouterOSLicencePrompt:
+    """The first-login licence question and an interrupted open."""
+
+    @staticmethod
+    def _seen_prompt() -> _OpenScreen:
+        screen = _OpenScreen()
+        screen("Do you want to see the software license? [Y/n]: ")
+        return screen
+
+    def test_login_declines_licence_and_quits(self, tmp_path: Path) -> None:
+        device = tmp_path / "device.py"
+        device.write_text(_FRESH_ROUTEROS)
+        log = tmp_path / "replies"
+        command = [sys.executable, str(device), str(log)]
+        assert _answer_licence_on_pty(command, 10) is True
+        assert log.read_text().splitlines() == ["n", "/quit"]
+
+    def test_login_without_prompt_fails_at_timeout(self) -> None:
+        command = [sys.executable, "-c", "import time; time.sleep(30)"]
+        assert _answer_licence_on_pty(command, 0.5) is False
+
+    def test_open_declines_licence_once_and_reopens(self) -> None:
+        driver = MagicMock(ptr=None)
+        driver.open.side_effect = OperationException("TimeoutExceeded")
+        params = {"host": "r1", "platform": "mikrotik_routeros"}
+        transport = ScrapliSyncTransport(
+            driver,
+            1,
+            routeros=True,
+            open_screen=self._seen_prompt(),
+            licence_params=params,
+        )
+        fresh = ScrapliSyncTransport(MagicMock(), 1, routeros=True)
+        with (
+            patch(f"{_MODULE}._decline_routeros_licence", return_value=True) as answer,
+            patch.object(
+                ScrapliSyncTransport, "from_connection_params", return_value=fresh
+            ) as rebuild,
+        ):
+            transport.open()
+        assert answer.call_args.args[0] is params
+        rebuild.assert_called_once_with(params)
+        assert transport._driver is fresh._driver
+
+    def test_open_without_answer_names_the_prompt(self) -> None:
+        driver = MagicMock(ptr=None)
+        driver.open.side_effect = OperationException("TimeoutExceeded")
+        transport = ScrapliSyncTransport(
+            driver, 1, routeros=True, open_screen=self._seen_prompt()
+        )
+        with pytest.raises(DeviceConnectionError, match="licence prompt"):
+            transport.open()
+
+    def test_failed_answer_names_the_prompt(self) -> None:
+        driver = MagicMock(ptr=None)
+        driver.open.side_effect = OperationException("TimeoutExceeded")
+        transport = ScrapliSyncTransport(
+            driver,
+            1,
+            routeros=True,
+            open_screen=self._seen_prompt(),
+            licence_params={"host": "r1"},
+        )
+        with (
+            patch(f"{_MODULE}._decline_routeros_licence", return_value=False),
+            pytest.raises(DeviceConnectionError, match="licence prompt"),
+        ):
+            transport.open()
+
+    def test_interrupted_open_is_cancelled_and_closed(self) -> None:
+        driver = MagicMock(ptr=object())
+        driver.open.side_effect = _Interrupt()
+
+        def close(*, force: bool) -> None:
+            driver.ptr = None
+
+        driver.close.side_effect = close
+        transport = ScrapliSyncTransport(driver, 1, routeros=True)
+        with pytest.raises(_Interrupt):
+            transport.open()
+        assert driver.open.call_args.kwargs["cancel"].cancelled is True
+        driver.close.assert_called_once_with(force=True)
