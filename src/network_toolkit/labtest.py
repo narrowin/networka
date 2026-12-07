@@ -783,11 +783,14 @@ def _test_verdict(
 
     A run error or a starting state that does not pass leaves the test
     untried, which is error, unless a step's traffic already proves an outage
-    above its limit and every validity check passed. Such a failure stands
-    however the run ended.
+    above its limit and every validity check passed, or the devices showed a
+    wrong state on the last try before the start deadline. Such a failure
+    stands however the run ended.
     """
     if not untried:
         return rollup(parts)
+    if (result["state"].get("start") or {}).get("verdict") == "fail":
+        return "fail"
     proven = all(check["ok"] for check in result["validity"]) and any(
         stream["verdict"] == "fail"
         for step in result["steps"]
@@ -1177,8 +1180,8 @@ def _pass_before_start(
 
     A freshly deployed lab passes once its bonds and protocols have formed.
     The tries are saved under recovery/0; the starting state check follows.
+    A missed deadline is recorded, and the judge reads the last finished try.
     """
-    tries: list[intent.IntentReport] = []
     try:
         with lab_reboot._deadline(test.start_deadline_s, "Start"):
             lab_reboot.wait_recovered(
@@ -1189,29 +1192,14 @@ def _pass_before_start(
                 items,
                 run_options,
                 "start",
-                tries=tries,
             )
     except lab.LabError as error:
-        msg = _start_deadline_message(test.start_deadline_s, tries)
-        raise lab.LabError(msg) from error
-
-
-def _start_deadline_message(seconds: float, tries: list[intent.IntentReport]) -> str:
-    """Name the checks that still failed on the last finished try, and on which device."""
-    msg = f"The lab state checks did not pass within the {seconds:g} s start deadline"
-    if not tries:
-        return f"{msg}; no try of the checks finished"
-    failing = [
-        f"{item.device} {item.check}: "
-        + (
-            result.reason
-            if result.reason
-            else f"expected {result.expected}, observed {result.observed}"
+        session.mark("start_deadline_missed", deadline_s=test.start_deadline_s)
+        msg = (
+            "The lab state checks did not pass within the "
+            f"{test.start_deadline_s:g} s start deadline"
         )
-        for item, result in tries[-1].results
-        if result.verdict != "pass"
-    ]
-    return f"{msg}; still failing on try {len(tries)}: " + "; ".join(failing)
+        raise lab.LabError(msg) from error
 
 
 def _run_steps(
@@ -1405,6 +1393,73 @@ def _state(state_checks: Sequence[StateCheck], folder: Path) -> dict[str, Any] |
     }
 
 
+def _start_deadline(
+    test: LabTest, folder: Path, events: Sequence[Mapping[str, Any]]
+) -> dict[str, Any] | None:
+    """The last finished start try of a run that missed its start deadline.
+
+    It is fail only when the devices answered every check of that try and each
+    check that did not pass shows an observed value other than the expected one.
+    No finished try, an undecided check or missing replies keep it error.
+    """
+    if not any(e["name"] == "start_deadline_missed" for e in events):
+        return None
+    seconds = test.start_deadline_s
+    tries = [
+        e for e in events if e["name"] == "start_state_checked" and e.get("number") == 0
+    ]
+    start: dict[str, Any] = {
+        "deadline_s": seconds,
+        "try_number": None,
+        "verdict": "error",
+        "reason": f"No try of the lab state checks finished within the {seconds:g} s "
+        "start deadline.",
+        "state_checks": [],
+    }
+    if not tries:
+        return start
+    number = tries[-1]["try_number"]
+    start["try_number"] = number
+    state = _state(test.state_checks, folder / "recovery" / "0" / str(number))
+    if state is None:
+        start["reason"] = f"Start try {number} has no saved device replies."
+        return start
+    start["state_checks"] = state["state_checks"]
+    failing = [
+        check
+        for state_check in state["state_checks"]
+        for check in state_check["checks"]
+        if check["verdict"] != "pass"
+    ]
+    proven = bool(failing) and all(
+        check["verdict"] == "fail" and check["observed"] is not None
+        for check in failing
+    )
+    texts = "; ".join(
+        f"{check['device']} {check['check']}: "
+        + (
+            check["reason"]
+            if check["reason"]
+            else f"expected {json.dumps(check['expected'])}, "
+            f"observed {json.dumps(check['observed'])}"
+        )
+        for check in failing
+    )
+    if proven:
+        start["verdict"] = "fail"
+        start["reason"] = (
+            f"The devices showed a state other than the expected one on try {number}, "
+            f"the last before the {seconds:g} s start deadline: {texts}."
+        )
+    else:
+        start["reason"] = (
+            f"On try {number}, the last before the {seconds:g} s start deadline, "
+            f"these checks did not pass, and not all of them show the device's "
+            f"state: {texts}."
+        )
+    return start
+
+
 def _zero(events: Sequence[Mapping[str, Any]]) -> int:
     """The start of the quiet window, or the first event when there was none."""
     quiet = next((e for e in events if e["name"] == "quiet_checked"), None)
@@ -1487,7 +1542,14 @@ def _read_switch_log(
         return None, None
     starts = [e for e in events if e["name"] == "log_marker" and e["which"] == "start"]
     ends = [e for e in events if e["name"] == "log_marker" and e["which"] == "end"]
-    if not starts or not (folder / SYSLOG_FILE).is_file():
+    if not starts:
+        part(
+            "error",
+            "The run stopped before the switch log window started, so the log "
+            "rules are not judged.",
+        )
+        return None, {"file": test.switch_log, "saved": False, "started": False}
+    if not (folder / SYSLOG_FILE).is_file():
         part(
             "error",
             f"The switch log {test.switch_log} was not saved, so the log rules are not judged.",
@@ -1597,6 +1659,10 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
         if verdict != "pass":
             reasons.append(reason)
 
+    start = _start_deadline(test, folder, events)
+    if start is not None:
+        result["state"]["start"] = start
+        part(start["verdict"], start["reason"])
     before = _state(test.state_checks, folder / "state-before")
     result["state"]["before"] = before
     if before is None:
@@ -2191,6 +2257,8 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "state",
             f"lab state before the test, try {event['try_number']}: {event['verdict']}",
         )
+    if name == "start_deadline_missed":
+        return "state", f"start deadline of {event['deadline_s']:g} s passed"
     if name == "stream_cutoff":
         return "streams", "measurement ended; captures wait for final replies"
     if name == "repair_start":

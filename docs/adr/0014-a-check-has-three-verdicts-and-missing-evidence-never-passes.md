@@ -19,6 +19,6 @@ Fail-first keeps a confirmed failure from being hidden by an item that could not
 
 ## Consequences
 
-A test whose starting state check fails is not a completed run; it is ERROR, as [ADR 0003](0003-a-lab-test-pushes-no-configuration-and-state-checks-prove-the-lab-state.md) records.
+A test whose starting state check fails is not a completed run; it is ERROR, as [ADR 0003](0003-a-lab-test-pushes-no-configuration-and-state-checks-prove-the-lab-state.md) records, unless it missed its start deadline while every failing check showed the device's state, which is FAIL ([ADR 0028](0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md)).
 Exit codes follow the verdict: 0 for PASS, 1 for FAIL and 2 for ERROR.
 A run that stopped early is ERROR, except that an outage above its limit shown by valid pings makes it FAIL, as [ADR 0027](0027-a-stopped-run-fails-when-its-valid-pings-already-show-an-outage-above-the-limit.md) records.

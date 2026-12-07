@@ -41,6 +41,7 @@ def test_an_outage_of_another_step_proves_nothing() -> None:
 
 def _stopped(stream_verdict: str, *, valid: bool) -> dict[str, Any]:
     return {
+        "state": {},
         "validity": [{"check": "capture is complete", "ok": valid}],
         "steps": [{"streams": {"host1-to-host2": {"verdict": stream_verdict}}}],
     }

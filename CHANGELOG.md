@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The lab start state checks read all devices at once, as the fault recovery checks do, so first logins of a freshly deployed lab overlap instead of adding up.
-- A missed `start_deadline_s` names each state check that still failed on the last finished try, with its device and the expected and observed values or the reason, or says that no try finished. Before, the error only said the checks did not pass within the deadline.
+- A missed `start_deadline_s` is `fail` when the devices answered every check of the last finished try and each check that did not pass shows another value than expected; it stays `error` when no try finished, a device could not be reached or answered with an error, or a check has no observed value. The run records a `start_deadline_missed` event, the reasons name each check that did not pass with its device and the expected and observed values or the reason, and `result.json` keeps the try under `state.start`. Saved runs have no such event and keep their verdict on replay.
+- A run that stops before the switch log start markers reports that the switch log window never started instead of "the switch log was not saved", and `result.json` adds `"started": false` to its `switch_log`. A saved run that stopped there replays with the new reason and field.
 - A step whose steadily sent pings already show an outage above its limit fails with that lower bound, even when the sender paused afterwards or the run stopped, for example when fault recovery exceeded its deadline. Such a run is `fail` instead of `error` when every validity check passed; replay of a saved run with such a step reports the new verdict.
 - `nw config init` writes an empty device inventory instead of the example devices `router1` and `switch1`.
 - Config loading fails when two devices files define the same device name, and names the device and both files.

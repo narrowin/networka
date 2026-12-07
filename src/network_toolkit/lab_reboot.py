@@ -203,9 +203,7 @@ def wait_recovered(
     operation: str,
     *,
     poll_s: float = POLL_S,
-    tries: list[intent.IntentReport] | None = None,
 ) -> None:
-    """Retry the state checks until they pass; `tries` collects each finished try."""
     try_number = 0
     while True:
         try_number += 1
@@ -225,8 +223,6 @@ def wait_recovered(
             try_number=try_number,
             verdict=checked.verdict,
         )
-        if tries is not None:
-            tries.append(checked)
         if checked.verdict == "pass":
             return
         time.sleep(poll_s)

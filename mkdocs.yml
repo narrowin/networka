@@ -87,6 +87,8 @@ nav:
     - adr/0024-a-renamed-term-keeps-no-alias.md
     - adr/0025-a-lab-repository-pins-networka-to-main-and-its-lock-file-fixes-the-commit.md
     - adr/0026-test-and-lab-files-take-environment-variables-and-a-run-saves-them-expanded.md
+    - adr/0027-a-stopped-run-fails-when-its-valid-pings-already-show-an-outage-above-the-limit.md
+    - adr/0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md
 
 theme:
   name: material
