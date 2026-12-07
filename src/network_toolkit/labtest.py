@@ -19,6 +19,7 @@ import importlib
 import ipaddress
 import json
 import math
+import os
 import re
 import subprocess
 import time
@@ -261,13 +262,51 @@ def _point(value: Any, where: str) -> str:
         _fail(where, error.message)
 
 
-def _read_yaml(path: Path) -> Any:
+def _read_text(path: Path) -> str:
     try:
-        text = path.read_text(encoding="utf-8")
-        return yaml.load(text, Loader=intent._UniqueKeyLoader)  # noqa: S506 - a SafeLoader subclass
-    except (OSError, yaml.YAMLError) as error:
+        return path.read_text(encoding="utf-8")
+    except OSError as error:
         msg = f"{path}: cannot read the file: {error}"
         raise LabTestError(msg) from None
+
+
+def _read_yaml(path: Path) -> Any:
+    return _parse_yaml(_read_text(path), path)
+
+
+def _parse_yaml(text: str, path: Path) -> Any:
+    try:
+        return yaml.load(text, Loader=intent._UniqueKeyLoader)  # noqa: S506 - a SafeLoader subclass
+    except yaml.YAMLError as error:
+        msg = f"{path}: cannot read the file: {error}"
+        raise LabTestError(msg) from None
+
+
+# `${NAME}` and `${NAME:-default}` as in containerlab topology files; other `$` text stays.
+_VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+def _expand(text: str, path: Path, environ: Mapping[str, str]) -> str:
+    """Replace each `${NAME}` in a test or lab file with its value in `environ`.
+
+    `${NAME:-default}` takes the default when NAME is unset or empty. An unset
+    NAME without a default is an error naming the variable, the file and the line.
+    """
+
+    def value(match: re.Match[str]) -> str:
+        name, default = match.group(1), match.group(2)
+        if default is not None:
+            return environ.get(name) or default
+        if name not in environ:
+            line = text.count("\n", 0, match.start()) + 1
+            _fail(
+                f"{path}: line {line}",
+                f"the environment variable {name} is not set; "
+                f"set it or write ${{{name}:-default}}",
+            )
+        return environ[name]
+
+    return _VARIABLE.sub(value, text)
 
 
 def _optional_text(raw: Mapping[str, Any], key: str, where: str) -> str | None:
@@ -564,16 +603,25 @@ def _watch(value: Any, where: str) -> lab_watch.Spec:
 def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
     """Read and strictly validate a test file and its lab file.
 
-    The lab path is relative to the test file. With `lab_file`, as in a saved
-    evidence folder, the lab file is read from there instead.
+    The lab path is relative to the test file, and both files get their
+    `${NAME}` variables from the environment. With `lab_file`, as in a saved
+    evidence folder, the lab file is read from there instead and neither file
+    is expanded: a run saves both files expanded, so replay needs no variable.
     """
     path = Path(path)
-    raw = _fields(_read_yaml(path), f"{path}", TEST_FIELDS)
+
+    def read(file: Path) -> str:
+        text = _read_text(file)
+        return text if lab_file else _expand(text, file, os.environ)
+
+    text = read(path)
+    raw = _fields(_parse_yaml(text, path), f"{path}", TEST_FIELDS)
     name = _text(raw["name"], f"{path}: name")
     lab_path = lab_file or path.parent / _text(raw["lab"], f"{path}: lab")
     if not lab_path.is_file():
         _fail(f"{path}: lab", f"there is no lab file {lab_path}")
-    lab_raw = _fields(_read_yaml(lab_path), f"{lab_path}", LAB_FIELDS)
+    lab_text = read(lab_path)
+    lab_raw = _fields(_parse_yaml(lab_text, lab_path), f"{lab_path}", LAB_FIELDS)
     state_checks = _state_checks(lab_raw["state"], f"{lab_path}: state")
     streams = _streams(lab_raw["streams"], f"{lab_path}: stream")
     switch_log = _switch_log(lab_raw, f"{lab_path}")
@@ -650,11 +698,11 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
         raise LabTestError(error.message) from None
     return LabTest(
         path,
-        path.read_text(encoding="utf-8"),
+        text,
         name,
         _text(raw["purpose"], f"{path}: purpose"),
         _optional_text(raw, "source", f"{path}"),
-        lab_path.read_text(encoding="utf-8"),
+        lab_text,
         state_checks,
         streams,
         switch_log,

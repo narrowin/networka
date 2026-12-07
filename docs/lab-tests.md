@@ -51,6 +51,21 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
 
+### Variables
+
+A test file or lab file can take a value from the environment, as a containerlab topology file does. `${NAME}` becomes the value of the environment variable `NAME`, and `${NAME:-default}` becomes `default` when `NAME` is unset or empty. Other `$` text stays as written. An unset variable without a default stops `nw test check` and `nw test run` with an error that names the variable, the file and the line. Networka replaces the text before it reads the YAML, so quote a value that YAML would otherwise read as a number, such as `expected: "${ROUTEROS_VERSION}"` for a version like `7.21`.
+
+```yaml
+state:
+  - name: Both switches run the campaign RouterOS version.
+    checks:
+      - device: switch1
+        check: version
+        expected: "${CHR_VERSION}"
+```
+
+`sudo` drops most of the caller's environment, so pass the variable through it, for example `sudo env CHR_VERSION="$CHR_VERSION" nw test run ...`. A run saves both files with the values filled in, so `nw test replay` and `nw test summary` read the saved files as they are and need no variable.
+
 ### Typed actions
 
 Use one action per step. A traffic fault or other change that a later step must end needs that step within the same test. One power loss can be active at a time, and `power_on` must name the same node, list or group as its `power_off`.

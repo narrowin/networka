@@ -27,3 +27,4 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0023: `nw firmware apply` compares port state across the reboot itself](0023-nw-firmware-apply-compares-port-state-across-the-reboot-itself.md)
 - [0024: A renamed term keeps no alias](0024-a-renamed-term-keeps-no-alias.md)
 - [0025: A lab repository pins Networka to `main` and its lock file fixes the commit](0025-a-lab-repository-pins-networka-to-main-and-its-lock-file-fixes-the-commit.md)
+- [0026: Test and lab files take environment variables, and a run saves them expanded](0026-test-and-lab-files-take-environment-variables-and-a-run-saves-them-expanded.md)
