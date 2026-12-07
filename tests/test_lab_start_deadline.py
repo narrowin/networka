@@ -75,3 +75,19 @@ def test_a_try_that_never_finished_is_named(
         "The lab state checks did not pass within the 0.2 s start deadline; "
         "no try of the checks finished"
     )
+
+
+def test_the_start_check_reads_the_devices_in_parallel(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    parallel: list[bool] = []
+
+    def run(*_args: Any, **kwargs: Any) -> IntentReport:
+        parallel.append(kwargs["parallel"])
+        return _report(
+            (MLAG, IntentResult({"connected": True}, {"connected": False}, "fail"))
+        )
+
+    _start(monkeypatch, tmp_path, run)
+
+    assert parallel and all(parallel)

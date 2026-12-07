@@ -2,10 +2,12 @@
 
 import os
 import sys
+import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from scrapli import AuthOptions, Cli, SessionOptions, TransportBinOptions
 from scrapli.exceptions import OperationException
 
 from network_toolkit.config import DeviceConfig, GeneralConfig, NetworkConfig
@@ -205,6 +207,23 @@ with log.open("a") as out:
 """
 
 
+# A fresh RouterOS CLI on a terminal: the licence question, then a prompt for
+# every line it reads. Each line is recorded.
+_FRESH_ROUTEROS_CLI = """
+import sys
+from pathlib import Path
+
+log = Path(sys.argv[1])
+sys.stdout.write("MikroTik RouterOS\\r\\nDo you want to see the software license? [Y/n]: ")
+sys.stdout.flush()
+for line in sys.stdin:
+    with log.open("a") as out:
+        out.write(line.strip() + "\\n")
+    sys.stdout.write("\\r\\n[admin@CHR] > ")
+    sys.stdout.flush()
+"""
+
+
 class _Interrupt(BaseException):
     """A non-Exception exit such as a signal deadline."""
 
@@ -217,6 +236,51 @@ class TestRouterOSLicencePrompt:
         screen = _OpenScreen()
         screen("Do you want to see the software license? [Y/n]: ")
         return screen
+
+    def test_open_declines_licence_as_soon_as_it_is_asked(self, tmp_path: Path) -> None:
+        device = tmp_path / "device.py"
+        device.write_text(_FRESH_ROUTEROS_CLI)
+        log = tmp_path / "replies"
+        screen = _OpenScreen()
+        # The system transport runs this command on a terminal instead of ssh.
+        driver = Cli(
+            "r1",
+            definition_file_or_name="mikrotik_routeros",
+            auth_options=AuthOptions(username="admin+ct511w4098h"),
+            transport_options=TransportBinOptions(
+                override_open_args=[sys.executable, str(device), str(log)]
+            ),
+            session_options=SessionOptions(
+                return_char="\r",
+                operation_timeout_ns=20 * 1_000_000_000,
+                recorder_callback=screen,
+            ),
+        )
+        screen.driver = driver
+        transport = ScrapliSyncTransport(
+            driver, 5 * 1_000_000_000, routeros=True, open_screen=screen
+        )
+        started = time.monotonic()
+        try:
+            transport.open()
+            # Well inside the open timeout, which an unanswered question uses up.
+            assert time.monotonic() - started < 10
+        finally:
+            transport._force_close = True
+            transport.close()
+        assert log.read_text().splitlines()[0] == "n"
+        assert screen.driver is None
+
+    def test_screen_answers_the_question_once(self) -> None:
+        screen = _OpenScreen()
+        screen.driver = MagicMock()
+        screen("Do you want to see the software license? [Y/n]: ")
+        screen("\r\nDo you want to see the software license? [Y/n]: ")
+        screen.driver.write_and_return.assert_called_once_with("n")
+
+    def test_screen_without_driver_only_records(self) -> None:
+        screen = self._seen_prompt()
+        assert screen.answered is False
 
     def test_login_declines_licence_and_quits(self, tmp_path: Path) -> None:
         device = tmp_path / "device.py"

@@ -231,15 +231,41 @@ def _answer_licence_on_pty(command: list[str], timeout: float) -> bool:
 
 
 class _OpenScreen:
-    """Keep the end of what the device sends until the session is open."""
+    """Keep the end of what the device sends until the session is open.
+
+    With a driver, it answers "n" to the RouterOS licence question the moment the
+    question arrives, so the open goes on to the CLI prompt without a timeout.
+    """
 
     def __init__(self) -> None:
         self.text = ""
         self.active = True
+        self.driver: Cli | None = None
+        self.answered = False
 
     def __call__(self, chunk: str) -> None:
-        if self.active:
-            self.text = (self.text + chunk)[-512:]
+        if not self.active:
+            return
+        self.text = (self.text + chunk)[-512:]
+        driver = self.driver
+        if (
+            driver is None
+            or self.answered
+            or not _ROUTEROS_LICENCE_QUESTION.search(self.text.encode())
+        ):
+            return
+        self.answered = True
+        # libscrapli calls the recorder on its read thread while open still owns
+        # the session, and its writes take no read lock, so the reply goes out now.
+        try:
+            driver.write_and_return("n")
+        except Exception:
+            # The open then fails at its timeout and ScrapliSyncTransport.open answers.
+            logger.debug(
+                "Could not answer the RouterOS licence question", exc_info=True
+            )
+            return
+        logger.info("Declined the RouterOS first-login licence text")
 
 
 class ScrapliSyncTransport:
@@ -321,6 +347,8 @@ class ScrapliSyncTransport:
                 ),
                 logging_uid=logging_uid,
             )
+            if open_screen is not None:
+                open_screen.driver = driver
             if enable_password:
                 # libscrapli 0.0.8 logs the resolved enable reply at DEBUG.
                 driver.logger.setLevel(logging.WARNING)
@@ -383,6 +411,7 @@ class ScrapliSyncTransport:
             finally:
                 if self._open_screen is not None:
                     self._open_screen.active = False
+                    self._open_screen.driver = None
                 if self._ssh_resources is not None:
                     self._ssh_resources.close()
 

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The lab start state checks read all devices at once, as the fault recovery checks do, so first logins of a freshly deployed lab overlap instead of adding up.
 - A missed `start_deadline_s` names each state check that still failed on the last finished try, with its device and the expected and observed values or the reason, or says that no try finished. Before, the error only said the checks did not pass within the deadline.
 - A step whose steadily sent pings already show an outage above its limit fails with that lower bound, even when the sender paused afterwards or the run stopped, for example when fault recovery exceeded its deadline. Such a run is `fail` instead of `error` when every validity check passed; replay of a saved run with such a step reports the new verdict.
 - `nw config init` writes an empty device inventory instead of the example devices `router1` and `switch1`.
@@ -52,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A lab test report shows an unclean quiet window as `error` instead of `fail`, as the test verdict already was.
 - `nw config init` writes its MikroTik and Cisco example sequences to `sequences/mikrotik_routeros/` and `sequences/cisco_ios/` with a `sequences:` key, so Networka loads them; before, they went to `mikrotik/` and `cisco/` and were never used.
 - `ssh_strict_host_key_checking: false` skips the known-hosts check on OpenSSH 10 for command sessions and file transfer.
-- A RouterOS device waiting at its first-login licence prompt is reported as such instead of as an authentication timeout. Over the `system` transport, Networka answers `n` to the licence question in one interactive OpenSSH login and opens the session again; it reports the prompt only when that login fails or for the `ssh2` and `telnet` transports.
+- A RouterOS device waiting at its first-login licence prompt is reported as such instead of as an authentication timeout. Networka answers `n` to the licence question in the opening session as soon as the question arrives, so the open no longer waits for its timeout. If the open still fails at the question, over the `system` transport Networka answers it in one interactive OpenSSH login and opens the session again; otherwise it reports the prompt.
 - A signal deadline or Ctrl-C during a session open stops and closes the native open before it propagates. Before, `nw test run` could exit with a segmentation fault (exit 139) when the `start_deadline_s` of a test ran out while a login was still in progress.
 - `nw firmware apply` prints no progress for a device after its ERROR or FAIL is shown.
 - Loading a config no longer writes `schemas/` or `.vscode/settings.json` into the working directory; only `nw schema install` and `nw config init --install-schemas` write editor files.

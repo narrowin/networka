@@ -210,8 +210,13 @@ def wait_recovered(
     while True:
         try_number += 1
         directory = session.directory / "recovery" / str(number) / str(try_number)
+        # The start and fault checks read every device, so first logins overlap.
         checked = intent.run_intent(
-            client, items, directory, parallel=operation == "fault", **options
+            client,
+            items,
+            directory,
+            parallel=operation in {"start", "fault"},
+            **options,
         )
         session.mark(
             f"{operation}_state_checked",
