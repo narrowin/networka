@@ -820,6 +820,7 @@ $ nw report optics [OPTIONS] {evidence}...
 **Options**:
 
 * `--metadata <path>`: YAML with peer endpoints, aliases and published part limits.
+* `-s, --save <path>`: Save report.md and result.json to a directory.
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`
 * `--help`: Show this message and exit.
 
