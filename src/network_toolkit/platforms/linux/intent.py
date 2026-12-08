@@ -198,6 +198,83 @@ def _member(evidence: Mapping[str, Any], bond: str, member: str) -> dict[str, An
     }
 
 
+def bond_files(bond: str) -> str:
+    """One read of the bonding driver's report and each member's carrier and counters.
+
+    `grep -H` puts the file path before every line, so each line names its
+    member. The per-member partner system is only in this text report, as
+    the iproute2 JSON gives the partner of the active aggregator alone.
+    """
+    bond = _bond_name(bond)
+    lower = f"/sys/class/net/{bond}/lower_*"
+    return (
+        f"grep -H '' /proc/net/bonding/{bond} {lower}/carrier "
+        f"{lower}/statistics/tx_packets {lower}/statistics/rx_packets"
+    )
+
+
+def bond_report(evidence: Mapping[str, Any], bond: str) -> dict[str, dict[str, Any]]:
+    """Per member: `carrier`, `aggregator`, `eligible`, `partner_system` and counters.
+
+    `eligible` means what it means for `check_bond_member`: the member is in
+    the active aggregator and its actor and partner port states are both
+    synchronized, collecting and distributing. A value the reply lacks, such
+    as the carrier of an administratively down member, is None.
+    """
+    command = bond_files(bond)
+    report = f"/proc/net/bonding/{bond}:"
+    lower = f"/sys/class/net/{bond}/lower_"
+    members: dict[str, dict[str, Any]] = {}
+    active: int | None = None
+    member: dict[str, Any] | None = None
+    side = ""
+    for line in intent.reply_output(evidence, command).splitlines():
+        if line.startswith(lower):
+            path, _, value = line[len(lower) :].partition(":")
+            name, _, field = path.partition("/")
+            field = field.removeprefix("statistics/")
+            target = members.setdefault(name, {})
+            target[field] = int(value) if value.strip().isdecimal() else None
+            continue
+        if not line.startswith(report):
+            continue
+        key, _, value = line[len(report) :].strip().partition(":")
+        key, value = key.strip().lower(), value.strip()
+        if key == "slave interface":
+            member = members.setdefault(value, {})
+            side = ""
+        elif member is None:
+            if key == "aggregator id":
+                active = int(value)
+        elif key == "aggregator id":
+            member["aggregator"] = int(value)
+        elif key.startswith("details "):
+            side = key.split()[1]
+        elif side and key in ("system mac address", "port state"):
+            member[f"{side} {key}"] = value
+    if not members or member is None:
+        msg = f"the {bond} report lists no member"
+        raise ValueError(msg)
+    found = {}
+    for name, fields in sorted(members.items()):
+        states = [fields.get(f"{side} port state") for side in ("actor", "partner")]
+        carrier = fields.get("carrier")
+        eligible = None
+        if active is not None and states[0] is not None and states[1] is not None:
+            eligible = fields.get("aggregator") == active and all(
+                int(state) & _IN_USE == _IN_USE for state in (states[0], states[1])
+            )
+        found[name] = {
+            "carrier": None if carrier is None else carrier == 1,
+            "aggregator": fields.get("aggregator"),
+            "eligible": eligible,
+            "partner_system": fields.get("partner system mac address"),
+            "tx_packets": fields.get("tx_packets"),
+            "rx_packets": fields.get("rx_packets"),
+        }
+    return found
+
+
 def bond_members(evidence: Mapping[str, Any], bond: str) -> list[str]:
     """The `ifname` of every member row; the bond's own row proves it exists."""
     _bond(evidence, bond)

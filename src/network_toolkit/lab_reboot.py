@@ -97,7 +97,7 @@ def _deadline(
             )
 
 
-def _ssh_ready(host: str, port: int) -> bool:
+def ssh_ready(host: str, port: int) -> bool:
     # Read the SSH greeting without a login while the switch is booting.
     try:
         with socket.create_connection((host, port), timeout=POLL_S) as connection:
@@ -176,7 +176,7 @@ def wait_uptime(
         time.sleep(POLL_S)
         for switch, before_ns in list(pending.items()):
             port = client.devices[switch].port or client.config.general.port
-            if not _ssh_ready(session.lab.node(switch).address, port):
+            if not ssh_ready(session.lab.node(switch).address, port):
                 continue
             kind = session.lab.node(switch).kind
             reading = read_uptime(client, switch, kind, options)

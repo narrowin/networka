@@ -3,7 +3,7 @@
 Networka reads device state as the JSON a device returns itself, such as RouterOS `:serialize to=json` and iproute2 `-j`.
 A neutral check is written once, and each platform has its own readers and normalizers that turn its replies into the fields the check compares.
 Where no neutral field exists, such as a RouterOS configuration property, the check stays specific to that platform.
-The one source with no JSON form, the Linux `ping` summary line, is read as text.
+Two sources with no JSON form are read as text: the Linux `ping` summary line, and `/proc/net/bonding/<bond>` for the diagnostic host-bond watch, as the iproute2 JSON gives the partner system of the active aggregator only and not of each member. The watch gives no verdict.
 
 ## Why
 

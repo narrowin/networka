@@ -30,8 +30,9 @@ and command usage.
   and hosts.
 - `lab_flood.py` runs the flood check: it watches broadcast and unknown-unicast
   frames for repeat sightings across the sender's physical bond members.
-- `lab_watch.py` samples RouterOS bridge host entries during timed steps and
-  rechecks the samples against the confirmed cable and step boundaries.
+- `lab_watch.py` samples devices during timed steps. It rechecks the RouterOS
+  bridge host entries against the confirmed cable and step boundaries, and
+  lists the changes of the diagnostic MLAG-state and host-bond watches.
 - `lab_distribution.py` runs the distribution check: it sends numbered UDP
   flows between Linux hosts during an `observe` step, then counts each
   flow's packets in the source, destination and member captures to judge

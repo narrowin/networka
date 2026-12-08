@@ -80,7 +80,14 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 TEST_FIELDS = (
     ("name", "purpose", "lab", "steps"),
-    ("source", "log", "flood", "watch_host_entries"),
+    (
+        "source",
+        "log",
+        "flood",
+        "watch_host_entries",
+        "watch_mlag_state",
+        "watch_host_bonds",
+    ),
 )
 LAB_FIELDS = (("state", "streams"), ("switch_log", "start_deadline_s"))
 STREAM_FIELDS = (("name", "from", "to"), ())
@@ -189,7 +196,13 @@ class LabTest:
     steps: tuple[Step, ...]
     flood: lab_flood.Flood | None = None
     watch: lab_watch.Spec | None = None
+    mlag_watch: lab_watch.MlagSpec | None = None
+    bond_watch: lab_watch.BondSpec | None = None
     start_deadline_s: float = 0
+
+    def watches(self) -> list[Any]:
+        """The configured watches, in file order of their keys."""
+        return [w for w in (self.watch, self.mlag_watch, self.bond_watch) if w]
 
     def items(self) -> list[IntentItem]:
         """every check of every state check, in file order."""
@@ -593,9 +606,11 @@ def _flood(value: Any, where: str) -> lab_flood.Flood:
         _fail(where, str(error))
 
 
-def _watch(value: Any, where: str) -> lab_watch.Spec:
+def _watch(raw: Mapping[str, Any], key: str, path: Path, parse: Any) -> Any:
+    if key not in raw:
+        return None
     try:
-        return lab_watch.parse(value, where)
+        return parse(raw[key], f"{path}: {key}")
     except lab.LabError as error:
         raise LabTestError(error.message) from None
 
@@ -709,9 +724,9 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
         test_rules,
         tuple(steps),
         _flood(raw["flood"], f"{path}: flood") if "flood" in raw else None,
-        _watch(raw["watch_host_entries"], f"{path}: watch_host_entries")
-        if "watch_host_entries" in raw
-        else None,
+        _watch(raw, "watch_host_entries", path, lab_watch.parse),
+        _watch(raw, "watch_mlag_state", path, lab_watch.parse_mlag),
+        _watch(raw, "watch_host_bonds", path, lab_watch.parse_bonds),
         _seconds(lab_raw.get("start_deadline_s", 0), f"{lab_path}: start_deadline_s"),
     )
 
@@ -1007,9 +1022,9 @@ def run_test(
         )
     }
     _fill_hosts(client, the_lab)
-    if test.watch:
-        for device in test.watch.devices:
-            lab_reboot.validate_target(client, the_lab, device, "Host entry watch")
+    for watch, what in ((test.watch, "Host entry"), (test.mlag_watch, "MLAG-state")):
+        for device in watch.devices if watch else ():
+            lab_reboot.validate_target(client, the_lab, device, f"{what} watch")
     power_layouts: dict[str, lab_power.Layout] = {}
     for step in test.steps:
         if isinstance(step.action, Reboot):
@@ -1266,7 +1281,7 @@ def _run_steps(
         lab_faults.TrafficActions(session) as faults,
         lab_power.PowerActions(client, session, power_layouts, run_options) as power,
         mobile,
-        lab_watch.sample_entries(client, session, test.watch, run_options),
+        lab_watch.sample(client, session, test.watches(), run_options),
     ):
         for number, step in enumerate(test.steps, 1):
             session.mark("step_start", step=step.name)
@@ -1750,6 +1765,15 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
             part(after["verdict"], f"The state after the test is {after['verdict']}.")
     elif before is not None and before["verdict"] == "pass" and not reasons:
         part("error", "The steps did not finish.")
+    # Diagnostic watches list what they saw and never add a verdict part.
+    if test.mlag_watch and "mlag_watch_started" in marks:
+        result["mlag_watch"] = lab_watch.mlag_changes(
+            folder, events, test.mlag_watch, _zero(events)
+        )
+    if test.bond_watch and "bond_watch_started" in marks:
+        result["bond_watch"] = lab_watch.bond_changes(
+            folder, events, test.bond_watch, _zero(events)
+        )
     untried = "run_error" in marks or before is None or before["verdict"] != "pass"
     result["verdict"] = _test_verdict(parts, result, untried=untried)
     return result
@@ -2141,6 +2165,14 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
         return "state", f"watching bridge host entries on {', '.join(event['devices'])}"
     if name == "host_watch_stopped":
         return "state", "bridge host-entry sampling stopped"
+    if name == "mlag_watch_started":
+        return "state", f"watching MLAG state on {', '.join(event['devices'])}"
+    if name == "mlag_watch_stopped":
+        return "state", "MLAG-state sampling stopped"
+    if name == "bond_watch_started":
+        return "state", f"watching host bonds on {', '.join(event['devices'])}"
+    if name == "bond_watch_stopped":
+        return "state", "host-bond sampling stopped"
     if name.startswith("mobile_"):
         return lab_mobile.event_row(event)
     if name == "test_started":
@@ -2346,6 +2378,7 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 f"- {_cell(device)} · {sum(counts.values())} samples across {len(counts)} steps, "
                 f"longest interval {details['max_sample_interval_s']:g} s."
             )
+    output += _report_watches(result)
     if flood := result.get("flood"):
         output += ["", "## Flood check", "", f"**{_cell(flood['verdict'])}**"]
         for sent in flood["frames"]:
@@ -2359,6 +2392,75 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
     output += _report_rules(test, result, measured_steps, log_lines, zero)
     output += _report_events(result, events, log_lines, zero)
     return "\n".join(output) + "\n"
+
+
+def _watch_lines(watch: Mapping[str, Any]) -> list[str]:
+    output = [f"- Not read: {_cell(watch['reason'])}"] if "reason" in watch else []
+    output += [
+        f"- {_cell(device)} · {details['samples']} samples, "
+        f"{details['unreachable']} unreachable, "
+        f"longest interval {details['max_sample_interval_s']:g} s."
+        for device, details in watch["devices"].items()
+    ]
+    return output
+
+
+def _report_watches(result: Mapping[str, Any]) -> list[str]:
+    """The diagnostic watches: sampling per device and per-step member counts."""
+    output: list[str] = []
+    if watch := result.get("mlag_watch"):
+        output += [
+            "",
+            "## MLAG state",
+            "",
+            (
+                f"Diagnostic only, sampled every {watch['interval_s']:g} s. "
+                "What happened lists each switch's first state and every change."
+            ),
+            "",
+            *_watch_lines(watch),
+        ]
+    if watch := result.get("bond_watch"):
+        output += [
+            "",
+            "## Host bonds",
+            "",
+            (
+                f"Diagnostic only, sampled every {watch['interval_s']:g} s. "
+                "What happened lists each member's first state and every change. "
+                "Per step, the tx and rx packets each member counted between two samples."
+            ),
+            "",
+            *_watch_lines(watch),
+        ]
+        devices = watch["devices"]
+        steps = dict.fromkeys(s for d in devices.values() for s in d["steps"])
+        for step in steps:
+            output += [
+                "",
+                f"**{_cell(step)}**",
+                "",
+                "| Host | Member | From (s) | To (s) | tx packets | rx packets |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ]
+            for device, details in devices.items():
+                members = details["steps"].get(step) or {}
+                if not members:
+                    output.append(
+                        _row(device, "no sample in this step", "", "", "", "")
+                    )
+                for member, count in members.items():
+                    output.append(
+                        _row(
+                            device,
+                            member,
+                            f"{count['from_s']:.3f}",
+                            f"{count['to_s']:.3f}",
+                            "—" if count["tx_packets"] is None else count["tx_packets"],
+                            "—" if count["rx_packets"] is None else count["rx_packets"],
+                        )
+                    )
+    return output
 
 
 def intentional_outages(
@@ -2791,6 +2893,11 @@ def _report_events(
                     f"observed outage bounds {_outage_text(outage['lower_s'], outage['upper_s'])}"
                 )
             rows.append((round(outage["begins_s"] * NS), name, f"{summary}, {where}"))
+    for key, label in (("mlag_watch", "MLAG"), ("bond_watch", None)):
+        for device, details in ((result.get(key) or {}).get("devices") or {}).items():
+            for change in details["changes"]:
+                what = f"{device} {label or change['member']}"
+                rows.append((round(change["time_s"] * NS), what, change["detail"]))
     for line in log_lines:
         rows.append((line.epoch_ns - zero, f"{line.switch} log", line.text))
     output.extend(

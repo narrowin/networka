@@ -455,6 +455,15 @@ def mlag(evidence: Mapping[str, Any], bridge: str) -> dict:
     return state
 
 
+def mlag_fields(evidence: Mapping[str, Any], bridge: str) -> dict[str, Any]:
+    """`mlag-state` and `mlag-active-role` from the bridge monitor, as RouterOS wrote them.
+
+    Unlike `mlag`, an unknown state word is kept, so a watch shows it.
+    """
+    row = _bridge(evidence, bridge)
+    return {key: row.get(key) for key in ("mlag-state", "mlag-active-role")}
+
+
 def _bridge_row(evidence: Mapping[str, Any], bridge: str) -> dict[str, Any]:
     """The one row of the bridge print for `bridge`, which proves it exists."""
     rows = _rows(evidence, bridge_print(bridge), "bridge print")

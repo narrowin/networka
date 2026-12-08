@@ -215,6 +215,14 @@ _Avoid_: flood probe, loop check
 Regular sampling of chosen bridge host entries on chosen switches during the **steps**, where every watched entry must stay present.
 _Avoid_: MAC watch, FDB poll
 
+**MLAG-state watch**:
+Regular sampling of the MLAG state and role of chosen switches during the **steps**, listed in the **report** without a **verdict**.
+_Avoid_: MLAG poll, peer monitor
+
+**Host-bond watch**:
+Regular sampling of the bond members of chosen **hosts** during the **steps**: carrier, aggregator, partner system and counters, listed in the **report** without a **verdict**.
+_Avoid_: bond poll, LACP monitor
+
 ### Measurement
 
 **Stream**:

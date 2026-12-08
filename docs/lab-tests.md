@@ -90,6 +90,22 @@ Use the test's optional `flood` mapping to add a flood check, which verifies tha
 
 The optional `watch_host_entries` mapping names an `interval_s`, RouterOS `bridge`, `devices` and `macs`. Networka samples those bridge entries during the steps and reports the measured sampling interval. Each step needs an in-window sample and each watched entry must remain present in every sample used to judge that step.
 
+Two optional watches are diagnostic: they never change a verdict, and the report lists what they saw. Each samples its devices every `interval_s` seconds from the first step to the end of the steps, and the report gives each device's sample count, unreachable samples and longest interval between samples.
+
+- `watch_mlag_state` names an `interval_s`, a RouterOS `bridge` and `devices`, the switches. Each sample reads the bridge print and `/interface/bridge/monitor <bridge> once`. What happened shows each switch's first `mlag-state` and `mlag-active-role` and every change, with the time the sample started. A sample whose read fails, as while the switch reboots, shows as unreachable and the watch keeps sampling; after a failed read the next one waits for the switch's SSH greeting, so a booting switch gets no login attempts from the watch.
+- `watch_host_bonds` names an `interval_s`, a Linux `bond` and `devices`, the hosts. Each sample reads `/proc/net/bonding/<bond>` and, for each member, `carrier` and `statistics/tx_packets` and `rx_packets` under `/sys/class/net/<bond>/lower_<member>/`. What happened shows each member's first carrier, aggregator, eligibility and partner system MAC and every change. Eligible has the meaning of the `bond_member` check. The Host bonds section gives, per step, the tx and rx packets of each member between the last sample at or before the step's start and the last sample before the next step, so a reader sees which cable carried each direction.
+
+```yaml
+watch_mlag_state:
+  interval_s: 1
+  bridge: bridge
+  devices: [switch1, switch2]
+watch_host_bonds:
+  interval_s: 1
+  bond: bond0
+  devices: [host1, host2, host3]
+```
+
 ### Distribution check
 
 A distribution check measures how parallel members, such as the two members of an LACP bond, carry UDP flows. Add a `distribution` mapping with all five keys to an `observe: true` step:
@@ -207,6 +223,8 @@ The cell shows the number of `pass` tests out of all tests and the number of `er
 | `recovery/<step-number>/<try-number>/` | Device replies from each try of the full state check during recovery. Step number 0 holds the tries within the start deadline. |
 | `topology-data.json` | Copy of the topology data that replay of a power loss uses to verify data cables. |
 | `host-entries/<switch>.jsonl` | Timed raw replies for a configured host-entry watch. |
+| `mlag-state/<switch>.jsonl` | Timed raw replies for a configured MLAG-state watch. |
+| `host-bonds/<host>.jsonl` | Timed raw replies for a configured host-bond watch. |
 | `captures/`, `streams/` | Per-point pcaps, tcpdump diagnostics and per-stream ping output. |
 | `events.jsonl`, `syslog.log` | Timed actions and the collector lines for this run. |
 | `result.json` | Machine-readable verdict, checks, measured outages, limits and matching log lines. |
