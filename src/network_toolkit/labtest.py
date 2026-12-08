@@ -73,7 +73,7 @@ CLOCK_LIMIT_NS = 50_000_000
 MARKER_WAIT_S = 1.0
 # Check the collector twice per ping interval to see late switch messages promptly.
 LOG_POLL_S = traffic.INTERVAL_NS / (2 * NS)
-QUIET = "quiet window"
+QUIET = lab_watch.QUIET
 CLOSING = "after the steps"
 EVERY = "every"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -200,9 +200,9 @@ class LabTest:
     bond_watch: lab_watch.BondSpec | None = None
     start_deadline_s: float = 0
 
-    def watches(self) -> list[Any]:
-        """The configured watches, in file order of their keys."""
-        return [w for w in (self.watch, self.mlag_watch, self.bond_watch) if w]
+    def diagnostic_watches(self) -> list[Any]:
+        """The configured MLAG-state and host-bond watches."""
+        return [w for w in (self.mlag_watch, self.bond_watch) if w]
 
     def items(self) -> list[IntentItem]:
         """every check of every state check, in file order."""
@@ -1241,113 +1241,121 @@ def _run_steps(
     if stopped_nodes & {lab.point(point).node for point in capture_points}:
         msg = "Power actions need capture points outside the switches they stop"
         raise lab.LabError(msg)
-    pcaps = session.start_captures(sorted(capture_points))
-    for stream in test.streams:
-        session.start_stream(
-            stream.ident,
-            stream.name,
-            stream.source,
-            stream.destination,
-            traffic.INTERVAL_NS / NS,
-            address=stream.address,
-        )
-    if test.flood:
-        lab_flood.start(session, test.flood, len(test.streams) + 1)
-    streams = _streams_of(test)
-    start = _first_replies(pcaps, streams)
-    end = start + round(QUIET_S * NS)
-    time.sleep(max(0.0, (end - time.time_ns()) / NS + SETTLE_S))
-    try:
-        measured = traffic.measure(pcaps, streams, [traffic.Window(QUIET, start, end)])
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        msg = f"the captures cannot be decoded: {error}"
-        raise lab.LabError(msg) from error
-    problems = traffic.quiet_problems(traffic.quiet(measured, QUIET))
-    if test.flood:
-        problems.extend(
-            lab_flood.quiet_problems(
-                test.flood,
-                pcaps,
-                flood_members,
-                len(test.streams) + 1,
-                start,
-                end,
+    # The diagnostic watches also sample the quiet window, before any action.
+    with lab_watch.sample(client, session, test.diagnostic_watches(), run_options):
+        pcaps = session.start_captures(sorted(capture_points))
+        for stream in test.streams:
+            session.start_stream(
+                stream.ident,
+                stream.name,
+                stream.source,
+                stream.destination,
+                traffic.INTERVAL_NS / NS,
+                address=stream.address,
             )
-        )
-    session.mark("quiet_checked", start_ns=start, problems=problems)
-    if problems:
-        return
-    with (
-        lab_faults.TrafficActions(session) as faults,
-        lab_power.PowerActions(client, session, power_layouts, run_options) as power,
-        mobile,
-        lab_watch.sample(client, session, test.watches(), run_options),
-    ):
-        for number, step in enumerate(test.steps, 1):
-            session.mark("step_start", step=step.name)
-            action = step.action
-            if isinstance(action, Cable):
-                session.set_link(action.cable, action.state)
-            elif isinstance(action, Reboot):
-                lab_reboot.run(
-                    client,
-                    session,
-                    action.switch,
-                    number,
-                    action.recovery_deadline_s,
-                    items,
-                    run_options,
+        if test.flood:
+            lab_flood.start(session, test.flood, len(test.streams) + 1)
+        streams = _streams_of(test)
+        start = _first_replies(pcaps, streams)
+        end = start + round(QUIET_S * NS)
+        time.sleep(max(0.0, (end - time.time_ns()) / NS + SETTLE_S))
+        try:
+            measured = traffic.measure(
+                pcaps, streams, [traffic.Window(QUIET, start, end)]
+            )
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            msg = f"the captures cannot be decoded: {error}"
+            raise lab.LabError(msg) from error
+        problems = traffic.quiet_problems(traffic.quiet(measured, QUIET))
+        if test.flood:
+            problems.extend(
+                lab_flood.quiet_problems(
+                    test.flood,
+                    pcaps,
+                    flood_members,
+                    len(test.streams) + 1,
+                    start,
+                    end,
                 )
-            elif isinstance(action, lab_mobile.Action):
-                mobile.run(action, number)
-            elif isinstance(action, lab_power.Power):
-                if action.on:
-                    power.on(action.target, number, step.recovery_deadline_s, items)
-                else:
-                    power.off(action.target, number)
-            elif isinstance(action, lab_faults.TrafficFault):
-                if action.clear:
-                    faults.clear(
+            )
+        session.mark("quiet_checked", start_ns=start, problems=problems)
+        if problems:
+            return
+        with (
+            lab_faults.TrafficActions(session) as faults,
+            lab_power.PowerActions(
+                client, session, power_layouts, run_options
+            ) as power,
+            mobile,
+            lab_watch.sample(
+                client, session, [test.watch] if test.watch else [], run_options
+            ),
+        ):
+            for number, step in enumerate(test.steps, 1):
+                session.mark("step_start", step=step.name)
+                action = step.action
+                if isinstance(action, Cable):
+                    session.set_link(action.cable, action.state)
+                elif isinstance(action, Reboot):
+                    lab_reboot.run(
                         client,
-                        action,
+                        session,
+                        action.switch,
                         number,
-                        step.recovery_deadline_s,
+                        action.recovery_deadline_s,
                         items,
                         run_options,
                     )
-                else:
-                    addresses = ("", "")
-                    if isinstance(action, lab_faults.CutPing):
-                        stream = next(
-                            s for s in test.streams if s.name == action.stream
+                elif isinstance(action, lab_mobile.Action):
+                    mobile.run(action, number)
+                elif isinstance(action, lab_power.Power):
+                    if action.on:
+                        power.on(action.target, number, step.recovery_deadline_s, items)
+                    else:
+                        power.off(action.target, number)
+                elif isinstance(action, lab_faults.TrafficFault):
+                    if action.clear:
+                        faults.clear(
+                            client,
+                            action,
+                            number,
+                            step.recovery_deadline_s,
+                            items,
+                            run_options,
                         )
-                        addresses = (
-                            session.lab.ipv4(lab.point(stream.source)),
-                            stream.address
-                            or session.lab.ipv4(lab.point(stream.destination)),
-                        )
-                    faults.install(action, number, addresses)
-            if step.distribution:
-                lab_distribution.run(session, step.distribution, number)
-            time.sleep(step.hold_s)
-            if step.state_checks:
-                checks = [
-                    item
-                    for state_check in step.state_checks
-                    for item in state_check.checks
-                ]
-                evidence = intent.run_intent(
-                    client,
-                    checks,
-                    session.directory / "step-state" / str(number),
-                    **run_options,
-                )
-                session.mark(
-                    "step_state_checked",
-                    number=number,
-                    step=step.name,
-                    verdict=evidence.verdict,
-                )
+                    else:
+                        addresses = ("", "")
+                        if isinstance(action, lab_faults.CutPing):
+                            stream = next(
+                                s for s in test.streams if s.name == action.stream
+                            )
+                            addresses = (
+                                session.lab.ipv4(lab.point(stream.source)),
+                                stream.address
+                                or session.lab.ipv4(lab.point(stream.destination)),
+                            )
+                        faults.install(action, number, addresses)
+                if step.distribution:
+                    lab_distribution.run(session, step.distribution, number)
+                time.sleep(step.hold_s)
+                if step.state_checks:
+                    checks = [
+                        item
+                        for state_check in step.state_checks
+                        for item in state_check.checks
+                    ]
+                    evidence = intent.run_intent(
+                        client,
+                        checks,
+                        session.directory / "step-state" / str(number),
+                        **run_options,
+                    )
+                    session.mark(
+                        "step_state_checked",
+                        number=number,
+                        step=step.name,
+                        verdict=evidence.verdict,
+                    )
     session.mark("steps_end")
     time.sleep(SETTLE_S)
     after = intent.run_intent(
@@ -1768,7 +1776,7 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     # Diagnostic watches list what they saw and never add a verdict part.
     if test.mlag_watch and "mlag_watch_started" in marks:
         result["mlag_watch"] = lab_watch.mlag_changes(
-            folder, events, test.mlag_watch, _zero(events)
+            folder, events, test.mlag_watch, _zero(events), _traffic_back(test, result)
         )
     if test.bond_watch and "bond_watch_started" in marks:
         result["bond_watch"] = lab_watch.bond_changes(
@@ -2405,8 +2413,86 @@ def _watch_lines(watch: Mapping[str, Any]) -> list[str]:
     return output
 
 
+def _delta_table(
+    devices: Mapping[str, Any], what: str, part: str, *, hide_idle: bool
+) -> list[str]:
+    """Per window, one row per device and interface with its tx and rx packets."""
+    output: list[str] = []
+    names = dict.fromkeys(w for d in devices.values() for w in d["windows"])
+    for window in names:
+        output += [
+            "",
+            f"**{_cell(window)}**",
+            "",
+            f"| {what} | {part} | From (s) | To (s) | tx packets | rx packets |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for device, details in devices.items():
+            counts = details["windows"].get(window) or {}
+            if not counts:
+                output.append(_row(device, "no sample in this window", "", "", "", ""))
+            for interface, count in counts.items():
+                if hide_idle and count["tx_packets"] == count["rx_packets"] == 0:
+                    continue
+                output.append(
+                    _row(
+                        device,
+                        interface,
+                        f"{count['from_s']:.3f}",
+                        f"{count['to_s']:.3f}",
+                        "—" if count["tx_packets"] is None else count["tx_packets"],
+                        "—" if count["rx_packets"] is None else count["rx_packets"],
+                    )
+                )
+    return output
+
+
+def _after_action(step: str, found: Mapping[str, Any]) -> str:
+    """One line on what the watched switches reported after a reboot or power action."""
+    other = found["other_state"]
+    unreachable = found["unreachable"]
+    back = found["back_s"]
+    words = [
+        f"**{_cell(step)}**: first state other than connected: "
+        + (
+            f"{other['device']} {other['state']} at {other['time_s']:.3f} s"
+            if other
+            else "none"
+        ),
+        "first unreachable sample: "
+        + (
+            f"{unreachable['device']} at {unreachable['time_s']:.3f} s"
+            if unreachable
+            else "none"
+        ),
+    ]
+    if back is None:
+        words.append("traffic was not judged")
+    elif not any(t is not None for t in back.values()):
+        words += [
+            "no stream had an outage",
+            f"a state other than connected in the step: {'yes' if other else 'no'}",
+        ]
+    else:
+        words += [
+            "traffic back: "
+            + ", ".join(
+                f"{stream} {'no outage' if t is None else f'at {t:.3f} s'}"
+                for stream, t in back.items()
+            ),
+            "a state other than connected before traffic came back: "
+            + ("yes" if found["before_back"] else "no"),
+        ]
+    last = ", ".join(f"{device} {state}" for device, state in found["last"].items())
+    words.append(
+        "every switch connected in the last sample of the step: "
+        f"{'yes' if found['connected_at_end'] else 'no'} ({last or 'no sample'})"
+    )
+    return "- " + "; ".join(_cell(w) if i else w for i, w in enumerate(words)) + "."
+
+
 def _report_watches(result: Mapping[str, Any]) -> list[str]:
-    """The diagnostic watches: sampling per device and per-step member counts."""
+    """The diagnostic watches: sampling per device and per-window packet counts."""
     output: list[str] = []
     if watch := result.get("mlag_watch"):
         output += [
@@ -2414,11 +2500,32 @@ def _report_watches(result: Mapping[str, Any]) -> list[str]:
             "## MLAG state",
             "",
             (
-                f"Diagnostic only, sampled every {watch['interval_s']:g} s. "
-                "What happened lists each switch's first state and every change."
+                f"Diagnostic only, sampled every {watch['interval_s']:g} s from the "
+                "start of the streams. What happened lists each switch's first "
+                "state and every change."
             ),
             "",
             *_watch_lines(watch),
+        ]
+        if after := watch.get("after_actions"):
+            output += [
+                "",
+                (
+                    "After each reboot or power action, from the start of its step "
+                    "to its end. Traffic is back at the end of each stream's longest "
+                    "outage in the step."
+                ),
+                "",
+                *(_after_action(step, found) for step, found in after.items()),
+            ]
+        output += [
+            "",
+            (
+                "Per window, the tx and rx packets of each switch interface that "
+                "counted any. A counter that went back, as after a reboot, counts "
+                "from zero."
+            ),
+            *_delta_table(watch["devices"], "Switch", "Interface", hide_idle=True),
         ]
     if watch := result.get("bond_watch"):
         output += [
@@ -2426,41 +2533,45 @@ def _report_watches(result: Mapping[str, Any]) -> list[str]:
             "## Host bonds",
             "",
             (
-                f"Diagnostic only, sampled every {watch['interval_s']:g} s. "
-                "What happened lists each member's first state and every change. "
-                "Per step, the tx and rx packets each member counted between two samples."
+                f"Diagnostic only, sampled every {watch['interval_s']:g} s from the "
+                "start of the streams. What happened lists each member's first "
+                "state and every change. Per window, the tx and rx packets of each "
+                "member."
             ),
             "",
             *_watch_lines(watch),
+            *_delta_table(watch["devices"], "Host", "Member", hide_idle=False),
         ]
-        devices = watch["devices"]
-        steps = dict.fromkeys(s for d in devices.values() for s in d["steps"])
-        for step in steps:
-            output += [
-                "",
-                f"**{_cell(step)}**",
-                "",
-                "| Host | Member | From (s) | To (s) | tx packets | rx packets |",
-                "| --- | --- | --- | --- | --- | --- |",
-            ]
-            for device, details in devices.items():
-                members = details["steps"].get(step) or {}
-                if not members:
-                    output.append(
-                        _row(device, "no sample in this step", "", "", "", "")
-                    )
-                for member, count in members.items():
-                    output.append(
-                        _row(
-                            device,
-                            member,
-                            f"{count['from_s']:.3f}",
-                            f"{count['to_s']:.3f}",
-                            "—" if count["tx_packets"] is None else count["tx_packets"],
-                            "—" if count["rx_packets"] is None else count["rx_packets"],
-                        )
-                    )
     return output
+
+
+def _traffic_back(
+    test: LabTest, result: Mapping[str, Any]
+) -> dict[str, dict[str, float | None] | None]:
+    """Per reboot or power step, each stream's end of its longest outage in the step.
+
+    A stream without an outage in the step gives None, and a step whose
+    traffic was not judged gives None for the whole step.
+    """
+    streams = (result.get("traffic") or {}).get("streams")
+    found: dict[str, dict[str, float | None] | None] = {}
+    for step in test.steps:
+        if not isinstance(step.action, (Reboot, lab_power.Power)):
+            continue
+        if streams is None:
+            found[step.name] = None
+            continue
+        back: dict[str, float | None] = {}
+        found[step.name] = back
+        for name, measured in streams.items():
+            outages = [o for o in measured["outages"] if step.name in o["windows"]]
+            longest = max(
+                outages,
+                key=lambda o: (o["upper_s"] is None, o["upper_s"] or 0, o["lower_s"]),
+                default=None,
+            )
+            back[name] = None if longest is None else longest["ends_s"]
+    return found
 
 
 def intentional_outages(

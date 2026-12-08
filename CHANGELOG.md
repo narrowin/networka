@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `nw test` takes two diagnostic watches: `watch_mlag_state` samples each switch's `mlag-state` and `mlag-active-role`, and `watch_host_bonds` samples each host bond member's carrier, aggregator, eligibility, partner system and packet counters. The report lists every change in What happened and each member's tx and rx packets per step; neither watch changes a verdict.
+- `nw test` takes two diagnostic watches: `watch_mlag_state` samples each switch's `mlag-state` and `mlag-active-role`, and `watch_host_bonds` samples each host bond member's carrier, aggregator, eligibility, partner system and packet counters. Both sample from the start of the streams. The report lists every change in What happened, the tx and rx packets of each switch interface and host member for the quiet window and each step, and for each reboot or power step whether the switches reported a state other than connected before traffic came back; neither watch changes a verdict.
 - Allow omitting `--intent` from `nw firmware apply` while keeping automatic preflight and firmware recovery checks.
 - Compare the link and SFP module state of every Ethernet port across each reboot in `nw firmware apply`, and save optical power without judging it.
 - Refuse to schedule a firmware reboot while another upgrade record has one scheduled, and cancel a scheduled reboot when `apply` is interrupted during the countdown.

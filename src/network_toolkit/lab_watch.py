@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from network_toolkit.client import NetworkaClient
 
 UNREACHABLE = "unreachable"
+# The name labtest gives the quiet window.
+QUIET = "quiet window"
 COUNTERS = ("tx_packets", "rx_packets")
 # The member fields whose change the timeline shows, with their words.
 MEMBER_FIELDS = {
@@ -86,7 +88,11 @@ class MlagSpec(_Watch):
     platform = "mikrotik_routeros"
 
     def commands(self) -> tuple[str, ...]:
-        return routeros.bridge_print(self.bridge), routeros.bridge_monitor(self.bridge)
+        return (
+            routeros.bridge_print(self.bridge),
+            routeros.bridge_monitor(self.bridge),
+            routeros.INTERFACE_STATS,
+        )
 
 
 @dataclass(frozen=True)
@@ -424,22 +430,98 @@ def _key(kind: str, value: Any) -> Any:
     return kind if kind == UNREACHABLE else (kind, value)
 
 
-def mlag_changes(
-    folder: Path, events: Sequence[Mapping[str, Any]], spec: MlagSpec, zero: int
-) -> dict[str, Any]:
-    """Each switch's mlag-state and mlag-active-role at its first sample and each change.
+def windows(events: Sequence[Mapping[str, Any]]) -> list[tuple[str, int, int | None]]:
+    """The quiet window and each step, as name, start and end in epoch ns.
 
-    Times are seconds from `zero` to the start of the sample.
+    The quiet window ends where the first step starts; a step ends where
+    the next one starts, and the last one at the end of the steps. An end
+    is None when the run stopped before it.
+    """
+    starts = [(e["step"], e["epoch_ns"]) for e in events if e["name"] == "step_start"]
+    end = next((e["epoch_ns"] for e in events if e["name"] == "steps_end"), None)
+    found: list[tuple[str, int, int | None]] = []
+    quiet = next((e for e in events if e["name"] == "quiet_checked"), None)
+    if quiet is not None and not quiet["problems"]:
+        found.append((QUIET, quiet["start_ns"], starts[0][1] if starts else end))
+    found += [
+        (name, lower, starts[n + 1][1] if n + 1 < len(starts) else end)
+        for n, (name, lower) in enumerate(starts)
+    ]
+    return found
+
+
+def _session(
+    samples: Sequence[tuple[int, str, str, Any]],
+    lower: int,
+    upper: int | None,
+    back: Mapping[str, float | None] | None,
+    zero: int,
+) -> dict[str, Any]:
+    """What the watched switches reported between an action and the end of its step.
+
+    `back` gives each stream's end of its longest outage in the step, None
+    for a stream without an outage, or is None when traffic was not judged.
+    """
+    inside = [s for s in samples if lower <= s[0] and (upper is None or s[0] < upper)]
+    other = next(
+        (s for s in inside if s[2] == "read" and s[3]["mlag-state"] != "connected"),
+        None,
+    )
+    unreachable = next((s for s in inside if s[2] == UNREACHABLE), None)
+    last = {device: (kind, value) for _, device, kind, value in inside}
+    times = [t for t in (back or {}).values() if t is not None]
+    first_s = traffic.seconds(other[0] - zero) if other else None
+    return {
+        "other_state": None
+        if other is None
+        else {"time_s": first_s, "device": other[1], "state": other[3]["mlag-state"]},
+        "unreachable": None
+        if unreachable is None
+        else {
+            "time_s": traffic.seconds(unreachable[0] - zero),
+            "device": unreachable[1],
+        },
+        "back_s": back,
+        "before_back": None
+        if back is None
+        else first_s is not None and (not times or first_s < max(times)),
+        "connected_at_end": bool(last)
+        and all(
+            kind == "read" and value["mlag-state"] == "connected"
+            for kind, value in last.values()
+        ),
+        "last": {
+            device: value["mlag-state"] if kind == "read" else kind
+            for device, (kind, value) in last.items()
+        },
+    }
+
+
+def mlag_changes(
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    spec: MlagSpec,
+    zero: int,
+    actions: Mapping[str, Mapping[str, float | None] | None],
+) -> dict[str, Any]:
+    """Each switch's MLAG state at its first sample and each change, and its port counts.
+
+    Times are seconds from `zero` to the start of the sample. Per window,
+    each interface's tx and rx packets; per step in `actions`, what the
+    switches reported after the action, against the time traffic came back.
     """
     details: dict[str, Any] = {}
     result: dict[str, Any] = {"interval_s": spec.interval_s, "devices": details}
     try:
+        spans = windows(events)
+        samples: list[tuple[int, str, str, Any]] = []
         for device in spec.devices:
             rows = _rows(folder, events, spec, device)
             states = _states(rows, lambda raw: routeros.mlag_fields(raw, spec.bridge))
             changes = []
             last: Any = None
             for row, (kind, value) in zip(rows, states, strict=True):
+                samples.append((row["started_ns"], device, kind, value))
                 if _key(kind, value) == last:
                     continue
                 last = _key(kind, value)
@@ -454,7 +536,27 @@ def mlag_changes(
                         "detail": detail,
                     }
                 )
-            details[device] = {**_summary(rows, states), "changes": changes}
+            readable = [
+                (row["started_ns"], ports)
+                for row, (kind, ports) in zip(
+                    rows, _states(rows, routeros.interface_packets), strict=True
+                )
+                if kind == "read"
+            ]
+            details[device] = {
+                **_summary(rows, states),
+                "changes": changes,
+                "windows": {
+                    name: _deltas(readable, lower, upper, zero)
+                    for name, lower, upper in spans
+                },
+            }
+        samples.sort(key=lambda s: s[0])
+        result["after_actions"] = {
+            name: _session(samples, lower, upper, actions[name], zero)
+            for name, lower, upper in spans
+            if name in actions
+        }
     except (OSError, KeyError, TypeError, ValueError) as error:
         return {**result, "reason": str(error)}
     return result
@@ -513,30 +615,33 @@ def _deltas(
     upper: int | None,
     zero: int,
 ) -> dict[str, Any]:
-    """Each member's tx and rx packet counts between two samples around one step.
+    """Each interface's tx and rx packets from the sample nearest a window's start to its last.
 
-    The first sample is the last one started at or before the step began,
-    or else the step's first; the second is the last started before `upper`.
+    The first sample is the last one started at or before the window began,
+    or else its first; the last is the last started before `upper`. The
+    count adds the increase between each two readable samples, and a counter
+    that went back, as after a reboot, counts from zero.
     """
     inside = [r for r in readable if upper is None or r[0] < upper]
     before = [r for r in inside if r[0] <= lower]
     after = [r for r in inside if r[0] > lower]
     if not after:
         return {}
-    first = before[-1] if before else after[0]
-    last = after[-1]
+    span = before[-1:] + after
     found = {}
-    for member, fields in last[1].items():
-        start = first[1].get(member, {})
-        found[member] = {
-            "from_s": traffic.seconds(first[0] - zero),
-            "to_s": traffic.seconds(last[0] - zero),
-            **{
-                counter: None
-                if start.get(counter) is None or fields[counter] is None
-                else fields[counter] - start[counter]
-                for counter in COUNTERS
-            },
+    for name in span[-1][1]:
+        counts: dict[str, int | None] = {}
+        for counter in COUNTERS:
+            values = [sample[1].get(name, {}).get(counter) for sample in span]
+            counts[counter] = (
+                None
+                if None in values
+                else sum(b - a if b >= a else b for a, b in itertools.pairwise(values))
+            )
+        found[name] = {
+            "from_s": traffic.seconds(span[0][0] - zero),
+            "to_s": traffic.seconds(span[-1][0] - zero),
+            **counts,
         }
     return found
 
@@ -544,14 +649,11 @@ def _deltas(
 def bond_changes(
     folder: Path, events: Sequence[Mapping[str, Any]], spec: BondSpec, zero: int
 ) -> dict[str, Any]:
-    """Member changes per host and, per step, each member's tx and rx packet counts."""
+    """Member changes per host and, per window, each member's tx and rx packets."""
     details: dict[str, Any] = {}
     result: dict[str, Any] = {"interval_s": spec.interval_s, "devices": details}
     try:
-        starts = [
-            (e["step"], e["epoch_ns"]) for e in events if e["name"] == "step_start"
-        ]
-        end = next((e["epoch_ns"] for e in events if e["name"] == "steps_end"), None)
+        spans = windows(events)
         for device in spec.devices:
             rows = _rows(folder, events, spec, device)
             states = _states(rows, lambda raw: linux.bond_report(raw, spec.bond))
@@ -563,14 +665,9 @@ def bond_changes(
             details[device] = {
                 **_summary(rows, states),
                 "changes": _member_changes(rows, states, spec.bond, zero),
-                "steps": {
-                    name: _deltas(
-                        readable,
-                        lower,
-                        starts[n + 1][1] if n + 1 < len(starts) else end,
-                        zero,
-                    )
-                    for n, (name, lower) in enumerate(starts)
+                "windows": {
+                    name: _deltas(readable, lower, upper, zero)
+                    for name, lower, upper in spans
                 },
             }
     except (OSError, KeyError, TypeError, ValueError) as error:

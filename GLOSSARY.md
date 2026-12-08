@@ -216,11 +216,11 @@ Regular sampling of chosen bridge host entries on chosen switches during the **s
 _Avoid_: MAC watch, FDB poll
 
 **MLAG-state watch**:
-Regular sampling of the MLAG state and role of chosen switches during the **steps**, listed in the **report** without a **verdict**.
+Regular sampling of the MLAG state, role and interface packet counters of chosen switches from the start of the **streams** to the end of the **steps**, listed in the **report** without a **verdict**.
 _Avoid_: MLAG poll, peer monitor
 
 **Host-bond watch**:
-Regular sampling of the bond members of chosen **hosts** during the **steps**: carrier, aggregator, partner system and counters, listed in the **report** without a **verdict**.
+Regular sampling of the bond members of chosen **hosts** from the start of the **streams** to the end of the **steps**: carrier, aggregator, partner system and counters, listed in the **report** without a **verdict**.
 _Avoid_: bond poll, LACP monitor
 
 ### Measurement

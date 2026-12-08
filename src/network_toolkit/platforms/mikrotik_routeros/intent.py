@@ -26,6 +26,7 @@ _JSON = ":put [:serialize to=json options=json.no-string-conversion [{}]]"
 PORT_STATS = _JSON.format("/interface/bridge/port/print stats as-value")
 PORT_MONITOR = _JSON.format("/interface/bridge/port/monitor {port_id} once as-value")
 RESOURCE = _JSON.format("/system/resource/print as-value")
+INTERFACE_STATS = _JSON.format("/interface/print stats as-value")
 UPTIME = ":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]"
 REBOOT = ":execute {/system reboot}"
 # The mlag-state words RouterOS 7.26 reports.
@@ -462,6 +463,18 @@ def mlag_fields(evidence: Mapping[str, Any], bridge: str) -> dict[str, Any]:
     """
     row = _bridge(evidence, bridge)
     return {key: row.get(key) for key in ("mlag-state", "mlag-active-role")}
+
+
+def interface_packets(evidence: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """`tx-packet` and `rx-packet` of every interface, by its `name`."""
+    found = {}
+    for row in _rows(evidence, INTERFACE_STATS, "interface stats"):
+        name = _field(row, "name", str, "interface")
+        found[name] = {
+            "tx_packets": _field(row, "tx-packet", int, name),
+            "rx_packets": _field(row, "rx-packet", int, name),
+        }
+    return found
 
 
 def _bridge_row(evidence: Mapping[str, Any], bridge: str) -> dict[str, Any]:
