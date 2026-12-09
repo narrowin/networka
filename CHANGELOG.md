@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Lab evidence is format 3. Replay no longer proves a `cables: down` reboot whose cables followed the switch's SSH greeting, and a run saved with format 2, as every run of 0.7.0 is, replays only with the nw that recorded it; replay names both formats and stops.
+
+### Fixed
+
+- When the recovery deadline of a `cables: down` reboot passes after QEMU reported the reset, the error names the cables without a port start; before, it could still say `no reset of <switch>` while the cables were being taken down.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
@@ -15,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A reboot with `cables: down` takes the switch's cables down when its QEMU guest resets and brings each cable back when the booted RouterOS starts that port, instead of at the first missing SSH greeting and at its return. On hardware (MikroTik forum topic 274744, post #76) an MLAG pair handles the peer's reboot notice with carrier still up, and the ports go down only when the switch restarts; the greeting stopped before that and returned after the ports had started. Networka holds one connection to the switch's QEMU monitor from before the reboot command, takes the cables down at the `RESET` event and brings each cable up at its NIC's first `NIC_RX_FILTER_CHANGED` event after the reset. The events `reboot_reset`, `reboot_ports_watched` and `reboot_port_started` save QEMU's events and replace `reboot_silent` and `reboot_answering`. `result.json` gives `reset_s`, `down_s`, `up_s` and per cable `started_s` and `up_s`, and the report gives one line per cable. Replay proves the order: command, reset, each cable down, its port start, the cable up, the new uptime. A reset or port start that QEMU does not report ends the step with `error` at the recovery deadline. The test file is unchanged. The evidence format is 3: replay no longer proves the greeting timing, and runs saved with format 2 replay only with the nw that recorded them.
+- A reboot with `cables: down` takes the switch's cables down when its QEMU guest resets and brings each cable back when the booted RouterOS starts that port, instead of at the first missing SSH greeting and at its return. On hardware (MikroTik forum topic 274744, post #76) an MLAG pair handles the peer's reboot notice with carrier still up, and the ports go down only when the switch restarts; the greeting stopped before that and returned after the ports had started. Networka holds one connection to the switch's QEMU monitor from before the reboot command, takes the cables down at the `RESET` event and brings each cable up at its NIC's first `NIC_RX_FILTER_CHANGED` event after the reset. The events `reboot_reset`, `reboot_ports_watched` and `reboot_port_started` save QEMU's events and replace `reboot_silent` and `reboot_answering`. `result.json` gives `reset_s`, `down_s`, `up_s` and per cable `started_s` and `up_s`, and the report gives one line per cable. Replay proves the order: command, reset, each cable down, its port start, the cable up, the new uptime. A reset or port start that QEMU does not report ends the step with `error` at the recovery deadline. The test file is unchanged, and a saved run with the greeting timing replays as before.
 - A path check stream takes a `locate` list of points that are captured for the whole test and counted in every outage's `seen_at`, but not judged, so a peer link that the stream normally does not cross can locate its lost pings. A test without `locate` is unchanged, and saved runs replay as before.
 - Each outage locates its lost pings at the points of the test's path checks, whose captures run for the whole test: `result.json` gives `seen_at` with, per point other than the stream's ends, how many of the lost requests and replies the point saw, and What happened ends the outage's row with the same counts. A test without a path check is unchanged; a saved run with a path check and a lost ping replays with the new field and text.
 - Each host-bond watch change ends with its bounds, rounded outward to the millisecond, from the start of the last sample that saw the old value to the end of the sample that saw the new one, so a change can be ordered against an outage when a read takes most of a short `interval_s`. A member change counts from the last sample that read that member, so a failed read in between widens the bounds, and a member's first value has none.
