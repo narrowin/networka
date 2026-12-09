@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
 ### Added
 
 - A `reboot` action takes `cables: down`: once the switch stops answering its SSH greeting, Networka takes every data cable of the switch down at once and brings them back when the greeting returns, as a switch on hardware loses carrier between shutdown and boot. Replay proves each cable change between the two greeting checks and the new boot, and the report gives when the switch went silent, when its cables were down, when it answered and when they were up.
