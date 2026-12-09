@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from network_toolkit.cli import app
@@ -183,9 +184,10 @@ def test_ssh_device_opens_session(
             ],
         )
     assert result.exit_code == exit_code, result.output
-    assert message in result.output
+    output = Text.from_ansi(result.output).plain
+    assert message in output
     if exit_code == 0:
-        assert "1 pane(s)" in result.output
+        assert "1 pane(s)" in output
 
 
 def test_ssh_group_two_panes(config_file: Path) -> None:

@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from network_toolkit.cli import app
@@ -429,7 +430,7 @@ class TestCLI:
             ],
         )
         assert result.exit_code == 0, result.output
-        assert "2 total | 2 succeeded, 0 failed" in result.output
+        assert "2 total | 2 succeeded, 0 failed" in Text.from_ansi(result.output).plain
 
     @patch("network_toolkit.device.DeviceSession")
     def test_run_command_with_mocked_session(
@@ -486,7 +487,7 @@ class TestCLI:
         assert "Members: test_device1, test_device2" in result.output
         assert "Command output" in result.output
         assert "Connection failed" in result.output
-        assert "2 total | 1 succeeded, 1 failed" in result.output
+        assert "2 total | 1 succeeded, 1 failed" in Text.from_ansi(result.output).plain
 
     @patch("network_toolkit.device.DeviceSession")
     def test_run_command_mixed_targets_group_and_device(

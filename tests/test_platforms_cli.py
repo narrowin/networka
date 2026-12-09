@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from network_toolkit.cli import app
@@ -28,13 +29,14 @@ class TestPlatformsListCommand:
         monkeypatch.setattr("scrapli.cli.CLI_DEFINITIONS_PATH_OVERRIDE", None)
         result = runner.invoke(app, ["platforms", "list"])
         assert result.exit_code == 0
-        assert "Network Platforms" in result.stdout
-        assert "mikrotik_routeros" in result.stdout
-        assert "cisco_ios" in result.stdout
-        assert "cisco_iosxe" in result.stdout
-        assert "cisco_nxos" in result.stdout
+        output = Text.from_ansi(result.stdout).plain
+        assert "Network Platforms" in output
+        assert "mikrotik_routeros" in output
+        assert "cisco_ios" in output
+        assert "cisco_iosxe" in output
+        assert "cisco_nxos" in output
 
-        definitions = result.stdout.split("Active Scrapli definitions", 1)[1]
+        definitions = output.split("Active Scrapli definitions", 1)[1]
         assert "Packaged Scrapli" in definitions
         assert "cumulus_linux" in definitions
         assert "cisco_ios," not in definitions
@@ -43,7 +45,8 @@ class TestPlatformsListCommand:
         monkeypatch.setattr("scrapli.cli.CLI_DEFINITIONS_PATH_OVERRIDE", str(tmp_path))
         result = runner.invoke(app, ["platforms", "list"])
         assert result.exit_code == 0
-        registry, definitions = result.stdout.split("Active Scrapli definitions", 1)
+        output = Text.from_ansi(result.stdout).plain
+        registry, definitions = output.split("Active Scrapli definitions", 1)
         assert "mikrotik_routeros" in registry
         assert f"SCRAPLI_DEFINITIONS_PATH ({tmp_path})" in definitions
         assert "cumulus_linux" in definitions
@@ -51,9 +54,11 @@ class TestPlatformsListCommand:
 
         result = runner.invoke(app, ["platforms", "info", "cumulus_linux"])
         assert result.exit_code == 0
-        assert "Scrapli definition: cumulus_linux" in result.stdout
-        assert str(tmp_path / "cumulus_linux.yaml") in result.stdout
-        assert "Registered vendor operations: None" in result.stdout
+
+        output = Text.from_ansi(result.stdout).plain
+        assert "Scrapli definition: cumulus_linux" in output
+        assert str(tmp_path / "cumulus_linux.yaml") in output
+        assert "Registered vendor operations: None" in output
 
     def test_list_implemented_platforms(self) -> None:
         """Test filtering by implemented status."""

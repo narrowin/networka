@@ -40,7 +40,10 @@ class TestBasicCommandCoverage:
         result = CliRunner().invoke(app, ["--version"])
 
         assert result.exit_code == 0, result.output
-        assert result.output.strip() == f"Networka (nw) version {__version__}"
+        assert (
+            Text.from_ansi(result.output).plain.strip()
+            == f"Networka (nw) version {__version__}"
+        )
 
     def test_root_without_arguments_shows_help(self) -> None:
         result = CliRunner().invoke(app, [])
