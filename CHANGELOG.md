@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Each host-bond watch change after the first sample ends with its bounds, from the start of the sample before to the end of the sample that saw it, so a change can be ordered against an outage when a read takes most of a short `interval_s`.
+
 ### Fixed
 
 - A reboot with `cables: down` brings the cables back at the first SSH greeting the switch sends. On the way back Networka opens a new connection every 0.2 s and holds each up to 5 s, instead of one try at a time, which showed the greeting on the grid of its tries. The `reboot_answering` event saves when the connection that got the greeting was opened, when it was made and when the greeting came, and `result.json` and the report give all three.

@@ -576,21 +576,40 @@ def _member_changes(
     bond: str,
     zero: int,
 ) -> list[dict[str, Any]]:
-    """The first value of each member field and every later change, per member."""
+    """The first value of each member field and every later change, per member.
+
+    A change after the first sample ends with its bounds: after the start of
+    the sample before, which saw the old value, and by the end of the sample
+    that saw the new one, as a read can take most of a short interval.
+    """
     changes: list[dict[str, Any]] = []
     last: Any = ("read", None)
     previous: dict[str, dict[str, Any]] = {}
-    for row, (kind, value) in zip(rows, states, strict=True):
+    for n, (row, (kind, value)) in enumerate(zip(rows, states, strict=True)):
         time_s = traffic.seconds(row["started_ns"] - zero)
+        bounds = (
+            ""
+            if n == 0
+            else (
+                f"; between {(rows[n - 1]['started_ns'] - zero) / traffic.NS:.3f} "
+                f"and {(row['done_ns'] - zero) / traffic.NS:.3f} s"
+            )
+        )
         if kind != "read":
             if _key(kind, value) != last:
                 changes.append(
-                    {"time_s": time_s, "member": bond, "detail": f"{kind}: {value}"}
+                    {
+                        "time_s": time_s,
+                        "member": bond,
+                        "detail": f"{kind}: {value}{bounds}",
+                    }
                 )
             last = _key(kind, value)
             continue
         if last[0] != "read":
-            changes.append({"time_s": time_s, "member": bond, "detail": "read again"})
+            changes.append(
+                {"time_s": time_s, "member": bond, "detail": f"read again{bounds}"}
+            )
         last = ("read", None)
         for member, fields in value.items():
             before = previous.get(member)
@@ -603,7 +622,11 @@ def _member_changes(
             ]
             if parts:
                 changes.append(
-                    {"time_s": time_s, "member": member, "detail": ", ".join(parts)}
+                    {
+                        "time_s": time_s,
+                        "member": member,
+                        "detail": ", ".join(parts) + bounds,
+                    }
                 )
             previous[member] = fields
     return changes
