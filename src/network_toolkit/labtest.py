@@ -40,6 +40,7 @@ from network_toolkit import (
     lab_faults,
     lab_flood,
     lab_mobile,
+    lab_paths,
     lab_power,
     lab_reboot,
     lab_watch,
@@ -101,6 +102,7 @@ STEP_FIELDS = (
         "log",
         "check_state",
         "distribution",
+        "path",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -170,6 +172,7 @@ class Step:
     recovery_deadline_s: float = 0
     state_checks: tuple[StateCheck, ...] = ()
     distribution: lab_distribution.Distribution | None = None
+    path: tuple[lab_paths.StreamPath, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -676,6 +679,14 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
                 distribution = lab_distribution.parse(entry["distribution"])
             except (ValueError, lab.LabError) as error:
                 _fail(where, str(error))
+        crossed: tuple[lab_paths.StreamPath, ...] = ()
+        if "path" in entry:
+            if not isinstance(action, Observe):
+                _fail(where, "path requires an observe step")
+            try:
+                crossed = lab_paths.parse(entry["path"], names)
+            except (ValueError, lab.LabError) as error:
+                _fail(f"{where}: path", str(error))
         steps.append(
             Step(
                 step_name,
@@ -692,6 +703,7 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
                 if "check_state" in entry
                 else (),
                 distribution,
+                crossed,
             )
         )
     _fault_pairs(steps)
@@ -1231,6 +1243,7 @@ def _run_steps(
     for step in test.steps:
         if step.distribution:
             extra.update(step.distribution.points())
+        extra.update(lab_paths.points(step.path))
     flood_members = lab_flood.preflight(session, test.flood) if test.flood else ()
     if test.flood:
         extra.update(
@@ -1787,6 +1800,41 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     return result
 
 
+def _path_checks(
+    test: LabTest,
+    pcaps: Mapping[str, Path],
+    frames: dict[str, traffic.Frames],
+    windows: Sequence[traffic.Window],
+    stopped: Mapping[str, Any],
+    result: dict[str, Any],
+    part: Any,
+) -> None:
+    """Judge each step's path check from the captures at its points."""
+    streams = {s.name: s for s in _streams_of(test)}
+    by_name = {w.name: w for w in windows}
+    for step in test.steps:
+        if not step.path:
+            continue
+        invalid: dict[str, str] = {}
+        for point in sorted(lab_paths.points(step.path) - set(frames)):
+            pcap = pcaps.get(point)
+            if pcap is None or point in stopped.get("early_exits", []):
+                invalid[point] = "no complete capture"
+            elif not traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]:
+                invalid[point] = "the capture is missing or dropped packets"
+            else:
+                try:
+                    frames[point] = traffic.decode(pcap)
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    invalid[point] = f"the capture cannot be decoded ({error})"
+        proof = lab_paths.proof(step.path, frames, streams, by_name[step.name], invalid)
+        result.setdefault("path", {})[step.name] = proof
+        part(
+            proof["verdict"],
+            f"{step.name}: path check {proof.get('reason', proof['verdict'])}",
+        )
+
+
 def _traffic(
     test: LabTest,
     folder: Path,
@@ -1930,6 +1978,8 @@ def _traffic(
         )
         result["flood"] = flood
         part(flood["verdict"], f"Flood check: {flood.get('reason', flood['verdict'])}")
+    if completed:
+        _path_checks(test, pcaps, frames, windows, stopped, result, part)
     quiet = traffic.quiet(measured, QUIET)
     # An unclean quiet window makes the measurement unsound, not the network faulty (ADR 0012).
     clean = all(counts["ok"] for counts in quiet["streams"].values())
@@ -2377,6 +2427,20 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 output.append(
                     f"- {_cell(member['point'])} · {member['flows']} flows, "
                     f"{member['packets']} packets, {member['payload_bytes']} UDP payload bytes, {summary}."
+                )
+    for step, proof in result.get("path", {}).items():
+        output += [
+            "",
+            f"## Path check · {_cell(step)}",
+            "",
+            f"**{_cell(proof['verdict'])}**",
+        ]
+        for name, checked in proof["streams"].items():
+            for row in checked["points"]:
+                seen = "not checked" if row["seen"] is None else row["seen"]
+                output.append(
+                    f"- {_cell(name)} {row['kind']} at {_cell(row['point'])} · "
+                    f"{seen} of {checked['delivered']} delivered pings."
                 )
     if watch := result.get("host_watch"):
         output += ["", "## Bridge host entries", "", f"**{_cell(watch['verdict'])}**"]

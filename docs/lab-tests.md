@@ -48,6 +48,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `max_outage_s` | The limit: the longest allowed outage in seconds. Give a nonnegative limit for every named stream. |
 | `log` | Optional step-specific log rules. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
+| `path` | Optional on an `observe: true` step: a path check of the points that the pings of named streams cross. [Path check](#path-check) |
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
 
@@ -107,6 +108,24 @@ watch_host_bonds:
   bond: bond0
   devices: [host1, host2, host3]
 ```
+
+### Path check
+
+A path check proves which way a stream's pings take before a fault, so a test can show that one stream crosses the switch it reboots and another goes around it. Add a `path` mapping to an `observe: true` step. Each key names a stream of the lab file and gives `requests`, `replies` or both: lists of points, such as host bond members or switch cable ends, that every delivered ping's echo request or echo reply must cross.
+
+```yaml
+- name: Baseline
+  action: {observe: true}
+  hold_s: 4
+  max_outage_s: {host1-to-host2: 0, host1-to-host3: 0}
+  expected: Every ping arrives, host1-to-host3 through switch1.
+  path:
+    host1-to-host3:
+      requests: [host1:eth1, host3:eth1]
+      replies: [host3:eth1, host1:eth1]
+```
+
+Networka captures at every listed point. A ping counts when its reply returned to the source capture within 500 ms and its request was sent in the step. The check gives `fail` when a counted ping's request or reply is absent from a listed point, and `error` when a point's capture is incomplete or dropped packets, or when the stream delivered no ping in the step. The report gives, per stream and point, how many of the delivered pings crossed it. A bond sends each frame on one member, so a request seen at one member of a two-member bond proves that it did not use the other.
 
 ### Distribution check
 

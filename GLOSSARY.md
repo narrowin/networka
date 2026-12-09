@@ -211,6 +211,10 @@ _Avoid_: log check, log assertion, pattern
 A check of a **test** that broadcast and unknown-unicast frames sent from a host's LACP bond never return to that host.
 _Avoid_: flood probe, loop check
 
+**Path check**:
+A check of an observe **step** that every delivered **ping** of a named **stream** crosses the stated **points**, so a **test** proves which way a stream takes before its **fault**.
+_Avoid_: route check, path probe
+
 **Host-entry watch**:
 Regular sampling of chosen bridge host entries on chosen switches during the **steps**, where every watched entry must stay present.
 _Avoid_: MAC watch, FDB poll
