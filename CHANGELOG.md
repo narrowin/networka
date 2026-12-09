@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A reboot with `cables: down` brings the cables back at the first SSH greeting the switch sends. On the way back Networka opens a new connection every 0.2 s and holds each up to 5 s, instead of one try at a time, which showed the greeting on the grid of its tries. The `reboot_answering` event saves when the connection that got the greeting was made and when the greeting came, and the report gives both.
+- A reboot with `cables: down` brings the cables back at the first SSH greeting the switch sends. On the way back Networka opens a new connection every 0.2 s and holds each up to 5 s, instead of one try at a time, which showed the greeting on the grid of its tries. The `reboot_answering` event saves when the connection that got the greeting was opened, when it was made and when the greeting came, and `result.json` and the report give all three.
 
 ## [0.6.1] - 2026-12-09
 

@@ -28,10 +28,12 @@ GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "lin
 LINUX_UPTIME = "cat /proc/uptime"
 # A running CHR sends its SSH greeting within milliseconds; one second without it
 # means the switch stopped answering. Tries start every 0.2 s, well below a fast
-# LACP interval. A booting CHR sends its greeting about 1.2 s after a connection
-# opens, so one-second tries back can miss it again and again, and one 5 s try at
-# a time showed it on a 5.2 s grid (docs/lab-tests.md). The wait back therefore
-# opens a connection every 0.2 s, holds each up to 5 s and takes the first greeting.
+# LACP interval. On the way back, one 5 s try at a time showed the greeting on a
+# 5.2 s grid, which fit a greeting about 1.2 s after the try began, and one-second
+# tries saw it late too; those runs saved no greeting time. The wait back
+# therefore opens a connection every 0.2 s, holds each up to 5 s and takes the
+# first greeting. With it, two 7.26rc1 lab runs measured the greeting 8.3 ms after
+# its connection was made (docs/lab-tests.md).
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 GREETING_HOLD_S = 5.0
@@ -548,6 +550,7 @@ def cables_proof(
     }
     if "greeting_mono_ns" in answering:
         result.update(
+            opened_s=(answering["tried_mono_ns"] - origin) / NS,
             connected_s=(answering["connected_mono_ns"] - origin) / NS,
             greeting_s=(answering["greeting_mono_ns"] - origin) / NS,
         )

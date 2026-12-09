@@ -2974,7 +2974,7 @@ def _report_traffic(
             )
         if "greeting_s" in reboot:
             output.append(
-                f"- The connection that got the greeting was made at +{reboot['connected_s']:g} s and got it at +{reboot['greeting_s']:g} s, {reboot['greeting_s'] - reboot['connected_s']:g} s later."
+                f"- The connection that got the greeting was opened at +{reboot['opened_s']:g} s, made at +{reboot['connected_s']:g} s and got it at +{reboot['greeting_s']:g} s, {reboot['greeting_s'] - reboot['connected_s']:g} s after it was made."
             )
         if "recovered_s" in reboot:
             output.append(
