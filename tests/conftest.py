@@ -67,6 +67,16 @@ def _isolate_home_dir(
     monkeypatch.setenv("LINES", "50")
 
 
+@pytest.fixture(autouse=True)
+def _fresh_output_manager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test with no output manager, as a new nw process does.
+
+    A command run with --output-mode sets the manager for the whole process.
+    Left in place, a raw-mode test silences the info lines of the next test.
+    """
+    monkeypatch.setattr("network_toolkit.common.output._output_manager", None)
+
+
 @pytest.fixture
 def temp_dir():
     """Create a temporary directory for test files."""
