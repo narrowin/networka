@@ -243,54 +243,33 @@ class TestSequenceInstallation:
 class TestSchemaInstallation:
     """Test JSON schema installation."""
 
-    @patch("urllib.request.urlopen")
-    def test_install_editor_schemas_success(
-        self, mock_urlopen: Mock, tmp_path: Path
-    ) -> None:
-        """Test successful schema installation."""
-        # Mock HTTP responses
-        mock_response = Mock()
-        mock_response.read.return_value = b'{"$schema": "test"}'
-        mock_urlopen.return_value.__enter__.return_value = mock_response
-        mock_urlopen.return_value.__exit__.return_value = None
-
+    def test_install_editor_schemas_success(self, tmp_path: Path) -> None:
+        """Schemas come from the installed models and map the config layout."""
         install_editor_schemas(tmp_path)
 
-        # Check schemas directory was created
-        schemas_dir = tmp_path / "schemas"
-        assert schemas_dir.exists()
+        device_schema = json.loads(
+            (tmp_path / "schemas" / "device-config.schema.json").read_text()
+        )
+        assert "DeviceConfig" in device_schema["$defs"]
+        assert (tmp_path / "schemas" / "network-config.schema.json").exists()
+        assert (tmp_path / "schemas" / "groups-config.schema.json").exists()
 
-        # Check VS Code settings were created
-        vscode_dir = tmp_path / ".vscode"
-        settings_file = vscode_dir / "settings.json"
-        assert settings_file.exists()
+        settings = json.loads((tmp_path / ".vscode" / "settings.json").read_text())
+        assert settings["yaml.schemas"] == {
+            "./schemas/network-config.schema.json": ["config.yml"],
+            "./schemas/device-config.schema.json": ["devices.yml", "devices/*.yml"],
+            "./schemas/groups-config.schema.json": ["groups.yml", "groups/*.yml"],
+        }
 
-        # Verify settings content
-        settings = json.loads(settings_file.read_text())
-        assert "yaml.schemas" in settings
-        assert "./schemas/device-config.schema.json" in settings["yaml.schemas"]
-
-    @patch("urllib.request.urlopen")
-    def test_install_editor_schemas_existing_settings(
-        self, mock_urlopen: Mock, tmp_path: Path
-    ) -> None:
+    def test_install_editor_schemas_existing_settings(self, tmp_path: Path) -> None:
         """Test schema installation with existing VS Code settings."""
-        # Create existing settings
         vscode_dir = tmp_path / ".vscode"
         vscode_dir.mkdir()
         settings_file = vscode_dir / "settings.json"
-        existing_settings = {"existing": "setting"}
-        settings_file.write_text(json.dumps(existing_settings))
-
-        # Mock HTTP responses
-        mock_response = Mock()
-        mock_response.read.return_value = b'{"$schema": "test"}'
-        mock_urlopen.return_value.__enter__.return_value = mock_response
-        mock_urlopen.return_value.__exit__.return_value = None
+        settings_file.write_text(json.dumps({"existing": "setting"}))
 
         install_editor_schemas(tmp_path)
 
-        # Verify existing settings were preserved
         settings = json.loads(settings_file.read_text())
         assert settings["existing"] == "setting"
         assert "yaml.schemas" in settings
@@ -467,8 +446,6 @@ class TestConfigInitImpl:
         self, mock_install: Mock, tmp_path: Path
     ) -> None:
         """Test config init with schema installation."""
-        mock_install.return_value = 3  # Return number of schemas installed
-
         _config_init_impl(
             target_dir=tmp_path,
             yes=True,

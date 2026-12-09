@@ -330,10 +330,9 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
         Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'
 
     platform : str | None
-        Hardware architecture platform for firmware operations.
-        Used to select correct firmware images for upgrades and hardware-specific operations.
-        Examples: 'x86', 'x86_64', 'arm', 'tile', 'mipsbe'
-        Optional - only required for firmware upgrade operations.
+        Optional free-form label, such as the hardware architecture
+        ('x86_64', 'arm', 'mipsbe'). `nw info` shows it, falling back to
+        device_type; no operation reads it.
     """
 
     # Keep passwords out of validation errors.
@@ -1015,6 +1014,24 @@ def load_config(
 
     config = load_modular_config(config_path)
     return config
+
+
+def resolve_config_dir(config: Path | None = None) -> Path:
+    """Return the configuration directory a command reads.
+
+    ``--config`` wins (a YAML file means its directory), then NW_CONFIG_DIR,
+    then the nearest ``config/`` directory upwards, then the OS default.
+    """
+    if config is not None:
+        path = config.expanduser()
+        return path.parent if path.suffix.lower() in {".yml", ".yaml"} else path
+    if env_dir := os.environ.get("NW_CONFIG_DIR"):
+        env_path = Path(env_dir).expanduser()
+        if not env_path.is_dir():
+            msg = f"NW_CONFIG_DIR must name a configuration directory: {env_path}"
+            raise ConfigurationError(msg)
+        return env_path
+    return _resolve_fallback_config_path(DEFAULT_CONFIG_PATH) or DEFAULT_CONFIG_PATH
 
 
 def load_inspection_config(config_file: Path | None) -> NetworkConfig:
@@ -1991,118 +2008,83 @@ def generate_json_schema() -> dict[str, Any]:
     return NetworkConfig.model_json_schema()
 
 
-def export_schemas_to_workspace() -> None:
-    """
-    Export JSON schemas to current workspace for editor integration.
+def write_json_schemas(schema_dir: Path) -> None:
+    """Write the three editor schemas, generated from the installed models.
 
-    Creates:
-    - schemas/network-config.schema.json (full config)
-    - schemas/device-config.schema.json (device only)
-    - .vscode/settings.json (VS Code YAML validation)
-
-    This is automatically called by CLI commands when working in a project.
+    Writes ``network-config.schema.json`` (``config.yml``),
+    ``device-config.schema.json`` (device files) and
+    ``groups-config.schema.json`` (group files) into ``schema_dir``.
     """
     import json
-    from pathlib import Path
 
-    # Generate schemas
     full_schema = generate_json_schema()
-
-    # Create schema directory
-    schema_dir = Path("schemas")
-    schema_dir.mkdir(exist_ok=True)
-
-    # Full NetworkConfig schema
-    full_schema_path = schema_dir / "network-config.schema.json"
-    with full_schema_path.open("w", encoding="utf-8") as f:
-        json.dump(full_schema, f, indent=2)
-        f.write("\n")
-
-    # Extract DeviceConfig schema for standalone device files
-    # Device files contain a "devices" object with multiple DeviceConfig entries
-    device_collection_schema: dict[str, Any] = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Device Collection Configuration",
-        "description": "Schema for device collection files (config/devices/*.yml)",
-        "type": "object",
-        "properties": {
-            "devices": {
-                "type": "object",
-                "additionalProperties": {"$ref": "#/$defs/DeviceConfig"},
-                "description": "Dictionary of device configurations keyed by device name",
-            }
-        },
-        "required": ["devices"],
-        "$defs": full_schema["$defs"],  # Include all definitions for references
+    # Device and group files hold a "devices" or "groups" mapping of entries.
+    collections = {
+        "device-config.schema.json": (
+            "Device Collection Configuration",
+            "devices",
+            "DeviceConfig",
+            "Dictionary of device configurations keyed by device name",
+        ),
+        "groups-config.schema.json": (
+            "Groups Collection Configuration",
+            "groups",
+            "DeviceGroup",
+            "Dictionary of device group configurations keyed by group name",
+        ),
     }
-
-    device_schema_path = schema_dir / "device-config.schema.json"
-    with device_schema_path.open("w", encoding="utf-8") as f:
-        json.dump(device_collection_schema, f, indent=2)
-        f.write("\n")
-
-    # Create groups collection schema for standalone group files
-    # Group files contain a "groups" object with multiple DeviceGroup entries
-    groups_collection_schema: dict[str, Any] = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Groups Collection Configuration",
-        "description": "Schema for group collection files (config/groups/*.yml)",
-        "type": "object",
-        "properties": {
-            "groups": {
-                "type": "object",
-                "additionalProperties": {"$ref": "#/$defs/DeviceGroup"},
-                "description": "Dictionary of device group configurations keyed by group name",
-            }
-        },
-        "required": ["groups"],
-        "$defs": full_schema["$defs"],  # Include all definitions for references
-    }
-
-    groups_schema_path = schema_dir / "groups-config.schema.json"
-    with groups_schema_path.open("w", encoding="utf-8") as f:
-        json.dump(groups_collection_schema, f, indent=2)
-        f.write("\n")
-
-    # Create/update VS Code settings for YAML validation
-    vscode_dir = Path(".vscode")
-    vscode_dir.mkdir(exist_ok=True)
-
-    settings_path = vscode_dir / "settings.json"
-    yaml_schema_config = {
-        "yaml.schemas": {
-            "./schemas/network-config.schema.json": [
-                "config/config.yml",
-                "devices.yml",
-            ],
-            "./schemas/device-config.schema.json": [
-                "config/devices/*.yml",
-                "config/devices.yml",
-            ],
-            "./schemas/groups-config.schema.json": [
-                "config/groups/*.yml",
-                "config/groups.yml",
-            ],
+    schemas: dict[str, dict[str, Any]] = {"network-config.schema.json": full_schema}
+    for file_name, (title, key, definition, description) in collections.items():
+        schemas[file_name] = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": title,
+            "description": f"Schema for {key[:-1]} files ({key}/*.yml)",
+            "type": "object",
+            "properties": {
+                key: {
+                    "type": "object",
+                    "additionalProperties": {"$ref": f"#/$defs/{definition}"},
+                    "description": description,
+                }
+            },
+            "required": [key],
+            "$defs": full_schema["$defs"],
         }
-    }
 
-    # Merge with existing settings if they exist
+    schema_dir.mkdir(parents=True, exist_ok=True)
+    for file_name, schema in schemas.items():
+        (schema_dir / file_name).write_text(
+            json.dumps(schema, indent=2) + "\n", encoding="utf-8"
+        )
+
+
+def install_editor_schemas(config_dir: Path) -> None:
+    """Write the editor schemas and VS Code settings into a config directory.
+
+    The schemas go to ``config_dir/schemas/``. ``config_dir/.vscode/settings.json``
+    maps them to ``config.yml``, ``devices/`` and ``groups/`` in that directory;
+    its other keys are kept.
+    """
+    import json
+
+    write_json_schemas(config_dir / "schemas")
+
+    settings_path = config_dir / ".vscode" / "settings.json"
+    settings: dict[str, Any] = {}
     if settings_path.exists():
         try:
-            with settings_path.open("r", encoding="utf-8") as f:
-                existing_settings = json.load(f)
-            # Only update yaml.schemas, preserve other settings
-            existing_settings.update(yaml_schema_config)
-            yaml_schema_config = existing_settings
-        except json.JSONDecodeError, KeyError:
-            # If existing settings are malformed, just use our config
-            pass
-
-    with settings_path.open("w", encoding="utf-8") as f:
-        json.dump(yaml_schema_config, f, indent=2)
-
-    logger.debug(f"Exported schemas to {schema_dir.resolve()}")
-    logger.debug(f"Updated VS Code settings at {settings_path.resolve()}")
+            loaded = json.loads(settings_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            loaded = None
+        if isinstance(loaded, dict):
+            settings = cast(dict[str, Any], loaded)
+    settings["yaml.schemas"] = {
+        "./schemas/network-config.schema.json": ["config.yml"],
+        "./schemas/device-config.schema.json": ["devices.yml", "devices/*.yml"],
+        "./schemas/groups-config.schema.json": ["groups.yml", "groups/*.yml"],
+    }
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 
 
 def get_supported_device_types() -> set[str]:

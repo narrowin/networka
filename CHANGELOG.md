@@ -18,6 +18,12 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Changed
 
+- `nw config init --install-schemas` and `nw config update` write `schemas/` and the `yaml.schemas` key of `.vscode/settings.json` into the configuration directory, generated from the installed Networka version, with no network access; `config update` does so before it fetches sequences and not under `--check`. Before, `config init` downloaded the schemas from the `main` branch on GitHub, which could disagree with the installed version, and `config update` wrote no schemas although its help said so. The settings now map `config.yml`, `devices/` and `groups/` in that directory; before, they named `config/config.yml` and the like, which matched no file of the layout `config init` creates.
+- `nw config update --config-dir` is now `--config` (`-c` stays). Replace `--config-dir` in scripts.
+- `nw sync ssh-config` takes `--config/-c`, and without `--config` or `--output` it writes `devices/ssh-hosts.yml` into the directory the other commands read: `NW_CONFIG_DIR`, then the nearest `config/` directory, then the OS default. Before, it always wrote into the OS default directory. Its short flag `-o` is removed; write `--output`.
+### Removed
+- `nw config supported-types`. `nw platforms list` shows the platforms.
+- `nw schema install` and `nw schema info`. Use `nw config init --install-schemas` or `nw config update` to write the schemas.
 - The platform registry has a `staged_firmware` capability in place of `firmware_upgrade`. It marks `mikrotik_routeros` and `linux`, which covers Cumulus Linux, the platforms `nw firmware stage` and `apply` support. `nw platforms list` shows it in the Staged Firmware column, `nw platforms info` lists it, and `--capability` accepts every capability. The SDK's `PlatformSummary.firmware_upgrade` is now `staged_firmware`.
 - `nw firmware stage` and `apply` help says that `stage` takes a named inventory group (Cumulus ONIE SSH also takes a device), describes the plan and the upgrade record, groups the `apply` options into a RouterOS and a Cumulus panel, and marks `--lead`, `--max-clock-skew` and `--recovery-deadline` as required for RouterOS.
 - **Breaking:** Lab evidence is format 3. Replay no longer proves a `cables: down` reboot whose cables followed the switch's SSH greeting, and a run saved with format 2, as every run of 0.7.0 is, replays only with the nw that recorded it; replay names both formats and stops.

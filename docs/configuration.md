@@ -254,7 +254,11 @@ general:
 Use the built-in `config` commands to inspect and manage configuration from the CLI. See the CLI reference for the full command set and options.
 
 - List known devices/groups: `nw list devices` / `nw list groups`
-- Regenerate editor schemas: `nw schema install`
-- Inspect schema status: `nw schema info`
+- Write editor schemas: `nw config init --install-schemas` writes
+  `schemas/` and `.vscode/settings.json` into the configuration directory,
+  generated from the installed Networka version. `nw config update` rewrites
+  them; neither needs network access. Open the configuration directory in
+  VS Code with the YAML extension to validate `config.yml`, `devices/` and
+  `groups/`.
 
 More: CLI reference → Configuration-related commands

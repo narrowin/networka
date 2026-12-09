@@ -24,10 +24,7 @@ from network_toolkit.common.output import (
     set_output_mode,
 )
 from network_toolkit.common.paths import default_config_root, default_modular_config_dir
-from network_toolkit.common.table_providers import (
-    SupportedPlatformsTableProvider,
-)
-from network_toolkit.config import load_config
+from network_toolkit.config import install_editor_schemas, load_config
 from network_toolkit.exceptions import (
     ConfigurationError,
     FileTransferError,
@@ -545,93 +542,6 @@ def _add_warning_to_file(file_path: Path, warning: str) -> None:
         logger.debug(f"Could not add warning to {file_path}: {e}")
 
 
-def install_editor_schemas(config_root: Path) -> int:
-    """Install JSON schemas and VS Code settings for YAML editor validation.
-
-    Returns:
-        Number of schema files installed
-    """
-    import json
-    import urllib.request
-
-    try:
-        # Create schemas directory
-        schemas_dir = config_root / "schemas"
-        schemas_dir.mkdir(exist_ok=True)
-
-        # Schema files to download from GitHub
-        schema_files = [
-            "network-config.schema.json",
-            "device-config.schema.json",
-            "groups-config.schema.json",
-        ]
-
-        github_base_url = "https://github.com/narrowin/networka/raw/main/schemas"
-
-        # Download each schema file
-        files_downloaded = 0
-        for schema_file in schema_files:
-            try:
-                schema_url = f"{github_base_url}/{schema_file}"
-                schema_path = schemas_dir / schema_file
-
-                # Validate URL scheme for security
-                if not schema_url.startswith(("http:", "https:")):
-                    msg = "URL must start with 'http:' or 'https:'"
-                    raise ValueError(msg)
-
-                with urllib.request.urlopen(schema_url) as response:  # noqa: S310
-                    schema_content = response.read().decode("utf-8")
-                    schema_path.write_text(schema_content, encoding="utf-8")
-
-                logger.debug(f"Downloaded {schema_file}")
-                files_downloaded += 1
-            except Exception as e:
-                logger.debug(f"Failed to download {schema_file}: {e}")
-
-        # Create VS Code settings for YAML validation
-        vscode_dir = config_root / ".vscode"
-        vscode_dir.mkdir(exist_ok=True)
-
-        settings_path = vscode_dir / "settings.json"
-        yaml_schema_config = {
-            "yaml.schemas": {
-                "./schemas/network-config.schema.json": [
-                    "config/config.yml",
-                    "devices.yml",
-                ],
-                "./schemas/device-config.schema.json": [
-                    "config/devices/*.yml",
-                    "config/devices.yml",
-                ],
-                "./schemas/groups-config.schema.json": [
-                    "config/groups/*.yml",
-                    "config/groups.yml",
-                ],
-            }
-        }
-
-        if settings_path.exists():
-            try:
-                with settings_path.open(encoding="utf-8") as f:
-                    existing_settings = json.load(f)
-                existing_settings.update(yaml_schema_config)
-                yaml_schema_config = existing_settings
-            except (json.JSONDecodeError, OSError) as e:
-                logger.debug(f"Failed to merge existing VS Code settings: {e}")
-
-        settings_path.write_text(
-            json.dumps(yaml_schema_config, indent=2), encoding="utf-8"
-        )
-
-        logger.debug("Configured JSON schemas and VS Code settings")
-        return files_downloaded
-
-    except OSError as e:
-        msg = f"Failed to install schemas: {e}"
-        raise FileTransferError(msg) from e
-
-
 def _config_init_impl(
     target_dir: Path | None = None,
     force: bool = False,
@@ -773,7 +683,7 @@ def _config_init_impl(
         do_install_schemas = install_schemas
     elif interactive_extras:
         do_install_schemas = typer.confirm(
-            "Install JSON schemas for YAML editor validation and auto-completion?",
+            "Write JSON schemas for YAML editor validation and auto-completion?",
             default=True,
         )
 
@@ -816,19 +726,13 @@ def _config_init_impl(
 
     if do_install_schemas:
         try:
-            ctx.print_info("Installing JSON schemas for YAML editor validation...")
-            schema_count = install_editor_schemas(target_path)
-            if schema_count > 0:
-                ctx.print_success(
-                    f"Installed {schema_count} schema files in: {target_path / 'schemas'}"
-                )
-                ctx.print_success(
-                    f"Configured VS Code settings: {target_path / '.vscode' / 'settings.json'}"
-                )
-            else:
-                ctx.print_warning("No schema files could be downloaded")
-        except Exception as e:
-            ctx.print_error(f"Failed to install schemas: {e}")
+            install_editor_schemas(target_path)
+            ctx.print_success(f"Wrote JSON schemas: {target_path / 'schemas'}")
+            ctx.print_success(
+                f"Configured VS Code settings: {target_path / '.vscode' / 'settings.json'}"
+            )
+        except OSError as e:
+            ctx.print_error(f"Failed to write schemas: {e}")
 
     # Create manifest to track framework files
     if framework_files_created:
@@ -905,6 +809,15 @@ def _config_update_impl(
                 f"cp -r {backup_root}/<timestamp>/* {config_dir}/",
             )
         return
+
+    # Schemas come from the installed models, so they need neither git nor network
+    if not check_only:
+        try:
+            install_editor_schemas(config_dir)
+        except OSError as e:
+            ctx.print_error(f"Failed to write schemas: {e}")
+            raise typer.Exit(1) from e
+        ctx.print_success(f"Wrote JSON schemas: {config_dir / 'schemas'}")
 
     # Load manifest
     manifest_file = config_dir / ".nw-installed"
@@ -1153,12 +1066,6 @@ def _config_validate_impl(
         raise typer.Exit(1) from None
 
 
-def _show_supported_types_impl(ctx: CommandContext, *, verbose: bool) -> None:
-    """Implementation logic for showing supported device types."""
-    platforms_provider = SupportedPlatformsTableProvider()
-    ctx.render_table(platforms_provider, verbose)
-
-
 def register(app: typer.Typer) -> None:
     """Register the unified config command group with the main CLI app."""
     config_app = typer.Typer(
@@ -1215,7 +1122,10 @@ def register(app: typer.Typer) -> None:
             bool | None,
             typer.Option(
                 "--install-schemas/--no-install-schemas",
-                help="Install JSON schemas for YAML editor validation and auto-completion",
+                help=(
+                    "Write JSON schemas generated from this version, and VS Code "
+                    "settings that use them, into the directory"
+                ),
             ),
         ] = None,
         verbose: Annotated[
@@ -1230,7 +1140,7 @@ def register(app: typer.Typer) -> None:
         - devices/ with an empty device inventory
         - groups/ with tag-based and explicit groups
         - sequences/ with global and vendor-specific sequences
-        - JSON schemas for YAML editor validation (optional)
+        - schemas/ and .vscode/settings.json for YAML editor validation (optional)
         - Shell completions (optional)
         - Additional predefined sequences from GitHub (optional)
 
@@ -1332,42 +1242,18 @@ def register(app: typer.Typer) -> None:
             ctx.print_error(f"Unexpected error: {e}")
             raise typer.Exit(1) from None
 
-    @config_app.command("supported-types")
-    def supported_types(
-        verbose: Annotated[
-            bool, typer.Option("--verbose", "-v", help="Show detailed information")
-        ] = False,
-    ) -> None:
-        """Show supported device types and platform information."""
-        setup_logging("DEBUG" if verbose else "WARNING")
-
-        ctx = CommandContext()
-
-        try:
-            _show_supported_types_impl(ctx, verbose=verbose)
-
-        except NetworkToolkitError as e:
-            ctx.print_error(str(e))
-            if verbose and e.details:
-                ctx.print_error(f"Details: {e.details}")
-            raise typer.Exit(1) from None
-        except typer.Exit:
-            raise
-        except Exception as e:  # pragma: no cover - unexpected
-            ctx.print_error(f"Unexpected error: {e}")
-            raise typer.Exit(1) from None
-
     @config_app.command("update")
     def update(
         config_dir: Annotated[
             Path | None,
-            typer.Option(
-                "--config-dir", "-c", help="Configuration directory to update"
-            ),
+            typer.Option("--config", "-c", help="Configuration directory to update"),
         ] = None,
         check: Annotated[
             bool,
-            typer.Option("--check", help="Check for updates without applying them"),
+            typer.Option(
+                "--check",
+                help="List sequence updates without applying them or writing schemas",
+            ),
         ] = False,
         list_backups: Annotated[
             bool,
@@ -1387,8 +1273,10 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Update framework-provided configuration files.
 
-        Updates framework-managed sequence files to the latest version while
-        preserving user-created and modified files.
+        Rewrites schemas/ and the yaml.schemas key of .vscode/settings.json
+        from this Networka version, without git or network access. Then
+        fetches the framework sequences from the Networka repository on
+        GitHub with git and updates the ones you have not changed.
 
         Protected files (never updated):
           - .env (credentials)
@@ -1396,13 +1284,12 @@ def register(app: typer.Typer) -> None:
           - groups/* (user groups)
           - sequences/custom/* (user custom sequences)
 
-        Framework files (safe to update if unmodified):
+        Framework sequences (updated if unmodified):
           - sequences/*/common.yml (platform sequences)
           - sequences/sequences.yml (framework config)
-          - schemas/* (JSON schemas)
 
         Creates timestamped backup in ~/.config/networka/.backup/YYYYMMDD_HHMMSS/
-        before applying updates.
+        before applying sequence updates.
 
         Manual rollback after an update:
           cp -r ~/.config/networka/.backup/20251016_153000/* ~/.config/networka/

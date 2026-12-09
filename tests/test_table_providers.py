@@ -10,7 +10,6 @@ from network_toolkit.common.table_providers import (
     DeviceTypesInfoTableProvider,
     GroupInfoTableProvider,
     GroupListTableProvider,
-    SupportedPlatformsTableProvider,
 )
 from network_toolkit.config import (
     DeviceConfig,
@@ -227,43 +226,6 @@ class TestGroupListTableProvider:
         assert "device2" in rows[0][4]
 
 
-class TestSupportedPlatformsTableProvider:
-    """Test SupportedPlatformsTableProvider implementation."""
-
-    def test_supported_platforms_table_definition(self) -> None:
-        """Test table definition for supported platforms."""
-        provider = SupportedPlatformsTableProvider()
-
-        definition = provider.get_table_definition()
-
-        assert definition.title == "Supported Platforms"
-        assert len(definition.columns) == 4
-        assert definition.columns[0].header == "Platform"
-        assert definition.columns[1].header == "Device Type"
-        assert definition.columns[2].header == "Transport"
-        assert definition.columns[3].header == "Operations"
-
-    def test_supported_platforms_table_rows(self) -> None:
-        """Test table rows for supported platforms."""
-        provider = SupportedPlatformsTableProvider()
-
-        rows = provider.get_table_rows()
-
-        assert len(rows) > 0
-        # Should include network platforms (no MikroTik in sample data)
-        network_rows = [row for row in rows if "Network" in row[1]]
-        assert len(network_rows) > 0
-
-    def test_supported_platforms_verbose_info(self) -> None:
-        """Test verbose info for supported platforms."""
-        provider = SupportedPlatformsTableProvider()
-
-        verbose_info = provider.get_verbose_info()
-
-        assert verbose_info is not None
-        assert "Platforms supported by the Networka transport layer" in verbose_info
-
-
 class TestInfoTableProviders:
     """Test info-related table providers."""
 
@@ -377,23 +339,6 @@ class TestTableProviderIntegration:
         verbose_info = provider.get_verbose_info()
         assert verbose_info is not None
         assert "Total devices: 2" in verbose_info
-
-    def test_supported_platforms_provider_completeness(self) -> None:
-        """Test that SupportedPlatformsTableProvider covers key platforms."""
-        provider = SupportedPlatformsTableProvider()
-
-        rows = provider.get_table_rows()
-
-        # Extract all platform names (first column)
-        platform_names = [row[0] for row in rows]
-
-        # Should include major platforms
-        assert any("cisco" in pn.lower() for pn in platform_names)
-        assert any("juniper" in pn.lower() for pn in platform_names)
-
-        # Test verbose info exists
-        verbose_info = provider.get_verbose_info()
-        assert verbose_info is not None
 
 
 class TestTableProviderEdgeCases:

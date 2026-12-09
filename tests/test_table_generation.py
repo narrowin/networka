@@ -7,7 +7,6 @@ from network_toolkit.api.list import get_device_list, get_group_list
 from network_toolkit.common.table_providers import (
     DeviceListTableProvider,
     GroupListTableProvider,
-    SupportedPlatformsTableProvider,
 )
 from network_toolkit.config import (
     DeviceConfig,
@@ -188,40 +187,6 @@ class TestGroupListTableProvider:
         assert any("switches" in row for row in rows)
 
 
-class TestSupportedPlatformsTableProvider:
-    """Test SupportedPlatformsTableProvider implementation."""
-
-    def test_supported_platforms_provider_creation(self) -> None:
-        """Test creating a SupportedPlatformsTableProvider."""
-        provider = SupportedPlatformsTableProvider()
-        assert provider is not None
-
-    def test_supported_platforms_table_definition(self) -> None:
-        """Test table definition structure."""
-        provider = SupportedPlatformsTableProvider()
-
-        definition = provider.get_table_definition()
-        assert definition.title == "Supported Platforms"
-        assert len(definition.columns) >= 3
-
-    def test_supported_platforms_has_data(self) -> None:
-        """Test that supported platforms returns data."""
-        provider = SupportedPlatformsTableProvider()
-
-        rows = provider.get_table_rows()
-        assert len(rows) > 0
-        # Should include network platforms
-        assert any("cisco" in str(row).lower() for row in rows)
-
-    def test_supported_platforms_verbose_info(self) -> None:
-        """Test verbose information generation."""
-        provider = SupportedPlatformsTableProvider()
-
-        verbose_info = provider.get_verbose_info()
-        if verbose_info:  # May be None for some providers
-            assert isinstance(verbose_info, list)
-
-
 class TestTableProviderIntegration:
     """Integration tests for table providers working together."""
 
@@ -241,10 +206,6 @@ class TestTableProviderIntegration:
         group_provider = GroupListTableProvider(groups=get_group_list(empty_config))
         assert group_provider.get_table_rows() == []
 
-        # The platform provider should still return data
-        platform_provider = SupportedPlatformsTableProvider()
-        assert len(platform_provider.get_table_rows()) > 0
-
     def test_table_definitions_are_consistent(self) -> None:
         """Test that table definitions follow consistent patterns."""
         config = NetworkConfig(
@@ -256,7 +217,6 @@ class TestTableProviderIntegration:
         providers = [
             DeviceListTableProvider(devices=get_device_list(config)),
             GroupListTableProvider(groups=get_group_list(config)),
-            SupportedPlatformsTableProvider(),
         ]
 
         for provider in providers:

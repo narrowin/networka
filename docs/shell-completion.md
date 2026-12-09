@@ -105,7 +105,7 @@ nw list <TAB><TAB>
 # Shows: devices groups sequences
 
 nw config <TAB><TAB>
-# Shows: init validate supported-types update
+# Shows: init validate update
 ```
 
 ### Device, Group, and Sequence Name Completion

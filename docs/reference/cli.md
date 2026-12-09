@@ -9,14 +9,15 @@ Do not edit manually. Update command help text and rerun:
 Networka (nw)
 
 A powerful multi-vendor CLI tool for automating network devices based on ssh protocol.
-Built with async/await support and type safety in mind.
 
 QUICK START:
   nw run sw-acc1 &#x27;/system/clock/print&#x27;  # Execute command
   nw run office_switches system_info    # Run sequence on group
 
 For detailed help on any command: nw &lt;command&gt; --help
-Default config directory: system app config (use --config to override)
+Commands that read configuration take --config (file or directory).
+NW_CONFIG_DIR sets the default directory; without it nw looks for a
+config/ directory, then uses the system app config directory.
 
 **Usage**:
 
@@ -44,7 +45,6 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `backup`: Backup operations for network devices
 * `firmware`: Staged firmware upgrades, RouterOS...
 * `report`: Generate reports from saved evidence.
-* `schema`: JSON schema management commands
 * `sync`: Sync inventory from external sources
 * `platforms`: Inspect Scrapli definitions and registered...
 * `intent`: Check device state against an intent file...
@@ -339,7 +339,6 @@ $ nw config [OPTIONS] COMMAND [ARGS]...
 
 * `init`: Initialize a Networka configuration in...
 * `validate`: Validate the configuration file and show...
-* `supported-types`: Show supported device types and platform...
 * `update`: Update framework-provided configuration...
 
 ### `nw config init`
@@ -352,7 +351,7 @@ Creates a complete starter configuration with:
 - devices/ with an empty device inventory
 - groups/ with tag-based and explicit groups
 - sequences/ with global and vendor-specific sequences
-- JSON schemas for YAML editor validation (optional)
+- schemas/ and .vscode/settings.json for YAML editor validation (optional)
 - Shell completions (optional)
 - Additional predefined sequences from GitHub (optional)
 
@@ -382,7 +381,7 @@ $ nw config init [OPTIONS] [target_dir]
 * `--install-completions / --no-install-completions`: Install shell completion scripts
 * `--shell <str>`: Shell for completions (bash or zsh)
 * `--activate-completions / --no-activate-completions`: Activate completions by updating shell rc file
-* `--install-schemas / --no-install-schemas`: Install JSON schemas for YAML editor validation and auto-completion
+* `--install-schemas / --no-install-schemas`: Write JSON schemas generated from this version, and VS Code settings that use them, into the directory
 * `-v, --verbose`: Enable verbose logging
 * `--help`: Show this message and exit.
 
@@ -403,27 +402,14 @@ $ nw config validate [OPTIONS]
 * `-v, --verbose`: Show detailed validation information
 * `--help`: Show this message and exit.
 
-### `nw config supported-types`
-
-Show supported device types and platform information.
-
-**Usage**:
-
-```console
-$ nw config supported-types [OPTIONS]
-```
-
-**Options**:
-
-* `-v, --verbose`: Show detailed information
-* `--help`: Show this message and exit.
-
 ### `nw config update`
 
 Update framework-provided configuration files.
 
-Updates framework-managed sequence files to the latest version while
-preserving user-created and modified files.
+Rewrites schemas/ and the yaml.schemas key of .vscode/settings.json
+from this Networka version, without git or network access. Then
+fetches the framework sequences from the Networka repository on
+GitHub with git and updates the ones you have not changed.
 
 Protected files (never updated):
   - .env (credentials)
@@ -431,13 +417,12 @@ Protected files (never updated):
   - groups/* (user groups)
   - sequences/custom/* (user custom sequences)
 
-Framework files (safe to update if unmodified):
+Framework sequences (updated if unmodified):
   - sequences/*/common.yml (platform sequences)
   - sequences/sequences.yml (framework config)
-  - schemas/* (JSON schemas)
 
 Creates timestamped backup in ~/.config/networka/.backup/YYYYMMDD_HHMMSS/
-before applying updates.
+before applying sequence updates.
 
 Manual rollback after an update:
   cp -r ~/.config/networka/.backup/20251016_153000/* ~/.config/networka/
@@ -453,8 +438,8 @@ $ nw config update [OPTIONS]
 
 **Options**:
 
-* `-c, --config-dir <path>`: Configuration directory to update
-* `--check`: Check for updates without applying them
+* `-c, --config <path>`: Configuration directory to update
+* `--check`: List sequence updates without applying them or writing schemas
 * `--list-backups`: List available backup timestamps
 * `--force`: Update even user-modified framework files
 * `-y, --yes`: Skip confirmation prompts
@@ -669,68 +654,6 @@ $ nw report optics [OPTIONS] {evidence}...
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`
 * `--help`: Show this message and exit.
 
-## `nw schema`
-
-JSON schema management commands
-
-**Usage**:
-
-```console
-$ nw schema [OPTIONS] COMMAND [ARGS]...
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-**Commands**:
-
-* `install`: Update JSON schemas for YAML editor...
-* `info`: Display JSON schema status.
-
-### `nw schema install`
-
-Update JSON schemas for YAML editor validation.
-
-Regenerates the JSON schema files used by VS Code and other YAML editors
-to provide validation and auto-completion for configuration files.
-
-Creates/updates:
-- schemas/network-config.schema.json (full config)
-- schemas/device-config.schema.json (device collections)
-- schemas/groups-config.schema.json (group collections)
-- .vscode/settings.json (VS Code YAML validation)
-
-**Usage**:
-
-```console
-$ nw schema install [OPTIONS]
-```
-
-**Options**:
-
-* `-v, --verbose`
-* `--help`: Show this message and exit.
-
-### `nw schema info`
-
-Display JSON schema status.
-
-Shows the status of JSON schema files used for YAML validation in editors
-like VS Code. These schemas provide auto-completion and error checking
-for Networka configuration files.
-
-**Usage**:
-
-```console
-$ nw schema info [OPTIONS]
-```
-
-**Options**:
-
-* `-v, --verbose`
-* `--help`: Show this message and exit.
-
 ## `nw sync`
 
 Sync inventory from external sources
@@ -770,7 +693,7 @@ Examples:
 
     nw sync ssh-config --dry-run          # Preview changes
 
-    nw sync ssh-config ~/.ssh/config.d/routers -o routers.yml
+    nw sync ssh-config ~/.ssh/config.d/routers --output routers.yml
 
 **Usage**:
 
@@ -784,7 +707,8 @@ $ nw sync ssh-config [OPTIONS] [ssh_config_path]
 
 **Options**:
 
-* `-o, --output <path>`: Output YAML inventory file (default: &lt;config&gt;/devices/ssh-hosts.yml)
+* `--output <path>`: Output YAML inventory file (default: &lt;config&gt;/devices/ssh-hosts.yml)
+* `-c, --config <path>`: Configuration directory whose config.yml applies and whose devices/ holds the default output (default: NW_CONFIG_DIR, then config/, then the OS default)
 * `--default-device-type <str>`: Default device_type for new hosts  [default: generic]
 * `--include <list[str]>`: Include hosts matching pattern (can repeat)
 * `--exclude <list[str]>`: Exclude hosts matching pattern (can repeat)

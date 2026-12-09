@@ -32,7 +32,6 @@ from network_toolkit.commands.list import register as register_list
 from network_toolkit.commands.platforms import register as register_platforms
 from network_toolkit.commands.report import register as register_report
 from network_toolkit.commands.run import register as register_run
-from network_toolkit.commands.schema import register as register_schema
 from network_toolkit.commands.ssh import register as register_ssh
 from network_toolkit.commands.sync_ssh import register as register_sync
 from network_toolkit.commands.test import register as register_test
@@ -62,13 +61,14 @@ console = _DynamicConsoleProxy()
 help_text = (
     "\n    Networka (nw)\n\n"
     "    A powerful multi-vendor CLI tool for automating network devices based "
-    "on ssh protocol.\n"
-    "    Built with async/await support and type safety in mind.\n\n"
+    "on ssh protocol.\n\n"
     "    QUICK START:\n"
     "      nw run sw-acc1 '/system/clock/print'  # Execute command\n"
     "      nw run office_switches system_info    # Run sequence on group\n\n"
     "    For detailed help on any command: nw <command> --help\n"
-    "    Default config directory: system app config (use --config to override)\n    "
+    "    Commands that read configuration take --config (file or directory).\n"
+    "    NW_CONFIG_DIR sets the default directory; without it nw looks for a\n"
+    "    config/ directory, then uses the system app config directory.\n    "
 )
 app = typer.Typer(
     name="nw",
@@ -162,7 +162,6 @@ register_firmware(app)
 register_complete(app)
 register_diff(app)
 register_report(app)
-register_schema(app)
 register_ssh(app)
 register_sync(app)
 register_platforms(app)

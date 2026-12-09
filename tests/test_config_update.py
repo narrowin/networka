@@ -115,7 +115,7 @@ class TestConfigUpdateCommand:
                 "config",
                 "update",
                 "--list-backups",
-                "--config-dir",
+                "--config",
                 str(mock_config_dir),
             ],
         )
@@ -139,7 +139,7 @@ class TestConfigUpdateCommand:
                 "config",
                 "update",
                 "--list-backups",
-                "--config-dir",
+                "--config",
                 str(mock_config_dir),
             ],
         )
@@ -158,7 +158,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--config", str(mock_config_dir)],
         )
 
         assert result.exit_code == 0
@@ -190,7 +190,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--check", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--check", "--config", str(mock_config_dir)],
         )
 
         assert result.exit_code == 0
@@ -224,7 +224,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--check", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--check", "--config", str(mock_config_dir)],
         )
 
         assert result.exit_code == 0
@@ -259,7 +259,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--yes", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--yes", "--config", str(mock_config_dir)],
         )
 
         assert result.exit_code == 0
@@ -307,7 +307,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--yes", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--yes", "--config", str(mock_config_dir)],
         )
 
         assert result.exit_code == 0
@@ -348,7 +348,7 @@ class TestConfigUpdateCommand:
                 "update",
                 "--force",
                 "--yes",
-                "--config-dir",
+                "--config",
                 str(mock_config_dir),
             ],
         )
@@ -375,7 +375,7 @@ class TestConfigUpdateCommand:
                 "update",
                 "--force",
                 "--yes",
-                "--config-dir",
+                "--config",
                 str(mock_config_dir),
             ],
         )
@@ -408,7 +408,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--yes", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--yes", "--config", str(mock_config_dir)],
         )
 
         assert result.exit_code == 0
@@ -431,7 +431,7 @@ class TestConfigUpdateCommand:
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["config", "update", "--config-dir", "/nonexistent/path"],
+            ["config", "update", "--config", "/nonexistent/path"],
         )
 
         assert result.exit_code == 1
@@ -460,7 +460,7 @@ class TestConfigUpdateCommand:
         # Decline the confirmation
         result = runner.invoke(
             app,
-            ["config", "update", "--config-dir", str(mock_config_dir)],
+            ["config", "update", "--config", str(mock_config_dir)],
             input="n\n",
         )
 

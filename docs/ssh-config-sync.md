@@ -14,17 +14,22 @@ nw sync ssh-config
 ```
 
 This uses sensible defaults:
+
 - Input: `~/.ssh/config`
-- Output: `<config-dir>/devices/ssh-hosts.yml`
+- Output: `<config-dir>/devices/ssh-hosts.yml`, where `<config-dir>` is the
+  directory every other command reads: `--config`, then `NW_CONFIG_DIR`, then
+  the nearest `config/` directory, then the OS default
 
 Override when needed:
 
 ```bash
-nw sync ssh-config ~/.ssh/config.d/routers -o ~/.config/networka/devices/routers.yml
+nw sync ssh-config --config ~/lab
+nw sync ssh-config ~/.ssh/config.d/routers --output ~/lab/devices/routers.yml
 ```
 
 Networka loads only devices files in the `devices/` folder of its
-configuration directory, so keep `--output` there.
+configuration directory, so keep `--output` there. The `config.yml` of that
+directory decides `general.ssh_config_file`.
 
 A later connection passes no file to `ssh`, so it resolves a name through
 `~/.ssh/config` and the files that one includes. The sync writes
@@ -55,7 +60,8 @@ the Added and Updated lines.
 | Option | Short | Description |
 |--------|-------|-------------|
 | `SSH_CONFIG_PATH` | | Path to SSH config file (default: `~/.ssh/config`) |
-| `--output PATH` | `-o` | Output YAML inventory file (default: `<config>/devices/ssh-hosts.yml`) |
+| `--output PATH` | | Output YAML inventory file (default: `<config>/devices/ssh-hosts.yml`) |
+| `--config PATH` | `-c` | Configuration directory (default: `NW_CONFIG_DIR`, then `config/`, then the OS default) |
 | `--default-device-type TEXT` | | Default device_type for new hosts (default: `generic`) |
 | `--include PATTERN` | | Include hosts matching pattern (can repeat) |
 | `--exclude PATTERN` | | Exclude hosts matching pattern (can repeat) |
@@ -134,8 +140,9 @@ Three limits to know:
 - Some paths open their own connection to `host` and read no SSH config, so
   they reach a device behind a bastion only from a machine that can dial its
   address: `transport: telnet`, `transport: ssh2`, a file transfer under
-  `transport: scrapli`, the Cumulus `nw firmware upgrade` session, and a lab
-  reboot, which refuses a device that carries an `ssh_config_host` outright.
+  `transport: scrapli`, the Cumulus ONIE and VX sessions of `nw firmware stage`
+  and `nw firmware apply`, and a lab reboot, which refuses a device that
+  carries an `ssh_config_host` outright.
   Command sessions, file transfers under the default `transport: system`, and
   the Cumulus preload and intent steps all go through the SSH config.
 - A machine whose `~/.ssh/config` does not state the entry dials `host`

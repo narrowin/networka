@@ -248,43 +248,6 @@ class VendorSequencesTableProvider(BaseModel, BaseTableProvider):
             ]
 
 
-class SupportedPlatformsTableProvider(BaseModel, BaseTableProvider):
-    """Provider for supported platforms table."""
-
-    def get_table_definition(self) -> TableDefinition:
-        return TableDefinition(
-            title="Supported Platforms",
-            columns=[
-                TableColumn(header="Platform", style=StyleName.DEVICE),
-                TableColumn(header="Device Type", style=StyleName.SUCCESS),
-                TableColumn(header="Transport", style=StyleName.WARNING),
-                TableColumn(header="Operations", style=StyleName.OUTPUT),
-            ],
-        )
-
-    def get_table_rows(self) -> list[list[str]]:
-        """Get supported platforms data."""
-        device_types = get_supported_device_types()
-        rows = []
-        for device_type in sorted(device_types):
-            rows.append([device_type, "Network", "SSH", "show commands, config"])
-        return rows
-
-    def get_raw_output(self) -> str | None:
-        """Get raw data for JSON/CSV output."""
-        lines = []
-        for row in self.get_table_rows():
-            platform, device_type, transport, _operations = row
-            lines.append(
-                f"platform={platform} device_type={device_type} transport={transport}"
-            )
-        return "\n".join(lines)
-
-    def get_verbose_info(self) -> list[str] | None:
-        """Get additional verbose information."""
-        return ["Platforms supported by the Networka transport layer"]
-
-
 class SequenceInfoTableProvider(BaseModel, BaseTableProvider):
     """Render a resolved sequence and its actual source."""
 

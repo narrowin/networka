@@ -10,8 +10,11 @@ import yaml
 from pydantic import ValidationError
 
 from network_toolkit.common.logging import setup_logging
-from network_toolkit.common.paths import default_modular_config_dir
-from network_toolkit.config import SSH_CONFIG_DEVICES_KEY, GeneralConfig
+from network_toolkit.config import (
+    SSH_CONFIG_DEVICES_KEY,
+    GeneralConfig,
+    resolve_config_dir,
+)
 from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
 from network_toolkit.inventory.ssh_config import (
     DEFAULT_USER_CONFIG,
@@ -147,11 +150,6 @@ def _apply_ssh_fields(
     return changes
 
 
-def _get_default_output_path() -> Path:
-    """Get the default output path for SSH config sync."""
-    return default_modular_config_dir() / DEFAULT_OUTPUT_FILE
-
-
 def _names_openssh_reads() -> set[str]:
     """The entry names a later connection can resolve.
 
@@ -166,19 +164,12 @@ def _names_openssh_reads() -> set[str]:
         return set()
 
 
-def _reads_ssh_config(output: Path) -> bool:
-    """Whether the configuration this file belongs to lets OpenSSH read the SSH config.
+def _reads_ssh_config(config_dir: Path) -> bool:
+    """Whether the configuration in this directory lets OpenSSH read the SSH config.
 
-    A devices file sits in the `devices/` folder of its configuration
-    directory, so `config.yml` stands beside that folder. Without a readable
-    one, the default of the model holds.
+    Without a readable `config.yml`, the default of the model holds.
     """
-    directory = (
-        output.parent.parent
-        if output.parent.name == "devices"
-        else default_modular_config_dir()
-    )
-    path = directory / "config.yml"
+    path = config_dir / "config.yml"
     if not path.is_file():
         return GeneralConfig().ssh_config_file
     try:
@@ -203,8 +194,19 @@ def sync_ssh_config(
         Path | None,
         typer.Option(
             "--output",
-            "-o",
             help="Output YAML inventory file (default: <config>/devices/ssh-hosts.yml)",
+        ),
+    ] = None,
+    config: Annotated[
+        Path | None,
+        typer.Option(
+            "--config",
+            "-c",
+            help=(
+                "Configuration directory whose config.yml applies and whose "
+                "devices/ holds the default output (default: NW_CONFIG_DIR, "
+                "then config/, then the OS default)"
+            ),
         ),
     ] = None,
     default_device_type: Annotated[
@@ -269,7 +271,7 @@ def sync_ssh_config(
 
         nw sync ssh-config --dry-run          # Preview changes
 
-        nw sync ssh-config ~/.ssh/config.d/routers -o routers.yml
+        nw sync ssh-config ~/.ssh/config.d/routers --output routers.yml
     """
     setup_logging("DEBUG" if verbose else "WARNING")
 
@@ -279,7 +281,19 @@ def sync_ssh_config(
         if ssh_config_path
         else DEFAULT_SSH_CONFIG.expanduser()
     )
-    resolved_output = output.expanduser() if output else _get_default_output_path()
+    try:
+        # Without --config, an output file in a devices/ folder belongs to the
+        # configuration directory that holds the folder.
+        if config is None and output is not None and output.parent.name == "devices":
+            config_dir = output.expanduser().parent.parent
+        else:
+            config_dir = resolve_config_dir(config)
+    except NetworkToolkitError as exc:
+        typer.echo(f"Error: {exc.message}", err=True)
+        raise typer.Exit(1) from None
+    resolved_output = (
+        output.expanduser() if output else config_dir / DEFAULT_OUTPUT_FILE
+    )
 
     # Validate SSH config exists
     if not resolved_ssh_config.exists():
@@ -308,7 +322,7 @@ def sync_ssh_config(
 
     # Without the SSH config OpenSSH cannot resolve an entry name, so the
     # devices carry the address alone.
-    writes_ssh_config_host = _reads_ssh_config(resolved_output)
+    writes_ssh_config_host = _reads_ssh_config(config_dir)
     if not writes_ssh_config_host:
         typer.echo(
             "Warning: general.ssh_config_file is false, so OpenSSH ignores the SSH "
@@ -383,4 +397,4 @@ def sync_ssh_config(
 
 # Register function to be called by cli.py
 def register(app: typer.Typer) -> None:
-    app.add_typer(sync_app)
+    app.add_typer(sync_app, rich_help_panel="Info & Configuration")

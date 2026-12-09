@@ -128,4 +128,4 @@ def config_backup(
 
 # Register function to be called by cli.py
 def register(app: typer.Typer) -> None:
-    app.add_typer(backup_app)
+    app.add_typer(backup_app, rich_help_panel="Remote Operations")

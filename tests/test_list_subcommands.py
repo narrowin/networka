@@ -158,23 +158,6 @@ class TestListCommand:
 
         assert result.exit_code == 0
 
-    def test_list_supported_types_basic(self) -> None:
-        """Test config supported-types subcommand."""
-        runner = CliRunner()
-        result = runner.invoke(app, ["config", "supported-types"])
-
-        assert result.exit_code == 0
-        assert "Supported Platforms" in result.output
-        assert "Transport Types" not in result.output
-
-    def test_list_supported_types_verbose(self) -> None:
-        """Test config supported-types with verbose output."""
-        runner = CliRunner()
-        result = runner.invoke(app, ["config", "supported-types", "--verbose"])
-
-        assert result.exit_code == 0
-        assert "Platforms supported by the Networka transport layer" in result.output
-
     def test_list_devices_with_invalid_config(self) -> None:
         """Test list devices with invalid config file."""
         runner = CliRunner()
@@ -277,15 +260,6 @@ class TestListCommandIntegration:
 
         assert result.exit_code == 0
         # Should either show sequences or handle empty sequences gracefully
-
-    def test_list_supported_types_integration(self) -> None:
-        """Test that config supported-types works end-to-end."""
-        runner = CliRunner()
-        result = runner.invoke(app, ["config", "supported-types"])
-
-        assert result.exit_code == 0
-        # Should show device types and transport information
-        assert "transport" in result.output.lower() or "device" in result.output.lower()
 
 
 @pytest.fixture
