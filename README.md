@@ -43,6 +43,25 @@ evidence, without the switches.
 
 <img src="https://narrowin.github.io/networka/assets/gifs/networka-demo.gif" alt="Terminal recording: nw run on a group of two switches, nw intent run with eight passing state checks, and nw intent replay of the saved evidence" width="880"/>
 
+## _The Networka Monologue_
+
+_“People ask the question…_ <br>
+**what’s a Networka?** <br>
+
+And I tell 'em — <br>
+it's **not** about cables, configs, and pings. <br>
+_Oh no._ <br>
+There’s more to it than that, my friend. <br>
+
+We all like a bit of the good life — <br>
+some the uptime, some the security, <br>
+others the automation, the visibility, or the compliance. <br>
+
+But a **Networka**, oh, they're different. <br>
+Why? <br>
+Because a real **Networka** wants the f\*ing lot.”<br><br>
+(inspired by: [RockNRolla](https://www.youtube.com/watch?v=s4YLBqMJYOo))
+
 ## Install
 
 ```bash
