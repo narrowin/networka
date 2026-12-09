@@ -8,6 +8,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Added
+
+- `nw report logs` ranks saved Log Analytics replies against a `--metadata` file of log rules: per rule the matched rows, the outages paired from down and up rows per device and port, and whether a saved reply held fewer rows than the server reported. `--save` writes `report.md` and `result.json`, and `--replay` rebuilds the report from the evidence and compares it with a saved one. It opens no session.
+
 ### Changed
 
 - **Breaking:** A RouterOS plan for `nw firmware stage` must state `"boot_firmware": "upgrade"` or `"keep"`; a plan without it, or with another value, is refused with `Set "boot_firmware" to "upgrade" or "keep".` Before, every plan upgraded RouterBOOT in a second reboot. With `"keep"`, `apply` leaves RouterBOOT and schedules no second reboot; each device's RouterBOOT result passes with status `kept by the plan` and its `current-firmware` and `upgrade-firmware` readings. The upgrade record saves the value as `boot_firmware`, and `apply` treats a record from before this change as `"upgrade"`. Add the key to every plan before you stage. A device with RouterBOARD `auto-upgrade=yes` still changes RouterBOOT at its next reboot.

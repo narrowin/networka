@@ -633,6 +633,7 @@ $ nw report [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `optics`: Rank links by carrier state, counter...
+* `logs`: Rank saved log rows by log rules, measured...
 
 ### `nw report optics`
 
@@ -652,6 +653,28 @@ $ nw report optics [OPTIONS] {evidence}...
 
 * `--metadata <path>`: YAML with peer endpoints, aliases and published part limits.
 * `-s, --save <path>`: Save report.md and result.json to a directory.
+* `-o, --output-mode <default|light|dark|no-color|raw|json>`
+* `--help`: Show this message and exit.
+
+### `nw report logs`
+
+Rank saved log rows by log rules, measured outages and coverage.
+
+**Usage**:
+
+```console
+$ nw report logs [OPTIONS] {evidence}...
+```
+
+**Arguments**:
+
+* `evidence... <list[Path]>`: Saved Log Analytics JSON, JSONL or directories.  [required]
+
+**Options**:
+
+* `--metadata <path>`: YAML with the window, aliases and log rules.  [required]
+* `-s, --save <path>`: Save report.md and result.json to a directory.
+* `--replay <path>`: Compare the rebuilt report with a saved one.
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`
 * `--help`: Show this message and exit.
 

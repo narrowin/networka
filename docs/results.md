@@ -161,6 +161,130 @@ For a verified whole-group example, see the
 [three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).
 It includes the actual colored comparison output and downloadable saved bundles.
 
+## Rank log incidents from saved replies
+
+Use `nw report logs` with saved Log Analytics replies to turn a window of
+switch logs into ranked incidents. The report reads files locally and
+contacts nothing. It accepts a controller log page, an `nwosctl` export
+envelope, a bare list of rows, JSONL with one of those per line, and
+directories of those files. The same row read from two replies is counted
+once.
+
+Collect the rows read-only with `nwosctl`, which takes an absolute window
+and exits 3 when a query returns nothing, so an empty reply cannot be
+mistaken for a quiet window:
+
+```bash
+nwosctl --network 1 logs search "link down" \
+  --start 2026-12-08T19:00:00Z --end 2026-12-09T05:22:00Z \
+  --limit 1000 --fail-empty --json --no-input --out /tmp/evidence/links.json
+```
+
+Then rank the saved replies against a metadata file of log rules:
+
+```bash
+uv run nw report logs ./evidence --metadata ./log-report.yml
+```
+
+```text
+┏━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━┓
+┃ Priority ┃ Rank ┃ Log rule                     ┃ Rows ┃ Outages ┃ Status    ┃
+┡━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━┩
+│ High     │ 1    │ dist-peerlink-flapping       │ 14   │ 7       │ complete  │
+│ High     │ 2    │ host-link-pairs              │ 828  │ 414     │ truncated │
+│ Medium   │ 3    │ access-100g-carrier-drops    │ 12   │ 6       │ complete  │
+│ Medium   │ 3    │ access-copper-drops          │ 56   │ 28      │ complete  │
+│ Medium   │ 4    │ syslog-forwarding-failed     │ 5    │ 0       │ truncated │
+│ Medium   │ 5    │ ntp-drift-write-failed       │ 71   │ 0       │ complete  │
+│ Low      │ 6    │ frr-agentx-reconnected       │ 45   │ 0       │ complete  │
+│ Low      │ 7    │ logrotate-helper-interrupted │ 2    │ 0       │ complete  │
+│ Low      │ 8    │ poe-polls-denied             │ 124  │ 0       │ truncated │
+└──────────┴──────┴──────────────────────────────┴──────┴─────────┴───────────┘
+```
+
+A saved file that holds no log rows is named in a warning after the table.
+Add `--save` to write the full report instead of the table:
+
+```bash
+uv run nw report logs ./evidence --metadata ./log-report.yml --save ./log-review
+```
+
+```text
+Log report: log-review/report.md
+```
+
+The metadata file is required. It declares the window, optional source
+aliases, the sources expected to log, and the log rules.
+
+```yaml
+window:
+  start: 2026-12-08T19:00:00Z
+  end: 2026-12-09T05:22:00Z
+aliases:
+  192.0.2.25: switch-a
+expected_sources: [192.0.2.25, 192.0.2.71]
+log_rules:
+  - name: peerlink-flapping
+    title: Peer-link flapping
+    rank: 1
+    match:
+      ip: [192.0.2.71, 192.0.2.72]
+      app: [sfp-sfpplus24]
+    outages:
+      down:
+        contains_all: ["link down"]
+      up:
+        contains_all: ["link up"]
+      limit_seconds: 1.0
+      limit_reason: The bond has one member with carrier
+      limit_source: ./peer-link-investigation.md
+    cause: The optical path is impaired.
+    next_step: Verify the other member can carry traffic alone.
+```
+
+A `match` selects rows by exact `ip`, `host`, `app` or `severity` value, by
+`max_severity_code`, and by the literal text in `contains_all`,
+`contains_any` and `not_contains`, with optional `ignore_case`. There are no
+regular expressions. Add `match_any` with a list of alternative matches to
+pin each port to its own device. Text is matched against the message with
+the syslog header removed.
+
+Declare `outages` to pair down and up rows per device and port. Each outage
+carries a lower and an upper bound and the evidence reference of both rows.
+Match one message family only: where a device logs the same transition
+twice, matching both counts one event as two. Where the port is inside the
+message rather than in the application name, read it with literal brackets:
+
+```yaml
+      port_between:
+        after: "port: "
+        before: ":"
+```
+
+Rank is declared per rule, 1 to 9, and lower is worse. Ranks 1 and 2 render
+as High, 3 to 5 as Medium, 6 to 8 as Low. Declare it from impact, not from
+the syslog severity, which inverts: a link drop logs at info and a denied
+helper call logs at alert. The report then applies the rules it can
+compute itself. An outage longer than `limit_seconds` and an outage with no
+recorded recovery both force rank 1, and `limit_seconds` requires its reason
+and source. A rule that matched nothing is reported at rank 9 as a wording
+fault, never as a clean result. A rule whose rows come from a reply holding
+fewer rows than the server reported is marked `truncated`, and its counts
+are reported as a lower bound. `cause` and `next_step` are copied verbatim;
+the report writes no cause of its own.
+
+Open `log-review/report.md` for the priority overview, the per-incident port
+and message tables and the coverage section. The companion `result.json`
+holds every row count, outage interval, signature and source reference. Use
+a new or empty directory with `--save`. Use `--output-mode json` to also
+emit the structured results on stdout. Run the same command
+with `--replay ./log-review` in place of `--save` to rebuild the report from
+the evidence and compare it byte for byte with the saved one.
+
+Exit 0 means the report was generated, including when it contains ranked
+incidents. Bad inputs, no rows inside the window, and a replay mismatch
+produce exit 2.
+
 ## Compare with saved output
 
 Before the change, save the device's command output in a text file. If
