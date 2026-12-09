@@ -9,70 +9,35 @@ part 3.
 
 ## 1. Before the first post
 
-| # | Step | Why | How |
-|---|---|---|---|
-| 1 | Release the unreleased work | The README and the docs describe `main`. On 0.7.0 `nw info system_info --platform mikrotik_routeros` fails, because 0.7.0 still takes `--vendor`. | Ask for a release; the `networka-release` skill does it. |
-| 2 | Push the new README and docs pages | The old README had no install line for the release, and its first command sat at line 115. | Commit `README.md`, `docs/index.md`, `docs/getting-started.md`, `docs/running-commands.md`, `docs/overrides/home.html`. |
-| 3 | Record a new demo GIF | The old one shows `networka==0.1.10` with Textual, runs 67 seconds and weighs 5 MB. The README and the docs no longer show it. | See 1.1. |
-| 4 | Set the GitHub topics and description | Topics are how the repository shows up in GitHub topic pages and search. | See 1.2. |
-| 5 | Upload a social preview image | Every link posted to Slack, LinkedIn, Reddit or Hacker News shows this image. Without it GitHub shows a generic card. | Repository Settings → General → Social preview. 1280×640 px, under 1 MB: the pig logo, "networka" and "Run commands, check device state and upgrade network devices". |
-| 6 | Open four or five issues labelled `good first issue` | The repository has none. A contributor who follows a post finds nothing to pick up. | See 1.3. |
-| 7 | Decide on the "Production ready" card of the docs home | The card says "battle-tested in real network environments", while the package classifier says Beta. | Either name the evidence on the card or reword it in `docs/overrides/home.html`. |
+State on 2026-12-09, evening:
 
-### 1.1 Demo GIF
+| # | Step | State |
+|---|---|---|
+| 1 | Release the unreleased work as 0.8.0 | Open. The README and the docs describe `main`; on 0.7.0 `nw info system_info --platform mikrotik_routeros` fails, because 0.7.0 still takes `--vendor`. The unreleased changelog has Breaking and Removed entries, so ADR 0030 makes it 0.8.0. |
+| 2 | Push the new README and docs pages | Done. |
+| 3 | Record a new demo GIF | Done: `docs/assets/gifs/networka-demo.gif`, from the tape beside it, on the lab's MLAG pair. |
+| 4 | Set the GitHub topics and description | Done. |
+| 5 | Upload a social preview image | Yours: upload `docs/assets/images/social-preview.png` under Repository Settings → General → Social preview. GitHub offers no command for it. |
+| 6 | Open issues labelled `good first issue` | Done: narrowin/networka#59 to #63. |
+| 7 | The "Production ready" card of the docs home | Done: it now says what is checked. |
 
-Record 15 to 20 seconds against a lab device: inspect a sequence, run it,
-compare with saved output. Keep the tape file in the repository, so the GIF
-can be rendered again after a release changes the output.
-[VHS](https://github.com/charmbracelet/vhs) renders a GIF from a tape file;
-install it with `brew install vhs`. This tape is a starting point and has not
-been run:
+### 1.1 What the done steps left behind
 
-```text
-Output docs/assets/gifs/networka-demo.gif
-Set FontSize 18
-Set Width 1200
-Set Height 640
-Set TypingSpeed 40ms
-
-Type "nw info system_info --platform mikrotik_routeros" Enter
-Sleep 3s
-Type "nw run router1 system_info" Enter
-Sleep 5s
-Type "nw diff router1 '/system/identity/print' --saved-output ./saved/router1-identity.txt" Enter
-Sleep 4s
-```
-
-Run it from a directory whose inventory has `router1` and whose environment
-holds the credentials, so no prompt and no password appears in the recording.
-Then put the GIF back under the introduction of the README.
-
-### 1.2 GitHub topics and description
-
-```bash
-gh repo edit narrowin/networka --description "Run commands, check device state and upgrade network devices from one CLI. Python, multi-vendor, with saved evidence."
-```
-
-```bash
-gh repo edit narrowin/networka --add-topic network-automation --add-topic networking --add-topic network-engineering --add-topic mikrotik --add-topic routeros --add-topic cisco --add-topic ssh --add-topic cli --add-topic python --add-topic containerlab
-```
-
-### 1.3 Issues to open as `good first issue`
-
-Each of these is real today:
-
-1. `nw run <address> <command> --platform <platform>` with `NW_USER_DEFAULT`
-   and `NW_PASSWORD_DEFAULT` set and no configuration directory stops with
-   `Configuration directory not found`. It works only with
-   `--interactive-auth`. Found on 2026-12-09 on `main`.
-2. Config backup for `arista_eos`, which has the status Sequences only.
-3. Config backup for `juniper_junos`, which has the status Sequences only.
-4. `nw diff TARGET config` for `cisco_iosxe`; today it is refused for every
-   platform other than `mikrotik_routeros`.
-5. A demo tape file and GIF as in 1.1.
-6. Readers and normalizers for one more platform, such as `arista_eos`, so
-   that the neutral checks (`mlag`, `lacp_member`, `interface_up`) run on
-   it. `platforms/linux/intent.py` is the smallest complete example.
+- **Demo.** `PATH="$PWD/.venv/bin:$PATH" vhs docs/assets/gifs/networka-demo.tape`
+  records it again; `.scratch/demo-recording/README.md` says what it needs.
+- **GitHub.** The description is "Run commands, check device state and
+  upgrade network devices from one CLI. Python, multi-vendor, with saved
+  evidence." The topics are network-automation, networking,
+  network-engineering, mikrotik, routeros, cisco, ssh, cli, python,
+  containerlab and hacktoberfest.
+- **Issues.**
+  - narrowin/networka#59: `nw run` on an address needs `--interactive-auth`
+    when no configuration directory exists (bug).
+  - narrowin/networka#60: config backup for Arista EOS.
+  - narrowin/networka#61: config backup for Juniper Junos.
+  - narrowin/networka#62: `nw diff TARGET config` for Cisco IOS-XE.
+  - narrowin/networka#63: state checks for one more platform, readers and
+    normalizers for Arista EOS.
 
 ## 2. The reply in the Slack thread
 
@@ -166,87 +131,108 @@ Pull request title: `Add Networka to Tools`.
 
 ### 3.4 MikroTik forum and r/mikrotik
 
-Title: `Networka: open-source CLI to run commands, back up and upgrade a group of RouterOS devices`
+Title: `Networka: open-source CLI to upgrade a group of RouterOS devices and check every port afterwards`
 
-> We work on RouterOS networks and wrote a CLI for the daily work on them.
-> It is open source (Apache 2.0) and free.
+> We work on RouterOS networks and wrote a CLI for the part of a change
+> that worries us most: did everything come back? It is open source
+> (Apache 2.0) and free.
 >
-> - `nw run office_switches "/system/resource/print"` runs a command on every
->   device of a group over SSH.
-> - `nw backup config office_switches` backs up the group.
-> - `nw diff` compares a device with its saved output or with another device.
-> - `nw firmware stage` uploads and verifies the RouterOS packages for a
->   group, and `nw firmware apply` reboots the group at the same instant and
->   checks that every device came back with the planned release and the same
->   port state. The plan states whether RouterBOOT is upgraded or kept.
+> - `nw firmware stage` uploads the packages for a whole group and verifies
+>   each file against its SHA-256. `nw firmware apply` reboots the group at
+>   the same instant, then checks that every device runs the planned release
+>   and that every Ethernet port is as it was before: status, rate, duplex,
+>   SFP module. A difference fails the upgrade and names the port. The plan
+>   states whether RouterBOOT is upgraded or kept.
+> - `nw intent run` checks device state against a YAML file of exact values:
+>   MLAG peer, LACP members, bridge ports, VLANs, spanning tree. It reads
+>   RouterOS's own JSON (`:serialize to=json`), not screen output, and saves
+>   every reply, so a result can be judged again later.
+> - We use it with containerlab and the CHR image to test MLAG
+>   automatically: cables down, switch reboots, and the outage measured with
+>   pings every 100 ms. The results per RouterOS release are here:
+>   https://github.com/narrowin/mikrotik-mlag-testsuite
+> - And the everyday part: `nw run office_switches "/system/resource/print"`,
+>   `nw backup config office_switches`, `nw diff`.
 >
 > Install: `uv tool install --python 3.15 networka`
 > Docs: https://narrowin.github.io/networka/
 > Code: https://github.com/narrowin/networka
 >
-> It needs RouterOS 7 for the staged upgrade. Tell me what is missing for
-> your network.
+> The staged upgrade needs RouterOS 7. Tell me what is missing for your
+> network.
 
 ### 3.5 r/networkautomation
 
-Title: `Networka: a CLI for ad-hoc commands across devices, between "SSH loop in bash" and Ansible/Nornir`
+Title: `Networka: state checks with saved evidence, and upgrades checked before and after the reboot (Python CLI)`
 
-> I kept needing one command on thirty devices right now, without writing a
-> playbook or a Python file. Networka is the tool we built for that and have
-> now open-sourced.
+> We've open-sourced the CLI we built for the work around a change.
 >
-> `nw run access_switches "show version"` runs on a group, `--store-results`
-> saves the output, `nw diff` compares a device with the saved output later.
-> Named sequences are chosen by the device's platform, so `system_info` runs
-> the right commands on RouterOS and on IOS-XE. The inventory can come from a
-> Nornir SimpleInventory or from your SSH config.
+> `nw intent run intent.yaml --save saved` compares device state with a YAML
+> file of exact values: MLAG, LACP, bonds, bridge ports, VLANs, spanning
+> tree, ping. Each item is pass, fail or error, and "could not read it" is an
+> error, never a pass. It reads the device's own JSON, not CLI text, and
+> saves every reply, so `nw intent replay saved` gives the verdict again
+> without the devices. If you know ANTA or JSNAPy: the same idea, with checks
+> that are not tied to one platform.
 >
-> What it is not: no configuration management and no templating. Ansible and
-> Nornir do that better.
+> `nw firmware apply` reboots a group at one instant and fails the upgrade if
+> a port, or one of your own checks, is not as it was before the reboot.
 >
-> State: beta. RouterOS and Cisco IOS/IOS-XE are implemented; Arista EOS,
-> NX-OS and Junos run command sequences only. Python 3.15, Scrapli 2.
+> `nw test` drives a containerlab lab: cables down, reboots, and the outage
+> measured with pings every 100 ms. We test MikroTik MLAG with it:
+> https://github.com/narrowin/mikrotik-mlag-testsuite
+>
+> State: beta. The checks exist for RouterOS and Linux/Cumulus; Cisco
+> IOS/IOS-XE, Arista EOS, NX-OS and Junos run commands and sequences. Python
+> 3.15, Scrapli 2, Apache 2.0.
 > https://github.com/narrowin/networka
 >
-> I'm interested in what you'd need before you'd try it on your network.
+> Which checks would you need first on your platform?
 
 ### 3.6 Hacker News
 
-Title: `Show HN: Networka – a CLI to run commands across network devices over SSH`
+Title: `Show HN: Networka – check that your network came back after a change`
 
 URL: `https://github.com/narrowin/networka`
 
 First comment, posted by you right after submitting:
 
-> I'm a network engineer at narrowin. Most automation tools ask you to write
-> something first: a playbook, a Python file, an inventory in their format.
-> Much of the daily work is smaller than that: run one command on thirty
-> switches, keep the output, look at what changed after the maintenance
-> window.
+> I'm a network engineer at narrowin. After an upgrade or a change the
+> question is always the same: is everything as it was? Usually that is
+> answered by looking at a few commands and hoping.
 >
-> Networka does that from the shell. `nw run <group> "<command>"` runs over
-> SSH, `--store-results` saves the output, `nw diff` compares a device with
-> it later. It reads your SSH config or a Nornir SimpleInventory. On RouterOS
-> it also stages firmware for a group and reboots the group at one instant,
-> then checks each device.
+> Networka makes it a check. You write the state you expect as exact values
+> in YAML (MLAG peer connected, this LACP member in use, this port
+> forwarding). It reads the device's own JSON, gives pass, fail or error per
+> item, and saves what every device returned, so the verdict can be replayed
+> later without the devices. A check that could not read the state is an
+> error, never a pass.
 >
-> It is beta, Apache 2.0, Python on Scrapli 2. RouterOS and Cisco IOS/IOS-XE
-> are implemented, other platforms run command sequences only. I'd like to
-> know where it falls short for your network.
+> For RouterOS it also does the upgrade itself: it reboots a whole group at
+> one instant and fails the upgrade if any port differs from before, by
+> name. And against containerlab it runs fault tests, cables down and
+> reboots, and measures the outage with pings every 100 ms; we test MikroTik
+> MLAG that way.
+>
+> It is beta, Apache 2.0, Python on Scrapli 2. The checks exist for RouterOS
+> and Linux so far. I'd like to know which checks you would need first.
 
 ### 3.7 LinkedIn
 
-> We've open-sourced Networka, the CLI we built for daily work on networks.
+> We've open-sourced Networka, the CLI we built for the question after
+> every change: did the network come back the way it was?
 >
-> One command on a whole group of devices, the output saved, and a diff after
-> the maintenance window, without writing a playbook first. On MikroTik
-> RouterOS it also stages firmware for a group and checks every device after
-> the reboot.
+> It checks device state against the values you planned and keeps what every
+> device returned as evidence. On MikroTik RouterOS it upgrades a whole group
+> and fails the upgrade if a single port differs after the reboot. With
+> containerlab it runs fully automated fault tests; our MikroTik MLAG test
+> suite is built on it.
 >
 > Apache 2.0, free, no paid tier.
 > https://github.com/narrowin/networka
 >
-> If you run MikroTik or Cisco IOS-XE, try it and tell us what is missing.
+> If you run MikroTik, Cumulus or Linux switches, try it and tell us which
+> checks are missing.
 
 ## 4. What the research says about stars
 
