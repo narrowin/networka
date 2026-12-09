@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-09
+
 ### Changed
 
 - The README, which PyPI shows as the project page, opens with "Network automation CLI" and the line "The `Eierlegende Wollmilchsau` of network operations", and its first sentence names commands, checks of the intended state, a change tried in a lab, and checked upgrades. In 0.8.0 it opened with a slogan. The commands are the same as in 0.8.0.
