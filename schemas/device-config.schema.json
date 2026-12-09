@@ -57,6 +57,7 @@
             }
           ],
           "default": null,
+          "description": "Entry name in ~/.ssh/config. OpenSSH resolves the device's address, key and route, a jump host included, from that entry. Used where the user's SSH config states the name; the host address is dialled everywhere else.",
           "title": "Ssh Config Host"
         },
         "description": {

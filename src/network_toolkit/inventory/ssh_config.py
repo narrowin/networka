@@ -7,6 +7,7 @@ OpenSSH client, so `Include`, `Match` and every other directive hold.
 from __future__ import annotations
 
 import fnmatch
+import functools
 import glob
 import os
 import re
@@ -34,9 +35,20 @@ MAX_INCLUDE_DEPTH = 16
 RESOLVE_TIMEOUT_S = 10.0
 
 # Resolved without any configuration file, this name gives OpenSSH's own
-# defaults. A user equal to that default is the local account, which no SSH
-# config stated.
-BASELINE_HOST = "nw-ssh-config-baseline"
+# defaults, which no configuration stated.
+DEFAULTS_HOST = "nw-ssh-config-defaults"
+
+# The configuration file the OpenSSH client reads without being told to.
+DEFAULT_USER_CONFIG = Path("~/.ssh/config")
+
+# Stands in for the place an included file returns to: OpenSSH reads the lines
+# after an Include under the including file's own block, which is the file's
+# global part, since only an Include before the first block is followed.
+AFTER_INCLUDE = "Match all"
+
+# The directives the inventory records for a device, and so has to tell apart
+# from a value OpenSSH resolved out of its own defaults.
+RECORDED_KEYWORDS = ("user", "port")
 
 # Valid hostname pattern (letters, numbers, dots, hyphens, underscores)
 VALID_HOSTNAME_PATTERN = re.compile(r"^[a-zA-Z0-9._-]+$")
@@ -57,15 +69,23 @@ class SSHHost:
     """One host of the SSH config, with the values OpenSSH resolves for it.
 
     `name` is the name the SSH config states and the name to hand to `ssh`.
-    `hostname` and `port` are what OpenSSH resolves for that name. `user` is
-    None when no SSH config stated one, so that the local account of the
-    machine that ran the sync stays out of the inventory.
+    `hostname` is what OpenSSH resolves for that name. `user` and `port` are
+    None unless the configuration states them, so that the local account of the
+    machine that ran the sync, and OpenSSH's own port, stay out of the
+    inventory instead of overriding what `nw` is configured with.
     """
 
     name: str
     hostname: str
     user: str | None
     port: int | None
+
+
+def _matches(name: str, patterns: Sequence[str]) -> bool:
+    """Whether OpenSSH applies a block with these patterns to this name."""
+    if any(fnmatch.fnmatchcase(name, p[1:]) for p in patterns if p.startswith("!")):
+        return False
+    return any(fnmatch.fnmatchcase(name, p) for p in patterns if not p.startswith("!"))
 
 
 def _read_lines(path: Path) -> list[str]:
@@ -94,16 +114,27 @@ def _read_lines(path: Path) -> list[str]:
         ) from e
 
 
-def _include_paths(spec: str) -> list[Path]:
+def _include_paths(spec: str, where: Path) -> list[Path]:
     """Expand one Include specification into the files it names.
 
     OpenSSH reads a path without a leading slash from `~/.ssh` for a user
-    configuration, whatever directory the including file sits in, and skips a
-    pattern that matches no file. This follows both.
+    configuration, whatever directory the including file sits in, expands
+    environment variables and `~`, and skips a pattern that matches no file.
+    This follows all of it.
+
+    Raises:
+        ConfigurationError: If the specification cannot be split into paths.
     """
+    try:
+        raw_paths = shlex.split(_without_comment(spec))
+    except ValueError as e:
+        msg = f"Could not read the Include paths of {where}: {spec.strip()}"
+        raise ConfigurationError(
+            msg, details={"path": str(where), "include": spec.strip()}
+        ) from e
     paths: list[Path] = []
-    for raw in shlex.split(spec):
-        pattern = Path(raw).expanduser()
+    for raw in raw_paths:
+        pattern = Path(os.path.expandvars(raw)).expanduser()
         search = (
             str(pattern)
             if pattern.is_absolute()
@@ -113,42 +144,46 @@ def _include_paths(spec: str) -> list[Path]:
     return [path for path in paths if path.is_file()]
 
 
-@dataclass
-class _Parse:
-    """How far one read of a configuration and its includes has come."""
-
-    # Files already read, so a circular include ends.
-    seen: set[Path] = field(default_factory=set)
-    # Still before the first Host or Match block of the whole read.
-    outside_blocks: bool = True
+def _without_comment(text: str) -> str:
+    """Drop a trailing comment, which OpenSSH ignores."""
+    return text.split("#", 1)[0]
 
 
-def _config_lines(path: Path, depth: int, parse: _Parse) -> Iterator[str]:
+def _directive(line: str, keyword: str) -> str | None:
+    """Return the argument of one directive, which OpenSSH also writes with `=`."""
+    match = re.match(rf"^\s*{keyword}(?:\s+|\s*=\s*)(.+)", line, re.IGNORECASE)
+    return match.group(1).strip() if match else None
+
+
+def _config_lines(path: Path, depth: int, seen: set[Path]) -> Iterator[str]:
     """Yield the lines of a configuration file with its includes in place.
 
-    Only an include that stands before the first Host or Match block is
-    followed. OpenSSH reads one inside a block for that condition alone, so
-    its hosts are no hosts of their own.
+    Only an include that stands before the first Host or Match block of its own
+    file is followed. OpenSSH reads one inside a block for that condition
+    alone, so its hosts are no hosts of their own, and it restores the
+    including file's own place when an included file ends.
 
     Raises:
-        ConfigurationError: If a file cannot be read or the includes nest
-            deeper than OpenSSH allows.
+        ConfigurationError: If a file cannot be read, an Include cannot be
+            split into paths, or the includes nest deeper than OpenSSH allows.
     """
     resolved = path.resolve() if path.exists() else path
-    if resolved in parse.seen:
+    if resolved in seen:
         return
-    parse.seen.add(resolved)
+    seen.add(resolved)
     if depth > MAX_INCLUDE_DEPTH:
         msg = f"SSH config includes nest deeper than {MAX_INCLUDE_DEPTH} files: {path}"
         raise ConfigurationError(msg, details={"path": str(path), "depth": depth})
 
+    before_first_block = True
     for line in _read_lines(path):
-        if re.match(r"^\s*(Host|Match)\s", line, re.IGNORECASE):
-            parse.outside_blocks = False
-        if match := re.match(r"^\s*Include\s+(.+)", line, re.IGNORECASE):
-            if parse.outside_blocks:
-                for included in _include_paths(match.group(1).strip()):
-                    yield from _config_lines(included, depth + 1, parse)
+        if re.match(r"^\s*(Host|Match)(\s|=)", line, re.IGNORECASE):
+            before_first_block = False
+        if (spec := _directive(line, "Include")) is not None:
+            if before_first_block:
+                for included in _include_paths(spec, path):
+                    yield from _config_lines(included, depth + 1, seen)
+                yield AFTER_INCLUDE
             continue
         yield line
 
@@ -166,15 +201,108 @@ def enumerate_ssh_hosts(config_path: Path) -> list[str]:
         ConfigurationError: If a file cannot be read.
     """
     hosts: list[str] = []
-    for line in _config_lines(config_path.expanduser(), 0, _Parse()):
-        if match := re.match(r"^\s*Host\s+(.+)", line, re.IGNORECASE):
-            for pattern in match.group(1).split():
+    for line in _config_lines(config_path.expanduser(), 0, set()):
+        if (patterns := _directive(line, "Host")) is not None:
+            for pattern in _without_comment(patterns).split():
                 # Skip wildcard and negated patterns: they name no single host.
                 if any(char in pattern for char in "*?!"):
                     continue
                 if VALID_HOSTNAME_PATTERN.match(pattern) and pattern not in hosts:
                     hosts.append(pattern)
     return hosts
+
+
+def _stated_keywords(
+    config_path: Path, names: Sequence[str], keywords: Sequence[str]
+) -> dict[str, set[str]]:
+    """Which of these keywords a Host block of the configuration states.
+
+    This answers the one question `ssh -G` cannot: whether a value it resolved
+    is a value a file states, or the client's own default. A `Match` block is
+    left out, since what it matches is known at connect time only; a value such
+    a block sets differs from the default and is kept for that reason instead.
+
+    Raises:
+        ConfigurationError: If a file cannot be read or an Include cannot be
+            split into paths.
+    """
+    stated: dict[str, set[str]] = {name: set() for name in names}
+    # A file's lines before its first block hold for every name.
+    block = list(names)
+    for line in _config_lines(config_path, 0, set()):
+        if line == AFTER_INCLUDE:
+            block = list(names)
+            continue
+        if (patterns := _directive(line, "Host")) is not None:
+            block = [
+                name
+                for name in names
+                if _matches(name, _without_comment(patterns).split())
+            ]
+            continue
+        if _directive(line, "Match") is not None:
+            block = []
+            continue
+        for keyword in keywords:
+            if _directive(line, keyword) is not None:
+                for name in block:
+                    stated[name].add(keyword)
+    return stated
+
+
+def _stated_value(
+    keyword: str, value: str | None, default: str | None, stated: set[str]
+) -> str | None:
+    """The value to record for one directive, None for OpenSSH's own default.
+
+    OpenSSH resolves a value whether a file states one or not, so a resolved
+    value equal to the client's default - the local account, port 22 - is worth
+    recording only where a block states it. Recording the default otherwise
+    would pin a device to the account of the machine that ran the sync and
+    override the port `nw` is configured with.
+    """
+    if value is None:
+        return None
+    return value if value != default or keyword in stated else None
+
+
+@functools.cache
+def _host_patterns(config: str, stamp: int) -> tuple[tuple[str, ...], ...]:
+    """The Host patterns of one configuration, its includes followed.
+
+    Every connection asks about its own device, so this is read once for a run
+    of `nw` and again when the file itself changes. An included file edited
+    without it counts from the next run.
+    """
+    try:
+        return tuple(
+            tuple(_without_comment(patterns).split())
+            for line in _config_lines(Path(config), 0, set())
+            if (patterns := _directive(line, "Host")) is not None
+        )
+    except ConfigurationError:
+        return ()
+
+
+def ssh_config_states(name: str) -> bool:
+    """Whether the user's SSH config on this machine states this host.
+
+    A machine without that file, a container or another operator's checkout,
+    has nothing to resolve the name with, and a file stating no such host would
+    send the name to DNS; the caller keeps the inventory address in both cases.
+    Included files count, since `nw sync ssh-config` reads those too. The
+    system file does not, as a shared inventory cannot rely on one machine's.
+    """
+    path = DEFAULT_USER_CONFIG.expanduser()
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return False
+    # `Host *` holds defaults for every name and states no host itself.
+    return any(
+        _matches(name, [p for p in patterns if p != "*"])
+        for patterns in _host_patterns(str(path), stamp)
+    )
 
 
 def _validate_pattern(pattern: str) -> None:
@@ -237,15 +365,20 @@ def _safe_port(port_value: Any, host_name: str) -> int | None:
         ) from e
 
 
-def _resolve(path: Path, name: str) -> dict[str, str]:
+def _resolve(path: Path | None, name: str) -> dict[str, str]:
     """Ask the OpenSSH client what it resolves for one name.
+
+    Without a path the client reads its own configuration, user file and
+    system file both, which is what every `nw` command then follows. With one,
+    only that file counts, as `-F` makes OpenSSH ignore the system file.
 
     Raises:
         ConfigurationError: If OpenSSH cannot resolve the name.
     """
     try:
         return effective_ssh_config(
-            ["ssh", "-F", str(path), "--", name], RESOLVE_TIMEOUT_S
+            ["ssh", *(["-F", str(path)] if path is not None else []), "--", name],
+            RESOLVE_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired as e:
         msg = f"OpenSSH did not resolve host '{name}' within {RESOLVE_TIMEOUT_S}s"
@@ -280,33 +413,40 @@ def parse_ssh_config(options: SSHConfigOptions) -> dict[str, SSHHost]:
             _validate_pattern(pattern)
 
     path = options.path.expanduser()
-    names = [
-        name
-        for name in enumerate_ssh_hosts(path)
-        if not (
-            options.include_patterns
-            and not any(fnmatch.fnmatch(name, p) for p in options.include_patterns)
-        )
-        and not (
-            options.exclude_patterns
-            and any(fnmatch.fnmatch(name, p) for p in options.exclude_patterns)
-        )
-    ]
+    names: list[str] = []
+    for name in enumerate_ssh_hosts(path):
+        # Include is applied first, then exclude filters the result.
+        if options.include_patterns and not any(
+            fnmatch.fnmatch(name, p) for p in options.include_patterns
+        ):
+            continue
+        if options.exclude_patterns and any(
+            fnmatch.fnmatch(name, p) for p in options.exclude_patterns
+        ):
+            continue
+        names.append(name)
     if not names:
         return {}
 
-    # OpenSSH's own defaults, so a resolved user equal to this one is the local
-    # account that no SSH config stated.
-    default_user = _resolve(Path(os.devnull), BASELINE_HOST).get("user")
+    # OpenSSH's own defaults, resolved without any configuration file.
+    defaults = _resolve(Path(os.devnull), DEFAULTS_HOST)
+    stated = _stated_keywords(path, names, RECORDED_KEYWORDS)
+    # The client reads its own files for the file it keeps itself, so a value
+    # of the system configuration counts for the hosts of the user's own file.
+    source = None if path == DEFAULT_USER_CONFIG.expanduser() else path
     hosts: dict[str, SSHHost] = {}
     for name in names:
-        resolved = _resolve(path, name)
-        user = resolved.get("user")
+        resolved = _resolve(source, name)
+        port = _stated_value(
+            "port", resolved.get("port"), defaults.get("port"), stated[name]
+        )
         hosts[name] = SSHHost(
             name=name,
             hostname=resolved.get("hostname", name),
-            user=user if user != default_user else None,
-            port=_safe_port(resolved.get("port"), name),
+            user=_stated_value(
+                "user", resolved.get("user"), defaults.get("user"), stated[name]
+            ),
+            port=_safe_port(port, name),
         )
 
     return hosts

@@ -24,13 +24,6 @@ class AuthMode(str, Enum):
     INTERACTIVE = "interactive"
 
 
-def ssh_config_available() -> bool:
-    """Whether OpenSSH has a configuration to read on this machine."""
-    return (Path.home() / ".ssh" / "config").is_file() or Path(
-        "/etc/ssh/ssh_config"
-    ).is_file()
-
-
 def ssh_command(
     params: dict[str, Any],
     *,

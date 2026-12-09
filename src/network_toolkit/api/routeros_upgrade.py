@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
     from network_toolkit.client import NetworkaClient
+    from network_toolkit.config import DeviceConfig
     from network_toolkit.intent import IntentItem
 
 VERSION = re.compile(r"7\.\d+(?:\.\d+)?")
@@ -121,6 +122,19 @@ def replace(
     container[key] = value
 
 
+def _endpoint(device: DeviceConfig, default_port: int) -> list[Any]:
+    """What identifies where a command to this device goes.
+
+    The SSH config host joins the address and port when the device has one,
+    since OpenSSH resolves the route from that name. A device without one
+    pins as it did before this field existed.
+    """
+    pin: list[Any] = [device.host, device.port or default_port]
+    if device.ssh_config_host:
+        pin.append(device.ssh_config_host)
+    return pin
+
+
 def group_members(client: NetworkaClient, group: str) -> list[str]:
     require(
         select_named_target(client.config, group) == "group", "Select a named group."
@@ -133,10 +147,7 @@ def group_members(client: NetworkaClient, group: str) -> list[str]:
         "Every group member must run RouterOS.",
     )
     addresses = [
-        (
-            client.devices[name].host,
-            client.devices[name].port or client.config.general.port,
-        )
+        tuple(_endpoint(client.devices[name], client.config.general.port))
         for name in names
     ]
     require(
@@ -470,10 +481,7 @@ def stage(
         "packages": plan["devices"],
         "id": uuid4().hex[:16],
         "inventory": {
-            name: [
-                client.devices[name].host,
-                client.devices[name].port or client.config.general.port,
-            ]
+            name: _endpoint(client.devices[name], client.config.general.port)
             for name in names
         },
         "verdict": "error",
@@ -1145,10 +1153,7 @@ def apply(
     require(
         record["inventory"]
         == {
-            name: [
-                client.devices[name].host,
-                client.devices[name].port or client.config.general.port,
-            ]
+            name: _endpoint(client.devices[name], client.config.general.port)
             for name in names
         },
         "A device address changed after staging.",

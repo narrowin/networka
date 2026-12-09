@@ -168,11 +168,11 @@ class TestScrapliSyncTransport:
     @patch.dict(
         os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
     )
-    @patch("network_toolkit.transport.openssh.ssh_config_available")
+    @patch("network_toolkit.inventory.ssh_config.ssh_config_states")
     def test_connection_params_carry_the_ssh_config_host(
-        self, available: MagicMock
+        self, states: MagicMock
     ) -> None:
-        available.return_value = True
+        states.return_value = True
         config = NetworkConfig(
             general=GeneralConfig(),
             devices={
@@ -188,11 +188,11 @@ class TestScrapliSyncTransport:
     @patch.dict(
         os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
     )
-    @patch("network_toolkit.transport.openssh.ssh_config_available")
-    def test_params_keep_the_address_without_an_ssh_config(
-        self, available: MagicMock
+    @patch("network_toolkit.inventory.ssh_config.ssh_config_states")
+    def test_params_keep_the_address_when_the_config_omits_the_host(
+        self, states: MagicMock
     ) -> None:
-        available.return_value = False
+        states.return_value = False
         config = NetworkConfig(
             general=GeneralConfig(),
             devices={
@@ -208,11 +208,11 @@ class TestScrapliSyncTransport:
     @patch.dict(
         os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
     )
-    @patch("network_toolkit.transport.openssh.ssh_config_available")
+    @patch("network_toolkit.inventory.ssh_config.ssh_config_states")
     def test_params_keep_the_address_when_openssh_reads_no_config(
-        self, available: MagicMock
+        self, states: MagicMock
     ) -> None:
-        available.return_value = True
+        states.return_value = True
         config = NetworkConfig(
             general=GeneralConfig(ssh_config_file=False),
             devices={

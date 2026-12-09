@@ -51,6 +51,14 @@ def validate_target(
         if power
         else ("mikrotik_routeros" if node.kind == "mikrotik_chr" else None)
     )
+    if device.ssh_config_host:
+        # The checks below prove the target by its topology address, which an
+        # SSH config entry could route away from.
+        msg = (
+            f"{operation} target {switch!r} must carry no ssh_config_host: a lab "
+            "switch is reached at its topology management address."
+        )
+        raise lab.LabError(msg)
     if (
         platform is None
         or device.device_type != platform

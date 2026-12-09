@@ -207,13 +207,31 @@ Host switch-01
         assert data["devices"]["router-01"]["device_type"] == "generic"
         assert data["ssh_config_devices"] == ["router-01", "switch-01"]
 
+        # The written file loads as a devices file of a config directory.
+        (output_file.parent.parent / "config.yml").write_text("general: {}\n")
+        config = load_config(output_file.parent.parent, discover_default=False)
+        assert config.devices is not None
+        assert config.devices["router-01"].host == "10.1.0.1"
+        assert config.devices["switch-01"].user == "netadmin"
+
     def test_sync_records_the_ssh_config_host(
-        self, ssh_config_file: Path, output_file: Path
+        self,
+        ssh_config_file: Path,
+        output_file: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Each synced device keeps the name OpenSSH resolves it by."""
         from typer.testing import CliRunner
 
         from network_toolkit.cli import app
+
+        # A connection resolves the name through the user's own SSH config, so
+        # the name is written only where that config reads the synced file.
+        monkeypatch.setenv("HOME", str(tmp_path))
+        user_config = tmp_path / ".ssh" / "config"
+        user_config.parent.mkdir(parents=True, exist_ok=True)
+        user_config.write_text(f"Include {ssh_config_file}\n", encoding="utf-8")
 
         result = CliRunner().invoke(
             app,
@@ -232,12 +250,11 @@ Host switch-01
         assert data["devices"]["router-01"]["host"] == "10.1.0.1"
         assert data["devices"]["switch-01"]["ssh_config_host"] == "switch-01"
 
-        # The written file loads as a devices file of a config directory.
+        # The device model takes the field, so OpenSSH gets the name.
         (output_file.parent.parent / "config.yml").write_text("general: {}\n")
         config = load_config(output_file.parent.parent, discover_default=False)
         assert config.devices is not None
-        assert config.devices["router-01"].host == "10.1.0.1"
-        assert config.devices["switch-01"].user == "netadmin"
+        assert config.devices["router-01"].ssh_config_host == "router-01"
 
     def test_sync_preserves_manual_edits(
         self, ssh_config_file: Path, output_file: Path
@@ -633,10 +650,10 @@ Host router-01
         assert "user" not in data["devices"]["router-01"]
         assert data["devices"]["router-01"]["port"] == 22
 
-    def test_sync_follows_port_back_to_the_default(
+    def test_sync_removes_port_when_removed_from_ssh_config(
         self, tmp_path: Path, output_file: Path
     ) -> None:
-        """Should follow the SSH config when it drops a port."""
+        """Should remove port from inventory when removed from SSH config."""
         from typer.testing import CliRunner
 
         from network_toolkit.cli import app
@@ -680,10 +697,10 @@ Host router-01
         assert result.exit_code == 0, result.output
         assert "Updated 1 hosts" in result.output
 
-        # The port follows the SSH config back to the default OpenSSH port
+        # Verify port was removed
         data = yaml.safe_load(output_file.read_text())
         assert "router-01" in data["devices"]
-        assert data["devices"]["router-01"]["port"] == 22
+        assert "port" not in data["devices"]["router-01"]
         assert data["devices"]["router-01"]["user"] == "admin"
 
     def test_sync_dry_run_prefix(

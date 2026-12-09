@@ -345,9 +345,17 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
     # Empty until a lab test fills it from the containerlab lab.
     host: str = ""
     # The device's entry in the user's SSH config. OpenSSH resolves its
-    # address, user, port, key and route, jump host included, so `nw` hands
-    # this name to `ssh` instead of `host` whenever an SSH config is in play.
-    ssh_config_host: str | None = None
+    # address, key and route, jump host included, so `nw` hands this name to
+    # `ssh` instead of `host` whenever that config states the entry.
+    ssh_config_host: str | None = Field(
+        default=None,
+        description=(
+            "Entry name in ~/.ssh/config. OpenSSH resolves the device's "
+            "address, key and route, a jump host included, from that entry. "
+            "Used where the user's SSH config states the name; the host "
+            "address is dialled everywhere else."
+        ),
+    )
     description: str | None = None
     device_type: SupportedDeviceType = (
         "mikrotik_routeros"  # Default to most common type
@@ -365,6 +373,17 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
     # Private: where this device was loaded from
     _source_path: Path | None = PrivateAttr(default=None)
     _inventory_source_id: str | None = PrivateAttr(default=None)
+
+    @field_validator("ssh_config_host")
+    @classmethod
+    def validate_ssh_config_host(cls, v: str | None) -> str | None:
+        """Refuse a name OpenSSH cannot take as a destination."""
+        if v is None:
+            return v
+        if not v or v.split() != [v]:
+            msg = "ssh_config_host must be one SSH config entry name"
+            raise ValueError(msg)
+        return v
 
     def set_source_path(self, path: Path) -> None:
         """Set the source path where this device was defined."""

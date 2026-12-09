@@ -44,7 +44,7 @@ The user's OpenSSH configuration, which `nw cli`, `nw run` and file transfer all
 _Avoid_: SSH profile, SSH policy
 
 **SSH config host**:
-A **device**'s entry in the **SSH config**, named by the inventory key `ssh_config_host`. Networka hands this name to `ssh`, so OpenSSH resolves the device's address, user, port, key and route, a jump host included. The inventory `host` address stays what every other connection dials.
+A **device**'s entry in the **SSH config**, named by the inventory key `ssh_config_host`. Networka hands this name to `ssh` wherever the user's own SSH config states the entry, so OpenSSH resolves the device's address, key and route, a jump host included. The inventory `host` address stays what every other connection dials.
 _Avoid_: SSH alias, jump host entry, bastion name
 
 **Login device**:

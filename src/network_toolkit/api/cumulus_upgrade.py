@@ -321,9 +321,14 @@ def _targets(client: NetworkaClient, stage: Stage) -> dict[str, dict[str, Any]]:
         targets[name] = {
             key: params[key] for key in ("host", "port", "auth_username", "transport")
         }
-    if len({(value["host"], value["port"]) for value in targets.values()}) != len(
-        targets
-    ):
+        # Where the session goes, which an SSH config host decides.
+        targets[name]["ssh_destination"] = params.get("ssh_destination", "")
+    if len(
+        {
+            (value["host"], value["port"], value["ssh_destination"])
+            for value in targets.values()
+        }
+    ) != len(targets):
         msg = "The group contains duplicate SSH addresses"
         raise ValueError(msg)
     return targets

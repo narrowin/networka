@@ -61,12 +61,13 @@ A device without `device_type` uses `linux`.
 
 - Device name: unique identifier used on the CLI (e.g., `nw run router1 ...`). Define each device in one devices file.
 - Host: IP or DNS name to connect to.
-- `ssh_config_host`: the device's entry in your SSH config. When set, and when
-  OpenSSH has a configuration to read, every SSH command reaches the device
-  through that name, so its route, key, user and port come from the SSH
-  config; a jump host set there with `ProxyJump` is followed. `host` stays the
-  address, which telnet, the `ssh2` transport and the Cumulus firmware
-  commands dial. `nw sync ssh-config` writes both.
+- `ssh_config_host`: the device's entry in your SSH config. Where your own
+  SSH config states that entry, every SSH command reaches the device through
+  the name, so its route and key come from the SSH config and a jump host set
+  there with `ProxyJump` is followed; elsewhere the address is dialled. A
+  `user` or `port` of the inventory still wins over the entry. `host` stays
+  the address, which telnet, the `ssh2` transport and the Cumulus
+  `nw firmware upgrade` session dial. `nw sync ssh-config` writes both.
 - `device_type` is the logical network OS used for definition and sequence selection, for example `mikrotik_routeros`.
 - `platform` in inventory is an optional hardware architecture such as `arm` for firmware selection.
 - Groups: explicit member lists and/or tag-based membership. A device must have every tag in `match_tags` to match a group; explicitly listed members remain included.

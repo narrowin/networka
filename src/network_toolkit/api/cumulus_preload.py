@@ -112,12 +112,18 @@ class SshSession:
 
     def destination(self) -> dict[str, str]:
         effective = effective_ssh_config(self.argv, self.params["timeout_socket"])
-        return {
+        target = {
             "address": self.params["host"],
             "hostname": effective["hostname"],
             "port": effective["port"],
             "user": effective["user"],
         }
+        # A jump host leaves address, hostname, port and user alone, so the
+        # route belongs in what a later apply compares against. OpenSSH prints
+        # it only when one is configured, keeping direct records as they were.
+        if route := effective.get("proxyjump", ""):
+            target["proxyjump"] = route
+        return target
 
     def run(
         self,
@@ -235,6 +241,10 @@ def intent_targets(
             "user": params["auth_username"],
             "transport": params["transport"],
         }
+        # The SSH config host, not the address, is what OpenSSH dials for such
+        # a device; recorded only when set, so direct records stay comparable.
+        if destination := params.get("ssh_destination", ""):
+            targets[name]["ssh_config_host"] = destination
     return targets
 
 

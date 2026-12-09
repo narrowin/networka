@@ -7,14 +7,17 @@ from typing import Annotated, Any
 
 import typer
 import yaml
+from pydantic import ValidationError
 
 from network_toolkit.common.logging import setup_logging
 from network_toolkit.common.paths import default_modular_config_dir
-from network_toolkit.config import SSH_CONFIG_DEVICES_KEY
+from network_toolkit.config import SSH_CONFIG_DEVICES_KEY, GeneralConfig
 from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
 from network_toolkit.inventory.ssh_config import (
+    DEFAULT_USER_CONFIG,
     SSHConfigOptions,
     SSHHost,
+    enumerate_ssh_hosts,
     parse_ssh_config,
 )
 
@@ -149,19 +152,43 @@ def _get_default_output_path() -> Path:
     return default_modular_config_dir() / DEFAULT_OUTPUT_FILE
 
 
-def _reads_ssh_config() -> bool:
-    """Whether the configuration lets OpenSSH read the user's SSH config."""
-    path = default_modular_config_dir() / "config.yml"
+def _names_openssh_reads() -> set[str]:
+    """The entry names a later connection can resolve.
+
+    A connection passes no file to `ssh`, so OpenSSH reads the user's own
+    configuration and the files it includes. A name stated anywhere else, a
+    standalone file this command was pointed at, resolves to nothing at connect
+    time, and such a device carries its address alone.
+    """
+    try:
+        return set(enumerate_ssh_hosts(DEFAULT_USER_CONFIG.expanduser()))
+    except ConfigurationError:
+        return set()
+
+
+def _reads_ssh_config(output: Path) -> bool:
+    """Whether the configuration this file belongs to lets OpenSSH read the SSH config.
+
+    A devices file sits in the `devices/` folder of its configuration
+    directory, so `config.yml` stands beside that folder. Without a readable
+    one, the default of the model holds.
+    """
+    directory = (
+        output.parent.parent
+        if output.parent.name == "devices"
+        else default_modular_config_dir()
+    )
+    path = directory / "config.yml"
     if not path.is_file():
-        return True
+        return GeneralConfig().ssh_config_file
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except OSError, yaml.YAMLError:
-        return True
-    general = data.get("general") if isinstance(data, dict) else None
-    if not isinstance(general, dict):
-        return True
-    return bool(general.get("ssh_config_file", True))
+        general = data.get("general") or {} if isinstance(data, dict) else {}
+        return GeneralConfig.model_validate(general).ssh_config_file
+    except OSError, yaml.YAMLError, ValidationError:
+        # A configuration Networka cannot read is reported by every other
+        # command; this one only decides whether to write the name.
+        return GeneralConfig().ssh_config_file
 
 
 @sync_app.command("ssh-config")
@@ -281,7 +308,7 @@ def sync_ssh_config(
 
     # Without the SSH config OpenSSH cannot resolve an entry name, so the
     # devices carry the address alone.
-    writes_ssh_config_host = _reads_ssh_config()
+    writes_ssh_config_host = _reads_ssh_config(resolved_output)
     if not writes_ssh_config_host:
         typer.echo(
             "Warning: general.ssh_config_file is false, so OpenSSH ignores the SSH "
@@ -289,17 +316,25 @@ def sync_ssh_config(
             "route of the SSH config, jump hosts included, unused.",
             err=True,
         )
+    readable = _names_openssh_reads() if writes_ssh_config_host else set()
+    if writes_ssh_config_host and (unreadable := ssh_hosts.keys() - readable):
+        typer.echo(
+            f"Warning: {DEFAULT_USER_CONFIG} does not read "
+            f"{len(unreadable)} of {len(ssh_hosts)} entries, so `ssh` resolves "
+            "none of those names. Those devices carry the address alone, which "
+            "leaves the route of the SSH config, a jump host included, unused.",
+            err=True,
+        )
 
     for name, ssh_host in ssh_hosts.items():
+        writes_name = writes_ssh_config_host and name in readable
         current = devices.get(name)
         if current is None:
             new_entry: dict[str, Any] = {
                 "host": ssh_host.hostname,
                 "device_type": default_device_type,
             }
-            _apply_ssh_fields(
-                new_entry, ssh_host, write_ssh_config_host=writes_ssh_config_host
-            )
+            _apply_ssh_fields(new_entry, ssh_host, write_ssh_config_host=writes_name)
             devices[name] = new_entry
             synced.add(name)
             added.append(name)
@@ -307,7 +342,7 @@ def sync_ssh_config(
             # Written by hand: never touch it.
             unchanged.append(name)
         elif changes := _apply_ssh_fields(
-            current, ssh_host, write_ssh_config_host=writes_ssh_config_host
+            current, ssh_host, write_ssh_config_host=writes_name
         ):
             # Every other field, such as device_type or tags, stays as edited.
             updated.append((name, changes))

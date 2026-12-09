@@ -26,6 +26,12 @@ nw sync ssh-config ~/.ssh/config.d/routers -o ~/.config/networka/devices/routers
 Networka loads only devices files in the `devices/` folder of its
 configuration directory, so keep `--output` there.
 
+A later connection passes no file to `ssh`, so it resolves a name through
+`~/.ssh/config` and the files that one includes. The sync writes
+`ssh_config_host` only for entries that config reads, and warns about the
+rest: a standalone file is synced for its addresses alone. Point `Include` at
+the file to have its routes used.
+
 **Expected output (first run):**
 
 ```
@@ -77,15 +83,25 @@ The sync asks the OpenSSH client what it resolves for each host, so `Include`,
 
 | SSH Config | YAML Inventory | Behavior |
 |------------|----------------|----------|
-| `Host` | `ssh_config_host` | The name OpenSSH reaches the device by |
+| `Host` | `ssh_config_host` | The name OpenSSH reaches the device by, where it reads that name |
 | `HostName` | `host` | Created on add, updated on change |
 | `User` | `user` | Created when the SSH config states one, removed when it stops |
-| `Port` | `port` | The resolved port, `22` when the SSH config states none |
+| `Port` | `port` | Created when the SSH config states one, removed when it stops |
 
 All other fields in the YAML inventory are preserved across syncs.
 
-A `User` that matches the account running the sync is not written, so the
-local user name of one machine does not land in a shared inventory.
+OpenSSH resolves a user and a port for every host, whether a file states them
+or not, so a resolved value equal to the client's own default — the account
+running the sync, port 22 — is written only where a `Host` block states it.
+That keeps the local user name of one machine out of a shared inventory and
+leaves `general.port` in charge where the SSH config says nothing. A value a
+`Match` block sets differs from that default and is written for that reason.
+
+At connect time Networka's own values win: it hands `ssh` the user it resolved
+as `user@name` and a configured port as `-p`, and both override the entry. The
+entry's `User` therefore holds only where Networka resolves no user at all —
+no device or group user and no `NW_USER_DEFAULT` — and its `Port` only where
+neither the device nor `general.port` states one.
 
 ### Jump hosts and other routes {#jump-hosts}
 
@@ -115,12 +131,18 @@ Three limits to know:
   any specified jump hosts" — so `--no-strict-host-key-checking` does not
   relax the bastion and Networka cannot answer a password prompt from it. Log
   in once with `ssh bastion.example.net` before the first run.
-- `transport: telnet`, `transport: ssh2` and the Cumulus firmware commands
-  open their own connection to `host` and do not read the SSH config, so they
-  reach a device behind a bastion only from a machine that can dial its
-  address.
-- With `general.ssh_config_file: false` OpenSSH reads no configuration at all.
-  The sync then warns and writes addresses without `ssh_config_host`.
+- Some paths open their own connection to `host` and read no SSH config, so
+  they reach a device behind a bastion only from a machine that can dial its
+  address: `transport: telnet`, `transport: ssh2`, a file transfer under
+  `transport: scrapli`, the Cumulus `nw firmware upgrade` session, and a lab
+  reboot, which refuses a device that carries an `ssh_config_host` outright.
+  Command sessions, file transfers under the default `transport: system`, and
+  the Cumulus preload and intent steps all go through the SSH config.
+- A machine whose `~/.ssh/config` does not state the entry dials `host`
+  instead, so the same inventory still works in a container or on a
+  colleague's checkout, with the route of the entry unused. With
+  `general.ssh_config_file: false` OpenSSH reads no configuration at all; the
+  sync then warns and writes addresses without `ssh_config_host`.
 
 ### Included files
 
@@ -129,6 +151,9 @@ same rules OpenSSH applies: a path without a leading slash is read from
 `~/.ssh`, `~` expands, and a pattern that matches no file is skipped. An
 `Include` inside a `Host` or `Match` block holds for that condition alone, so
 its hosts are not synced.
+
+The sync has `ssh` resolve one host at a time, so a `Match exec` block of the
+configuration runs once per synced host.
 
 ### The ssh_config_devices list
 
@@ -147,7 +172,6 @@ devices:
     device_type: generic
     ssh_config_host: router1
     user: admin
-    port: 22
 ssh_config_devices:
 - router1
 ```
@@ -242,7 +266,6 @@ devices:
     device_type: mikrotik_routeros    # Changed from generic
     ssh_config_host: router1
     user: admin
-    port: 22
     tags: [edge, critical]            # Added manually
     description: Main edge router     # Added manually
 ssh_config_devices:
