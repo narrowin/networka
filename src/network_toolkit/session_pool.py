@@ -108,7 +108,7 @@ class SessionPool:
                 logger.debug(
                     "Pooled session for %s failed, opening a new one: %s",
                     device_name,
-                    first_error,
+                    type(first_error).__name__,
                 )
                 session = create()
                 session.connect()
@@ -156,7 +156,6 @@ class SessionPool:
     def close_all(self) -> None:
         """Disconnect and remove all sessions."""
         with self._lock:
-            failed_devices: list[str] = []
             for device_name, session in self._sessions.items():
                 try:
                     session.disconnect()
@@ -164,13 +163,7 @@ class SessionPool:
                     logger.warning(
                         "Failed to disconnect session for %s: %s", device_name, e
                     )
-                    failed_devices.append(device_name)
             self._sessions.clear()
-            if failed_devices:
-                logger.warning(
-                    "Sessions failed to disconnect cleanly: %s",
-                    ", ".join(failed_devices),
-                )
 
     def __len__(self) -> int:
         """Return the number of sessions in the pool."""

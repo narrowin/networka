@@ -133,7 +133,7 @@ class TestSessionPoolCleanup:
         assert "router1" in caplog.text
         assert "Failed to disconnect" in caplog.text
 
-    def test_close_all_logs_summary_of_failures(
+    def test_close_all_logs_each_failure_once(
         self, pool: SessionPool, caplog: pytest.LogCaptureFixture
     ) -> None:
         session1 = MagicMock()
@@ -146,8 +146,11 @@ class TestSessionPoolCleanup:
         with caplog.at_level(logging.WARNING):
             pool.close_all()
 
-        # Both should be logged in summary
-        assert "Sessions failed to disconnect cleanly" in caplog.text
+        messages = [r.getMessage() for r in caplog.records]
+        assert messages == [
+            "Failed to disconnect session for router1: Err1",
+            "Failed to disconnect session for router2: Err2",
+        ]
 
 
 class TestSessionPoolThreadSafety:

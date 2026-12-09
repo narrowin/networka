@@ -15,6 +15,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 ### Fixed
 
 - When the recovery deadline of a `cables: down` reboot passes after QEMU reported the reset, the error names the cables without a port start; before, it could still say `no reset of <switch>` while the cables were being taken down.
+- A Nornir simple inventory whose groups give a device ambiguous env credentials stops with one error that names the device, the groups and the `NW_USER_<DEVICE>` and `NW_PASSWORD_<DEVICE>` variables to set; before, the error named none of them without `--verbose`, and a separate warning line carried the device and groups.
 
 ## [0.7.0] - 2026-12-09
 

@@ -6,7 +6,6 @@ continues to operate on `NetworkConfig.devices` and `NetworkConfig.device_groups
 
 from __future__ import annotations
 
-import logging
 import os
 import re
 from dataclasses import dataclass
@@ -16,8 +15,6 @@ from typing import Any
 import yaml
 
 from network_toolkit.exceptions import ConfigurationError
-
-logger = logging.getLogger(__name__)
 
 _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
@@ -474,6 +471,11 @@ def _fail_on_ambiguous_group_env_credentials(
         return f"NW_{kind}_{group.upper().replace('-', '_')}"
 
     for device_name in devices.keys():
+        device_env = device_name.upper().replace("-", "_")
+        device_env_hint = (
+            f"Set NW_USER_{device_env} and NW_PASSWORD_{device_env}, "
+            "keep credentials in one group, or use inventory credentials."
+        )
         groups = groups_for_device.get(device_name, set())
         groups_with_creds: list[dict[str, Any]] = []
 
@@ -504,16 +506,11 @@ def _fail_on_ambiguous_group_env_credentials(
             user_groups = set(groups_with_user)
             pass_groups = set(groups_with_pass)
             if user_groups != pass_groups:
-                logger.warning(
-                    "Credential ambiguity for device '%s': username from groups %s, "
-                    "password from groups %s",
-                    device_name,
-                    sorted(groups_with_user),
-                    sorted(groups_with_pass),
-                )
                 msg = (
-                    "Partial credentials from different groups (username and password from "
-                    "different sources). Set device-specific env vars or consolidate credentials."
+                    f"Partial credentials from different groups for device "
+                    f"'{device_name}': username from groups "
+                    f"{', '.join(sorted(groups_with_user))}, password from groups "
+                    f"{', '.join(sorted(groups_with_pass))}. {device_env_hint}"
                 )
                 raise ConfigurationError(
                     msg,
@@ -534,8 +531,8 @@ def _fail_on_ambiguous_group_env_credentials(
                         },
                         "remediation": {
                             "device_env_vars": [
-                                f"NW_USER_{device_name.upper().replace('-', '_')}",
-                                f"NW_PASSWORD_{device_name.upper().replace('-', '_')}",
+                                f"NW_USER_{device_env}",
+                                f"NW_PASSWORD_{device_env}",
                             ],
                             "credentials_mode": "inventory",
                         },
@@ -546,14 +543,10 @@ def _fail_on_ambiguous_group_env_credentials(
         # This is now checked after partial credentials, covering the case where multiple
         # groups each provide complete or overlapping credentials
         if len(groups_with_creds) > 1:
-            logger.warning(
-                "Multiple groups provide credentials for device '%s': %s",
-                device_name,
-                [g["group"] for g in groups_with_creds],
-            )
             msg = (
-                "Ambiguous group-level env credentials for device (multiple matching groups). "
-                "Set device-specific env vars, consolidate to one group, or use inventory credentials."
+                f"Ambiguous group-level env credentials for device '{device_name}': "
+                f"groups {', '.join(g['group'] for g in groups_with_creds)} "
+                f"all set credentials. {device_env_hint}"
             )
             raise ConfigurationError(
                 msg,
@@ -562,8 +555,8 @@ def _fail_on_ambiguous_group_env_credentials(
                     "groups_with_credentials": groups_with_creds,
                     "remediation": {
                         "device_env_vars": [
-                            f"NW_USER_{device_name.upper().replace('-', '_')}",
-                            f"NW_PASSWORD_{device_name.upper().replace('-', '_')}",
+                            f"NW_USER_{device_env}",
+                            f"NW_PASSWORD_{device_env}",
                         ],
                         "credentials_mode": "inventory",
                     },

@@ -257,7 +257,12 @@ def test_nornir_simple_inventory_ambiguous_group_env_credentials_fails(
     os.environ["NW_PASSWORD_LEAF"] = "y"
     try:
         with pytest.raises(
-            ConfigurationError, match="Ambiguous group-level env credentials"
+            ConfigurationError,
+            match=(
+                r"Ambiguous group-level env credentials for device 'node1': "
+                r"groups leaf, spine all set credentials\. "
+                r"Set NW_USER_NODE1 and NW_PASSWORD_NODE1"
+            ),
         ):
             load_modular_config(tmp_path)
     finally:
@@ -306,7 +311,12 @@ def test_nornir_simple_inventory_partial_credentials_different_groups_fails(
     os.environ["NW_PASSWORD_LEAF"] = "leaf_password"
     try:
         with pytest.raises(
-            ConfigurationError, match="Partial credentials from different groups"
+            ConfigurationError,
+            match=(
+                r"Partial credentials from different groups for device 'node1': "
+                r"username from groups spine, password from groups leaf\. "
+                r"Set NW_USER_NODE1 and NW_PASSWORD_NODE1"
+            ),
         ):
             load_modular_config(tmp_path)
     finally:
