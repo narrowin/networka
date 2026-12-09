@@ -168,9 +168,19 @@ For local distribution checks, use `uv build --no-sources` followed by
 `uv run --locked twine check dist/*` on the resulting artifacts. Use the
 clean installation check to verify package behavior from the working tree.
 
-For an authorized release, first update the unreleased changelog on the
-intended branch and start from a clean checkout. Run the pre-release
-quality checks and dry run for the intended version.
+For an authorized release, first complete `## [Unreleased]` in
+`CHANGELOG.md` on the intended branch: GitHub shows that section as the
+release notes. The changelog check names each `feat`, `fix`, `perf` or
+breaking commit since the last tag that neither changes `CHANGELOG.md` nor
+carries a `Changelog: none` line, each released section that differs from
+what its tag shipped, and an empty `[Unreleased]`.
+
+```bash
+uv run --locked python scripts/check_changelog.py --release
+```
+
+Then start from a clean checkout and run the pre-release quality checks and
+dry run for the intended version.
 
 ```bash
 ./scripts/pre-release-check.sh
@@ -179,19 +189,22 @@ quality checks and dry run for the intended version.
 
 `pre-release-check.sh` needs go-task (`task`) and no uncommitted changes to
 tracked files. On `main`, the local branch must equal `origin/main`. It runs
-`task lint`, `task format:check`, `task typecheck` and `task test:ci`, then
-writes the checked commit to `.pre-release-passed`.
+the changelog check, `task lint`, `task format:check`, `task typecheck` and
+`task test:ci`, then writes the checked commit to `.pre-release-passed`.
 
 `release.sh` needs the same clean tree, the release branch checked out
 (`main`, or the one named with `--branch`), a `.pre-release-passed` for the
 current commit, a version such as `1.2.3` or `1.2.3rc1` without an existing
-`v` tag, and a `## [Unreleased]` section in `CHANGELOG.md`. The dry run
-checks all of these too. `--force` skips the branch and marker checks. A real
+`v` tag, and a `CHANGELOG.md` that passes the changelog check. The dry run
+checks all of these too. `--force` skips the branch and marker checks, not the
+changelog check. A real
 release updates the version in `src/network_toolkit/__about__.py`,
 `CHANGELOG.md`, `CITATION.cff` and `uv.lock`, commits them, and pushes the
 branch and the `v` tag in one atomic push. GitHub Actions checks the release artifacts on Python 3.15 on
 Ubuntu and macOS and routes stable and prerelease
-publication to their respective indexes. For previous release evidence, see
+publication to their respective indexes. It stops before publishing when the
+version's `CHANGELOG.md` section has no entries, and otherwise creates the
+GitHub release with that section as its text. For previous release evidence, see
 [Networka release qualification](development/networka-release-qualification.md).
 
 ## Getting help

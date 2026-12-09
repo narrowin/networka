@@ -36,8 +36,8 @@ For help changes, regenerate `docs/reference/cli.md` with
 `uv run --locked python scripts/generate_cli_docs.py`. For doc changes, use
 `uv run --locked --extra docs mkdocs build --strict`. A change users can
 see (a command, option, file key, check, step or output) updates its docs
-page in the same commit. Paste output from a real run; never write output
-by hand. See the
+page and its [changelog](#changelog) entry in the same commit. Paste output
+from a real run; never write output by hand. See the
 [development guide](../docs/development.md) for the offline CLI and clean
 artifact installation procedures.
 
@@ -103,11 +103,31 @@ artifact installation procedures.
   the inventory `host` address keep their names, as they are not the avoided
   sense.
 
+## Changelog
+
+`CHANGELOG.md` is the release notes: GitHub shows each version's section as
+the text of its release.
+
+- Write each entry under `## [Unreleased]`, in Added, Changed, Removed or
+  Fixed, for the operator who upgrades: what happens now, what happened
+  before, and any step they must take.
+- A change to work still under `[Unreleased]` updates that entry.
+- A `feat`, `fix` or `perf` commit that users cannot notice ends its message
+  with the line `Changelog: none`.
+- A released section keeps the text its tag shipped; a later change gets its
+  own entry under `[Unreleased]`.
+- `uv run --locked python scripts/check_changelog.py` names each commit since
+  the last tag that lacks an entry, and each released section that changed.
+
 ## Agent skills
 
 When the operator asks for a review, use
 [networka-review](skills/networka-review/SKILL.md): independent Standards,
 Spec and Correctness reviews against a Git reference.
+
+When the operator asks for a release, use
+[networka-release](skills/networka-release/SKILL.md): it completes the
+release notes from the commits since the last tag, then tags and publishes.
 
 ### Specs
 

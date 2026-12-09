@@ -52,8 +52,18 @@ fi
 echo "Running quality checks locally..."
 echo ""
 
+# The Unreleased section becomes the GitHub release notes
+echo "[1/5] Checking the changelog..."
+if ! uv run --locked python scripts/check_changelog.py --release; then
+    echo ""
+    echo "ERROR: CHANGELOG.md is incomplete. Complete [Unreleased] and try again."
+    exit 1
+fi
+echo "   ✓ Changelog complete"
+echo ""
+
 # Run lint
-echo "[1/4] Running lint checks..."
+echo "[2/5] Running lint checks..."
 if ! task lint; then
     echo ""
     echo "ERROR: Lint checks failed. Fix issues and try again."
@@ -63,7 +73,7 @@ echo "   ✓ Lint passed"
 echo ""
 
 # Run format check
-echo "[2/4] Running format checks..."
+echo "[3/5] Running format checks..."
 if ! task format:check; then
     echo ""
     echo "ERROR: Format checks failed. Run 'task format' to fix."
@@ -73,7 +83,7 @@ echo "   ✓ Format check passed"
 echo ""
 
 # Run type check
-echo "[3/4] Running type checks..."
+echo "[4/5] Running type checks..."
 if ! task typecheck; then
     echo ""
     echo "ERROR: Type checks failed. Fix issues and try again."
@@ -83,7 +93,7 @@ echo "   ✓ Type check passed"
 echo ""
 
 # Run test suite
-echo "[4/4] Running test suite..."
+echo "[5/5] Running test suite..."
 if ! task test:ci; then
     echo ""
     echo "ERROR: Tests failed. Fix issues and try again."

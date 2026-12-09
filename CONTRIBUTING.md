@@ -97,6 +97,10 @@ ci(deps): bump astral-sh/setup-uv from 4 to 7
 
 Optional but recommended. Use component names like: `cli`, `transport`, `config`, `backup`, `deps`
 
+### Changelog
+
+A change users can notice adds its entry under `## [Unreleased]` in `CHANGELOG.md` in the same commit; that section becomes the GitHub release notes. A `feat`, `fix` or `perf` commit that users cannot notice ends its message with the line `Changelog: none`. `uv run --locked python scripts/check_changelog.py` lists the commits since the last release that have neither.
+
 ## Documentation
 
 - `docs/reference/cli.md` is generated. Do not edit it manually.

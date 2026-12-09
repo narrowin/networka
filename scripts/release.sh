@@ -94,6 +94,12 @@ if ! git diff-index --quiet HEAD --; then
     exit 1
 fi
 
+# The Unreleased section becomes the GitHub release notes, even with --force
+if ! uv run --no-sync python scripts/check_changelog.py --release; then
+    echo "ERROR: Complete [Unreleased] in CHANGELOG.md before releasing."
+    exit 1
+fi
+
 # Check if pre-release checks were run (unless --force is used)
 if [[ "$FORCE" != true ]]; then
     MARKER_FILE=".pre-release-passed"
