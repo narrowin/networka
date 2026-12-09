@@ -35,8 +35,9 @@ LINUX_UPTIME = "cat /proc/uptime"
 # first greeting. With it, four 7.26rc1 lab runs measured the greeting 8.3 to
 # 10.5 ms after its connection was made and the cables up 56 to 70 ms after the
 # greeting. In two of them that connection had been opened 1.01 s and 4.13 s
-# before it was made, likely held back on the host side, so the runs do not show
-# when RouterOS could first have answered (docs/lab-tests.md).
+# before it was made; whether the switch had not yet answered or the host delayed
+# the SYN (for example by ARP) was not checked, so the runs do not show when
+# RouterOS could first have answered (docs/lab-tests.md).
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 GREETING_HOLD_S = 5.0
