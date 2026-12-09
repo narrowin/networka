@@ -26,6 +26,8 @@ GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "lin
 LINUX_UPTIME = "cat /proc/uptime"
 # A running CHR sends its SSH greeting within milliseconds; one second without it
 # means the switch stopped answering. Polls are spaced well below a fast LACP interval.
+# A booting CHR answered a five-second watch read about 2 s before a one-second
+# greeting try succeeded, so the wait for the greeting to return uses POLL_S.
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 
@@ -134,7 +136,9 @@ def _wait_answer(
     host = session.lab.node(switch).address
     while True:
         tried = time.monotonic_ns()
-        if ssh_ready(host, port, ANSWER_TIMEOUT_S) is answering:
+        # A booting switch may send its greeting late, so that wait takes longer.
+        timeout = POLL_S if answering else ANSWER_TIMEOUT_S
+        if ssh_ready(host, port, timeout) is answering:
             return tried
         time.sleep(ANSWER_POLL_S)
 

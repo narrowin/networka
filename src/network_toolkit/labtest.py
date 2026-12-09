@@ -1068,7 +1068,11 @@ def run_test(
     folder.mkdir(parents=True, exist_ok=True)
     (folder / TEST_FILE).write_text(test.text, encoding="utf-8")
     (folder / LAB_FILE).write_text(test.lab_text, encoding="utf-8")
-    if power_layouts:
+    # Replay finds the cables of a power loss or of a reboot with its cables down here.
+    if power_layouts or any(
+        isinstance(step.action, Reboot) and step.action.cables_down
+        for step in test.steps
+    ):
         (folder / lab.TOPOLOGY_DATA).write_bytes(
             (lab_dir / lab.TOPOLOGY_DATA).read_bytes()
         )
