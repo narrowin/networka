@@ -42,15 +42,15 @@ def generate_platform_support_table() -> str:
     lines = [
         "## Supported Platforms",
         "",
-        "| Platform          | Vendor   | Status | Firmware | Backup | Docs                                  |",
-        "| ----------------- | -------- | ------ | -------- | ------ | ------------------------------------- |",
+        "| Platform          | Vendor   | Status | Staged Firmware | Backup | Docs                                  |",
+        "| ----------------- | -------- | ------ | --------------- | ------ | ------------------------------------- |",
     ]
 
     for _device_type, info in sorted(
         PLATFORM_REGISTRY.items(), key=lambda x: (x[1].vendor, x[1].display_name)
     ):
         status = get_status_indicator(info.status)
-        firmware = "Yes" if info.capabilities.firmware_upgrade else "No"
+        firmware = "Yes" if info.capabilities.staged_firmware else "No"
         backup = (
             "Yes"
             if info.capabilities.config_backup or info.capabilities.comprehensive_backup
@@ -63,7 +63,7 @@ def generate_platform_support_table() -> str:
             docs = "-"
 
         lines.append(
-            f"| {info.display_name:<17} | {info.vendor:<8} | {status:<6} | {firmware:<8} | {backup:<6} | {docs:<37} |"
+            f"| {info.display_name:<17} | {info.vendor:<8} | {status:<6} | {firmware:<15} | {backup:<6} | {docs:<37} |"
         )
 
     lines.extend(
@@ -91,8 +91,8 @@ def generate_capability_matrix() -> str:
     lines = [
         "## Platform Capabilities Matrix",
         "",
-        "| Platform          | Firmware Upgrade | Firmware Downgrade | BIOS Upgrade | Config Backup | Comprehensive Backup |",
-        "| ----------------- | ---------------- | ------------------ | ------------ | ------------- | -------------------- |",
+        "| Platform          | Staged Firmware | Firmware Downgrade | BIOS Upgrade | Config Backup | Comprehensive Backup |",
+        "| ----------------- | --------------- | ------------------ | ------------ | ------------- | -------------------- |",
     ]
 
     for _device_type, info in sorted(
@@ -102,14 +102,14 @@ def generate_capability_matrix() -> str:
             continue
 
         caps = info.capabilities
-        fw_up = "Yes" if caps.firmware_upgrade else "No"
+        staged = "Yes" if caps.staged_firmware else "No"
         fw_down = "Yes" if caps.firmware_downgrade else "No"
         bios = "Yes" if caps.bios_upgrade else "No"
         cfg_bak = "Yes" if caps.config_backup else "No"
         comp_bak = "Yes" if caps.comprehensive_backup else "No"
 
         lines.append(
-            f"| {info.display_name:<17} | {fw_up:<16} | {fw_down:<18} | {bios:<12} | {cfg_bak:<13} | {comp_bak:<20} |"
+            f"| {info.display_name:<17} | {staged:<15} | {fw_down:<18} | {bios:<12} | {cfg_bak:<13} | {comp_bak:<20} |"
         )
 
     lines.extend(

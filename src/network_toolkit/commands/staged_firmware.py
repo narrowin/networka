@@ -17,6 +17,8 @@ from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.exceptions import NetworkToolkitError
 
 Config = Annotated[Path, typer.Option("--config", "-c", help="Configuration path")]
+ROUTEROS_PANEL = "RouterOS"
+CUMULUS_PANEL = "Cumulus"
 
 
 def _cumulus_directory(record: Path) -> Path | None:
@@ -36,9 +38,19 @@ def _cumulus_directory(record: Path) -> Path | None:
 def register(app: typer.Typer) -> None:
     @app.command("stage")
     def stage(
-        target: Annotated[str, typer.Argument(help="Named device or inventory group")],
-        plan: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-        record: Path,
+        target: Annotated[
+            str,
+            typer.Argument(
+                help="Named inventory group; Cumulus ONIE SSH also takes a device"
+            ),
+        ],
+        plan: Annotated[
+            Path,
+            typer.Argument(
+                exists=True, dir_okay=False, help="Firmware plan JSON file to stage"
+            ),
+        ],
+        record: Annotated[Path, typer.Argument(help="Upgrade record to write")],
         *,
         image: Annotated[
             Path | None,
@@ -91,24 +103,33 @@ def register(app: typer.Typer) -> None:
 
     @app.command("apply")
     def apply(
-        record: Annotated[Path, typer.Argument(exists=True)],
+        record: Annotated[
+            Path,
+            typer.Argument(exists=True, help="Upgrade record that stage wrote"),
+        ],
         *,
         lead: Annotated[
             int | None,
             typer.Option(
                 min=35,
-                help="Seconds allowed to register and confirm each RouterOS reboot",
+                help="Seconds allowed to register and confirm each reboot; required for RouterOS",
+                rich_help_panel=ROUTEROS_PANEL,
             ),
         ] = None,
         max_clock_skew: Annotated[
             float | None,
-            typer.Option(min=0.001, help="Maximum RouterOS clock offset in seconds"),
+            typer.Option(
+                min=0.001,
+                help="Maximum clock offset in seconds; required for RouterOS",
+                rich_help_panel=ROUTEROS_PANEL,
+            ),
         ] = None,
         recovery_deadline: Annotated[
             int | None,
             typer.Option(
                 min=10,
-                help="Seconds allowed per reboot recovery, intent window and RouterBOOT clock window",
+                help="Seconds allowed per reboot recovery, intent window and RouterBOOT clock window; required for RouterOS",
+                rich_help_panel=ROUTEROS_PANEL,
             ),
         ] = None,
         intent_file: Annotated[
@@ -118,6 +139,7 @@ def register(app: typer.Typer) -> None:
                 exists=True,
                 dir_okay=False,
                 help="RouterOS recovery intent file",
+                rich_help_panel=ROUTEROS_PANEL,
             ),
         ] = None,
         exclude_port: Annotated[
@@ -125,6 +147,7 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 metavar="DEVICE:PORT",
                 help="Port that the RouterOS port comparison reads and saves but does not judge; repeatable",
+                rich_help_panel=ROUTEROS_PANEL,
             ),
         ] = None,
         yes: Annotated[
@@ -132,6 +155,7 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--yes",
                 help="Approve the reboot of exactly the recorded RouterOS group",
+                rich_help_panel=ROUTEROS_PANEL,
             ),
         ] = False,
         dispatch: Annotated[
@@ -140,13 +164,22 @@ def register(app: typer.Typer) -> None:
                 exists=True,
                 dir_okay=False,
                 help="Cumulus ONIE dispatch plan to review or approve",
+                rich_help_panel=CUMULUS_PANEL,
             ),
         ] = None,
         approve: Annotated[
-            str | None, typer.Option(help="Reviewed Cumulus ONIE approval SHA-256")
+            str | None,
+            typer.Option(
+                help="Reviewed Cumulus ONIE approval SHA-256",
+                rich_help_panel=CUMULUS_PANEL,
+            ),
         ] = None,
         device: Annotated[
-            str | None, typer.Option(help="One device from the SSH ONIE dispatch plan")
+            str | None,
+            typer.Option(
+                help="One device from the SSH ONIE dispatch plan",
+                rich_help_panel=CUMULUS_PANEL,
+            ),
         ] = None,
         receipt: Annotated[
             Path | None,
@@ -154,6 +187,7 @@ def register(app: typer.Typer) -> None:
                 exists=True,
                 dir_okay=False,
                 help="Cumulus console or validation receipt",
+                rich_help_panel=CUMULUS_PANEL,
             ),
         ] = None,
         status: Annotated[

@@ -4,7 +4,7 @@ A device may carry `ssh_config_host`, its entry in the user's SSH config, beside
 Every command that reaches a device through OpenSSH hands `ssh_config_host` to `ssh`, so OpenSSH resolves the address, key and route, a jump host included.
 It does so only while `general.ssh_config_file` is true and the user's own SSH config on this machine states that entry, included files counted; otherwise the address is the destination, so the inventory still connects where the entry is unknown.
 A user and a port Networka resolves stay on the command line and win over the entry, which is why the sync records them from the SSH config.
-`host` stays the address every other connection dials: the `ssh2` and `telnet` transports, a file transfer under `transport: scrapli`, the Cumulus `nw firmware upgrade` session, the lab test checks, and the group guards of `nw firmware stage` and `nw firmware apply`.
+`host` stays the address every other connection dials: the `ssh2` and `telnet` transports, a file transfer under `transport: scrapli`, the lab test checks, the Cumulus ONIE and VX sessions of `nw firmware stage` and `nw firmware apply`, and the group guards of both commands.
 `nw sync ssh-config` writes both, and asks the OpenSSH client for the values instead of parsing the file itself.
 
 ## Why

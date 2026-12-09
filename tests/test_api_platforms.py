@@ -119,13 +119,16 @@ class TestListPlatforms:
         for platform in result.platforms:
             assert platform.config_backup is True
 
-    def test_filter_by_firmware_upgrade_capability(self) -> None:
-        """Test filtering by firmware_upgrade capability."""
-        options = PlatformListOptions(capability="firmware_upgrade")
+    def test_filter_by_staged_firmware_capability(self) -> None:
+        """Test filtering by staged_firmware capability."""
+        options = PlatformListOptions(capability="staged_firmware")
         result = list_platforms(options)
-        assert result.total_count > 0
+        assert {p.device_type for p in result.platforms} == {
+            "linux",
+            "mikrotik_routeros",
+        }
         for platform in result.platforms:
-            assert platform.firmware_upgrade is True
+            assert platform.staged_firmware is True
 
     def test_filter_by_comprehensive_backup_capability(self) -> None:
         """Test filtering by comprehensive_backup capability."""
@@ -169,7 +172,7 @@ class TestListPlatforms:
         assert hasattr(platform, "vendor")
         assert hasattr(platform, "status")
         assert hasattr(platform, "config_backup")
-        assert hasattr(platform, "firmware_upgrade")
+        assert hasattr(platform, "staged_firmware")
         assert hasattr(platform, "comprehensive_backup")
 
 
@@ -187,7 +190,7 @@ class TestGetPlatformDetails:
         assert details.status == PlatformStatus.IMPLEMENTED
         assert details.operations_class is not None
         assert ".npk" in details.firmware_extensions
-        assert details.capabilities.firmware_upgrade is True
+        assert details.capabilities.staged_firmware is True
         assert details.capabilities.config_backup is True
 
     def test_get_cisco_ios_details(self) -> None:
@@ -197,7 +200,7 @@ class TestGetPlatformDetails:
         assert details.device_type == "cisco_ios"
         assert details.vendor == "Cisco"
         assert details.status == PlatformStatus.IMPLEMENTED
-        assert ".bin" in details.firmware_extensions
+        assert details.firmware_extensions == []
 
     def test_get_cisco_nxos_details(self) -> None:
         """Test getting details for sequences_only platform."""

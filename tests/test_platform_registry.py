@@ -37,7 +37,7 @@ class TestPlatformCapabilities:
     def test_default_capabilities_all_false(self):
         """Verify default capabilities are all False."""
         caps = PlatformCapabilities()
-        assert caps.firmware_upgrade is False
+        assert caps.staged_firmware is False
         assert caps.firmware_downgrade is False
         assert caps.bios_upgrade is False
         assert caps.config_backup is False
@@ -45,21 +45,21 @@ class TestPlatformCapabilities:
 
     def test_can_set_individual_capabilities(self):
         """Verify individual capabilities can be set."""
-        caps = PlatformCapabilities(firmware_upgrade=True, config_backup=True)
-        assert caps.firmware_upgrade is True
+        caps = PlatformCapabilities(staged_firmware=True, config_backup=True)
+        assert caps.staged_firmware is True
         assert caps.config_backup is True
         assert caps.firmware_downgrade is False
 
     def test_all_capabilities_enabled(self):
         """Verify all capabilities can be enabled."""
         caps = PlatformCapabilities(
-            firmware_upgrade=True,
+            staged_firmware=True,
             firmware_downgrade=True,
             bios_upgrade=True,
             config_backup=True,
             comprehensive_backup=True,
         )
-        assert caps.firmware_upgrade is True
+        assert caps.staged_firmware is True
         assert caps.firmware_downgrade is True
         assert caps.bios_upgrade is True
         assert caps.config_backup is True
@@ -93,7 +93,7 @@ class TestPlatformInfo:
 
     def test_full_platform_info(self):
         """Verify full platform info with all fields."""
-        caps = PlatformCapabilities(firmware_upgrade=True, config_backup=True)
+        caps = PlatformCapabilities(firmware_downgrade=True, config_backup=True)
         info = PlatformInfo(
             device_type="test_device",
             display_name="Test Device",
@@ -107,7 +107,7 @@ class TestPlatformInfo:
             docs_path="vendors/test/index.md",
             operations_class="network_toolkit.platforms.test.operations.TestOperations",
         )
-        assert info.capabilities.firmware_upgrade is True
+        assert info.capabilities.firmware_downgrade is True
         assert info.capabilities.config_backup is True
         assert info.firmware_extensions == [".bin", ".pkg"]
         assert info.has_operations_class is True
@@ -161,7 +161,8 @@ class TestPlatformRegistry:
         assert info.status == PlatformStatus.IMPLEMENTED
         assert info.has_operations_class is True
         assert info.has_builtin_sequences is True
-        assert info.capabilities.firmware_upgrade is True
+        assert info.capabilities.staged_firmware is True
+        assert info.capabilities.firmware_downgrade is True
         assert info.capabilities.bios_upgrade is True
         assert ".npk" in info.firmware_extensions
         assert info.operations_class is not None
@@ -176,8 +177,9 @@ class TestPlatformRegistry:
         assert info.status == PlatformStatus.IMPLEMENTED
         assert info.has_operations_class is True
         assert info.has_builtin_sequences is True
-        assert info.capabilities.firmware_upgrade is True
-        assert ".bin" in info.firmware_extensions
+        assert info.capabilities.config_backup is True
+        assert info.capabilities.firmware_downgrade is False
+        assert info.firmware_extensions == []
 
     def test_cisco_iosxe_platform(self):
         """Verify Cisco IOS-XE platform is correctly configured."""
@@ -319,11 +321,10 @@ class TestGetPlatformsByVendor:
 class TestGetPlatformsWithCapability:
     """Test get_platforms_with_capability function."""
 
-    def test_get_platforms_with_firmware_upgrade(self):
-        """Verify getting platforms with firmware upgrade capability."""
-        platforms = get_platforms_with_capability("firmware_upgrade")
-        assert len(platforms) == 3  # mikrotik, cisco_ios, cisco_iosxe
-        assert all(p.capabilities.firmware_upgrade for p in platforms)
+    def test_get_platforms_with_staged_firmware(self):
+        """Verify RouterOS and Linux (Cumulus) have staged firmware."""
+        platforms = get_platforms_with_capability("staged_firmware")
+        assert {p.device_type for p in platforms} == {"mikrotik_routeros", "linux"}
 
     def test_get_platforms_with_bios_upgrade(self):
         """Verify getting platforms with BIOS upgrade capability."""
@@ -431,10 +432,7 @@ class TestRegistryIntegrity:
     def test_firmware_extensions_match_capabilities(self):
         """Verify platforms with firmware capabilities have extensions."""
         for device_type, info in PLATFORM_REGISTRY.items():
-            if (
-                info.capabilities.firmware_upgrade
-                or info.capabilities.firmware_downgrade
-            ):
+            if info.capabilities.firmware_downgrade:
                 assert len(info.firmware_extensions) > 0, (
                     f"{device_type} has firmware capabilities but no extensions"
                 )
@@ -445,7 +443,6 @@ class TestRegistryIntegrity:
             if info.has_operations_class:
                 has_any = any(
                     [
-                        info.capabilities.firmware_upgrade,
                         info.capabilities.firmware_downgrade,
                         info.capabilities.bios_upgrade,
                         info.capabilities.config_backup,

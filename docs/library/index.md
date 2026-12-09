@@ -20,22 +20,32 @@ Networka provides both a CLI and a Python library. Use the library when you need
 
 ## Feature Support
 
-The Python library supports the core automation features of Networka. Some management and interactive features are currently CLI-only.
+Each `nw` command and its Python entry point. `client` is a
+`NetworkaClient`; the functions come from `network_toolkit.api`. A command
+marked CLI only has no Python entry point.
 
-| Feature | CLI Command | Library Method |
-|---------|-------------|----------------|
-| **Command Execution** | `nw run` | `client.run()` |
-| **Sequence Execution** | `nw run` | `client.run()` |
-| **File Upload** | `nw upload` | `client.upload()` |
-| **File Download** | `nw download` | `client.download()` |
-| **Config Backup** | `nw backup config` | `client.backup()` |
-| **Config Diff** | `nw diff` | `client.diff()` |
-| **Firmware Upgrade** | `nw firmware upgrade` | `network_toolkit.api.upgrade_firmware(FirmwareUpgradeOptions(...))`; not on the client |
-| **RouterBOOT Upgrade** | `nw firmware bios` | *Not supported* |
-| **Group upgrade with checks** | `nw firmware stage`, `nw firmware apply` | *Not supported (CLI only)* |
-| **Interactive SSH** | `nw cli` | *Not supported (interactive)* |
-| **Config Management** | `nw config ...` | *Not supported* |
-| **Inventory List** | `nw list` | *Access via `client.devices`* |
+| CLI command | Python entry point |
+|-------------|--------------------|
+| `nw run` | `client.run()`, `run_commands()` |
+| `nw upload` | `client.upload()`, `upload_file()` |
+| `nw download` | `client.download()`, `download_file()` |
+| `nw backup config` | `client.backup()`, `run_backup()` |
+| `nw diff` | `client.diff()`, `diff_targets()`, `diff_files()`; `--structured` is CLI only |
+| `nw info` | `get_info()` |
+| `nw list devices` | `client.devices`, `get_device_list()` |
+| `nw list groups` | `client.groups`, `get_group_list()` |
+| `nw list sequences` | `get_sequence_list()` |
+| `nw platforms list` | `list_platforms()` |
+| `nw platforms info` | `get_platform_details()` |
+| `nw firmware stage`, `nw firmware apply` | CLI only |
+| `nw firmware downgrade` | CLI only |
+| `nw firmware bios` | CLI only |
+| `nw cli` | CLI only (interactive) |
+| `nw config ...` | CLI only |
+| `nw sync ssh-config`, `nw sync explorer` | CLI only |
+| `nw intent run`, `nw intent check`, `nw intent replay` | CLI only |
+| `nw test run`, `nw test check`, `nw test replay`, `nw test summary` | CLI only |
+| `nw report optics` | CLI only |
 
 ## Key Classes
 

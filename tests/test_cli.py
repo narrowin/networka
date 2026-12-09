@@ -231,7 +231,7 @@ class TestCLI:
         assert result.exit_code == 0
 
     # The RouterOS operations wait for the device to return; this test checks CLI wiring.
-    @patch("network_toolkit.commands.firmware.get_platform_operations")
+    @patch("network_toolkit.commands.firmware.MikroTikRouterOSOperations")
     @patch("network_toolkit.device.DeviceSession")
     def test_firmware_downgrade_device(
         self,
@@ -265,7 +265,7 @@ class TestCLI:
         assert result.exit_code == 0
 
     # The RouterOS operations wait for the device to return; this test checks CLI wiring.
-    @patch("network_toolkit.commands.firmware.get_platform_operations")
+    @patch("network_toolkit.commands.firmware.MikroTikRouterOSOperations")
     @patch("network_toolkit.device.DeviceSession")
     def test_firmware_downgrade_group(
         self,
@@ -295,7 +295,7 @@ class TestCLI:
         assert result.exit_code in [0, 1]
 
     # The RouterOS operations wait for the device to return; this test checks CLI wiring.
-    @patch("network_toolkit.commands.firmware.get_platform_operations")
+    @patch("network_toolkit.commands.firmware.MikroTikRouterOSOperations")
     @patch("network_toolkit.device.DeviceSession")
     def test_bios_upgrade_device(
         self,
@@ -327,7 +327,7 @@ class TestCLI:
         assert result.exit_code == 0
 
     # The RouterOS operations wait for the device to return; this test checks CLI wiring.
-    @patch("network_toolkit.commands.firmware.get_platform_operations")
+    @patch("network_toolkit.commands.firmware.MikroTikRouterOSOperations")
     @patch("network_toolkit.device.DeviceSession")
     def test_bios_upgrade_group(
         self,

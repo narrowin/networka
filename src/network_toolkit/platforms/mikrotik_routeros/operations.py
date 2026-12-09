@@ -190,53 +190,6 @@ class MikroTikRouterOSOperations(PlatformOperations):
         logger.info("%s runs %s %s", self.session.device_name, installed, running)
         return True
 
-    def firmware_upgrade(
-        self,
-        local_firmware_path: Path,
-        remote_filename: str | None = None,
-        verify_upload: bool = True,
-        verify_checksum: bool = True,
-        pre_reboot_delay: float = 3.0,
-        confirmation_timeout: float = 10.0,
-        recovery_timeout: float = RECOVERY_TIMEOUT,
-    ) -> bool:
-        """Upload a RouterOS package, reboot, and confirm the device runs it.
-
-        Returns True only after the device accepted SSH on a fresh boot within
-        `recovery_timeout` seconds and runs the uploaded package version.
-        """
-        if not self.session.is_connected:
-            msg = "Device not connected"
-            raise DeviceConnectionError(msg)
-        self._check_package_file(local_firmware_path)
-
-        try:
-            package = self._upload_package(
-                local_firmware_path, remote_filename, verify_upload, verify_checksum
-            )
-            logger.warning(
-                "Rebooting %s in %ss to install %s %s",
-                self.session.device_name,
-                pre_reboot_delay,
-                *package,
-            )
-            time.sleep(pre_reboot_delay)
-            sent = time.time()
-            note = self._send_reboot(
-                "/system/reboot", MIKROTIK_REBOOT, confirmation_timeout
-            )
-            return self._confirm_package(package, sent, recovery_timeout, note)
-        except (
-            DeviceConnectionError,
-            DeviceExecutionError,
-            FileNotFoundError,
-            ValueError,
-        ):
-            raise
-        except Exception as e:
-            msg = f"Firmware upgrade failed on {self.session.device_name}: {e}"
-            raise DeviceExecutionError(msg, details={"error": str(e)}) from e
-
     def firmware_downgrade(
         self,
         local_firmware_path: Path,

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -57,96 +56,6 @@ class PlatformOperations(ABC):
         self.session = session
 
     @abstractmethod
-    def firmware_upgrade(
-        self,
-        local_firmware_path: Path,
-        remote_filename: str | None = None,
-        verify_upload: bool = True,
-        verify_checksum: bool = True,
-        pre_reboot_delay: float = 3.0,
-        confirmation_timeout: float = 10.0,
-    ) -> bool:
-        """Upload firmware package and reboot device to apply it.
-
-        Parameters
-        ----------
-        local_firmware_path : Path
-            Path to the local firmware file
-        remote_filename : str | None
-            Remote filename (default: same as local file)
-        verify_upload : bool
-            Verify file was uploaded successfully
-        verify_checksum : bool
-            Verify file integrity using checksums
-        pre_reboot_delay : float
-            Delay in seconds before rebooting
-        confirmation_timeout : float
-            Timeout for confirmation prompts
-
-        Returns
-        -------
-        bool
-            True if upgrade was initiated successfully
-        """
-        ...
-
-    @abstractmethod
-    def firmware_downgrade(
-        self,
-        local_firmware_path: Path,
-        remote_filename: str | None = None,
-        verify_upload: bool = True,
-        verify_checksum: bool = True,
-        confirmation_timeout: float = 10.0,
-    ) -> bool:
-        """Upload older firmware package and schedule downgrade.
-
-        Parameters
-        ----------
-        local_firmware_path : Path
-            Path to the local firmware file
-        remote_filename : str | None
-            Remote filename (default: same as local file)
-        verify_upload : bool
-            Verify file was uploaded successfully
-        verify_checksum : bool
-            Verify file integrity using checksums
-        confirmation_timeout : float
-            Timeout for confirmation prompts
-
-        Returns
-        -------
-        bool
-            True if downgrade was initiated successfully
-        """
-        ...
-
-    @abstractmethod
-    def bios_upgrade(
-        self,
-        pre_reboot_delay: float = 3.0,
-        confirmation_timeout: float = 10.0,
-        verify_before: bool = True,
-    ) -> bool:
-        """Upgrade device BIOS/RouterBOOT and reboot to apply.
-
-        Parameters
-        ----------
-        pre_reboot_delay : float
-            Delay in seconds before rebooting
-        confirmation_timeout : float
-            Timeout for confirmation prompts
-        verify_before : bool
-            Verify current status before upgrade
-
-        Returns
-        -------
-        bool
-            True if BIOS upgrade was initiated successfully
-        """
-        ...
-
-    @abstractmethod
     def create_backup(
         self,
         backup_sequence: list[str],
@@ -184,18 +93,6 @@ class PlatformOperations(ABC):
         -------
         BackupResult
             Result containing text outputs, files to download, and status
-        """
-        ...
-
-    @classmethod
-    @abstractmethod
-    def get_supported_file_extensions(cls) -> list[str]:
-        """Get list of supported firmware file extensions for this platform.
-
-        Returns
-        -------
-        list[str]
-            List of supported file extensions (e.g., ['.npk', '.pkg'])
         """
         ...
 

@@ -11,23 +11,15 @@ from network_toolkit.platforms import (
 class TestUnsupportedOperations:
     """Test detection of unsupported operations before device connection."""
 
-    def test_check_operation_support_cisco_firmware_upgrade(self) -> None:
-        """Test that Cisco IOS platforms support firmware upgrade."""
-        is_supported, error_msg = check_operation_support(
-            "cisco_ios", "firmware_upgrade"
-        )
+    def test_check_operation_support_cisco_firmware_downgrade(self) -> None:
+        """Test that Cisco platforms have no firmware operations."""
+        for platform in ("cisco_ios", "cisco_iosxe"):
+            is_supported, error_msg = check_operation_support(
+                platform, "firmware_downgrade"
+            )
 
-        assert is_supported
-        assert error_msg == ""
-
-    def test_check_operation_support_cisco_iosxe_firmware_upgrade(self) -> None:
-        """Test that Cisco IOS-XE platforms support firmware upgrade."""
-        is_supported, error_msg = check_operation_support(
-            "cisco_iosxe", "firmware_upgrade"
-        )
-
-        assert is_supported
-        assert error_msg == ""
+            assert not is_supported
+            assert "firmware_downgrade" in error_msg
 
     def test_check_operation_support_cisco_bios_upgrade(self) -> None:
         """Test that Cisco platforms don't support BIOS upgrade."""
@@ -49,7 +41,7 @@ class TestUnsupportedOperations:
     def test_check_operation_support_mikrotik_supported(self) -> None:
         """Test that MikroTik RouterOS supports all operations."""
         is_supported, error_msg = check_operation_support(
-            "mikrotik_routeros", "firmware_upgrade"
+            "mikrotik_routeros", "firmware_downgrade"
         )
 
         assert is_supported
@@ -58,19 +50,16 @@ class TestUnsupportedOperations:
     def test_check_operation_support_unknown_platform(self) -> None:
         """Test handling of unknown platforms."""
         is_supported, error_msg = check_operation_support(
-            "unknown_platform", "firmware_upgrade"
+            "unknown_platform", "firmware_downgrade"
         )
 
         assert not is_supported
         assert "Platform 'unknown_platform' is not supported" in error_msg
 
     def test_get_platform_file_extensions_cisco(self) -> None:
-        """Test file extension detection for Cisco platforms."""
-        extensions = get_platform_file_extensions("cisco_ios")
-        assert ".bin" in extensions
-
-        extensions = get_platform_file_extensions("cisco_iosxe")
-        assert ".bin" in extensions
+        """Test that Cisco platforms have no firmware file extensions."""
+        assert get_platform_file_extensions("cisco_ios") == []
+        assert get_platform_file_extensions("cisco_iosxe") == []
 
     def test_get_platform_file_extensions_mikrotik(self) -> None:
         """Test file extension detection for MikroTik platforms."""
@@ -86,34 +75,26 @@ class TestUnsupportedOperations:
 class TestCommandLineUnsupportedOperations:
     """Test unsupported operations through command line interface."""
 
-    @patch("network_toolkit.api.firmware.check_operation_support")
+    @patch("network_toolkit.device.DeviceSession")
     @patch("network_toolkit.commands.firmware.load_config")
     @patch("network_toolkit.commands.firmware.setup_logging")
     @patch("pathlib.Path.exists")
     @patch("pathlib.Path.is_file")
-    def test_firmware_upgrade_fails_fast_for_unsupported_platform(
+    def test_firmware_downgrade_refuses_other_platform(
         self,
         mock_is_file: MagicMock,
         mock_exists: MagicMock,
         mock_setup_logging: MagicMock,
         mock_load_config: MagicMock,
-        mock_check_support: MagicMock,
+        mock_device_session: MagicMock,
     ) -> None:
-        """Test that firmware upgrade fails fast for unsupported platforms."""
-        # Mock file validation
+        """Test that firmware downgrade refuses a platform other than RouterOS."""
         mock_exists.return_value = True
         mock_is_file.return_value = True
 
-        # Mock platform check to return unsupported
-        mock_check_support.return_value = (
-            False,
-            "Operation 'firmware_upgrade' is not supported on platform 'Test Platform'",
-        )
-
-        # Mock config
         mock_config = MagicMock()
         mock_device_config = MagicMock()
-        mock_device_config.device_type = "test_platform"
+        mock_device_config.device_type = "cisco_ios"
         mock_config.devices = {"test_device": mock_device_config}
         mock_config.device_groups = {}
         mock_load_config.return_value = mock_config
@@ -128,25 +109,18 @@ class TestCommandLineUnsupportedOperations:
         runner = CliRunner()
 
         result = runner.invoke(
-            app, ["firmware", "upgrade", "test_device", "firmware.bin"]
+            app, ["firmware", "downgrade", "test_device", "firmware.npk"]
         )
 
-        # Should fail without attempting connection
         assert result.exit_code == 1
-
-        # Should have checked platform support
-        mock_check_support.assert_called_once_with("test_platform", "firmware_upgrade")
-
-        # Should NOT have attempted to import device session module
-        # (this would happen only during actual device connection)
+        assert "supports mikrotik_routeros only" in result.output
+        assert "test_device is cisco_ios" in result.output
+        mock_device_session.assert_not_called()
 
     def test_all_unsupported_cisco_operations(self) -> None:
-        """Test that BIOS operations are unsupported on Cisco."""
+        """Test that firmware operations are unsupported on Cisco."""
         cisco_platforms = ["cisco_ios", "cisco_iosxe"]
-        # Cisco platforms support firmware and backup operations, but not BIOS
-        unsupported_operations = [
-            "bios_upgrade",
-        ]
+        unsupported_operations = ["firmware_downgrade", "bios_upgrade"]
 
         for platform in cisco_platforms:
             for operation in unsupported_operations:
@@ -162,18 +136,9 @@ class TestCommandLineUnsupportedOperations:
                 elif platform == "cisco_iosxe":
                     assert "Cisco IOS-XE" in error_msg
 
-        # Test that firmware operations ARE supported now
-        firmware_operations = ["firmware_upgrade", "firmware_downgrade"]
-        for platform in cisco_platforms:
-            for operation in firmware_operations:
-                is_supported, error_msg = check_operation_support(platform, operation)
-                assert is_supported, f"{operation} should be supported on {platform}"
-                assert error_msg == ""
-
     def test_mikrotik_operations_supported(self) -> None:
         """Test that MikroTik RouterOS supports all operations."""
         supported_operations = [
-            "firmware_upgrade",
             "firmware_downgrade",
             "bios_upgrade",
             "create_backup",
@@ -198,22 +163,15 @@ class TestPlatformFileExtensions:
         assert ".bin" not in extensions
 
     def test_cisco_file_extensions(self) -> None:
-        """Test Cisco platform file extensions."""
+        """Test that Cisco platforms accept no firmware file."""
         for platform in ["cisco_ios", "cisco_iosxe"]:
-            extensions = get_platform_file_extensions(platform)
-            assert ".bin" in extensions
-            # Should reject .npk files
-            assert ".npk" not in extensions
+            assert get_platform_file_extensions(platform) == []
 
     def test_file_extension_validation_workflow(self) -> None:
         """Test the complete file extension validation workflow."""
         # MikroTik should accept .npk but reject .bin
         assert ".npk" in get_platform_file_extensions("mikrotik_routeros")
         assert ".bin" not in get_platform_file_extensions("mikrotik_routeros")
-
-        # Cisco should accept .bin but reject .npk
-        assert ".bin" in get_platform_file_extensions("cisco_ios")
-        assert ".npk" not in get_platform_file_extensions("cisco_ios")
 
         # This simulates the validation that should happen in commands:
         # 1. Get platform from device config
@@ -228,11 +186,7 @@ class TestPlatformFileExtensions:
             file_ext = "." + filename.rsplit(".", 1)[-1]
 
             if file_ext.lower() not in supported_exts:
-                platform_names = {
-                    "mikrotik_routeros": "MikroTik RouterOS",
-                    "cisco_ios": "Cisco IOS",
-                    "cisco_iosxe": "Cisco IOS-XE",
-                }
+                platform_names = {"mikrotik_routeros": "MikroTik RouterOS"}
                 platform_name = platform_names.get(device_type, device_type)
                 ext_list = ", ".join(supported_exts)
                 return (
@@ -250,12 +204,3 @@ class TestPlatformFileExtensions:
         assert "MikroTik RouterOS" in msg
         assert ".npk" in msg
         assert ".bin" in msg
-
-        valid, msg = validate_firmware_file("cisco_ios", "firmware.bin")
-        assert valid
-
-        valid, msg = validate_firmware_file("cisco_ios", "firmware.npk")
-        assert not valid
-        assert "Cisco IOS" in msg
-        assert ".bin" in msg
-        assert ".npk" in msg

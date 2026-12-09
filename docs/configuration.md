@@ -66,8 +66,9 @@ A device without `device_type` uses `linux`.
   the name, so its route and key come from the SSH config and a jump host set
   there with `ProxyJump` is followed; elsewhere the address is dialled. A
   `user` or `port` of the inventory still wins over the entry. `host` stays
-  the address, which telnet, the `ssh2` transport and the Cumulus
-  `nw firmware upgrade` session dial. `nw sync ssh-config` writes both.
+  the address, which telnet, the `ssh2` transport and the Cumulus ONIE and
+  VX sessions of `nw firmware stage` and `nw firmware apply` dial.
+  `nw sync ssh-config` writes both.
 - `device_type` is the logical network OS used for definition and sequence selection, for example `mikrotik_routeros`.
 - `platform` in inventory is an optional hardware architecture such as `arm` for firmware selection.
 - Groups: explicit member lists and/or tag-based membership. A device must have every tag in `match_tags` to match a group; explicitly listed members remain included.

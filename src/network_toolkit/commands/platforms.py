@@ -12,6 +12,8 @@ import typer
 from rich.table import Table
 
 from network_toolkit.api.platforms import (
+    CAPABILITIES,
+    STATUSES,
     PlatformDetails,
     PlatformFilterError,
     PlatformListOptions,
@@ -57,14 +59,14 @@ def _print_registered_operations(ctx: CommandContext, details: PlatformDetails) 
             f"Firmware Extensions: {', '.join(details.firmware_extensions)}"
         )
 
-    ctx.console.print("\n[bold]Vendor operation capabilities[/bold]")
+    ctx.console.print("\n[bold]Platform capabilities[/bold]")
     caps = details.capabilities
     for label, enabled in (
         ("Config Backup", caps.config_backup),
-        ("Firmware Upgrade", caps.firmware_upgrade),
+        ("Comprehensive Backup", caps.comprehensive_backup),
+        ("Staged Firmware (stage, apply)", caps.staged_firmware),
         ("Firmware Downgrade", caps.firmware_downgrade),
         ("BIOS Upgrade", caps.bios_upgrade),
-        ("Comprehensive Backup", caps.comprehensive_backup),
     ):
         symbol = "[green]✓[/green]" if enabled else "[dim]—[/dim]"
         ctx.console.print(f"  {label}: {symbol}")
@@ -117,15 +119,13 @@ def register(app: typer.Typer) -> None:
             str | None,
             typer.Option(
                 "--status",
-                "-s",
-                help="Filter by status: implemented, planned, sequences_only, experimental",
+                help=f"Filter by status: {', '.join(STATUSES)}",
             ),
         ] = None,
         vendor: Annotated[
             str | None,
             typer.Option(
                 "--vendor",
-                "-v",
                 help="Filter by vendor name (e.g., cisco, mikrotik, arista)",
             ),
         ] = None,
@@ -133,12 +133,14 @@ def register(app: typer.Typer) -> None:
             str | None,
             typer.Option(
                 "--capability",
-                "-c",
-                help="Filter by capability: config_backup, firmware_upgrade, comprehensive_backup",
+                help=f"Filter by capability: {', '.join(CAPABILITIES)}",
             ),
         ] = None,
     ) -> None:
-        """List active Scrapli definitions and registered network platforms."""
+        """List active Scrapli definitions and registered network platforms.
+
+        Filters combine: a platform is listed when it matches every filter given.
+        """
         ctx = CommandContext()
 
         options = PlatformListOptions(
@@ -165,7 +167,7 @@ def register(app: typer.Typer) -> None:
         table.add_column("Vendor", style="green")
         table.add_column("Status", style="yellow")
         table.add_column("Config Backup", justify="center")
-        table.add_column("Firmware", justify="center")
+        table.add_column("Staged Firmware", justify="center")
         table.add_column("Comprehensive", justify="center")
 
         for platform in result.platforms:
@@ -176,7 +178,7 @@ def register(app: typer.Typer) -> None:
             )
             firmware_check = (
                 "[green]\u2713[/green]"
-                if platform.firmware_upgrade
+                if platform.staged_firmware
                 else "[dim]\u2014[/dim]"
             )
             comprehensive_check = (

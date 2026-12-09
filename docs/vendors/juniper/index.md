@@ -4,7 +4,7 @@ Supported identifiers: `juniper_junos`
 
 Networka runs commands and packaged sequences on JunOS through the packaged
 Scrapli definition. JunOS has no platform operations in Networka, so
-`nw firmware` and `nw backup config` stop with an unsupported-operation error.
+`nw firmware` and `nw backup config` refuse it.
 Inspect the active definition and the sequences with
 `nw platforms info juniper_junos`.
 

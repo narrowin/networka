@@ -38,16 +38,16 @@ class PlatformCapabilities(BaseModel):
     """Capabilities and features supported by a platform.
 
     Attributes:
-        firmware_upgrade: Supports firmware upgrade operations
-        firmware_downgrade: Supports firmware downgrade operations
-        bios_upgrade: Supports BIOS upgrade operations
+        firmware_downgrade: Supports `nw firmware downgrade`
+        bios_upgrade: Supports `nw firmware bios`
+        staged_firmware: Supports `nw firmware stage` and `nw firmware apply`
         config_backup: Supports configuration backup
         comprehensive_backup: Supports comprehensive system backup
     """
 
-    firmware_upgrade: bool = False
     firmware_downgrade: bool = False
     bios_upgrade: bool = False
+    staged_firmware: bool = False
     config_backup: bool = False
     comprehensive_backup: bool = False
 
@@ -102,9 +102,9 @@ PLATFORM_REGISTRY: dict[str, PlatformInfo] = {
         status=PlatformStatus.IMPLEMENTED,
         description="Primary focus, fully featured",
         capabilities=PlatformCapabilities(
-            firmware_upgrade=True,
             firmware_downgrade=True,
             bios_upgrade=True,
+            staged_firmware=True,
             config_backup=True,
             comprehensive_backup=True,
         ),
@@ -121,12 +121,9 @@ PLATFORM_REGISTRY: dict[str, PlatformInfo] = {
         status=PlatformStatus.IMPLEMENTED,
         description="Legacy Cisco switches and routers",
         capabilities=PlatformCapabilities(
-            firmware_upgrade=True,
-            firmware_downgrade=True,
             config_backup=True,
             comprehensive_backup=True,
         ),
-        firmware_extensions=[".bin", ".tar"],
         has_operations_class=True,
         has_builtin_sequences=True,
         docs_path="vendors/cisco/index.md",
@@ -139,12 +136,9 @@ PLATFORM_REGISTRY: dict[str, PlatformInfo] = {
         status=PlatformStatus.IMPLEMENTED,
         description="Modern Cisco switches and routers",
         capabilities=PlatformCapabilities(
-            firmware_upgrade=True,
-            firmware_downgrade=True,
             config_backup=True,
             comprehensive_backup=True,
         ),
-        firmware_extensions=[".bin", ".pkg"],
         has_operations_class=True,
         has_builtin_sequences=True,
         docs_path="vendors/cisco/index.md",
@@ -205,7 +199,11 @@ PLATFORM_REGISTRY: dict[str, PlatformInfo] = {
         display_name="Generic Linux",
         vendor="Linux",
         status=PlatformStatus.EXPERIMENTAL,
-        description="Linux hosts: state checks such as bond members and ping",
+        description=(
+            "Linux hosts and Cumulus Linux switches: state checks such as bond "
+            "members and ping, and Cumulus staged firmware"
+        ),
+        capabilities=PlatformCapabilities(staged_firmware=True),
         has_operations_class=False,
         has_builtin_sequences=False,
         docs_path=None,
@@ -276,7 +274,7 @@ def get_platforms_with_capability(capability: str) -> list[PlatformInfo]:
     """Get platforms supporting a specific capability.
 
     Args:
-        capability: The capability name (e.g., 'firmware_upgrade')
+        capability: The capability name (e.g., 'staged_firmware')
 
     Returns:
         List of platform information for platforms with that capability
@@ -342,7 +340,7 @@ def validate_registry() -> list[str]:
                 )
 
         # Check capabilities consistency
-        if info.capabilities.firmware_upgrade or info.capabilities.firmware_downgrade:
+        if info.capabilities.firmware_downgrade:
             if not info.firmware_extensions:
                 errors.append(
                     f"{device_type}: Has firmware capabilities but no firmware_extensions specified"
@@ -352,7 +350,6 @@ def validate_registry() -> list[str]:
         if info.has_operations_class:
             has_any_capability = any(
                 [
-                    info.capabilities.firmware_upgrade,
                     info.capabilities.firmware_downgrade,
                     info.capabilities.bios_upgrade,
                     info.capabilities.config_backup,

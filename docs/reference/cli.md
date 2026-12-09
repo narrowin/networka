@@ -42,7 +42,7 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `list`: List network devices, groups, sequences,...
 * `config`: Configuration management commands
 * `backup`: Backup operations for network devices
-* `firmware`: Firmware management operations
+* `firmware`: Staged firmware upgrades, RouterOS...
 * `report`: Generate reports from saved evidence.
 * `schema`: JSON schema management commands
 * `sync`: Sync inventory from external sources
@@ -505,7 +505,7 @@ $ nw backup config [OPTIONS] {target_name}
 
 ## `nw firmware`
 
-Firmware management operations
+Staged firmware upgrades, RouterOS downgrade and RouterBOOT upgrade
 
 **Usage**:
 
@@ -519,43 +519,18 @@ $ nw firmware [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `upgrade`: Upgrade firmware on network devices.
-* `downgrade`: Downgrade firmware on network devices.
-* `bios`: Upgrade BIOS on network devices.
-* `vendors`: Show which vendors support firmware...
+* `downgrade`: Downgrade RouterOS to an older package.
+* `bios`: Upgrade RouterBOOT on RouterBOARD devices.
 * `stage`: Upload and verify approved firmware while...
 * `apply`: Apply staged firmware or resume...
 
-### `nw firmware upgrade`
-
-Upgrade firmware on network devices.
-
-Uploads and installs firmware upgrade on the specified device or group.
-
-**Usage**:
-
-```console
-$ nw firmware upgrade [OPTIONS] {target_name} {firmware_file}
-```
-
-**Arguments**:
-
-* `target_name <str>`: Device or group name  [required]
-* `firmware_file <path>`: Path to firmware file  [required]
-
-**Options**:
-
-* `--precheck-sequence <str>`: Sequence to run before the firmware change  [default: pre_maintenance]
-* `--skip-precheck`: Skip the sequence run before the firmware change
-* `-c, --config <path>`: Configuration file path  [default: /Users/md/Library/Application Support/networka]
-* `-v, --verbose`: Enable verbose output
-* `--help`: Show this message and exit.
-
 ### `nw firmware downgrade`
 
-Downgrade firmware on network devices.
+Downgrade RouterOS to an older package.
 
-Uploads and installs firmware downgrade on the specified device or group.
+Uploads one RouterOS .npk package to each device, runs the downgrade,
+and confirms the device runs that package version after the reboot.
+RouterOS only.
 
 **Usage**:
 
@@ -566,7 +541,7 @@ $ nw firmware downgrade [OPTIONS] {target_name} {firmware_file}
 **Arguments**:
 
 * `target_name <str>`: Device or group name  [required]
-* `firmware_file <path>`: Path to firmware file  [required]
+* `firmware_file <path>`: RouterOS .npk package file  [required]
 
 **Options**:
 
@@ -578,9 +553,10 @@ $ nw firmware downgrade [OPTIONS] {target_name} {firmware_file}
 
 ### `nw firmware bios`
 
-Upgrade BIOS on network devices.
+Upgrade RouterBOOT on RouterBOARD devices.
 
-Upgrades device BIOS/RouterBOOT using platform-specific implementations.
+Runs the RouterBOOT upgrade, reboots, and confirms the new RouterBOOT
+runs. RouterOS only.
 
 **Usage**:
 
@@ -600,22 +576,6 @@ $ nw firmware bios [OPTIONS] {target_name}
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
-### `nw firmware vendors`
-
-Show which vendors support firmware operations.
-
-Lists all supported vendors and their firmware operation capabilities.
-
-**Usage**:
-
-```console
-$ nw firmware vendors [OPTIONS]
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
 ### `nw firmware stage`
 
 Upload and verify approved firmware while the devices are running.
@@ -628,9 +588,9 @@ $ nw firmware stage [OPTIONS] {target} {plan} {record}
 
 **Arguments**:
 
-* `target <str>`: Named device or inventory group  [required]
-* `plan <file>`: [required]
-* `record <path>`: [required]
+* `target <str>`: Named inventory group; Cumulus ONIE SSH also takes a device  [required]
+* `plan <file>`: Firmware plan JSON file to stage  [required]
+* `record <path>`: Upgrade record to write  [required]
 
 **Options**:
 
@@ -652,13 +612,13 @@ $ nw firmware apply [OPTIONS] {record}
 
 **Arguments**:
 
-* `record <path>`: [required]
+* `record <path>`: Upgrade record that stage wrote  [required]
 
 **Options**:
 
-* `--lead <int range>`: Seconds allowed to register and confirm each RouterOS reboot  [x&gt;=35]
-* `--max-clock-skew <float range>`: Maximum RouterOS clock offset in seconds  [x&gt;=0.001]
-* `--recovery-deadline <int range>`: Seconds allowed per reboot recovery, intent window and RouterBOOT clock window  [x&gt;=10]
+* `--lead <int range>`: Seconds allowed to register and confirm each reboot; required for RouterOS  [x&gt;=35]
+* `--max-clock-skew <float range>`: Maximum clock offset in seconds; required for RouterOS  [x&gt;=0.001]
+* `--recovery-deadline <int range>`: Seconds allowed per reboot recovery, intent window and RouterBOOT clock window; required for RouterOS  [x&gt;=10]
 * `--intent <file>`: RouterOS recovery intent file
 * `--exclude-port DEVICE:PORT`: Port that the RouterOS port comparison reads and saves but does not judge; repeatable
 * `--yes`: Approve the reboot of exactly the recorded RouterOS group
@@ -876,6 +836,8 @@ $ nw platforms [OPTIONS] COMMAND [ARGS]...
 
 List active Scrapli definitions and registered network platforms.
 
+Filters combine: a platform is listed when it matches every filter given.
+
 **Usage**:
 
 ```console
@@ -884,9 +846,9 @@ $ nw platforms list [OPTIONS]
 
 **Options**:
 
-* `-s, --status <str>`: Filter by status: implemented, planned, sequences_only, experimental
-* `-v, --vendor <str>`: Filter by vendor name (e.g., cisco, mikrotik, arista)
-* `-c, --capability <str>`: Filter by capability: config_backup, firmware_upgrade, comprehensive_backup
+* `--status <str>`: Filter by status: implemented, sequences_only, planned, experimental
+* `--vendor <str>`: Filter by vendor name (e.g., cisco, mikrotik, arista)
+* `--capability <str>`: Filter by capability: firmware_downgrade, bios_upgrade, staged_firmware, config_backup, comprehensive_backup
 * `--help`: Show this message and exit.
 
 ### `nw platforms info`

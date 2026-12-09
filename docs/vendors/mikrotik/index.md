@@ -1,6 +1,6 @@
 # MikroTik RouterOS
 
-This guide explains how Networka works with MikroTik RouterOS devices: identifiers, supported operations, firmware upgrade/downgrade/RouterBOARD (BIOS) handling, backups, and built-in sequences.
+This guide explains how Networka works with MikroTik RouterOS devices: identifiers, supported operations, firmware upgrade, downgrade and RouterBOOT handling, backups, and built-in sequences.
 
 ## Quickstart
 
@@ -57,7 +57,6 @@ Sequence completed successfully
 ## Supported operations
 
 - Group upgrade with checks after the reboot: yes (`nw firmware stage`, then `nw firmware apply`) — see [RouterOS upgrade](../../routeros-upgrade.md)
-- Firmware upgrade of one package file: yes (`nw firmware upgrade`) — file extension: `.npk`
 - Firmware downgrade: yes (`nw firmware downgrade`) — file extension: `.npk`
 - RouterBOOT upgrade: yes (`nw firmware bios`)
 - Configuration backup: yes (`nw backup config`)
@@ -65,24 +64,26 @@ Sequence completed successfully
 
 ## Firmware management
 
-Upgrade a group with `nw firmware stage` and `nw firmware apply`. They verify
-the packages against their SHA-256, reboot the group at one instant, upgrade
-RouterBOOT, and check each device's release, packages and port state after
-each reboot. [RouterOS upgrade](../../routeros-upgrade.md) describes them and
+Upgrade RouterOS with `nw firmware stage` and `nw firmware apply`, the only
+upgrade path. They verify the packages against their SHA-256, reboot the group
+at one instant, and check each device's release, packages and port state after
+each reboot. [RouterOS upgrade](../../routeros-upgrade.md) describes them,
+their RouterBOOT handling and
 [which command fits which task](../../routeros-upgrade.md#choose-the-firmware-command).
 
 `stage` refuses a release that is not newer than the installed one. For a
-downgrade, or for RouterBOOT alone, use the older commands:
+downgrade, or for RouterBOOT alone, use these commands:
 
-- Upgrade: `nw firmware upgrade <device|group> <path/to/firmware.npk>` uploads the package over SFTP and reboots.
-- Downgrade: `nw firmware downgrade <device|group> <path/to/older.npk>`
+- Downgrade: `nw firmware downgrade <device|group> <path/to/older.npk>` uploads one package file over SFTP and runs `/system/package/downgrade`. It checks only that package; other installed packages are not checked.
 - RouterBOOT: `nw firmware bios <device|group>` runs `/system/routerboard/upgrade`, reboots, and after the fresh boot requires RouterBOARD `current-firmware` to equal `upgrade-firmware`.
 
-Before the reboot, `upgrade` and `downgrade` read the package name and version
+Both commands refuse a device whose platform is not `mikrotik_routeros`.
+
+Before the reboot, `downgrade` reads the package name and version
 RouterOS reports for the uploaded file (`/file/print detail`), not the file
-name, and stop when RouterOS does not read it as a package for the device's
+name, and stops when RouterOS does not read it as a package for the device's
 architecture. Each command reports success only when the device accepts SSH on
-a fresh boot, judged by its uptime, and runs the uploaded version. Reconnect
+a fresh boot, judged by its uptime, and runs the uploaded version or RouterBOOT. Reconnect
 attempts start for up to 600 seconds after the restart command; otherwise, or
 when the device runs another version, it fails with the reason. An attempt
 started just before the deadline runs to its end, which with the default
@@ -122,7 +123,7 @@ nw run router1 system_info
 Firmware and backups:
 
 ```bash
-nw firmware upgrade router1 ~/firmware/routeros-7.16.2-arm64.npk
+nw firmware downgrade router1 ~/firmware/routeros-7.16.2-arm64.npk
 nw firmware bios router1
 nw backup config router1 --download --delete-remote
 ```
@@ -132,9 +133,9 @@ nw backup config router1 --download --delete-remote
 - Set `general.backup_dir` in `config/config.yml`.
 - Transport: SSH is recommended; interactive confirmations are handled by Networka.
 - Results and logs can be stored under `results/` and `logs/` if enabled.
-- To check vendor operation support across platforms, run:
+- To check which platforms support an operation, run:
 
 ```bash
-nw firmware vendors
+nw platforms list --capability staged_firmware
 nw platforms list --capability config_backup
 ```

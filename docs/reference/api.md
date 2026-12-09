@@ -227,24 +227,6 @@ All Networka exceptions inherit from `NetworkToolkitError`.
     options:
       show_source: false
 
-### Firmware upgrades
-
-::: network_toolkit.api.firmware.upgrade_firmware
-    options:
-      show_source: false
-
-::: network_toolkit.api.firmware.FirmwareUpgradeOptions
-    options:
-      show_source: false
-
-::: network_toolkit.api.firmware.FirmwareUpgradeResult
-    options:
-      show_source: false
-
-::: network_toolkit.api.firmware.DeviceUpgradeResult
-    options:
-      show_source: false
-
 ### Device, group and sequence details
 
 ::: network_toolkit.api.info.get_info

@@ -142,15 +142,15 @@ class TestPlatformsListCommand:
         # Should not include platforms without this capability
         assert "cisco_nxos" not in result.stdout
 
-    def test_list_firmware_upgrade_capability(self) -> None:
-        """Test filtering by firmware_upgrade capability."""
+    def test_list_staged_firmware_capability(self) -> None:
+        """Test filtering by staged_firmware capability."""
         result = runner.invoke(
-            app, ["platforms", "list", "--capability", "firmware_upgrade"]
+            app, ["platforms", "list", "--capability", "staged_firmware"]
         )
         assert result.exit_code == 0
         assert "mikrotik_routeros" in result.stdout
-        assert "cisco_ios" in result.stdout
-        assert "cisco_iosxe" in result.stdout
+        assert "linux" in result.stdout
+        assert "cisco_ios" not in result.stdout
 
     def test_list_comprehensive_backup_capability(self) -> None:
         """Test filtering by comprehensive_backup capability."""
@@ -210,7 +210,7 @@ class TestPlatformsInfoCommand:
         assert "MikroTik" in result.stdout
         assert "Implemented" in result.stdout
         assert "Config Backup" in result.stdout
-        assert "Firmware Upgrade" in result.stdout
+        assert "Staged Firmware" in result.stdout
         assert ".npk" in result.stdout
         assert (
             "Packaged Scrapli (scrapli.definitions/mikrotik_routeros.yaml)"
@@ -229,7 +229,7 @@ class TestPlatformsInfoCommand:
         assert "Cisco IOS" in result.stdout
         assert "Cisco" in result.stdout
         assert "Implemented" in result.stdout
-        assert ".bin" in result.stdout or ".tar" in result.stdout
+        assert "Firmware Extensions" not in result.stdout
         assert "Scrapli alias: cisco_ios → cisco_iosxe" in result.stdout
         assert "scrapli.definitions/cisco_iosxe.yaml" in result.stdout
 
@@ -260,7 +260,7 @@ class TestPlatformsInfoCommand:
         result = runner.invoke(app, ["platforms", "info", "mikrotik_routeros"])
         assert result.exit_code == 0
         assert "Config Backup" in result.stdout
-        assert "Firmware Upgrade" in result.stdout
+        assert "Staged Firmware" in result.stdout
         assert "Firmware Downgrade" in result.stdout
         assert "BIOS Upgrade" in result.stdout
         assert "Comprehensive Backup" in result.stdout

@@ -24,7 +24,7 @@ nw platforms list --vendor cisco
 nw platforms list --vendor mikrotik
 
 # Filter by capability
-nw platforms list --capability firmware_upgrade
+nw platforms list --capability staged_firmware
 nw platforms list --capability config_backup
 
 # Inspect a logical platform and its definition and sequences

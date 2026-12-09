@@ -21,12 +21,6 @@ from network_toolkit.api.download import (
     download_file,
 )
 from network_toolkit.api.execution import execute_parallel
-from network_toolkit.api.firmware import (
-    DeviceUpgradeResult,
-    FirmwareUpgradeOptions,
-    FirmwareUpgradeResult,
-    upgrade_firmware,
-)
 from network_toolkit.api.info import (
     InfoOptions,
     InfoResult,
@@ -80,8 +74,6 @@ __all__ = [
     "DeviceInfo",
     # run
     "DeviceSequenceResult",
-    # firmware
-    "DeviceUpgradeResult",
     # upload
     "DeviceUploadResult",
     # diff
@@ -91,8 +83,6 @@ __all__ = [
     "DiffResult",
     "DownloadOptions",
     "DownloadResult",
-    "FirmwareUpgradeOptions",
-    "FirmwareUpgradeResult",
     "GroupInfo",
     # info
     "InfoOptions",
@@ -125,6 +115,5 @@ __all__ = [
     "list_platforms",
     "run_backup",
     "run_commands",
-    "upgrade_firmware",
     "upload_file",
 ]

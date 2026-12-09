@@ -4,7 +4,7 @@ Supported identifiers: `arista_eos`
 
 Networka runs commands and packaged sequences on EOS through the packaged
 Scrapli definition. EOS has no platform operations in Networka, so
-`nw firmware` and `nw backup config` stop with an unsupported-operation error.
+`nw firmware` and `nw backup config` refuse it.
 Inspect the active definition and the sequences with
 `nw platforms info arista_eos`.
 

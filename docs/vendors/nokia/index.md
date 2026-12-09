@@ -30,4 +30,4 @@ Command completed successfully
 - Use `nw run <device> <sequence>` for sequences that include Nokia-specific commands when available.
 - For configuration backups and firmware, refer to the unified commands and check support status with:
   - `nw backup --help`
-  - `nw firmware vendors`
+  - `nw platforms list --capability config_backup`

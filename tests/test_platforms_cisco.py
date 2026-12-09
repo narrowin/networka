@@ -1,12 +1,8 @@
 """Tests for Cisco platform operations."""
 
-from pathlib import Path
 from unittest.mock import MagicMock
 
-import pytest
-
-from network_toolkit.exceptions import DeviceConnectionError
-from network_toolkit.platforms.base import BackupResult, UnsupportedOperationError
+from network_toolkit.platforms.base import BackupResult
 from network_toolkit.platforms.cisco_ios.operations import CiscoIOSOperations
 from network_toolkit.platforms.cisco_iosxe.operations import CiscoIOSXEOperations
 
@@ -24,41 +20,6 @@ class TestCiscoIOSOperations:
     def test_platform_metadata(self) -> None:
         """Test platform metadata methods."""
         assert self.platform_ops.get_platform_name() == "Cisco IOS"
-        supported_exts = self.platform_ops.get_supported_file_extensions()
-        assert ".bin" in supported_exts
-        assert ".tar" in supported_exts
-
-    def test_firmware_upgrade_disconnected_device(self) -> None:
-        """Test that firmware upgrade fails when device is disconnected."""
-        mock_firmware_path = MagicMock(spec=Path)
-        mock_firmware_path.suffix.lower.return_value = ".bin"
-        mock_firmware_path.exists.return_value = True
-        mock_firmware_path.is_file.return_value = True
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
-
-        assert "Device not connected" in str(exc_info.value)
-
-    def test_firmware_downgrade_disconnected_device(self) -> None:
-        """Test that firmware downgrade fails when device is disconnected."""
-        mock_firmware_path = MagicMock(spec=Path)
-        mock_firmware_path.suffix.lower.return_value = ".bin"
-        mock_firmware_path.exists.return_value = True
-        mock_firmware_path.is_file.return_value = True
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            self.platform_ops.firmware_downgrade(mock_firmware_path)
-
-        assert "Device not connected" in str(exc_info.value)
-
-    def test_bios_upgrade_not_implemented(self) -> None:
-        """Test that BIOS upgrade raises UnsupportedOperationError."""
-        with pytest.raises(UnsupportedOperationError) as exc_info:
-            self.platform_ops.bios_upgrade()
-
-        assert "bios_upgrade" in str(exc_info.value)
-        assert "Cisco IOS" in str(exc_info.value)
 
     def test_create_backup_success(self) -> None:
         """Test that backup creation works successfully."""
@@ -92,41 +53,6 @@ class TestCiscoIOSXEOperations:
     def test_platform_metadata(self) -> None:
         """Test platform metadata methods."""
         assert self.platform_ops.get_platform_name() == "Cisco IOS-XE"
-        supported_exts = self.platform_ops.get_supported_file_extensions()
-        assert ".bin" in supported_exts
-        assert ".pkg" in supported_exts
-
-    def test_firmware_upgrade_disconnected_device(self) -> None:
-        """Test that firmware upgrade fails when device is disconnected."""
-        mock_firmware_path = MagicMock(spec=Path)
-        mock_firmware_path.suffix.lower.return_value = ".bin"
-        mock_firmware_path.exists.return_value = True
-        mock_firmware_path.is_file.return_value = True
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
-
-        assert "Device not connected" in str(exc_info.value)
-
-    def test_firmware_downgrade_disconnected_device(self) -> None:
-        """Test that firmware downgrade fails when device is disconnected."""
-        mock_firmware_path = MagicMock(spec=Path)
-        mock_firmware_path.suffix.lower.return_value = ".bin"
-        mock_firmware_path.exists.return_value = True
-        mock_firmware_path.is_file.return_value = True
-
-        with pytest.raises(DeviceConnectionError) as exc_info:
-            self.platform_ops.firmware_downgrade(mock_firmware_path)
-
-        assert "Device not connected" in str(exc_info.value)
-
-    def test_bios_upgrade_not_implemented(self) -> None:
-        """Test that BIOS upgrade raises UnsupportedOperationError."""
-        with pytest.raises(UnsupportedOperationError) as exc_info:
-            self.platform_ops.bios_upgrade()
-
-        assert "bios_upgrade" in str(exc_info.value)
-        assert "Cisco IOS-XE" in str(exc_info.value)
 
     def test_create_backup_success(self) -> None:
         """Test that backup creation works successfully."""

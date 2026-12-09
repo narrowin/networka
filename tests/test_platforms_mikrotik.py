@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -64,8 +64,8 @@ class TestMikroTikRouterOSOperations:
         assert self.platform_ops.get_platform_name() == "MikroTik RouterOS"
         assert self.platform_ops.get_supported_file_extensions() == [".npk"]
 
-    def test_firmware_upgrade_success(self) -> None:
-        """Test successful firmware upgrade."""
+    def test_firmware_downgrade_success(self) -> None:
+        """Test successful firmware downgrade and the package checks it runs."""
         # Mock file
         mock_firmware_path = MagicMock(spec=Path)
         mock_firmware_path.suffix = ".npk"
@@ -80,8 +80,7 @@ class TestMikroTikRouterOSOperations:
         # Mock successful reboot
         self.mock_session.reboot.return_value = "reboot response"
 
-        # Test firmware upgrade
-        result = self.platform_ops.firmware_upgrade(mock_firmware_path)
+        result = self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         assert result is True
         self.mock_session.upload_file.assert_called_once()
@@ -95,7 +94,7 @@ class TestMikroTikRouterOSOperations:
             else routeros_replies(c)
         )
         with pytest.raises(DeviceExecutionError, match=r"runs routeros 7\.24\.5"):
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
+            self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         # A package for another architecture stops before the reboot.
         self.mock_session.reboot.reset_mock()
@@ -105,24 +104,24 @@ class TestMikroTikRouterOSOperations:
             else routeros_replies(c)
         )
         with pytest.raises(DeviceExecutionError, match="built for arm64"):
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
+            self.platform_ops.firmware_downgrade(mock_firmware_path)
         self.mock_session.reboot.assert_not_called()
 
-    def test_firmware_upgrade_invalid_extension(self) -> None:
-        """Test firmware upgrade with invalid file extension."""
+    def test_firmware_downgrade_invalid_extension(self) -> None:
+        """Test firmware downgrade with invalid file extension."""
         # Mock file with wrong extension
         mock_firmware_path = MagicMock(spec=Path)
         mock_firmware_path.suffix = ".bin"  # Wrong extension for RouterOS
 
         # Should raise ValueError
         with pytest.raises(ValueError) as exc_info:
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
+            self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         assert "Invalid firmware file for RouterOS" in str(exc_info.value)
         assert ".npk" in str(exc_info.value)
 
-    def test_firmware_upgrade_file_not_found(self) -> None:
-        """Test firmware upgrade with missing file."""
+    def test_firmware_downgrade_file_not_found(self) -> None:
+        """Test firmware downgrade with missing file."""
         # Mock non-existent file
         mock_firmware_path = MagicMock(spec=Path)
         mock_firmware_path.suffix = ".npk"
@@ -130,23 +129,23 @@ class TestMikroTikRouterOSOperations:
 
         # Should raise FileNotFoundError
         with pytest.raises(FileNotFoundError) as exc_info:
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
+            self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         assert "Firmware file not found" in str(exc_info.value)
 
-    def test_firmware_upgrade_not_connected(self) -> None:
-        """Test firmware upgrade when device not connected."""
+    def test_firmware_downgrade_not_connected(self) -> None:
+        """Test firmware downgrade when device not connected."""
         self.mock_session.is_connected = False
         mock_firmware_path = MagicMock(spec=Path)
 
         # Should raise DeviceConnectionError
         with pytest.raises(DeviceConnectionError) as exc_info:
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
+            self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         assert "Device not connected" in str(exc_info.value)
 
-    def test_firmware_upgrade_upload_failed(self) -> None:
-        """Test firmware upgrade when upload fails."""
+    def test_firmware_downgrade_upload_failed(self) -> None:
+        """Test firmware downgrade when upload fails."""
         # Mock file
         mock_firmware_path = MagicMock(spec=Path)
         mock_firmware_path.suffix = ".npk"
@@ -159,32 +158,9 @@ class TestMikroTikRouterOSOperations:
 
         # Should raise DeviceExecutionError
         with pytest.raises(DeviceExecutionError) as exc_info:
-            self.platform_ops.firmware_upgrade(mock_firmware_path)
+            self.platform_ops.firmware_downgrade(mock_firmware_path)
 
         assert "Firmware file upload failed" in str(exc_info.value)
-
-    def test_firmware_downgrade_success(self) -> None:
-        """Test successful firmware downgrade."""
-        # Mock file
-        mock_firmware_path = MagicMock(spec=Path)
-        mock_firmware_path.suffix = ".npk"
-        mock_firmware_path.exists.return_value = True
-        mock_firmware_path.is_file.return_value = True
-        mock_firmware_path.name = "firmware.npk"
-
-        # Mock successful upload
-        self.mock_session.upload_file.return_value = True
-        self.mock_session.execute_command.side_effect = routeros_replies
-
-        # Mock successful downgrade
-        self.mock_session.reboot.return_value = "downgrade response"
-
-        # Test firmware downgrade
-        result = self.platform_ops.firmware_downgrade(mock_firmware_path)
-
-        assert result is True
-        self.mock_session.upload_file.assert_called_once()
-        self.mock_session.reboot.assert_called_once()
 
     def test_bios_upgrade_success(self) -> None:
         """Test successful BIOS/RouterBOARD upgrade."""
@@ -276,31 +252,6 @@ class TestMikroTikRouterOSOperations:
         assert result.success is True
         # Should use default sequence
         assert self.mock_session.execute_command.call_count == 2
-
-    @patch("time.sleep")  # Mock sleep to speed up tests
-    def test_firmware_upgrade_with_delays(self, mock_sleep: MagicMock) -> None:
-        """Test firmware upgrade respects delay parameters."""
-        # Mock file
-        mock_firmware_path = MagicMock(spec=Path)
-        mock_firmware_path.suffix = ".npk"
-        mock_firmware_path.exists.return_value = True
-        mock_firmware_path.is_file.return_value = True
-        mock_firmware_path.name = "firmware.npk"
-
-        # Mock successful upload and reboot
-        self.mock_session.upload_file.return_value = True
-        self.mock_session.execute_command.side_effect = routeros_replies
-        self.mock_session.reboot.return_value = "reboot response"
-
-        # Test firmware upgrade with custom delay
-        result = self.platform_ops.firmware_upgrade(
-            mock_firmware_path,
-            pre_reboot_delay=5.0,
-        )
-
-        assert result is True
-        # Should have called sleep with the specified delay
-        mock_sleep.assert_called_with(5.0)
 
 
 PORTS = '[{".id":"*1","bridge":"bridge","interface":"ether1"}]'

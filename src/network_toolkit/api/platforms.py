@@ -9,10 +9,11 @@ from network_toolkit.platforms.registry import (
     PlatformCapabilities,
     PlatformInfo,
     PlatformStatus,
-    get_platforms_by_status,
     get_platforms_by_vendor,
-    get_platforms_with_capability,
 )
+
+STATUSES = [status.value for status in PlatformStatus]
+CAPABILITIES = list(PlatformCapabilities.model_fields)
 
 
 @dataclass
@@ -33,7 +34,7 @@ class PlatformSummary:
     vendor: str
     status: PlatformStatus
     config_backup: bool
-    firmware_upgrade: bool
+    staged_firmware: bool
     comprehensive_backup: bool
 
 
@@ -70,10 +71,10 @@ class PlatformFilterError(Exception):
 
 
 def list_platforms(options: PlatformListOptions | None = None) -> PlatformListResult:
-    """List platforms with optional filtering.
+    """List platforms, keeping those that match every filter given.
 
     Args:
-        options: Filtering options for status, vendor, or capability
+        options: Filtering options for status, vendor, and capability
 
     Returns:
         PlatformListResult with matching platforms
@@ -84,46 +85,33 @@ def list_platforms(options: PlatformListOptions | None = None) -> PlatformListRe
     if options is None:
         options = PlatformListOptions()
 
-    platform_dict: dict[str, PlatformInfo]
+    platform_dict: dict[str, PlatformInfo] = dict(PLATFORM_REGISTRY)
 
     if options.status:
-        status_lower = options.status.lower()
-        try:
-            status_enum = PlatformStatus(status_lower)
-        except ValueError:
+        status = options.status.lower()
+        if status not in STATUSES:
             msg = f"Invalid status: {options.status}"
-            raise PlatformFilterError(
-                msg,
-                valid_values=[
-                    "implemented",
-                    "planned",
-                    "sequences_only",
-                    "experimental",
-                ],
-            ) from None
-        platform_dict = get_platforms_by_status(status_enum)
+            raise PlatformFilterError(msg, valid_values=STATUSES)
+        platform_dict = {
+            k: v for k, v in platform_dict.items() if v.status.value == status
+        }
 
-    elif options.vendor:
-        platforms = get_platforms_by_vendor(options.vendor.lower())
-        if not platforms:
+    if options.vendor:
+        vendor_types = {p.device_type for p in get_platforms_by_vendor(options.vendor)}
+        if not vendor_types:
             msg = f"No platforms found for vendor: {options.vendor}"
             raise PlatformFilterError(msg)
-        platform_dict = {p.device_type: p for p in platforms}
+        platform_dict = {k: v for k, v in platform_dict.items() if k in vendor_types}
 
-    elif options.capability:
-        valid_capabilities = [
-            "config_backup",
-            "firmware_upgrade",
-            "comprehensive_backup",
-        ]
-        if options.capability not in valid_capabilities:
+    if options.capability:
+        if options.capability not in CAPABILITIES:
             msg = f"Invalid capability: {options.capability}"
-            raise PlatformFilterError(msg, valid_values=valid_capabilities)
-        platforms = get_platforms_with_capability(options.capability)
-        platform_dict = {p.device_type: p for p in platforms}
-
-    else:
-        platform_dict = PLATFORM_REGISTRY
+            raise PlatformFilterError(msg, valid_values=CAPABILITIES)
+        platform_dict = {
+            k: v
+            for k, v in platform_dict.items()
+            if getattr(v.capabilities, options.capability)
+        }
 
     # Convert to summary objects, sorted by vendor then name
     summaries = []
@@ -139,7 +127,7 @@ def list_platforms(options: PlatformListOptions | None = None) -> PlatformListRe
                 vendor=info.vendor,
                 status=info.status,
                 config_backup=info.capabilities.config_backup,
-                firmware_upgrade=info.capabilities.firmware_upgrade,
+                staged_firmware=info.capabilities.staged_firmware,
                 comprehensive_backup=info.capabilities.comprehensive_backup,
             )
         )

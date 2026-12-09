@@ -62,7 +62,7 @@ Networka is built for network engineers who want to run commands now. Ansible ex
 - **Command execution**: Run single commands or predefined sequences across devices and groups
 - **File management**: Upload/download files to/from network devices with verification and error handling
 - **Device backup**: Automated configuration and comprehensive backups with vendor-specific implementations
-- **Firmware management**: Upgrade, downgrade, and BIOS operations with platform validation; on RouterOS each one checks the running version after the reboot
+- **RouterOS downgrade and RouterBOOT**: `nw firmware downgrade` and `nw firmware bios` check the running version or RouterBOOT after the reboot
 - [**Staged RouterOS upgrades**](https://github.com/narrowin/networka/blob/main/docs/routeros-upgrade.md): `nw firmware stage` uploads and verifies the packages for a group; `nw firmware apply` reboots the group at a common instant and checks that each device returned with the planned release and the same port state. [Cumulus Linux](https://github.com/narrowin/networka/blob/main/docs/cumulus-upgrade.md) uses the same commands for staged ONIE installations
 - **Structured diff**: `nw diff` compares a device's config, a command or a sequence with saved output or with another device, and compares two saved JSON collections field by field with `--structured`
 - **Inventory sync**: `nw sync ssh-config` builds devices from your SSH config; [`nw sync explorer`](https://github.com/narrowin/networka/blob/main/docs/explorer-inventory.md) copies the login devices of a running Narrowin Explorer

@@ -8,12 +8,23 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Removed
+
+- `nw firmware upgrade` is gone. Upgrade RouterOS with `nw firmware stage` and `nw firmware apply` on a named inventory group; a single device needs a group of one.
+- `nw firmware vendors` is gone. `nw platforms list --capability staged_firmware` (or `firmware_downgrade`, `bios_upgrade`) shows which platforms a firmware command supports.
+- Cisco IOS and IOS-XE have no firmware commands any more. `nw firmware downgrade` and `nw firmware bios` now refuse any platform other than `mikrotik_routeros` before connecting; before, Cisco upgrades and downgrades reported success once the reload started, without checking the image the device came back with.
+- The SDK no longer exports `upgrade_firmware`, `FirmwareUpgradeOptions`, `FirmwareUpgradeResult` and `DeviceUpgradeResult`, and `PlatformOperations` no longer declares the firmware methods; only `MikroTikRouterOSOperations` has `firmware_downgrade` and `bios_upgrade`.
+- `nw platforms list` drops the short flags `-s`, `-v` and `-c`; write `--status`, `--vendor` and `--capability`.
+
 ### Changed
 
+- The platform registry has a `staged_firmware` capability in place of `firmware_upgrade`. It marks `mikrotik_routeros` and `linux`, which covers Cumulus Linux, the platforms `nw firmware stage` and `apply` support. `nw platforms list` shows it in the Staged Firmware column, `nw platforms info` lists it, and `--capability` accepts every capability. The SDK's `PlatformSummary.firmware_upgrade` is now `staged_firmware`.
+- `nw firmware stage` and `apply` help says that `stage` takes a named inventory group (Cumulus ONIE SSH also takes a device), describes the plan and the upgrade record, groups the `apply` options into a RouterOS and a Cumulus panel, and marks `--lead`, `--max-clock-skew` and `--recovery-deadline` as required for RouterOS.
 - **Breaking:** Lab evidence is format 3. Replay no longer proves a `cables: down` reboot whose cables followed the switch's SSH greeting, and a run saved with format 2, as every run of 0.7.0 is, replays only with the nw that recorded it; replay names both formats and stops.
 
 ### Fixed
 
+- `nw platforms list` and `list_platforms()` apply every filter given; before, only the first of `--status`, `--vendor` and `--capability` counted and the others were ignored.
 - When the recovery deadline of a `cables: down` reboot passes after QEMU reported the reset, the error names the cables without a port start; before, it could still say `no reset of <switch>` while the cables were being taken down.
 - A Nornir simple inventory whose groups give a device ambiguous env credentials stops with one error that names the device, the groups and the `NW_USER_<DEVICE>` and `NW_PASSWORD_<DEVICE>` variables to set; before, the error named none of them without `--verbose`, and a separate warning line carried the device and groups.
 

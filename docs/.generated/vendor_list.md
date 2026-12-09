@@ -53,7 +53,7 @@
 - **Generic Linux** [E]
   - Device Type: `linux`
   - Status: experimental
-  - Linux hosts: state checks such as bond members and ping
+  - Linux hosts and Cumulus Linux switches: state checks such as bond members and ping, and Cumulus staged firmware
 
 ### MikroTik
 

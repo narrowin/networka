@@ -97,7 +97,7 @@ def check_operation_support(device_type: str, operation_name: str) -> tuple[bool
     device_type : str
         Device type to check
     operation_name : str
-        Name of the operation to check (e.g., 'firmware_upgrade')
+        Name of the operation to check (e.g., 'firmware_downgrade')
 
     Returns
     -------
@@ -122,7 +122,6 @@ def check_operation_support(device_type: str, operation_name: str) -> tuple[bool
 
     # Map operation names to capability fields
     capability_mapping = {
-        "firmware_upgrade": "firmware_upgrade",
         "firmware_downgrade": "firmware_downgrade",
         "bios_upgrade": "bios_upgrade",
         "config_backup": "config_backup",

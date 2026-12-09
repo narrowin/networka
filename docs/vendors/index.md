@@ -13,13 +13,13 @@ Networka provides a common interface across multiple network operating systems. 
 Use the registry capability filters to find implementations in your build.
 
 ```bash
-nw firmware vendors
+nw platforms list --capability staged_firmware
 nw platforms list --capability config_backup
 ```
 
 A vendor page covers what its platform status allows:
 
-- MikroTik and Cisco, with platform operations: identifiers, supported operations, firmware management, backups, packaged sequences, examples and tips.
+- MikroTik and Cisco, with platform operations: identifiers, supported operations, backups, packaged sequences, examples and tips; MikroTik also firmware management.
 - Arista and Juniper, with sequences only: packaged sequences, and how to keep a configuration without `nw backup config`.
 - Nokia SR Linux, planned: running commands.
 
