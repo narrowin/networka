@@ -95,7 +95,7 @@ def _folder(
     """Evidence of a run that stopped in its start tries, one reading per device."""
     (tmp_path / "test.yaml").write_text(TEST)
     (tmp_path / "lab.yaml").write_text(LAB)
-    started = {"test": "baseline", "lab": "lab", "format": 2}
+    started = {"test": "baseline", "lab": "lab", "format": labtest.EVIDENCE_FORMAT}
     events = [{"name": "test_started", "epoch_ns": 1, "mono_ns": 1, **started}]
     for number, readings in enumerate(tries, 1):
         devices = {

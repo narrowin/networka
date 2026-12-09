@@ -180,6 +180,7 @@ def _cables_follow_guest(
             cables=[str(end) for end in nics],
             qemu=reset,
         )
+        missing = f"no port start behind {', '.join(map(str, nics))}"
         asked = {
             str(end): monitor.command("query-rx-filter", {"name": nic.nic})
             for end, nic in nics.items()
@@ -473,59 +474,6 @@ def _saved_cables(
     return topology, ends
 
 
-def _greeting_cables_proof(
-    folder: Path,
-    events: Sequence[Mapping[str, Any]],
-    own: Sequence[Mapping[str, Any]],
-    start: Mapping[str, Any],
-    booted_ns: int,
-) -> dict[str, Any]:
-    """Prove a saved run whose cables followed the switch's SSH greeting, as they did until 2026-12-09."""
-    [command] = [e for e in own if e["name"] == "reboot_command"]
-    [silent] = [e for e in own if e["name"] == "reboot_silent"]
-    [answering] = [e for e in own if e["name"] == "reboot_answering"]
-    topology, ends = _saved_cables(folder, start["switch"], silent["cables"])
-    # The first of those runs saved only the start of the try that got the greeting.
-    returned = [
-        answering[key]
-        for key in ("tried_mono_ns", "connected_mono_ns", "greeting_mono_ns")
-        if key in answering
-    ]
-    if not (
-        command["mono_ns"] <= silent["tried_mono_ns"] <= silent["mono_ns"]
-        and silent["mono_ns"] <= returned[0]
-        and returned == sorted(returned)
-        and returned[-1] <= answering["mono_ns"]
-    ):
-        msg = "The saved answer checks are out of order."
-        raise ValueError(msg)
-    windows = {
-        "down": (silent["mono_ns"], answering["mono_ns"]),
-        "up": (answering["mono_ns"], booted_ns),
-    }
-    seen = {
-        state: max(
-            _cable_change(events, topology, end, state, window)[0] for end in ends
-        )
-        for state, window in windows.items()
-    }
-    origin = start["mono_ns"]
-    result: dict[str, Any] = {
-        "cables": [str(end) for end in ends],
-        "silent_s": (silent["mono_ns"] - origin) / NS,
-        "down_s": (seen["down"] - origin) / NS,
-        "answering_s": (answering["mono_ns"] - origin) / NS,
-        "up_s": (seen["up"] - origin) / NS,
-    }
-    if "greeting_mono_ns" in answering:
-        result.update(
-            opened_s=(answering["tried_mono_ns"] - origin) / NS,
-            connected_s=(answering["connected_mono_ns"] - origin) / NS,
-            greeting_s=(answering["greeting_mono_ns"] - origin) / NS,
-        )
-    return result
-
-
 def cables_proof(
     folder: Path,
     events: Sequence[Mapping[str, Any]],
@@ -536,8 +484,6 @@ def cables_proof(
 ) -> dict[str, Any]:
     """Prove every cable of the switch went down at its guest's reset and up when the guest started that port."""
     own = [e for e in events if e.get("number") == number and e.get("switch") == switch]
-    if any(e["name"] == "reboot_silent" for e in own):
-        return _greeting_cables_proof(folder, events, own, start, booted_ns)
     [command] = [e for e in own if e["name"] == "reboot_command"]
     [reset] = [e for e in own if e["name"] == "reboot_reset"]
     [watched] = [e for e in own if e["name"] == "reboot_ports_watched"]
@@ -623,7 +569,7 @@ def proof(
                     folder, events, switch, number, start, start["mono_ns"] + elapsed_ns
                 )
             )
-        elif any(e["name"] in ("reboot_silent", "reboot_reset") for e in own):
+        elif any(e["name"] == "reboot_reset" for e in own):
             msg = "The saved run changed cables in a reboot that keeps them up."
             raise ValueError(msg)
         checked = recovery_proof(folder, own, switch, number, items, "reboot")

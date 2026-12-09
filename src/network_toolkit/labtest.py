@@ -57,7 +57,7 @@ LAB_FILE = "lab.yaml"
 EVENTS_FILE = "events.jsonl"
 # The layout of the evidence this judge reads, recorded in the test_started event.
 # Raise it when older evidence would be judged differently. A run saved without it is 1.
-EVIDENCE_FORMAT = 2
+EVIDENCE_FORMAT = 3
 SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
@@ -2315,21 +2315,6 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "reboot",
             f"{event['switch']} command returned: {event['reply']['error'] or 'accepted'}",
         )
-    if name == "reboot_silent":
-        return (
-            "reboot",
-            f"{event['switch']} stopped answering; setting {', '.join(event['cables'])} down",
-        )
-    if name == "reboot_answering":
-        delay = (
-            f", greeting {(event['greeting_mono_ns'] - event['connected_mono_ns']) / NS:g} s after its connection was made"
-            if "greeting_mono_ns" in event
-            else ""
-        )
-        return (
-            "reboot",
-            f"{event['switch']} answers again{delay}; setting its cables up",
-        )
     if name == "reboot_reset":
         return (
             "reboot",
@@ -3010,14 +2995,6 @@ def _report_traffic(
                 f"- The switch started its port behind {_cell(port['cable'])} at +{port['started_s']:g} s, and that cable was up at both ends by +{port['up_s']:g} s."
                 for port in reboot["ports"]
             ]
-        elif "cables" in reboot:
-            output.append(
-                f"- The switch stopped answering at +{reboot['silent_s']:g} s, and its cables {_cell(', '.join(reboot['cables']))} were down at both ends by +{reboot['down_s']:g} s. It answered again at +{reboot['answering_s']:g} s, and the cables were up by +{reboot['up_s']:g} s."
-            )
-        if "greeting_s" in reboot:
-            output.append(
-                f"- The connection that got the greeting was opened at +{reboot['opened_s']:g} s, made at +{reboot['connected_s']:g} s and got it at +{reboot['greeting_s']:g} s, {reboot['greeting_s'] - reboot['connected_s']:g} s after it was made."
-            )
         if "recovered_s" in reboot:
             output.append(
                 f"- Full lab state was {_cell(reboot['state'])} at +{reboot['recovered_s']:g} s, against a {reboot['limit_s']:g} s limit."
