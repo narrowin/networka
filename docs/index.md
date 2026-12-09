@@ -25,6 +25,11 @@ when prompted.
 nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
+On a MikroTik MLAG pair in a containerlab lab: one command on both switches,
+eight state checks, and the same verdict again from the saved evidence.
+
+![Terminal recording: nw run on a group of two switches, nw intent run with eight passing state checks, and nw intent replay of the saved evidence](assets/gifs/networka-demo.gif)
+
 See how to [run a reusable sequence](running-commands.md),
 [save the output](results.md), [compare it with saved output](reference/cli.md#nw-diff),
 and [check intended operating state](intent.md).

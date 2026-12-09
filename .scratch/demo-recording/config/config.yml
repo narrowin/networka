@@ -1,0 +1,14 @@
+# Networka Configuration
+# =============================
+
+general:
+  output_mode: default  # Options: default, light, dark, no-color, raw
+  log_level: WARNING       # Options: DEBUG, INFO, WARNING, ERROR
+
+  # Default transport for all devices (can be overridden per device)
+  ssh_strict_host_key_checking: false  # lab nodes behind a local port forward
+  transport: system     # Options: system (OpenSSH), ssh2, telnet
+
+# Device configurations are loaded from devices/ directory
+# Group configurations are loaded from groups/ directory
+# Sequence configurations are loaded from sequences/ directory

@@ -1,0 +1,40 @@
+- name: MLAG peer up
+  device: switch1
+  check: mlag
+  params: {bridge: bridge}
+  expected: {connected: true}
+- name: RSTP enabled
+  device: switch1
+  check: stp_mode
+  params: {bridge: bridge}
+  expected: rstp
+- name: peer link up
+  device: switch1
+  check: interface_up
+  params: {interface: ether2}
+  expected: true
+- name: client1 forwarding
+  device: switch1
+  check: bridge_port
+  params: {bridge: bridge, port: client1}
+  expected: {forwarding: true}
+- name: MLAG peer up
+  device: switch2
+  check: mlag
+  params: {bridge: bridge}
+  expected: {connected: true}
+- name: RSTP enabled
+  device: switch2
+  check: stp_mode
+  params: {bridge: bridge}
+  expected: rstp
+- name: peer link up
+  device: switch2
+  check: interface_up
+  params: {interface: ether2}
+  expected: true
+- name: client1 forwarding
+  device: switch2
+  check: bridge_port
+  params: {bridge: bridge, port: client1}
+  expected: {forwarding: true}

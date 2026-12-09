@@ -32,6 +32,12 @@ RouterOS  switch2  192.0.2.12  FAIL
   ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
 ```
 
+Networka at work on a MikroTik MLAG pair in a containerlab lab: one command
+on both switches, eight state checks, and the same verdict again from the saved
+evidence, without the switches.
+
+<img src="https://narrowin.github.io/networka/assets/gifs/networka-demo.gif" alt="Terminal recording: nw run on a group of two switches, nw intent run with eight passing state checks, and nw intent replay of the saved evidence" width="880"/>
+
 ## Install
 
 ```bash
@@ -66,14 +72,16 @@ how to add an inventory; `nw sync ssh-config` builds one from your SSH config.
 Write down what the network should look like, with exact values.
 
 ```yaml
-- device: switch1
+- name: MLAG peer up
+  device: switch1
   check: mlag
   params: {bridge: bridge}
   expected: {connected: true}
-- device: switch1
+- name: RSTP enabled
+  device: switch1
   check: stp_mode
   params: {bridge: bridge}
-  expected: none
+  expected: rstp
 ```
 
 ```bash
@@ -82,9 +90,7 @@ nw intent replay saved
 ```
 
 `run` reads the devices, judges every item and saves what the devices
-returned. `replay` judges that saved evidence again, without the devices:
-
-<img src="https://narrowin.github.io/networka/assets/images/nw-intent-replay.svg" alt="nw intent replay saved prints one row per item with its device, check, expected value, observed value and verdict, and ends with: Intent verdict: pass" width="880"/>
+returned. `replay` judges that saved evidence again, without the devices.
 
 - Every item is `pass`, `fail` or `error`. A check that could not read the
   state is `error`, never `pass`.

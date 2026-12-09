@@ -1,0 +1,13 @@
+# The two RouterOS switches of an MLAG pair of a local containerlab lab, reached through a port
+# forward on this machine.
+devices:
+  switch1:
+    host: 127.0.0.1
+    port: 2211
+    device_type: mikrotik_routeros
+    tags: [lab]
+  switch2:
+    host: 127.0.0.1
+    port: 2212
+    device_type: mikrotik_routeros
+    tags: [lab]

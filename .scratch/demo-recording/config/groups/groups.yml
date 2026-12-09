@@ -1,0 +1,5 @@
+groups:
+  mlag_pair:
+    description: "The two switches of the MLAG pair"
+    match_tags:
+      - lab
