@@ -3,7 +3,6 @@
     <source media="(prefers-color-scheme: dark)" srcset="https://narrowin.github.io/networka/assets/images/networka_readme_dark.png"/>
     <img src="https://narrowin.github.io/networka/assets/images/networka_readme.png" alt="Networka logo" width="260"/>
   </picture>
-  <h3>Know that your network came back.</h3>
   <p>
     Run a command on every device, check the state you planned, and upgrade a
     whole group with checks before and after the reboot. One CLI, over SSH.

@@ -192,7 +192,7 @@ Title: `Networka: state checks with saved evidence, and upgrades checked before 
 
 ### 3.6 Hacker News
 
-Title: `Show HN: Networka – check that your network came back after a change`
+Title: `Show HN: Networka – a CLI to run commands, check device state and upgrade network devices`
 
 URL: `https://github.com/narrowin/networka`
 
