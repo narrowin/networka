@@ -33,8 +33,10 @@ LINUX_UPTIME = "cat /proc/uptime"
 # tries saw it late too; those runs saved no greeting time. The wait back
 # therefore opens a connection every 0.2 s, holds each up to 5 s and takes the
 # first greeting. With it, four 7.26rc1 lab runs measured the greeting 8.3 to
-# 10.5 ms after its connection was made; in two of them that connection had been
-# opened 1.01 s and 4.13 s before it was made (docs/lab-tests.md).
+# 10.5 ms after its connection was made and the cables up 56 to 70 ms after the
+# greeting. In two of them that connection had been opened 1.01 s and 4.13 s
+# before it was made, likely held back on the host side, so the runs do not show
+# when RouterOS could first have answered (docs/lab-tests.md).
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 GREETING_HOLD_S = 5.0
