@@ -192,7 +192,7 @@ Packet loss, delay or both, added to the traffic that leaves one **point**.
 _Avoid_: netem (in prose), degradation, shaping
 
 **Reboot**:
-A restart of one switch's operating system from its own command, during which its data links may keep carrier. With `cables: down` its **cables** go down once it stops sending its SSH greeting and come back when the greeting returns; the greeting only stands in for when its ports would go down and come back.
+A restart of one switch's operating system from its own command, during which its data links may keep carrier. With `cables: down` its **cables** follow the switch as the ports of a switch on hardware do: they stay up while it shuts down, go down when its QEMU guest resets, and each comes back when the booted system starts that port.
 _Avoid_: soft reboot, hardware failure, power loss
 
 **Power loss**:

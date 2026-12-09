@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-import selectors
 import signal
 import socket
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,21 +24,6 @@ if TYPE_CHECKING:
 POLL_S = 5
 GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "linux"}
 LINUX_UPTIME = "cat /proc/uptime"
-# A running CHR sends its SSH greeting within milliseconds; one second without it
-# means the switch stopped answering. Tries start every 0.2 s, well below a fast
-# LACP interval. On the way back, one 5 s try at a time showed the greeting on a
-# 5.2 s grid, which fit a greeting about 1.2 s after the try began, and one-second
-# tries saw it late too; those runs saved no greeting time. The wait back
-# therefore opens a connection every 0.2 s, holds each up to 5 s and takes the
-# first greeting. With it, four 7.26rc1 lab runs measured the greeting 8.3 to
-# 10.5 ms after its connection was made and the cables up 56 to 70 ms after the
-# greeting. In two of them that connection had been opened 1.01 s and 4.13 s
-# before it was made; whether the switch had not yet answered or the host delayed
-# the SYN (for example by ARP) was not checked, so the runs do not show when
-# RouterOS could first have answered (docs/lab-tests.md).
-ANSWER_TIMEOUT_S = 1.0
-ANSWER_POLL_S = 0.2
-GREETING_HOLD_S = 5.0
 
 
 def validate_target(
@@ -140,93 +123,18 @@ def cable_ends(topology: lab.Lab, switch: str) -> tuple[lab.Point, ...]:
     )
 
 
-def _wait_silent(host: str, port: int) -> int:
-    """Try the SSH greeting every ANSWER_POLL_S until a try gets none; return its start."""
-    while True:
-        tried = time.monotonic_ns()
-        if not ssh_ready(host, port, ANSWER_TIMEOUT_S):
-            return tried
-        time.sleep(max(0.0, ANSWER_POLL_S - (time.monotonic_ns() - tried) / NS))
-
-
-@dataclass
-class _Try:
-    connection: socket.socket
-    opened_ns: int
-    connected_ns: int = 0
-    received: bytes = b""
-
-
-@dataclass(frozen=True)
-class Greeting:
-    """When the connection that got the first greeting opened, connected and got it."""
-
-    opened_ns: int
-    connected_ns: int
-    greeting_ns: int
-
-
-def _first_greeting(host: str, port: int) -> Greeting:
-    """Open a connection every ANSWER_POLL_S, hold each up to GREETING_HOLD_S, take the first greeting."""
-    family, kind, protocol, _, address = socket.getaddrinfo(
-        host, port, type=socket.SOCK_STREAM
-    )[0]
-    poll_ns, hold_ns = int(ANSWER_POLL_S * NS), int(GREETING_HOLD_S * NS)
-    tries: list[_Try] = []
-    with selectors.DefaultSelector() as selector:
-
-        def drop(attempt: _Try) -> None:
-            selector.unregister(attempt.connection)
-            attempt.connection.close()
-            tries.remove(attempt)
-
-        try:
-            next_ns = time.monotonic_ns()
-            while True:
-                now = time.monotonic_ns()
-                if now >= next_ns:
-                    connection = socket.socket(family, kind, protocol)
-                    connection.setblocking(False)
-                    connection.connect_ex(address)
-                    attempt = _Try(connection, now)
-                    tries.append(attempt)
-                    selector.register(connection, selectors.EVENT_WRITE, attempt)
-                    next_ns = now + poll_ns
-                for attempt in [t for t in tries if now - t.opened_ns >= hold_ns]:
-                    drop(attempt)
-                wait_s = max(0.0, (next_ns - time.monotonic_ns()) / NS)
-                for key, _ in selector.select(wait_s):
-                    attempt = key.data
-                    seen = time.monotonic_ns()
-                    if not attempt.connected_ns:
-                        failed = attempt.connection.getsockopt(
-                            socket.SOL_SOCKET, socket.SO_ERROR
-                        )
-                        if failed:
-                            drop(attempt)
-                        else:
-                            attempt.connected_ns = seen
-                            selector.modify(
-                                attempt.connection, selectors.EVENT_READ, attempt
-                            )
-                        continue
-                    try:
-                        data = attempt.connection.recv(256)
-                    except OSError:
-                        drop(attempt)
-                        continue
-                    attempt.received += data
-                    if attempt.received.startswith(b"SSH-"):
-                        return Greeting(attempt.opened_ns, attempt.connected_ns, seen)
-                    if not data or len(attempt.received) >= len(b"SSH-"):
-                        drop(attempt)
-        finally:
-            for attempt in tries:
-                attempt.connection.close()
+def _guest_nics(topology: lab.Lab, switch: str) -> dict[lab.Point, lab.Qemu]:
+    """The QEMU NIC behind the switch's own end of each of its data cables."""
+    nics = {end: topology.qemu(end) for end in cable_ends(topology, switch)}
+    found = {end: nic for end, nic in nics.items() if nic is not None}
+    if not found or len(found) != len(nics):
+        msg = f"{switch} has no data cables on a QEMU guest in the lab"
+        raise lab.LabError(msg)
+    return found
 
 
 def _set_cables(session: lab.Session, ends: Sequence[lab.Point], state: str) -> None:
-    """Set every cable at once, as a switch's ports go down or come up together."""
+    """Set every cable at once, as a switch's ports go down together."""
     with ThreadPoolExecutor(max_workers=len(ends)) as jobs:
         futures = [jobs.submit(session.set_link, str(end), state) for end in ends]
         errors = [error for job in futures if (error := job.exception())]
@@ -234,42 +142,75 @@ def _set_cables(session: lab.Session, ends: Sequence[lab.Point], state: str) -> 
         raise lab.LabError("; ".join(str(error) for error in errors))
 
 
-def _cables_down_during_reboot(
-    client: NetworkaClient, session: lab.Session, switch: str, number: int
+def _cables_follow_guest(
+    session: lab.Session,
+    monitor: lab.Monitor,
+    switch: str,
+    number: int,
+    nics: Mapping[lab.Point, lab.Qemu],
 ) -> None:
-    """Take the switch's cables down once it stops answering and back up when it answers.
+    """Take the switch's cables down when its guest resets and each back up when the guest starts that port.
 
-    A switch that reboots on hardware loses carrier on its ports while it
-    reboots. A CHR keeps carrier through its reboot, so Networka sets every
-    cable of the switch down and up as a cable step does. The greeting stands
-    in for the ports: it stops early in the shutdown, and the cables hold the
-    ports down until it returns (docs/lab-tests.md).
+    A switch on hardware keeps its ports up while it shuts down, loses carrier
+    when it restarts and gets it back when the booted system starts its ports.
+    A CHR keeps carrier throughout, so Networka reads both moments from the
+    QEMU monitor and sets the cables as a cable step does. QEMU's RESET event
+    is the guest's restart after RouterOS ran its shutdown. A guest sets the
+    receive filter of a NIC when it starts that port, and QEMU reports the
+    change as NIC_RX_FILTER_CHANGED, once per NIC until it is asked for the
+    filter. RouterOS's shutdown uses that one report up, so each NIC is asked
+    right after the reset (docs/lab-tests.md).
     """
-    ends = cable_ends(session.lab, switch)
-    if not ends:
-        msg = f"{switch} has no data cables in the lab"
-        raise lab.LabError(msg)
-    port = client.devices[switch].port or client.config.general.port
-    host = session.lab.node(switch).address
-    tried = _wait_silent(host, port)
-    session.mark(
-        "reboot_silent",
-        switch=switch,
-        number=number,
-        tried_mono_ns=tried,
-        cables=[str(end) for end in ends],
-    )
-    _set_cables(session, ends, "down")
-    greeting = _first_greeting(host, port)
-    session.mark(
-        "reboot_answering",
-        switch=switch,
-        number=number,
-        tried_mono_ns=greeting.opened_ns,
-        connected_mono_ns=greeting.connected_ns,
-        greeting_mono_ns=greeting.greeting_ns,
-    )
-    _set_cables(session, ends, "up")
+    missing = f"no reset of {switch}"
+    try:
+        while (reset := monitor.event())["event"] != "RESET":
+            pass
+        session.mark(
+            "reboot_reset",
+            switch=switch,
+            number=number,
+            cables=[str(end) for end in nics],
+            qemu=reset,
+        )
+        asked = {
+            str(end): monitor.command("query-rx-filter", {"name": nic.nic})
+            for end, nic in nics.items()
+        }
+        # Each reply lists up to 4096 VLAN IDs, which no check reads.
+        for reply in asked.values():
+            for nic_filter in reply["reply"]["return"]:
+                nic_filter.pop("vlan-table", None)
+        session.mark("reboot_ports_watched", switch=switch, number=number, qmp=asked)
+        _set_cables(session, list(nics), "down")
+        waiting = {nic.nic: end for end, nic in nics.items()}
+        with ThreadPoolExecutor(max_workers=len(nics)) as jobs:
+            up = []
+            while waiting:
+                missing = (
+                    f"no port start behind {', '.join(map(str, waiting.values()))}"
+                )
+                event = monitor.event()
+                if event["event"] != "NIC_RX_FILTER_CHANGED":
+                    continue
+                end = waiting.pop(event.get("data", {}).get("name"), None)
+                if end is None:
+                    continue
+                session.mark(
+                    "reboot_port_started",
+                    switch=switch,
+                    number=number,
+                    point=str(end),
+                    qemu=event,
+                )
+                # The ports start within a fraction of a second of each other, so
+                # no cable waits for the one before it.
+                up.append(jobs.submit(session.set_link, str(end), "up"))
+            errors = [error for job in up if (error := job.exception())]
+    except _Deadline:
+        msg = f"QEMU reported {missing} before the recovery deadline."
+        raise lab.LabError(msg) from None
+    if errors:
+        raise lab.LabError("; ".join(str(error) for error in errors))
 
 
 def run(
@@ -284,17 +225,26 @@ def run(
     cables_down: bool = False,
 ) -> None:
     validate_target(client, session.lab, switch)
+    nics = _guest_nics(session.lab, switch) if cables_down else {}
     before = routeros.read_uptime(client, switch, **options)
     before_ns = routeros.uptime_ns(before)
     if before_ns <= 0:
         msg = f"Cannot prove a lower uptime after reboot of {switch}."
         raise lab.LabError(msg)
     dispatch = session.mark("reboot_start", switch=switch, number=number, uptime=before)
-    with _deadline(recovery_deadline_s, since_ns=dispatch["mono_ns"]):
+
+    def send() -> None:
         command = routeros.reboot(client, switch, **options)
         session.mark("reboot_command", switch=switch, number=number, reply=command)
+
+    with _deadline(recovery_deadline_s, since_ns=dispatch["mono_ns"]):
         if cables_down:
-            _cables_down_during_reboot(client, session, switch, number)
+            # Held before the command is sent, so the reset cannot be missed.
+            with session.hold_monitor(next(iter(nics.values()))) as monitor:
+                send()
+                _cables_follow_guest(session, monitor, switch, number, nics)
+        else:
+            send()
         wait_uptime(
             client, session, {switch: before_ns}, number, dispatch, options, "reboot"
         )
@@ -445,14 +395,14 @@ def recovery_proof(
     return {**checked, "verdict": recovered.verdict}
 
 
-def _set_link_reply(reply: Mapping[str, Any], *, up: bool) -> bool:
+def _qmp_reply(reply: Mapping[str, Any], command: str, arguments: set[str]) -> bool:
     request = reply["request"]
     return (
-        request["execute"] == "set_link"
-        and set(request["arguments"]) == {"name", "up"}
+        request["execute"] == command
+        and set(request["arguments"]) == arguments
         and isinstance(request["arguments"]["name"], str)
-        and request["arguments"]["up"] is up
-        and reply["reply"].get("id") == request.get("id") == 2
+        and request.get("id") is not None
+        and reply["reply"].get("id") == request["id"]
         and "return" in reply["reply"]
     )
 
@@ -463,8 +413,8 @@ def _cable_change(
     end: lab.Point,
     state: str,
     window: tuple[int, int],
-) -> int:
-    """Prove one cable change of the switch's end inside `window`; return when it was seen."""
+) -> tuple[int, str]:
+    """Prove one cable change of the switch's end inside `window`; return when it was seen and its guest NIC."""
     low, high = window
     peer = topology.peer(end)
     found = {
@@ -490,7 +440,8 @@ def _cable_change(
         applied["errors"]
         or not needed <= guests <= {str(end), str(peer)}
         or not all(
-            _set_link_reply(reply, up=state == "up")
+            _qmp_reply(reply, "set_link", {"name", "up"})
+            and reply["request"]["arguments"]["up"] is (state == "up")
             for reply in applied["qmp"].values()
         )
         or observed["confirmed"] is not True
@@ -499,28 +450,34 @@ def _cable_change(
     ):
         msg = f"The saved {state} change of {end} does not show both ends {state}."
         raise ValueError(msg)
-    return int(observed["mono_ns"])
+    nic = applied["qmp"][str(end)]["request"]["arguments"]["name"]
+    return int(observed["mono_ns"]), str(nic)
 
 
-def cables_proof(
+def _saved_cables(
+    folder: Path, switch: str, saved: Sequence[str]
+) -> tuple[lab.Lab, tuple[lab.Point, ...]]:
+    topology = lab.parse_topology(json.loads((folder / lab.TOPOLOGY_DATA).read_text()))
+    ends = cable_ends(topology, switch)
+    if not ends or list(saved) != [str(end) for end in ends]:
+        msg = "The saved cables do not match the switch's cables in the lab."
+        raise ValueError(msg)
+    return topology, ends
+
+
+def _greeting_cables_proof(
     folder: Path,
     events: Sequence[Mapping[str, Any]],
-    switch: str,
-    number: int,
+    own: Sequence[Mapping[str, Any]],
     start: Mapping[str, Any],
     booted_ns: int,
 ) -> dict[str, Any]:
-    """Prove every cable of the switch went down after it stopped answering and up after it answered."""
-    own = [e for e in events if e.get("number") == number and e.get("switch") == switch]
+    """Prove a saved run whose cables followed the switch's SSH greeting, as they did until 2026-12-09."""
     [command] = [e for e in own if e["name"] == "reboot_command"]
     [silent] = [e for e in own if e["name"] == "reboot_silent"]
     [answering] = [e for e in own if e["name"] == "reboot_answering"]
-    topology = lab.parse_topology(json.loads((folder / lab.TOPOLOGY_DATA).read_text()))
-    ends = cable_ends(topology, switch)
-    if not ends or silent["cables"] != [str(end) for end in ends]:
-        msg = "The saved cables do not match the switch's cables in the lab."
-        raise ValueError(msg)
-    # Earlier runs saved only the start of the try that got the greeting.
+    topology, ends = _saved_cables(folder, start["switch"], silent["cables"])
+    # The first of those runs saved only the start of the try that got the greeting.
     returned = [
         answering[key]
         for key in ("tried_mono_ns", "connected_mono_ns", "greeting_mono_ns")
@@ -534,23 +491,23 @@ def cables_proof(
     ):
         msg = "The saved answer checks are out of order."
         raise ValueError(msg)
-    down = [
-        _cable_change(
-            events, topology, end, "down", (silent["mono_ns"], answering["mono_ns"])
+    windows = {
+        "down": (silent["mono_ns"], answering["mono_ns"]),
+        "up": (answering["mono_ns"], booted_ns),
+    }
+    seen = {
+        state: max(
+            _cable_change(events, topology, end, state, window)[0] for end in ends
         )
-        for end in ends
-    ]
-    up = [
-        _cable_change(events, topology, end, "up", (answering["mono_ns"], booted_ns))
-        for end in ends
-    ]
+        for state, window in windows.items()
+    }
     origin = start["mono_ns"]
     result: dict[str, Any] = {
         "cables": [str(end) for end in ends],
         "silent_s": (silent["mono_ns"] - origin) / NS,
-        "down_s": (max(down) - origin) / NS,
+        "down_s": (seen["down"] - origin) / NS,
         "answering_s": (answering["mono_ns"] - origin) / NS,
-        "up_s": (max(up) - origin) / NS,
+        "up_s": (seen["up"] - origin) / NS,
     }
     if "greeting_mono_ns" in answering:
         result.update(
@@ -559,6 +516,70 @@ def cables_proof(
             greeting_s=(answering["greeting_mono_ns"] - origin) / NS,
         )
     return result
+
+
+def cables_proof(
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    switch: str,
+    number: int,
+    start: Mapping[str, Any],
+    booted_ns: int,
+) -> dict[str, Any]:
+    """Prove every cable of the switch went down at its guest's reset and up when the guest started that port."""
+    own = [e for e in events if e.get("number") == number and e.get("switch") == switch]
+    if any(e["name"] == "reboot_silent" for e in own):
+        return _greeting_cables_proof(folder, events, own, start, booted_ns)
+    [command] = [e for e in own if e["name"] == "reboot_command"]
+    [reset] = [e for e in own if e["name"] == "reboot_reset"]
+    [watched] = [e for e in own if e["name"] == "reboot_ports_watched"]
+    topology, ends = _saved_cables(folder, switch, reset["cables"])
+    started = [e for e in own if e["name"] == "reboot_port_started"]
+    if sorted(e["point"] for e in started) != sorted(str(end) for end in ends):
+        msg = "The saved port starts do not match the switch's cables in the lab."
+        raise ValueError(msg)
+    if not (
+        reset["qemu"]["event"] == "RESET"
+        and command["mono_ns"] <= reset["mono_ns"] <= watched["mono_ns"]
+        and all(watched["mono_ns"] <= e["mono_ns"] for e in started)
+    ):
+        msg = "The saved reset and port starts are out of order."
+        raise ValueError(msg)
+    origin = start["mono_ns"]
+    ports = []
+    for end in ends:
+        [port] = [e for e in started if e["point"] == str(end)]
+        down_ns, nic = _cable_change(
+            events, topology, end, "down", (watched["mono_ns"], port["mono_ns"])
+        )
+        up_ns, _ = _cable_change(
+            events, topology, end, "up", (port["mono_ns"], booted_ns)
+        )
+        asked = watched["qmp"][str(end)]
+        if not (
+            _qmp_reply(asked, "query-rx-filter", {"name"})
+            and asked["request"]["arguments"]["name"] == nic
+            and port["qemu"]["event"] == "NIC_RX_FILTER_CHANGED"
+            and port["qemu"]["data"]["name"] == nic
+        ):
+            msg = f"The saved port start of {end} is not that of its guest NIC {nic}."
+            raise ValueError(msg)
+        ports.append(
+            {
+                "cable": str(end),
+                "nic": nic,
+                "down_s": (down_ns - origin) / NS,
+                "started_s": (port["mono_ns"] - origin) / NS,
+                "up_s": (up_ns - origin) / NS,
+            }
+        )
+    return {
+        "cables": [str(end) for end in ends],
+        "reset_s": (reset["mono_ns"] - origin) / NS,
+        "down_s": max(port["down_s"] for port in ports),
+        "up_s": max(port["up_s"] for port in ports),
+        "ports": ports,
+    }
 
 
 def proof(
@@ -594,7 +615,7 @@ def proof(
                     folder, events, switch, number, start, start["mono_ns"] + elapsed_ns
                 )
             )
-        elif any(e["name"] in ("reboot_silent", "reboot_answering") for e in own):
+        elif any(e["name"] in ("reboot_silent", "reboot_reset") for e in own):
             msg = "The saved run changed cables in a reboot that keeps them up."
             raise ValueError(msg)
         checked = recovery_proof(folder, own, switch, number, items, "reboot")

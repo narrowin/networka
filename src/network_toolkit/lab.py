@@ -17,6 +17,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import queue
 import shutil
 import signal
 import socket
@@ -503,6 +504,12 @@ def qemu_layout(
     return netdevs, devices, qmp
 
 
+def enter_namespace(pid: int) -> None:
+    """Move the calling thread into the network namespace of a process."""
+    with open(f"/proc/{pid}/ns/net") as netns:
+        os.setns(netns.fileno(), os.CLONE_NEWNET)  # type: ignore[attr-defined]
+
+
 def qmp_command(
     qemu: Qemu, command: str, arguments: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -516,8 +523,7 @@ def qmp_command(
         if not reply.set_running_or_notify_cancel():
             return
         try:
-            with open(f"/proc/{qemu.pid}/ns/net") as netns:
-                os.setns(netns.fileno(), os.CLONE_NEWNET)  # type: ignore[attr-defined]
+            enter_namespace(qemu.pid)
             result = qmp_exchange(qemu.qmp_host, qemu.qmp_port, command, arguments)
         except BaseException as error:
             reply.set_exception(error)
@@ -571,6 +577,111 @@ def qmp_exchange(
     }
 
 
+class Monitor:
+    """One held connection to a node's QEMU monitor, for its events and commands.
+
+    A QEMU monitor socket serves one client at a time, so while a `Session`
+    holds this connection, every command for that QEMU goes through it. A
+    reader thread enters the node's network namespace, connects and reads every
+    line: a reply goes to the command that waits for it, an event to `event`.
+    The caller's thread only waits on a queue, so a deadline or a stop signal
+    interrupts it.
+    """
+
+    def __init__(self, qemu: Qemu) -> None:
+        self.pid, self.address = qemu.pid, (qemu.qmp_host, qemu.qmp_port)
+        self.events: queue.SimpleQueue[dict[str, Any] | Exception] = queue.SimpleQueue()
+        self.replies: dict[int, Future[dict[str, Any]]] = {}
+        self.ids = itertools.count(1)
+        self.sending = threading.Lock()
+        self.opened: Future[socket.socket] = Future()
+        threading.Thread(target=self._read, daemon=True).start()
+        try:
+            self.connection = self.opened.result()
+            self.command("qmp_capabilities", {})
+        except BaseException:
+            self.close()
+            raise
+
+    def serves(self, qemu: Qemu) -> bool:
+        return (qemu.pid, (qemu.qmp_host, qemu.qmp_port)) == (self.pid, self.address)
+
+    def _read(self) -> None:
+        try:
+            enter_namespace(self.pid)
+            connection = socket.create_connection(self.address, timeout=QMP_TIMEOUT_S)
+            connection.settimeout(None)
+        except Exception as error:
+            msg = f"QEMU monitor at {self.address[0]}:{self.address[1]} cannot be held: {error}"
+            self.opened.set_exception(LabError(msg))
+            return
+        self.opened.set_result(connection)
+        lost: Exception = LabError("the QEMU monitor closed the connection")
+        try:
+            with connection.makefile("rb") as stream:
+                for line in stream:
+                    message = json.loads(line)
+                    if "event" in message:
+                        self.events.put(message)
+                    elif reply := self.replies.pop(message.get("id"), None):
+                        reply.set_result(message)
+        except (OSError, ValueError) as error:
+            lost = error
+        for reply in list(self.replies.values()):
+            if not reply.done():
+                reply.set_exception(lost)
+        self.events.put(lost)
+
+    def command(self, command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        """Send one command and wait for its reply; any thread may call this."""
+        reply: Future[dict[str, Any]] = Future()
+        with self.sending:
+            ident = next(self.ids)
+            request = {"execute": command, "arguments": dict(arguments), "id": ident}
+            self.replies[ident] = reply
+            started = time.time_ns()
+            try:
+                self.connection.sendall((json.dumps(request) + "\n").encode())
+                answer = reply.result(QMP_TIMEOUT_S)
+            except TimeoutError:
+                msg = f"QEMU monitor {command} got no reply in {QMP_TIMEOUT_S:g} s"
+                raise LabError(msg) from None
+            except Exception as error:
+                msg = f"QEMU monitor {command} failed: {error}"
+                raise LabError(msg) from error
+            finally:
+                self.replies.pop(ident, None)
+        if "return" not in answer:
+            msg = f"QEMU rejected {command}: {answer}"
+            raise LabError(msg)
+        return {
+            "started_ns": started,
+            "done_ns": time.time_ns(),
+            "request": request,
+            "reply": answer,
+        }
+
+    def event(self) -> dict[str, Any]:
+        """The next event QEMU sent; blocks until one arrives or the connection is lost."""
+        found = self.events.get()
+        if isinstance(found, Exception):
+            self.events.put(found)
+            msg = f"QEMU monitor events stopped: {found}"
+            raise LabError(msg) from found
+        return found
+
+    def close(self) -> None:
+        """Free the monitor for its next client, also when the connection is made only later."""
+
+        def shut(opened: Future[socket.socket]) -> None:
+            if opened.exception() is None:
+                with suppress(OSError):
+                    opened.result().shutdown(socket.SHUT_RDWR)
+                opened.result().close()
+
+        self.opened.add_done_callback(shut)
+
+
 def file_name(end: Point) -> str:
     return f"{end.node}-{end.interface}"
 
@@ -602,6 +713,7 @@ class Session:
         self.repairs: dict[Point, int] = {}
         self.restore_errors: list[str] = []
         self.stopped: dict[str, Any] | None = None
+        self.monitor: Monitor | None = None
         # Cables of a rebooting switch change at once, each marking from its own thread.
         self.marking = threading.Lock()
         self.start_clock = (time.time_ns(), time.monotonic_ns())
@@ -637,6 +749,30 @@ class Session:
             }
             file.write(json.dumps(event) + "\n")
         return event
+
+    @contextmanager
+    def hold_monitor(self, qemu: Qemu) -> Iterator[Monitor]:
+        """Hold the QEMU monitor of one node to wait for its events.
+
+        Until the block ends, the session's own commands for that QEMU, such as
+        a cable change, go through the held connection.
+        """
+        monitor = Monitor(qemu)
+        self.monitor = monitor
+        try:
+            yield monitor
+        finally:
+            self.monitor = None
+            monitor.close()
+
+    def qmp(
+        self, qemu: Qemu, command: str, arguments: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Send one command to a node's QEMU monitor, over the held connection if it serves that QEMU."""
+        held = self.monitor
+        if held is not None and held.serves(qemu):
+            return held.command(command, arguments)
+        return qmp_command(qemu, command, arguments)
 
     def launch(self, kind: str, name: str, command: list[str], log: Path) -> Process:
         with log.open("wb") as output:
@@ -778,9 +914,7 @@ class Session:
                 for end in changed
             ]
             guest = {
-                end: jobs.submit(
-                    qmp_command, nic, "set_link", {"name": nic.nic, "up": up}
-                )
+                end: jobs.submit(self.qmp, nic, "set_link", {"name": nic.nic, "up": up})
                 for end, nic in qemu.items()
             }
             every: list[Future[Any]] = [*linux, *guest.values()]

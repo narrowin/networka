@@ -2330,6 +2330,16 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "reboot",
             f"{event['switch']} answers again{delay}; setting its cables up",
         )
+    if name == "reboot_reset":
+        return (
+            "reboot",
+            f"{event['switch']} reset; setting {', '.join(event['cables'])} down",
+        )
+    if name == "reboot_port_started":
+        return (
+            "reboot",
+            f"{event['switch']} started its port behind {event['point']}; setting the cable up",
+        )
     if name == "reboot_state_checked":
         return (
             "recovery",
@@ -2992,7 +3002,15 @@ def _report_traffic(
             output.append(
                 f"- Uptime before dispatch was {reboot['before_uptime_s']:g} s. The switch reported {reboot['after_uptime_s']:g} s at +{reboot['elapsed_s']:g} s."
             )
-        if "cables" in reboot:
+        if "reset_s" in reboot:
+            output.append(
+                f"- QEMU reported the switch's reset at +{reboot['reset_s']:g} s, and its cables {_cell(', '.join(reboot['cables']))} were down at both ends by +{reboot['down_s']:g} s."
+            )
+            output += [
+                f"- The switch started its port behind {_cell(port['cable'])} at +{port['started_s']:g} s, and that cable was up at both ends by +{port['up_s']:g} s."
+                for port in reboot["ports"]
+            ]
+        elif "cables" in reboot:
             output.append(
                 f"- The switch stopped answering at +{reboot['silent_s']:g} s, and its cables {_cell(', '.join(reboot['cables']))} were down at both ends by +{reboot['down_s']:g} s. It answered again at +{reboot['answering_s']:g} s, and the cables were up by +{reboot['up_s']:g} s."
             )
