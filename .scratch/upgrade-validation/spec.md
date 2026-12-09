@@ -2,6 +2,17 @@
 
 Status: Option 2 implemented and verified using saved nw run results on containerlab
 
+## RouterBOOT continuation (8 December 2026)
+
+After the coordinated RouterOS reboot, each device can continue to RouterBOOT
+when its recovery, applicable intent checks and clock checks pass. Eligible
+devices keep coordinated registration, confirmation and cancellation. The
+group verdict still includes every device. A rerun can schedule newly
+eligible devices and retains the results of earlier RouterBOOT reboots.
+It revisits saved recoveries in scheduling order and keeps each device's
+passing intent results. Intent has its own saved window. Older records
+retain the full-group RouterBOOT intent checks they were created with.
+
 ## Port comparison in `nw firmware apply` (5 December 2026)
 
 The operator chose to build the port comparison into `nw firmware apply`,

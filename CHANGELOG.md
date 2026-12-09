@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `nw firmware apply` continues each device to RouterBOOT once that device passes RouterOS recovery, its applicable intent checks and its clock check, instead of waiting for the whole group. Eligible devices still register, confirm and cancel the RouterBOOT reboot together, and one failed device still makes the group FAIL. A rerun schedules newly eligible devices, keeps earlier RouterBOOT results under `previous_routerboot_reboots` and revisits saved recoveries in scheduling order. Older records keep their full-group RouterBOOT intent checks.
+- `--recovery-deadline` sets each reboot recovery window, each device's intent window and the RouterBOOT clock window; a resume keeps the start of each saved window.
+- When registration or confirmation of a RouterBOOT reboot fails for a selected device, `apply` cancels that whole scheduled reboot and reports `Reboot <job> canceled on every device`; the reboot summary includes the error.
+
 ### Fixed
 
 - The lab test guide, the glossary and ADR 0011 no longer say that a reboot with `cables: down` behaves as on hardware. They say that the cables go down at the first missing SSH greeting, right after the reboot command returns and while the shutdown still runs, and come back at the greeting, which can be seconds away from when RouterOS starts its ports. The path check text says that it proves presence at the listed points, not absence elsewhere.

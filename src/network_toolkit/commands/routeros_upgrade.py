@@ -306,11 +306,24 @@ class _ApplyDisplay:
                 err=True,
                 color=False,
             )
-        rounds = record.get("reboots", {})
-        for phase, label in (("os", "RouterOS"), ("boot", "RouterBOOT")):
-            reboot = rounds.get(phase, {})
-            if reboot and reboot["state"] != "armed":
-                typer.echo(f"{label}  reboot {reboot['state']}", err=True, color=False)
+        os_round = record.get("reboots", {}).get("os")
+        rounds = [("RouterOS", os_round)] if os_round else []
+        rounds.extend(
+            ("RouterBOOT", reboot)
+            for reboot in routeros_upgrade.routerboot_rounds(record)
+        )
+        for label, reboot in rounds:
+            if reboot["state"] == "canceled":
+                typer.echo(
+                    f"Reboot {reboot['job']} canceled on every device",
+                    err=True,
+                    color=False,
+                )
+            if reboot["state"] != "armed":
+                summary = f"{label}  reboot {reboot['state']}"
+                if error := reboot.get("error"):
+                    summary += f" · {_one_line(error)}"
+                typer.echo(summary, err=True, color=False)
             results = reboot.get("recovery", {})
             if not results:
                 continue

@@ -94,7 +94,7 @@ needs a new staging record.
 |---|---|---|
 | `--lead` | Seconds from now until the reboot | At least 35, and more than 20 above `--max-clock-skew` |
 | `--max-clock-skew` | Largest accepted difference between a device clock and this machine, in seconds | What your time source guarantees |
-| `--recovery-deadline` | Seconds from the reboot until every device must pass | The measured boot time of your slowest model, plus the time its ports need |
+| `--recovery-deadline` | Seconds allowed for each reboot recovery, intent window and RouterBOOT clock window | The measured boot time of your slowest model, plus the time its ports need |
 | `--intent` | Recovery intent file, optional | Checks for every member |
 | `--exclude-port` | A port the port comparison does not judge, as `DEVICE:PORT`; repeatable | Ports whose state may change during the window, such as a powered device that restarts with the switch |
 | `--yes` | Approve the reboot of exactly the recorded group without a prompt | Unattended runs whose group was reviewed beforehand |
@@ -111,12 +111,20 @@ needs a new staging record.
    reboot is removed from every device. Interrupting `apply` before the
    reboot time does the same.
 4. Checks each device after the reboot.
-5. Runs a supplied intent file every 5 seconds until it passes or the
-   recovery deadline passes.
-6. Waits until the clocks of the devices that need RouterBOOT are within
-   `--max-clock-skew`, applies RouterBOOT on each device whose pending
-   version differs from the running one, reboots those devices together, and
-   checks them again.
+5. Runs the applicable items from a supplied intent file on devices that
+   pass RouterOS recovery. Each device gets an intent window of
+   `--recovery-deadline` seconds when its items are first checked. Networka
+   retries pending items every 5 seconds and keeps each device's passing
+   results. A resume keeps the start of each saved window and can extend
+   it with a longer deadline.
+6. Continues to RouterBOOT on devices that pass RouterOS recovery and their
+   applicable intent checks. Each device that needs RouterBOOT must pass its
+   clock check before preparation and again before scheduling. The first
+   clock check gets its own window of `--recovery-deadline` seconds, starting
+   after RouterOS recovery and intent checks. Devices that pass reboot
+   together and are checked again, including their applicable intent items.
+   If registration or confirmation fails for a selected device, `apply`
+   attempts to cancel that entire scheduled reboot.
 
 An interactive terminal shows live progress on stderr: the step, the reboot
 time, device counts and the devices still waiting, such as for SSH. Redirected
@@ -132,9 +140,10 @@ PASS  upgrade.json
 ```
 
 Exit `0` means PASS, `1` means FAIL, an observed mismatch, and `2` means ERROR,
-missing evidence or a failed operation. One FAIL makes the group FAIL. The
-record gets PASS, with `applied: true`, only after every reboot and check has
-completed. After each reboot a device passes when it has:
+missing evidence or a failed operation. One FAIL makes the group FAIL, even
+when other devices complete RouterBOOT. The record gets PASS, with
+`applied: true`, only after every required reboot and check has passed.
+After each reboot a device passes when it has:
 
 - the same identity and a fresh boot after the scheduled instant;
 - the planned release, with every planned package enabled at that release;
@@ -178,9 +187,14 @@ result stands as described below.
 
 Keep `upgrade.json` with the change record. It holds the verdict of each
 device and of the group, the port readings, the schedule replies, the package
-state, the excluded ports, the RouterBOOT results and the intent results as `os_checks` and
-`boot_checks`, or `status: not_configured` without an intent file. A rerun
-keeps each result it replaces under `superseded`.
+state, the excluded ports and the RouterBOOT results. Intent results are
+saved as `os_checks` and `boot_checks`, or as `status: not_configured`
+without an intent file. A rerun keeps each result it replaces under
+`superseded`. When a rerun prepares another RouterBOOT reboot for newly
+eligible devices, the preceding round and its checks are saved under
+`previous_routerboot_reboots`. Older records keep their original
+full-group RouterBOOT intent checks. New RouterBOOT rounds record the
+membership of their intent checks.
 
 ## Next steps
 
@@ -201,11 +215,14 @@ keeps each result it replaces under `superseded`.
   reboot. It continues the verification of the reboot that already happened.
   With a deadline that has already passed, the saved result stands. A device
   without a saved result, as after an interrupted `apply`, is verified within
-  a new deadline from the start of the rerun.
+  a new deadline from the start of the rerun. Newly eligible devices can
+  proceed to RouterBOOT. Devices with a confirmed RouterBOOT schedule
+  continue verification of that reboot from the record. Recovery checks
+  for saved reboots run in scheduling order.
 - **ERROR with "Timed out waiting for RouterBOOT clock checks".** The device
-  clocks did not return within `--max-clock-skew` before the RouterOS
-  recovery deadline. Fix time synchronization and run `apply` again with the
-  same record.
+  clock did not return within `--max-clock-skew` before the clock check
+  deadline. Fix time synchronization and run `apply` again with the same
+  record. Devices whose clocks passed can complete RouterBOOT in the meantime.
 - **`apply` was interrupted or a device stopped answering while scheduling.**
   `apply` removes the reboot from every device before the reboot time and
   prints `Reboot ... canceled on every device`; run `apply` again with the

@@ -6,6 +6,7 @@ import json
 import math
 import re
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import suppress
 from contextvars import copy_context
@@ -49,8 +50,8 @@ BOOT_MARGIN = 5
 INTENT_INTERVAL = 5
 CLOCK_CHECK_INTERVAL = 5
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
-# x86 NPKs report i386 while x86 devices report x86_64.
-PACKAGE_ARCHITECTURE = {"x86_64": "i386"}
+# Some NPKs use a different architecture label than /system/resource.
+PACKAGE_ARCHITECTURE = {"x86_64": "i386", "mipsbe": "mips"}
 PORT_STATE = (
     "status",
     "rate",
@@ -575,7 +576,12 @@ def measure_clocks(
 ) -> dict[str, Any]:
     def measure(name: str) -> float:
         with DeviceSession(name, client.config) as session:
-            return check_clock(session, skew)
+            offset = check_clock(session, skew)
+            require(
+                end is None or time.monotonic() <= end,
+                "Clock check exceeded the recovery deadline.",
+            )
+            return offset
 
     if end is None:
         return run_group(names, measure, progress=progress, phase=phase)
@@ -598,8 +604,8 @@ def wait_for_routerboot_clocks(
     deadline: float,
     *,
     progress: Callable[[UpgradeProgress], None] | None = None,
-) -> None:
-    """Wait for the clock checks that must pass before staging RouterBOOT."""
+) -> dict[str, Any]:
+    """Check each candidate's clock before staging RouterBOOT."""
     end = time.monotonic() + max(0, deadline - time.time())
     waiting = names
     phase = "routerboot_clock_sync"
@@ -611,16 +617,12 @@ def wait_for_routerboot_clocks(
     replace(
         record, record, "routerboot_clock_wait", clock_wait, "routerboot_clock_wait"
     )
-    record["verdict"] = "error"
     save(path, record)
     _report(progress, UpgradeProgress(phase, tuple(names), deadline=deadline))
-    while time.monotonic() < end:
-        checks = measure_clocks(client, names, skew, end=end)
-        clock_wait["checks"] = checks
+    while waiting and time.monotonic() < end:
+        checks = measure_clocks(client, waiting, skew, end=end)
+        clock_wait["checks"].update(checks)
         waiting = [name for name, check in checks.items() if check["verdict"] != "pass"]
-        remaining = end - time.monotonic()
-        if remaining <= 0:
-            break
         for name, check in checks.items():
             if check["verdict"] == "pass":
                 _report_device(
@@ -632,27 +634,20 @@ def wait_for_routerboot_clocks(
                 )
             else:
                 _report_device(progress, phase, name, "waiting", check["error"])
-        if not waiting:
-            clock_wait["state"] = "pass"
-            save(path, record)
-            return
         save(path, record)
-        time.sleep(min(CLOCK_CHECK_INTERVAL, remaining))
+        if waiting:
+            time.sleep(max(0, min(CLOCK_CHECK_INTERVAL, end - time.monotonic())))
 
-    clock_wait["state"] = "timeout"
-    save(path, record)
-    timed_out = waiting or names
-    for name in timed_out:
-        check = clock_wait["checks"].get(name, {})
-        detail = check.get("error") or "Clock check exceeded the recovery deadline"
+    clock_wait["state"] = "timeout" if waiting else "pass"
+    for name in waiting:
+        check = clock_wait["checks"].setdefault(name, {"verdict": "error"})
+        detail = "Timed out waiting for RouterBOOT clock checks."
+        if check.get("error"):
+            detail = f"{detail} {check['error']}"
+        check["error"] = detail
         _report_device(progress, phase, name, "error", detail)
-    bindings = record.get("inventory", {})
-    devices = ", ".join(
-        f"{name} ({bindings[name][0]})" if name in bindings else name
-        for name in timed_out
-    )
-    msg = f"Timed out waiting for RouterBOOT clock checks on {devices}."
-    raise UpgradeError(msg)
+    save(path, record)
+    return clock_wait["checks"]
 
 
 def local_start(session: DeviceSession, target: float) -> tuple[str, str]:
@@ -677,7 +672,7 @@ def reboot_round(
     skew: float,
     *,
     progress: Callable[[UpgradeProgress], None] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     names = sorted(before)
     rounds = record.setdefault("reboots", {})
     if phase in rounds:
@@ -712,10 +707,17 @@ def reboot_round(
         f"clock_checks.{phase}",
     )
     save(path, record)
-    require(
-        verdict(clocks) == "pass",
-        "Clock check failed. No reboot was scheduled for this round.",
-    )
+    if phase == "boot":
+        # Recheck after staging. Only devices within the clock limit can register.
+        names = [name for name in names if clocks[name]["verdict"] == "pass"]
+        if not names:
+            return None
+        before = {name: before[name] for name in names}
+    else:
+        require(
+            verdict(clocks) == "pass",
+            "Clock check failed. No reboot was scheduled for this round.",
+        )
     target = math.ceil(time.time()) + lead
     schedule_phase = f"{phase}_schedule"
     _report(progress, UpgradeProgress(schedule_phase, tuple(names), target=target))
@@ -734,6 +736,8 @@ def reboot_round(
         "state": "interrupted",
         "before": before,
     }
+    if phase == "boot":
+        round_["intent_members"] = names
     rounds[phase] = round_
     save(path, record)
 
@@ -827,9 +831,12 @@ def reboot_round(
         )
         round_["state"] = "armed"
         save(path, record)
-    except BaseException:
+    except BaseException as exc:
         cancel_round(client, path, record, round_)
-        raise
+        if phase != "boot" or not isinstance(exc, UpgradeError):
+            raise
+        round_["error"] = str(exc)
+        save(path, record)
     return round_
 
 
@@ -861,12 +868,43 @@ def cancel_round(
         round_,
         "cancellation",
         run_group(round_["members"], cancel, until=earliest_dispatch),
-        f"reboots.{round_['phase']}.cancellation",
+        f"reboots.{reboot_phase(round_)}.cancellation",
     )
     round_["state"] = (
         "canceled" if verdict(round_["cancellation"]) == "pass" else "unknown"
     )
     save(path, record)
+
+
+def reboot_phase(round_: dict[str, Any]) -> str:
+    if "phase" in round_:
+        return round_["phase"]
+    # Older upgrade records identify the phase only in the Scheduler entry.
+    job = round_["job"]
+    require(SCHEDULE.fullmatch(job), "Invalid reboot entry name.")
+    return "boot" if job.endswith("boot") else "os"
+
+
+def wait_for_reboot(
+    client: NetworkaClient,
+    path: Path,
+    record: dict[str, Any],
+    round_: dict[str, Any],
+    progress: Callable[[UpgradeProgress], None] | None,
+) -> None:
+    target = round_["target"]
+    if time.time() < target:
+        phase = reboot_phase(round_)
+        _report(
+            progress,
+            UpgradeProgress(f"{phase}_wait", tuple(round_["members"]), target=target),
+        )
+        try:
+            time.sleep(max(0, target - time.time()))
+        except BaseException:
+            if time.time() < round_["earliest_dispatch"]:
+                cancel_round(client, path, record, round_)
+            raise
 
 
 def recover(
@@ -881,17 +919,9 @@ def recover(
     progress: Callable[[UpgradeProgress], None] | None = None,
 ) -> dict[str, Any]:
     target = round_["target"]
-    phase = round_["phase"]
+    phase = reboot_phase(round_)
     names = round_["members"]
-    if time.time() < target:
-        _report(progress, UpgradeProgress(f"{phase}_wait", tuple(names), target=target))
-        try:
-            time.sleep(max(0, target - time.time()))
-        except BaseException:
-            # Interrupted during the countdown: do not leave the reboot scheduled.
-            if time.time() < round_["earliest_dispatch"]:
-                cancel_round(client, path, record, round_)
-            raise
+    wait_for_reboot(client, path, record, round_, progress)
     # A device that passed keeps its evidence. After the recovery deadline a
     # saved result stands: a later reading proves nothing about it.
     deadline = target + timeout
@@ -1051,7 +1081,7 @@ def recover(
                 recovery,
                 name,
                 result,
-                f"reboots.{round_['phase']}.recovery.{name}",
+                f"reboots.{phase}.recovery.{name}",
             )
         save(path, record)
     return round_["recovery"]
@@ -1083,6 +1113,14 @@ def read_upgrade_intent(
     return intent_file
 
 
+def routerboot_rounds(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the saved RouterBOOT reboots in scheduling order."""
+    rounds = list(record.get("previous_routerboot_reboots", []))
+    if current := record.get("reboots", {}).get("boot"):
+        rounds.append(current)
+    return rounds
+
+
 def apply(
     client: NetworkaClient,
     path: Path,
@@ -1100,7 +1138,6 @@ def apply(
     `excluded` names, per device, the ports that are read and saved but not
     judged by the port comparison.
     """
-    started = time.time()
     names = group_members(client, record["group"])
     require(
         names == record["members"], "Inventory group membership changed after staging."
@@ -1142,15 +1179,31 @@ def apply(
     if record.get("excluded_ports", {}) != excluded:
         replace(record, record, "excluded_ports", excluded, "excluded_ports")
     record["checks_sha256"] = intent_digest
-    record["verdict"] = "error"
+    record["verdict"] = "fail" if record.get("verdict") == "fail" else "error"
     save(path, record)
 
-    def save_phase(decision: str) -> bool:
-        # Reserve PASS for the completed upgrade.
-        if decision != "pass":
-            record["verdict"] = decision
+    rounds = record.setdefault("reboots", {})
+    decisions: dict[str, Any] = {
+        "RouterOS": {"verdict": verdict(rounds.get("os", {}).get("recovery", {}))},
+        "RouterOS intent": {
+            "verdict": record.get("os_checks", {}).get("verdict", "pass")
+        },
+    }
+    for round_ in routerboot_rounds(record):
+        phase = f"RouterBOOT {round_['target']}"
+        saved_checks = (
+            record.get("boot_checks", {})
+            if round_ is rounds.get("boot")
+            else round_.get("checks", {})
+        )
+        decisions[phase] = {"verdict": verdict(round_.get("recovery", {}))}
+        decisions[f"{phase} intent"] = {"verdict": saved_checks.get("verdict", "pass")}
+
+    def save_phase(phase: str, decision: str) -> None:
+        decisions[phase] = {"verdict": decision}
+        # Until the whole upgrade is verified, report FAIL or incomplete evidence.
+        record["verdict"] = "fail" if verdict(decisions) == "fail" else "error"
         save(path, record)
-        return decision == "pass"
 
     def preflight(name: str) -> dict[str, Any]:
         with DeviceSession(name, client.config) as session:
@@ -1175,8 +1228,216 @@ def apply(
                 verify_hash(session, package)
             return current
 
-    if "os" in record.get("reboots", {}):
-        starting = record["reboots"]["os"]["before"]
+    def check_intent(
+        round_: dict[str, Any],
+        recovery: dict[str, Any],
+        container: dict[str, Any],
+        key: str,
+    ) -> dict[str, Any]:
+        saved = container.get(key, {})
+        items = saved.get("items", [])
+        phase = reboot_phase(round_)
+        # Before intent membership was recorded, RouterBOOT checked the full group.
+        scope = set(round_.get("intent_members", names))
+        rebooted = set(round_["members"])
+        readable = {
+            name
+            for name in names
+            if name in scope
+            and (
+                name not in rebooted or recovery.get(name, {}).get("verdict") == "pass"
+            )
+        }
+        saved_members = {item["device"] for item in items}
+        members = [
+            name
+            for name in names
+            if name in scope and (name in readable or name in saved_members)
+        ]
+        if checks is None:
+            unconfigured = {"status": "not_configured"}
+            if container.get(key) != unconfigured:
+                replace(record, container, key, unconfigured, key)
+                save(path, record)
+            return {name: {"verdict": "pass"} for name in members}
+        if not members:
+            return {}
+
+        expected = {
+            name: Counter(
+                (item.name, item.source, item.check)
+                for item in checks
+                if item.device == name
+            )
+            for name in members
+        }
+
+        def outcomes(items: list[dict[str, Any]]) -> dict[str, Any]:
+            results: dict[str, Any] = {}
+            for name in members:
+                readings = [item for item in items if item["device"] == name]
+                decision = verdict(
+                    {str(index): item for index, item in enumerate(readings)}
+                )
+                reason = next(
+                    (
+                        item["reason"]
+                        for item in readings
+                        if item["verdict"] == decision
+                    ),
+                    None,
+                )
+                observed = Counter(
+                    (item.get("name"), item.get("source"), item["check"])
+                    for item in readings
+                )
+                if decision != "fail" and observed != expected[name]:
+                    decision, reason = "error", "Incomplete intent check evidence."
+                results[name] = {"verdict": decision, "error": reason}
+            return results
+
+        results = outcomes(items)
+        target = round_["target"]
+        intent_phase = f"{phase}_intent"
+        device_started = dict(saved.get("device_started", {}))
+        device_finished = dict(saved.get("device_finished", {}))
+        now = time.time()
+        for name in readable:
+            device_started.setdefault(name, target if name in saved_members else now)
+
+        def waiting() -> set[str]:
+            return {
+                name
+                for name in readable
+                if results[name]["verdict"] != "pass"
+                and time.time() < device_started[name] + timeout
+            }
+
+        def save_checks(status: str) -> None:
+            checked = {
+                "verdict": verdict(results),
+                "items": items,
+                "status": status,
+                "finished": max(device_finished.values(), default=now),
+                "device_started": device_started,
+                "device_finished": device_finished,
+            }
+            if container.get(key) is saved:
+                replace(record, container, key, checked, key)
+            else:
+                container[key] = checked
+            label = "RouterOS" if phase == "os" else f"RouterBOOT {target}"
+            save_phase(f"{label} intent", checked["verdict"])
+
+        pending = waiting()
+        if not pending:
+            if saved.get("verdict") != verdict(results):
+                save_checks("checked")
+            return results
+
+        deadline = max(device_started[name] + timeout for name in pending)
+        _report(
+            progress,
+            UpgradeProgress(
+                intent_phase, tuple(members), target=target, deadline=deadline
+            ),
+        )
+        save_checks("checking")
+        while pending:
+            try:
+                result = run_intent(
+                    client,
+                    [item for item in checks if item.device in pending],
+                    parallel=True,
+                )
+            finally:
+                client.close()
+            finished = {
+                name: datetime.fromisoformat(device["finished"]).timestamp()
+                for name, device in result.evidence["devices"].items()
+                if "finished" in device
+            }
+            accepted = {
+                name
+                for name in pending
+                if name in finished and finished[name] <= device_started[name] + timeout
+            }
+            device_finished.update((name, finished[name]) for name in accepted)
+            items = [item for item in items if item["device"] not in accepted] + [
+                item for item in result.to_json()["items"] if item["device"] in accepted
+            ]
+            results = outcomes(items)
+            pending = waiting()
+            save_checks("checking" if pending else "checked")
+            for name, item in results.items():
+                status = item["verdict"]
+                _report_device(
+                    progress,
+                    intent_phase,
+                    name,
+                    "waiting" if name in pending else status,
+                    item.get("error"),
+                )
+            if pending:
+                time.sleep(max(0, min(INTENT_INTERVAL, deadline - time.time())))
+                pending = waiting()
+        if container[key]["status"] == "checking":
+            save_checks("checked")
+        return results
+
+    def recover_routerboot(round_: dict[str, Any]) -> dict[str, Any]:
+        recovery = recover(
+            client,
+            path,
+            record,
+            round_,
+            timeout,
+            {
+                name: record["routerboot"][name]["evidence"]["version"]
+                for name in round_["members"]
+            },
+            excluded=excluded,
+            progress=progress,
+        )
+        save_phase(f"RouterBOOT {round_['target']}", verdict(recovery))
+        return recovery
+
+    def verify_routerboot_intent(
+        round_: dict[str, Any],
+        recovery: dict[str, Any],
+        container: dict[str, Any],
+        key: str,
+    ) -> None:
+        save_phase(
+            f"RouterBOOT {round_['target']} intent",
+            verdict(check_intent(round_, recovery, container, key)),
+        )
+
+    boot_members = [
+        name for round_ in routerboot_rounds(record) for name in round_["members"]
+    ]
+    scheduled = set(boot_members)
+    require(
+        len(scheduled) == len(boot_members) and scheduled <= set(names),
+        "Invalid recorded RouterBOOT reboot membership.",
+    )
+    active_boot = rounds.get("boot")
+    if active_boot and active_boot["state"] != "armed":
+        if active_boot["state"] == "interrupted":
+            cancel_round(client, path, record, active_boot)
+        if active_boot["state"] != "canceled":
+            active_boot.setdefault("error", "Reboot registration needs reconciliation.")
+            save(path, record)
+            return record
+        scheduled.difference_update(active_boot["members"])
+        record.setdefault("canceled_reboots", []).append(rounds.pop("boot"))
+        active_boot = None
+        save(path, record)
+    if active_boot:
+        wait_for_reboot(client, path, record, active_boot, progress)
+
+    if "os" in rounds:
+        starting = rounds["os"]["before"]
     else:
         _report(progress, UpgradeProgress("preflight", tuple(names)))
         preflight_results = run_group(
@@ -1194,6 +1455,7 @@ def apply(
     os_round = reboot_round(
         client, path, record, "os", starting, lead, skew, progress=progress
     )
+    assert os_round is not None  # The RouterOS round requires every device's clock.
     os_result = recover(
         client,
         path,
@@ -1203,70 +1465,18 @@ def apply(
         excluded=excluded,
         progress=progress,
     )
-    if not save_phase(verdict(os_result)):
-        return record
-
-    def check_intent(phase: str, round_: dict[str, Any]) -> bool:
-        key = f"{phase}_checks"
-        if checks is None:
-            unconfigured = {"status": "not_configured"}
-            if record.get(key) != unconfigured:
-                replace(record, record, key, unconfigured, key)
-                save(path, record)
-            return True
-        # Read again until the checks pass or the round's recovery deadline passes.
-        target = round_["target"]
-        deadline = target + timeout
-        intent_phase = f"{phase}_intent"
-        _report(
-            progress,
-            UpgradeProgress(
-                intent_phase, tuple(names), target=target, deadline=deadline
-            ),
-        )
-        while True:
-            result = run_intent(client, checks, parallel=True)
-            finished = time.time()
-            client.close()
-            done = result.verdict == "pass" or time.time() >= deadline
-            failures: dict[str, tuple[str, str | None]] = {}
-            for item, reading in result.results:
-                if reading.verdict == "fail" or (
-                    reading.verdict == "error" and item.device not in failures
-                ):
-                    failures[item.device] = (reading.verdict, reading.reason)
-            for name in names:
-                status, reason = failures.get(name, ("pass", None))
-                _report_device(
-                    progress,
-                    intent_phase,
-                    name,
-                    "waiting" if status != "pass" and not done else status,
-                    reason,
-                )
-            if done:
-                break
-            time.sleep(max(0, min(INTENT_INTERVAL, deadline - time.time())))
-        replace(
-            record,
-            record,
-            key,
-            {
-                **result.to_json(),
-                "status": "checked",
-                "finished": finished,
-                "device_finished": {
-                    name: datetime.fromisoformat(device["finished"]).timestamp()
-                    for name, device in result.evidence["devices"].items()
-                    if "finished" in device
-                },
-            },
-            key,
-        )
-        return save_phase(result.verdict)
-
-    if "boot" not in record["reboots"] and not check_intent("os", os_round):
-        return record
+    save_phase("RouterOS", verdict(os_result))
+    # Give saved recovery readings their retry windows in scheduled order.
+    previous_boot_reads = [
+        (round_, recover_routerboot(round_)) for round_ in routerboot_rounds(record)
+    ]
+    os_intent = check_intent(os_round, os_result, record, "os_checks")
+    save_phase("RouterOS intent", verdict(os_intent))
+    for round_, recovery in previous_boot_reads:
+        if round_ is active_boot:
+            verify_routerboot_intent(round_, recovery, record, "boot_checks")
+        else:
+            verify_routerboot_intent(round_, recovery, round_, "checks")
 
     def plan_routerboot(name: str) -> dict[str, Any]:
         board = os_result[name]["evidence"]["routerboard"]
@@ -1280,83 +1490,98 @@ def apply(
             "version": wanted,
         }
 
-    if "boot" not in record["reboots"]:
-        routerboot = {name: _outcome(plan_routerboot, name) for name in names}
-        if verdict(routerboot) == "pass":
-            candidates = [
-                name
-                for name, item in routerboot.items()
-                if item["evidence"]["status"] == "needs-upgrade"
-            ]
-        else:
-            candidates = []
-        if candidates:
-            wait_for_routerboot_clocks(
-                client,
-                path,
-                record,
-                candidates,
-                skew,
-                max(os_round["target"], started) + timeout,
-                progress=progress,
-            )
+    routerboot = {
+        name: _outcome(plan_routerboot, name)
+        for name in names
+        if name not in scheduled
+        and os_result[name]["verdict"] == "pass"
+        and os_intent.get(name, {}).get("verdict") == "pass"
+    }
+    candidates = [
+        name
+        for name, item in routerboot.items()
+        if item["verdict"] == "pass" and item["evidence"]["status"] == "needs-upgrade"
+    ]
+    clock_results = {}
+    if candidates:
+        clock_results = wait_for_routerboot_clocks(
+            client,
+            path,
+            record,
+            candidates,
+            skew,
+            time.time() + timeout,
+            progress=progress,
+        )
+        routerboot.update(
+            (name, result)
+            for name, result in clock_results.items()
+            if result["verdict"] != "pass"
+        )
+    ready = [name for name, item in clock_results.items() if item["verdict"] == "pass"]
 
-        prepare_phase = "routerboot_prepare"
-        _report(progress, UpgradeProgress(prepare_phase, tuple(names)))
+    def prepare_routerboot(name: str) -> dict[str, Any]:
+        wanted = routerboot[name]["evidence"]["version"]
+        with DeviceSession(name, client.config) as session:
+            stage_routerboot(session, wanted)
+            before = read_device(session)
+            # Ports must still match the reading from before the first reboot.
+            before["ports"] = starting[name]["ports"]
+            return {"status": "pending", "version": wanted, "before": before}
+
+    prepare_phase = "routerboot_prepare"
+    if routerboot:
+        _report(progress, UpgradeProgress(prepare_phase, tuple(routerboot)))
         for name, item in routerboot.items():
-            if name not in candidates:
+            if name not in ready:
                 _report_device(
                     progress, prepare_phase, name, item["verdict"], item.get("error")
                 )
-        if candidates:
-
-            def stage_bootloader(name: str) -> dict[str, Any]:
-                wanted = routerboot[name]["evidence"]["version"]
-                with DeviceSession(name, client.config) as session:
-                    stage_routerboot(session, wanted)
-                    before = read_device(session)
-                    # Ports must still match the reading from before the first reboot.
-                    before["ports"] = record["reboots"]["os"]["before"][name]["ports"]
-                    return {"status": "pending", "version": wanted, "before": before}
-
+        if ready:
             routerboot.update(
                 run_group(
-                    candidates, stage_bootloader, progress=progress, phase=prepare_phase
+                    ready, prepare_routerboot, progress=progress, phase=prepare_phase
                 )
             )
-        replace(record, record, "routerboot", routerboot, "routerboot")
-        if not save_phase(verdict(routerboot)):
-            return record
-    pending = {
-        name: item["evidence"]
-        for name, item in record["routerboot"].items()
-        if item["evidence"]["status"] == "pending"
+        replace(
+            record,
+            record,
+            "routerboot",
+            record.get("routerboot", {}) | routerboot,
+            "routerboot",
+        )
+        save_phase(prepare_phase, verdict(routerboot))
+    before_boot = {
+        name: item["evidence"]["before"]
+        for name, item in routerboot.items()
+        if item["verdict"] == "pass" and item["evidence"]["status"] == "pending"
     }
-    if pending:
+    if before_boot:
+        if active_boot:
+            active_boot["checks"] = record.pop("boot_checks", {})
+            record.setdefault("previous_routerboot_reboots", []).append(
+                rounds.pop("boot")
+            )
         boot_round = reboot_round(
             client,
             path,
             record,
             "boot",
-            {name: item["before"] for name, item in pending.items()},
+            before_boot,
             lead,
             skew,
             progress=progress,
         )
-        boot_result = recover(
-            client,
-            path,
-            record,
-            boot_round,
-            timeout,
-            {name: item["version"] for name, item in pending.items()},
-            excluded=excluded,
-            progress=progress,
-        )
-        if not save_phase(verdict(boot_result)) or not check_intent("boot", boot_round):
-            return record
-    record["verdict"] = "pass"
-    record["applied"] = True
+        save_phase("RouterBOOT clock", verdict(record["clock_checks"]["boot"]))
+        if boot_round is not None:
+            if boot_round["state"] == "armed":
+                recovery = recover_routerboot(boot_round)
+                verify_routerboot_intent(boot_round, recovery, record, "boot_checks")
+            else:
+                save_phase("RouterBOOT schedule", "error")
+    record["verdict"] = verdict(decisions)
+    if record["verdict"] == "pass":
+        record["applied"] = True
     save(path, record)
     return record
 

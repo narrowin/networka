@@ -107,7 +107,8 @@ def register(app: typer.Typer) -> None:
         recovery_deadline: Annotated[
             int | None,
             typer.Option(
-                min=10, help="Seconds from each RouterOS reboot time to recovery"
+                min=10,
+                help="Seconds allowed per reboot recovery, intent window and RouterBOOT clock window",
             ),
         ] = None,
         intent_file: Annotated[

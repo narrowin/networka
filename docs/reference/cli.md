@@ -658,7 +658,7 @@ $ nw firmware apply [OPTIONS] {record}
 
 * `--lead <int range>`: Seconds allowed to register and confirm each RouterOS reboot  [x&gt;=35]
 * `--max-clock-skew <float range>`: Maximum RouterOS clock offset in seconds  [x&gt;=0.001]
-* `--recovery-deadline <int range>`: Seconds from each RouterOS reboot time to recovery  [x&gt;=10]
+* `--recovery-deadline <int range>`: Seconds allowed per reboot recovery, intent window and RouterBOOT clock window  [x&gt;=10]
 * `--intent <file>`: RouterOS recovery intent file
 * `--exclude-port DEVICE:PORT`: Port that the RouterOS port comparison reads and saves but does not judge; repeatable
 * `--yes`: Approve the reboot of exactly the recorded RouterOS group
