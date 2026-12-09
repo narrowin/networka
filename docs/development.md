@@ -7,7 +7,8 @@ For project governance, see
 
 Install git and the [uv](https://docs.astral.sh/uv/) version pinned in
 `pyproject.toml`. uv selects the Python release in `.python-version`. Networka
-requires Python 3.15 or later, and CI uses Python 3.15.
+requires Python 3.12 or later; development and CI use Python 3.15, and ruff
+and mypy check the code against Python 3.12.
 
 ```bash
 git clone https://github.com/narrowin/networka.git
@@ -200,8 +201,10 @@ dry run for the intended version.
 
 `pre-release-check.sh` needs go-task (`task`) and no uncommitted changes to
 tracked files. On `main`, the local branch must equal `origin/main`. It runs
-the changelog check, `task lint`, `task format:check`, `task typecheck` and
-`task test:ci`, then writes the checked commit to `.pre-release-passed`.
+the changelog check, `task lint`, `task format:check`, `task typecheck`,
+`task test:ci` and `task test:min-python`, which runs the tests on Python 3.12
+in `.venv-min-python`, then writes the checked commit to
+`.pre-release-passed`.
 
 `release.sh` needs the same clean tree, the release branch checked out
 (`main`, or the one named with `--branch`), a `.pre-release-passed` for the
@@ -211,7 +214,7 @@ no lower than the one it prints. The dry run checks all of these too.
 `--force` skips the branch and marker checks, not the changelog check. A real
 release updates the version in `src/network_toolkit/__about__.py`,
 `CHANGELOG.md`, `CITATION.cff` and `uv.lock`, commits them, and pushes the
-branch and the `v` tag in one atomic push. GitHub Actions checks the release artifacts on Python 3.15 on
+branch and the `v` tag in one atomic push. GitHub Actions checks the release artifacts on Python 3.12 and 3.15 on
 Ubuntu and macOS and routes stable and prerelease
 publication to their respective indexes. It stops before publishing when the
 version's `CHANGELOG.md` section has no entries, and otherwise creates the

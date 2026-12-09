@@ -8,7 +8,7 @@ Call the installed `nw` command. Do not read Networka's source to learn it, wrap
 On an operator's machine, install `nw` as a uv tool from the `main` branch:
 
 ```bash
-uv tool install --reinstall --python 3.15 git+https://github.com/narrowin/networka@main
+uv tool install --reinstall git+https://github.com/narrowin/networka@main
 ```
 
 Run the same command again to move to the newest `main`.

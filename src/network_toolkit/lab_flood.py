@@ -245,7 +245,7 @@ def capture_points(spec: Flood, events: Sequence[Mapping[str, Any]]) -> set[str]
     try:
         [ready] = [e for e in events if e["name"] == "flood_ready"]
         points.update(str(member) for member in _members(spec, ready["readings"]))
-    except KeyError, IndexError, TypeError, ValueError, lab.LabError:
+    except (KeyError, IndexError, TypeError, ValueError, lab.LabError):
         pass  # The proof reports why the members cannot be read.
     return points
 

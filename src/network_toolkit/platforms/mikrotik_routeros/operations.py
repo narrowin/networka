@@ -296,7 +296,7 @@ class MikroTikRouterOSOperations(PlatformOperations):
                 raise DeviceExecutionError(msg)
             logger.info("%s runs RouterBOOT %s", self.session.device_name, current)
             return True
-        except DeviceConnectionError, DeviceExecutionError:
+        except (DeviceConnectionError, DeviceExecutionError):
             raise
         except Exception as e:
             msg = f"RouterBOARD upgrade failed on {self.session.device_name}: {e}"

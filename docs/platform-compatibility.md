@@ -9,7 +9,7 @@ Networka uses the native Scrapli 2 driver from the `scrapli==2026.11.12` distrib
 | Windows with WSL2 | A Linux environment is a candidate installation target. WSL2 execution awaits verification. |
 | Native Windows and Intel macOS | No compatible upstream wheel for the current driver. |
 
-The package requires Python 3.15 or later. CI uses Python 3.15. Install OpenSSH to use the system transport and tmux for multi-pane sessions. [Scrapli 2026.11.12 release files](https://pypi.org/project/scrapli/2026.11.12/#files) · [Transport selection](transport.md) · [Earlier release qualification](development/networka-release-qualification.md) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
+The package requires Python 3.12 or later. Development and CI use Python 3.15, and the release checks also run on Python 3.12. Install OpenSSH to use the system transport and tmux for multi-pane sessions. [Scrapli 2026.11.12 release files](https://pypi.org/project/scrapli/2026.11.12/#files) · [Transport selection](transport.md) · [Earlier release qualification](development/networka-release-qualification.md) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
 ## Inspect connection definitions and capabilities
 

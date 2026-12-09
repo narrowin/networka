@@ -155,7 +155,7 @@ Title: `Networka: open-source CLI to upgrade a group of RouterOS devices and che
 > - And the everyday part: `nw run office_switches "/system/resource/print"`,
 >   `nw backup config office_switches`, `nw diff`.
 >
-> Install: `uv tool install --python 3.15 networka`
+> Install: `uv tool install networka`
 > Docs: https://narrowin.github.io/networka/
 > Code: https://github.com/narrowin/networka
 >

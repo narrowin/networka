@@ -93,7 +93,7 @@ def _version_text() -> str:
     try:
         direct_url = metadata.distribution("networka").read_text("direct_url.json")
         commit = json.loads(direct_url or "{}").get("vcs_info", {}).get("commit_id")
-    except metadata.PackageNotFoundError, ValueError, AttributeError:
+    except (metadata.PackageNotFoundError, ValueError, AttributeError):
         commit = None
     if commit:
         text += f" (commit {commit[:12]})"

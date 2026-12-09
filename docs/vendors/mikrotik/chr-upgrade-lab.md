@@ -34,7 +34,7 @@ resource and routing-table replies.
 Run the commands on the Linux lab machine, from the Networka checkout. Use:
 
 - Docker, `curl`, `jq`, `sha256sum` and the project's pinned `uv` version.
-- Python 3.15 or later and `uv sync --locked` for Networka.
+- Python 3.12 or later and `uv sync --locked` for Networka.
 - containerlab with native `mikrotik_chr` support. The investigation used
   [commit `06ac3ca4d`](https://github.com/srl-labs/containerlab/commit/06ac3ca4d442ce4f937b50bd7c04d5f32fb3173b)
   from [containerlab pull request 3636](https://github.com/srl-labs/containerlab/pull/3636).

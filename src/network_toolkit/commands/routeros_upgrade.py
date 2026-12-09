@@ -267,7 +267,7 @@ class _ApplyDisplay:
                 err=True,
                 color=False,
             )
-        except OSError, ValueError:
+        except (OSError, ValueError):
             # An output pipe may close while the upgrade continues.
             return
 

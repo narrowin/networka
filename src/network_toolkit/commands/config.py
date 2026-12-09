@@ -1163,7 +1163,7 @@ def register(app: typer.Typer) -> None:
             if verbose and hasattr(e, "details") and e.details:
                 ctx.print_error(f"Details: {e.details}")
             raise typer.Exit(1) from None
-        except typer.Exit, typer.Abort:
+        except (typer.Exit, typer.Abort):
             # Allow clean exits (e.g., user cancellation) to pass through
             raise
         except Exception as e:  # pragma: no cover - unexpected
@@ -1289,7 +1289,7 @@ def register(app: typer.Typer) -> None:
                 yes=yes,
                 verbose=verbose,
             )
-        except typer.Exit, typer.Abort:
+        except (typer.Exit, typer.Abort):
             raise
         except Exception as e:  # pragma: no cover - unexpected
             ctx = CommandContext()

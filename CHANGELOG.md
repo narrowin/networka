@@ -8,6 +8,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Changed
+
+- Networka installs on Python 3.12 and later, and the install command is `uv tool install networka`. Before, it required Python 3.15, and without `--python 3.15` uv installed Networka 0.3.0 on a machine whose default Python was 3.11 to 3.14. `uv tool upgrade networka` moves an existing installation to this version. On a machine whose default Python is 3.11, uv still installs 0.3.0; install there with `uv tool install --python 3.12 networka`.
+
 ## [0.8.1] - 2026-12-09
 
 ### Changed

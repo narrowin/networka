@@ -21,7 +21,7 @@
   </p>
   <p>
     <a href="https://pypi.org/project/networka/"><img src="https://img.shields.io/pypi/v/networka.svg" alt="PyPI version"/></a>
-    <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.15%2B-blue.svg" alt="Python 3.15+"/></a>
+    <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.12%2B-blue.svg" alt="Python 3.12+"/></a>
     <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"/></a>
     <a href="https://narrowin.github.io/networka/"><img src="https://img.shields.io/github/actions/workflow/status/narrowin/networka/docs.yml?label=docs" alt="Docs"/></a>
     <a href="https://github.com/narrowin/networka"><img src="https://img.shields.io/github/stars/narrowin/networka.svg" alt="GitHub stars"/></a>
@@ -46,11 +46,12 @@ evidence, without the switches.
 ## Install
 
 ```bash
-uv tool install --python 3.15 networka
+uv tool install networka
 ```
 
-[uv](https://docs.astral.sh/uv/) downloads Python 3.15 when it is missing.
-Networka runs on Linux and on macOS with Apple Silicon.
+Networka runs on Python 3.12 or later, on Linux and on macOS with Apple
+Silicon. [uv](https://docs.astral.sh/uv/) downloads a Python when the machine
+has none.
 
 ## Run a command
 

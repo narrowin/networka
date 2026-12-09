@@ -53,7 +53,7 @@ echo "Running quality checks locally..."
 echo ""
 
 # The Unreleased section becomes the GitHub release notes
-echo "[1/5] Checking the changelog..."
+echo "[1/6] Checking the changelog..."
 if ! uv run --locked python scripts/check_changelog.py --release; then
     echo ""
     echo "ERROR: CHANGELOG.md is incomplete; fix the problems listed above and try again."
@@ -63,7 +63,7 @@ echo "   ✓ Changelog complete"
 echo ""
 
 # Run lint
-echo "[2/5] Running lint checks..."
+echo "[2/6] Running lint checks..."
 if ! task lint; then
     echo ""
     echo "ERROR: Lint checks failed. Fix issues and try again."
@@ -73,7 +73,7 @@ echo "   ✓ Lint passed"
 echo ""
 
 # Run format check
-echo "[3/5] Running format checks..."
+echo "[3/6] Running format checks..."
 if ! task format:check; then
     echo ""
     echo "ERROR: Format checks failed. Run 'task format' to fix."
@@ -83,7 +83,7 @@ echo "   ✓ Format check passed"
 echo ""
 
 # Run type check
-echo "[4/5] Running type checks..."
+echo "[4/6] Running type checks..."
 if ! task typecheck; then
     echo ""
     echo "ERROR: Type checks failed. Fix issues and try again."
@@ -93,13 +93,23 @@ echo "   ✓ Type check passed"
 echo ""
 
 # Run test suite
-echo "[5/5] Running test suite..."
+echo "[5/6] Running test suite..."
 if ! task test:ci; then
     echo ""
     echo "ERROR: Tests failed. Fix issues and try again."
     exit 1
 fi
 echo "   ✓ Tests passed"
+echo ""
+
+# Run the tests on the lowest supported Python
+echo "[6/6] Running test suite on the lowest supported Python..."
+if ! task test:min-python; then
+    echo ""
+    echo "ERROR: Tests failed on the lowest supported Python. Fix issues and try again."
+    exit 1
+fi
+echo "   ✓ Tests passed on the lowest supported Python"
 echo ""
 
 # Create a marker file with timestamp and commit hash

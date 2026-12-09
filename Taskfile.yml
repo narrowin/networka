@@ -93,6 +93,15 @@ tasks:
       - coverage.xml
       - .coverage
 
+  test:min-python:
+    desc: Run the tests on the lowest supported Python, in .venv-min-python
+    env:
+      UV_PROJECT_ENVIRONMENT: .venv-min-python
+      UV_PYTHON: "3.12"
+    cmds:
+      - uv run --locked python --version
+      - uv run --locked pytest
+
   test:cov:
     desc: Run tests with coverage (local HTML report)
     cmds:

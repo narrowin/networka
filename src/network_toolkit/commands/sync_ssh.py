@@ -177,7 +177,7 @@ def _reads_ssh_config(config_dir: Path) -> bool:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         general = data.get("general") or {} if isinstance(data, dict) else {}
         return GeneralConfig.model_validate(general).ssh_config_file
-    except OSError, yaml.YAMLError, ValidationError:
+    except (OSError, yaml.YAMLError, ValidationError):
         # A configuration Networka cannot read is reported by every other
         # command; this one only decides whether to write the name.
         return GeneralConfig().ssh_config_file

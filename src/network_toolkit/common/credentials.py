@@ -57,7 +57,7 @@ def prompt_for_credentials(
     # aborts as at the username prompt, so callers see one kind of abort.
     try:
         password = getpass.getpass(f"{password_prompt}: ")
-    except KeyboardInterrupt, EOFError:
+    except (KeyboardInterrupt, EOFError):
         raise typer.Abort from None
 
     if not username.strip():

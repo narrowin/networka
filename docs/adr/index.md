@@ -21,7 +21,7 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0017: Networka uses Scrapli 2 and takes the platform from the inventory, without autodetection](0017-networka-uses-scrapli-2-and-takes-the-platform-from-the-inventory-without-autodetection.md)
 - [0018: Networka keeps its own runtime and does not adopt Nornir](0018-networka-keeps-its-own-runtime-and-does-not-adopt-nornir.md)
 - [0019: The Textual TUI is retired](0019-the-textual-tui-is-retired.md)
-- [0020: Networka requires the latest stable Python and uses uv for all Python work](0020-networka-requires-the-latest-stable-python-and-uses-uv-for-all-python-work.md)
+- [0020: Networka runs on Python 3.12 and later and uses uv for all Python work](0020-networka-runs-on-python-3-12-and-later-and-uses-uv-for-all-python-work.md)
 - [0021: Networka copies the Explorer inventory into files and does not read Explorer at load time](0021-networka-copies-the-explorer-inventory-into-files-and-does-not-read-explorer-at-load-time.md)
 - [0022: Command sessions and file transfer follow one OpenSSH configuration](0022-command-sessions-and-file-transfer-follow-one-openssh-configuration.md)
 - [0023: `nw firmware apply` compares port state across the reboot itself](0023-nw-firmware-apply-compares-port-state-across-the-reboot-itself.md)

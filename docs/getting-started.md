@@ -1,14 +1,22 @@
 # Installation
 
-Networka requires Python 3.15 or later. Use Linux x86-64 or ARM64, or Apple
+Networka requires Python 3.12 or later. Use Linux x86-64 or ARM64, or Apple
 Silicon macOS. See [platform compatibility](platform-compatibility.md).
 
 Install the published release with [uv](https://docs.astral.sh/uv/), which
-downloads Python 3.15 when it is missing.
+downloads a Python when the machine has none.
 
 ```bash
-uv tool install --python 3.15 networka
+uv tool install networka
 nw --version
+```
+
+If `nw --version` prints 0.3.0, the default Python of the machine is 3.11, and
+uv installed the last release that ran on it. Install again with a newer
+Python:
+
+```bash
+uv tool install --python 3.12 networka
 ```
 
 These pages describe the `main` branch, which can be ahead of the published
@@ -17,7 +25,7 @@ lists what is unreleased. To follow the pages exactly, install from a
 checkout of the repository instead.
 
 ```bash
-uv tool install --python 3.15 .
+uv tool install .
 ```
 
 To use the project environment of the checkout, run `uv sync --locked` and

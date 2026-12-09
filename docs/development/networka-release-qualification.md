@@ -2,7 +2,7 @@
 
 24 November 2026
 
-This report records qualification for Networka 0.2.0 with Scrapli 2. Build names and Python versions describe the releases tested in November 2026. The current development branch requires Python 3.15 or later.
+This report records qualification for Networka 0.2.0 with Scrapli 2. Build names and Python versions describe the releases tested in November 2026. The current development branch requires Python 3.12 or later.
 
 ## Packaging and infrastructure
 

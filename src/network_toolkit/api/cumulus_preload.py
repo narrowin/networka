@@ -287,7 +287,7 @@ def _startup(path: Path, name: str, device: PreloadDevice) -> bytes:
             )
         ):
             return content
-    except KeyError, IndexError, TypeError, ValueError, yaml.YAMLError:
+    except (KeyError, IndexError, TypeError, ValueError, yaml.YAMLError):
         pass
     # Report no YAML content. It contains the bootstrap credential hash.
     msg = f"{name} requires a management-only NVUE startup YAML matching the approved address, gateway and cumulus account"

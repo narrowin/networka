@@ -70,7 +70,7 @@ def _text(value: object) -> str | None:
 def _code(value: object) -> int | None:
     try:
         return int(str(value))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
 
 
