@@ -1,0 +1,92 @@
+installed: Networka (nw) version 0.7.0
+deployed 17:08:45
+versions: switch1 7.24.7 (long-term) / switch2 7.24.7 (long-term)
+$ nw firmware stage upgrade_group plan-missing.json missing.json --config devices.yml
+Set "boot_firmware" to "upgrade" or "keep".
+exit 2
+missing.json exists: no
+$ nw firmware stage upgrade_group plan-upgrade.json upgrade.json --config devices.yml
+Group upgrade_group  RouterOS 7.25.2
+  switch1  172.30.143.2  RouterOS 7.24.7 -> 7.25.2  no RouterBOOT
+PASS  upgrade.json
+exit 0
+record boot_firmware: upgrade
+$ nw firmware stage keep_group plan-keep.json keep.json --config devices.yml
+Group keep_group  RouterOS 7.25.2
+  switch2  172.30.143.3  RouterOS 7.24.7 -> 7.25.2  no RouterBOOT
+PASS  keep.json
+exit 0
+record boot_firmware: keep
+$ echo y | nw firmware apply upgrade.json --config devices.yml --lead 60 --max-clock-skew 5 --recovery-deadline 300
+$ echo y | nw firmware apply keep.json --config devices.yml --lead 60 --max-clock-skew 5 --recovery-deadline 300
+Group keep_group  RouterOS 7.25.2
+  switch2  172.30.143.3  RouterOS 7.24.7 -> 7.25.2  no RouterBOOT
+No intent file configured
+Approve the coordinated reboots of these devices? [y/N]: Group upgrade_group  RouterOS 7.25.2
+  switch1  172.30.143.2  RouterOS 7.24.7 -> 7.25.2  no RouterBOOT
+No intent file configured
+Approve the coordinated reboots of these devices? [y/N]: Firmware recovery passed · no intent file configured
+PASS  keep.json
+exit 0
+Firmware recovery passed · no intent file configured
+PASS  upgrade.json
+exit 0
+== upgrade stderr
+17:14:03Z  Approved. Preparing firmware apply · 00:00 elapsed · 1 queued
+17:14:03Z  Verifying staged packages · 00:00 elapsed · 1 queued
+17:14:18Z  Verifying staged packages · 00:15 elapsed · 1 checking
+17:14:33Z  Verifying staged packages · 00:30 elapsed · 1 checking
+17:14:48Z  Verifying staged packages · 00:45 elapsed · 1 checking
+17:15:03Z  Verifying staged packages · 01:00 elapsed · 1 checking
+17:15:18Z  Verifying staged packages · 01:15 elapsed · 1 checking
+17:15:33Z  Verifying staged packages · 01:30 elapsed · 1 checking
+17:15:48Z  Verifying staged packages · 01:45 elapsed · 1 checking
+17:16:00Z  Verifying staged packages · 01:56 elapsed · 1 passed
+17:16:00Z  Checking device clocks · 01:56 elapsed · 1 queued
+17:16:01Z  Checking device clocks · 01:58 elapsed · 1 passed
+17:16:01Z  Registering and confirming RouterOS reboot · target 17:17:02Z · 1 queued
+17:16:04Z  Registering and confirming RouterOS reboot · target 17:17:02Z · 1 passed
+17:16:04Z  Waiting for scheduled RouterOS reboot · 17:17:02Z · 00:57 to reboot · 1 schedules confirmed
+17:16:19Z  Waiting for scheduled RouterOS reboot · 17:17:02Z · 00:42 to reboot · 1 schedules confirmed
+17:16:34Z  Waiting for scheduled RouterOS reboot · 17:17:02Z · 00:27 to reboot · 1 schedules confirmed
+17:16:49Z  Waiting for scheduled RouterOS reboot · 17:17:02Z · 00:12 to reboot · 1 schedules confirmed
+17:17:02Z  Verifying RouterOS recovery · +00:00 since 17:17:02Z · deadline 17:22:02Z · 1 queued
+17:17:17Z  Verifying RouterOS recovery · +00:15 since 17:17:02Z · deadline 17:22:02Z · 1 waiting
+17:17:32Z  Verifying RouterOS recovery · +00:30 since 17:17:02Z · deadline 17:22:02Z · 1 waiting
+17:17:41Z  Verifying RouterOS recovery · +00:39 since 17:17:02Z · deadline 17:22:02Z · 1 verified
+17:17:41Z  Preparing RouterBOOT where required · 03:37 elapsed · 1 queued
+17:17:41Z  Preparing RouterBOOT where required · 03:37 elapsed · 1 passed
+RouterOS: 1/1 verified · last verified switch1  172.30.143.2 +00:39 from schedule
+Firmware apply elapsed 03:37 · Record upgrade.json
+upgrade.json verdict pass | applied True | boot_firmware upgrade
+  routerboot {"switch1": {"verdict": "pass", "evidence": {"status": "device has no RouterBOOT"}}}
+== keep stderr
+17:14:03Z  Approved. Preparing firmware apply · 00:00 elapsed · 1 queued
+17:14:03Z  Verifying staged packages · 00:00 elapsed · 1 queued
+17:14:18Z  Verifying staged packages · 00:15 elapsed · 1 checking
+17:14:33Z  Verifying staged packages · 00:30 elapsed · 1 checking
+17:14:48Z  Verifying staged packages · 00:45 elapsed · 1 checking
+17:15:03Z  Verifying staged packages · 01:00 elapsed · 1 checking
+17:15:18Z  Verifying staged packages · 01:15 elapsed · 1 checking
+17:15:33Z  Verifying staged packages · 01:30 elapsed · 1 checking
+17:15:48Z  Verifying staged packages · 01:45 elapsed · 1 checking
+17:15:59Z  Verifying staged packages · 01:55 elapsed · 1 passed
+17:15:59Z  Checking device clocks · 01:55 elapsed · 1 queued
+17:16:00Z  Checking device clocks · 01:56 elapsed · 1 passed
+17:16:00Z  Registering and confirming RouterOS reboot · target 17:17:01Z · 1 queued
+17:16:02Z  Registering and confirming RouterOS reboot · target 17:17:01Z · 1 passed
+17:16:02Z  Waiting for scheduled RouterOS reboot · 17:17:01Z · 00:58 to reboot · 1 schedules confirmed
+17:16:17Z  Waiting for scheduled RouterOS reboot · 17:17:01Z · 00:43 to reboot · 1 schedules confirmed
+17:16:32Z  Waiting for scheduled RouterOS reboot · 17:17:01Z · 00:28 to reboot · 1 schedules confirmed
+17:16:47Z  Waiting for scheduled RouterOS reboot · 17:17:01Z · 00:13 to reboot · 1 schedules confirmed
+17:17:01Z  Verifying RouterOS recovery · +00:00 since 17:17:01Z · deadline 17:22:01Z · 1 queued
+17:17:16Z  Verifying RouterOS recovery · +00:15 since 17:17:01Z · deadline 17:22:01Z · 1 waiting
+17:17:31Z  Verifying RouterOS recovery · +00:30 since 17:17:01Z · deadline 17:22:01Z · 1 waiting
+17:17:40Z  Verifying RouterOS recovery · +00:39 since 17:17:01Z · deadline 17:22:01Z · 1 verified
+17:17:40Z  RouterBOOT kept by the plan · 03:36 elapsed · 1 queued
+17:17:40Z  RouterBOOT kept by the plan · 03:36 elapsed · 1 passed
+RouterOS: 1/1 verified · last verified switch2  172.30.143.3 +00:39 from schedule
+Firmware apply elapsed 03:36 · Record keep.json
+keep.json verdict pass | applied True | boot_firmware keep
+  routerboot {"switch2": {"verdict": "pass", "evidence": {"status": "device has no RouterBOOT"}}}
+versions: switch1 7.25.2 / switch2 7.25.2

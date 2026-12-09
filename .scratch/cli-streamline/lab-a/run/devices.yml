@@ -1,0 +1,15 @@
+general:
+  ssh_config_file: false
+  results_format: json
+  ssh_known_hosts_file: /Users/md/git/narrowin/networka/.claude/worktrees/cli-streamline-a-boot-firmware-995e58/.scratch/cli-streamline/lab-a/run/known_hosts
+  ssh_strict_host_key_checking: true
+groups:
+  upgrade_group:
+    description: Plan with boot_firmware upgrade
+    members: [switch1]
+  keep_group:
+    description: Plan with boot_firmware keep
+    members: [switch2]
+devices:
+  switch1: {host: 172.30.143.2, device_type: mikrotik_routeros}
+  switch2: {host: 172.30.143.3, device_type: mikrotik_routeros}

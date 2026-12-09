@@ -1,0 +1,5 @@
+known_hosts
+*.lock
+clab-*/
+*.err
+run/*.json
