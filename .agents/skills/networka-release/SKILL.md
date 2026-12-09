@@ -5,20 +5,20 @@ description: Release a Networka version. Use when the operator asks to release, 
 
 # Release Networka
 
-GitHub shows the version's `CHANGELOG.md` section as the text of the release,
-so the release notes are exactly what `[Unreleased]` holds when you tag.
+The release notes are what `[Unreleased]` holds when you tag.
 [Building and releasing](../../../docs/development.md#building-and-releasing)
 describes what the release scripts check.
 
 1. **Complete the release notes.** Read every commit since the last tag, its
    body and its diff:
    `git log --no-merges --stat $(git describe --tags --abbrev=0 --match 'v*')..HEAD`.
-   Following the [changelog rules](../../AGENTS.md#changelog), give each
+   Following the [changelog rules](../../../CLAUDE.md#changelog), give each
    change users can notice one entry under `[Unreleased]`, written from the
    commit body and diff in [glossary](../../../GLOSSARY.md) terms. A fix to a
    change made since the tag folds into that change's entry. A released
-   section that changed gets its tag's text back, and the change moves into
-   `[Unreleased]`. Done when every commit is accounted for, by an entry or as
+   section that changed without a `Changelog: amends X.Y.Z` line gets its
+   tag's text back, and the change moves into `[Unreleased]`. Done when every
+   commit is accounted for, by an entry or as
    invisible to users, and
    `uv run --locked python scripts/check_changelog.py --release` passes.
 2. **Pick the version.** Use the version the operator names. Otherwise take
@@ -30,8 +30,8 @@ describes what the release scripts check.
    `pre-release-check.sh` requires `main` to equal `origin/main`.
 4. **Check.** Run `./scripts/pre-release-check.sh`, then
    `./scripts/release.sh --version X.Y.Z --dry-run`. Both need tracked files
-   without uncommitted changes; when another session holds such edits, wait
-   until that session commits.
+   without uncommitted changes; when another agent holds such edits, wait
+   until that agent commits.
 5. **Publish on the operator's word.** Show the operator the version and the
    `[Unreleased]` entries, and ask to publish: PyPI never accepts the same
    version twice. On a yes, run `./scripts/release.sh --version X.Y.Z`. It

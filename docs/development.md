@@ -169,11 +169,12 @@ For local distribution checks, use `uv build --no-sources` followed by
 clean installation check to verify package behavior from the working tree.
 
 For an authorized release, first complete `## [Unreleased]` in
-`CHANGELOG.md` on the intended branch: GitHub shows that section as the
-release notes. The changelog check names each `feat`, `fix`, `perf` or
-breaking commit since the last tag that neither changes `CHANGELOG.md` nor
-carries a `Changelog: none` line, each released section that differs from
-what its tag shipped, and an empty `[Unreleased]`.
+`CHANGELOG.md` on the intended branch, following the
+[changelog rules](https://github.com/narrowin/networka/blob/main/CLAUDE.md#changelog):
+GitHub shows that section as the release notes. The changelog check names
+each commit since the last tag that needs an entry and has none, each
+released section that differs from what its tag shipped without a declared
+correction, and an empty `[Unreleased]`.
 
 ```bash
 uv run --locked python scripts/check_changelog.py --release

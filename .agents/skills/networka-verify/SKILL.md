@@ -5,7 +5,7 @@ description: Verify changed Networka code, CLI or configuration behavior, or pac
 
 # Verify Networka changes
 
-Read [AGENTS.md](../../AGENTS.md) and the relevant checks in the
+Read [CLAUDE.md](../../../CLAUDE.md) and the relevant checks in the
 [development guide](../../../docs/development.md). Identify the changed
 behavior and files from the request or the diff.
 

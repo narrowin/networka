@@ -6,7 +6,7 @@ excludeAgent: ["coding-agent"]
 
 # Generic Code Review Instructions
 
-Read [`.agents/AGENTS.md`](../../.agents/AGENTS.md) for Networka's architecture, supported
+Read [`CLAUDE.md`](../../CLAUDE.md) for Networka's architecture, supported
 versions, and verification requirements. Use the review checklist for issues
 that affect the change or its callers.
 

@@ -1,9 +1,14 @@
 """Check that CHANGELOG.md records every change users can see since a release.
 
-A feat, fix or perf commit, or a breaking one, since the release tag must
-change CHANGELOG.md or carry a ``Changelog: none`` line. Each released section
-must keep the text its tag shipped. With --release, ``## [Unreleased]`` must
-have entries, as they become the release notes.
+A commit since the release tag must change CHANGELOG.md or carry a
+``Changelog: none`` line, unless its type is docs, style, test, chore, ci or
+build and it is not breaking. A commit without a Conventional Commits type
+counts as needing an entry. Each released section
+must keep the text its tag shipped, unless a commit since the tag declares the
+correction with a ``Changelog: amends X.Y.Z`` line. With --release,
+``## [Unreleased]`` must have entries, as they become the release notes.
+With --notes VERSION it prints that version's section, the GitHub release
+text, and fails when the section has no entries.
 """
 
 from __future__ import annotations
@@ -17,8 +22,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG = "CHANGELOG.md"
 SUBJECT = re.compile(r"(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
-NEEDS_ENTRY = {"feat", "fix", "perf"}
+NO_ENTRY_TYPES = {"docs", "style", "test", "chore", "ci", "build"}
 NO_ENTRY = re.compile(r"^Changelog: none\b", re.MULTILINE)
+AMENDS = re.compile(r"^Changelog: amends (\S+)", re.MULTILINE)
 
 
 def git(*args: str) -> str:
@@ -41,8 +47,8 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
-def commits_without_entry(since: str) -> list[str]:
-    """List the commits after ``since`` that need an entry and have none."""
+def commits(since: str) -> list[tuple[str, str, list[str]]]:
+    """Return the short hash, message and changed files of each commit after ``since``."""
     log = git(
         "log",
         "--no-merges",
@@ -50,18 +56,19 @@ def commits_without_entry(since: str) -> list[str]:
         "--name-only",
         f"{since}..HEAD",
     )
-    missing = []
+    found = []
     for record in log.split("\x1e")[1:]:
         sha, message, files = record.split("\x1f")
-        subject = message.partition("\n")[0]
-        match = SUBJECT.match(subject)
-        breaking = bool(match and match["breaking"]) or "BREAKING CHANGE:" in message
-        if not breaking and not (match and match["type"] in NEEDS_ENTRY):
-            continue
-        if CHANGELOG in files.splitlines() or NO_ENTRY.search(message):
-            continue
-        missing.append(f"{sha} {subject}")
-    return missing
+        found.append((sha, message, files.splitlines()))
+    return found
+
+
+def needs_entry(message: str) -> bool:
+    """Tell whether a commit message announces a change users can notice."""
+    match = SUBJECT.match(message)
+    if not match or match["breaking"] or "BREAKING CHANGE:" in message:
+        return True
+    return match["type"] not in NO_ENTRY_TYPES
 
 
 def main() -> int:
@@ -75,22 +82,41 @@ def main() -> int:
         action="store_true",
         help="also require entries under ## [Unreleased]",
     )
+    parser.add_argument(
+        "--notes",
+        metavar="VERSION",
+        help="print the section of VERSION and check nothing else",
+    )
     args = parser.parse_args()
+    current = sections((REPO_ROOT / CHANGELOG).read_text(encoding="utf-8"))
+    if args.notes:
+        notes = current.get(args.notes)
+        if not notes:
+            print(f"CHANGELOG.md has no entries under [{args.notes}]", file=sys.stderr)
+            return 1
+        print(notes)
+        return 0
+
     since = (
         args.since or git("describe", "--tags", "--abbrev=0", "--match", "v*").strip()
     )
-    current = sections((REPO_ROOT / CHANGELOG).read_text(encoding="utf-8"))
     shipped = sections(git("show", f"{since}:{CHANGELOG}"))
+    history = commits(since)
+    amended = {name for _, message, _ in history for name in AMENDS.findall(message)}
 
     problems = [
-        f"{commit}: no CHANGELOG.md change and no 'Changelog: none' line"
-        for commit in commits_without_entry(since)
+        f"{sha} {message.partition(chr(10))[0]}: "
+        "no CHANGELOG.md change and no 'Changelog: none' line"
+        for sha, message, files in history
+        if needs_entry(message)
+        and CHANGELOG not in files
+        and not NO_ENTRY.search(message)
     ]
     problems += [
-        f"[{name}] differs from the text {since} shipped; "
-        "put a later change under [Unreleased]"
+        f"[{name}] differs from the text {since} shipped; put a later change "
+        f"under [Unreleased], or declare a correction with 'Changelog: amends {name}'"
         for name, body in shipped.items()
-        if name != "Unreleased" and current.get(name) != body
+        if name != "Unreleased" and name not in amended and current.get(name) != body
     ]
     if args.release and not current.get("Unreleased"):
         problems.append(

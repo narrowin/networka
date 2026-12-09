@@ -59,24 +59,19 @@ jobs:
         uv lock --check
         uv run --locked python - <<'PYTHON'
         import os
-        import re
-        import secrets
-        from pathlib import Path
         from packaging.version import Version
         raw = os.environ["RELEASE_TAG"].removeprefix("v")
         version = Version(raw)
         if str(version) != raw or version.local is not None:
             raise SystemExit(f"Expected a canonical public version, got {raw!r}")
-        # The version's CHANGELOG.md section is the GitHub release text.
-        sections = re.split(r"^## ", Path("CHANGELOG.md").read_text(), flags=re.MULTILINE)
-        notes = next((s.partition("\n")[2] for s in sections if s.startswith(f"[{raw}]")), "")
-        if not notes.strip():
-            raise SystemExit(f"CHANGELOG.md has no entries under [{raw}]")
-        end = secrets.token_hex(16)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             print(f"prerelease={str(version.is_prerelease).lower()}", file=output)
-            print(f"notes<<{end}\n{notes.strip()}\n{end}", file=output)
         PYTHON
+        # The version's CHANGELOG.md section is the GitHub release text; an
+        # empty section stops the release before anything is published.
+        notes="$(uv run --locked python scripts/check_changelog.py --notes "${RELEASE_TAG#v}")"
+        end="$(openssl rand -hex 16)"
+        printf 'notes<<%s\n%s\n%s\n' "$end" "$notes" "$end" >> "$GITHUB_OUTPUT"
 
     - name: Build package
       run: uv build --no-sources

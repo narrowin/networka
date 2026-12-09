@@ -95,8 +95,8 @@ if ! git diff-index --quiet HEAD --; then
 fi
 
 # The Unreleased section becomes the GitHub release notes, even with --force
-if ! uv run --no-sync python scripts/check_changelog.py --release; then
-    echo "ERROR: Complete [Unreleased] in CHANGELOG.md before releasing."
+if ! uv run --locked python scripts/check_changelog.py --release; then
+    echo "ERROR: CHANGELOG.md is incomplete; fix the problems listed above before releasing."
     exit 1
 fi
 
@@ -193,8 +193,6 @@ header = f"## [{version}]"
 if header in text.splitlines():
     text = text.replace(header + "\n", f"{header} - {today}\n", 1)
 elif not any(line.startswith(header + " - ") for line in text.splitlines()):
-    if "## [Unreleased]" not in text.splitlines():
-        raise SystemExit("Missing Unreleased section in CHANGELOG.md")
     text = text.replace("## [Unreleased]\n", f"## [Unreleased]\n\n{header} - {today}\n", 1)
 path.write_text(text)
 PYTHON

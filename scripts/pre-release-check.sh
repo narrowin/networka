@@ -56,7 +56,7 @@ echo ""
 echo "[1/5] Checking the changelog..."
 if ! uv run --locked python scripts/check_changelog.py --release; then
     echo ""
-    echo "ERROR: CHANGELOG.md is incomplete. Complete [Unreleased] and try again."
+    echo "ERROR: CHANGELOG.md is incomplete; fix the problems listed above and try again."
     exit 1
 fi
 echo "   ✓ Changelog complete"

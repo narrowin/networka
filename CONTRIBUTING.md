@@ -99,7 +99,7 @@ Optional but recommended. Use component names like: `cli`, `transport`, `config`
 
 ### Changelog
 
-A change users can notice adds its entry under `## [Unreleased]` in `CHANGELOG.md` in the same commit; that section becomes the GitHub release notes. A `feat`, `fix` or `perf` commit that users cannot notice ends its message with the line `Changelog: none`. `uv run --locked python scripts/check_changelog.py` lists the commits since the last release that have neither.
+A change users can notice adds its `CHANGELOG.md` entry in the same commit, following the [changelog rules](CLAUDE.md#changelog). `uv run --locked python scripts/check_changelog.py` lists the commits since the last release that miss one.
 
 ## Documentation
 
