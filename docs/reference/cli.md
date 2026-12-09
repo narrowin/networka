@@ -798,7 +798,7 @@ First run creates the file. Subsequent runs:
 
 - Add new hosts from SSH config
 
-- Update host/user/port if changed in SSH config
+- Update host, ssh_config_host, user and port if changed in SSH config
 
 - Preserve manual edits (device_type, tags, description, etc.)
 
