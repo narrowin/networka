@@ -77,34 +77,25 @@ Each of these is real today:
 ## 2. The reply in the Slack thread
 
 For the thread where someone asks which open-source network automation
-project needs contributors. It leads with what is being built now: checks
-around a change, and upgrades that are checked before and after the reboot.
+project needs contributors. Short: who it is for, what it does, what we aim
+for, and how we use it with containerlab.
 
-> If Python is more your thing, have a look at Networka:
+> If you like Python and CLI tools, Networka might be interesting for you:
 > https://github.com/narrowin/networka
 >
-> It started as "run this command on 30 switches". The part we're building
-> right now is the interesting one: checks you can trust around a change.
+> It's a CLI for network engineers: run commands across devices, check
+> device state against what you planned, and upgrade a group of devices with
+> checks before and after the reboot. What we aim for is that every result
+> comes with saved evidence you can judge again later.
 >
-> • *Intent checks.* A YAML file says what state the network should be in:
-> MLAG connected, LACP members in use, STP root, VLANs. `nw intent run` reads
-> the devices as JSON, gives pass / fail / error per item and saves what
-> every device returned, so you can replay the verdict later without the
-> devices. "Could not read it" is an error, never a pass.
-> • *Upgrades with checks before and after.* `nw firmware apply` reboots a
-> whole group at the same instant, then compares every port with its state
-> before the reboot and runs your intent file. A port that came back at
-> another speed, or an MLAG peer that did not reconnect, fails the upgrade
-> by name.
-> • *Lab tests.* Against containerlab it takes cables down and reboots
-> switches, and measures the outage with pings every 100 ms. We use it to
-> measure MikroTik MLAG failover on each RouterOS release:
+> We use it a lot with containerlab for fully automated tests. The MikroTik
+> MLAG test suite is the example: it takes cables down and reboots switches
+> in a lab that runs real RouterOS and measures how long traffic stops.
+> That's how we track down bugs and get to configurations that work.
 > https://github.com/narrowin/mikrotik-mlag-testsuite
 >
-> Today the checks exist for RouterOS and Linux/Cumulus. Adding them for
-> EOS, NX-OS, Junos or SR Linux is the obvious place to help: one small
-> Python module per platform that turns the device's JSON into the fields
-> the checks compare. Happy to walk you through it.
+> The checks exist for RouterOS and Linux so far. More platforms, docs and
+> tests are where help is welcome.
 
 ## 3. Where to post, in this order
 
