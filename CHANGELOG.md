@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Each outage locates its lost pings at the points of the test's path checks, whose captures run for the whole test: `result.json` gives `seen_at` with, per point other than the stream's ends, how many of the lost requests and replies the point saw, and What happened ends the outage's row with the same counts. A test without a path check is unchanged; a saved run with a path check and a lost ping replays with the new field and text.
 - Each host-bond watch change ends with its bounds, rounded outward to the millisecond, from the start of the last sample that saw the old value to the end of the sample that saw the new one, so a change can be ordered against an outage when a read takes most of a short `interval_s`. A member change counts from the last sample that read that member, so a failed read in between widens the bounds, and a member's first value has none.
 
 ### Fixed

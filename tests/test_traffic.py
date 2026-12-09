@@ -51,6 +51,47 @@ def test_outage_bounds_window_and_quiet_window():
     assert quiet["streams"]["h1-to-h2"]["ok"] is False
 
 
+def test_outage_names_the_points_that_saw_its_lost_pings():
+    # Stream 7 sends seq 0 to 9; the requests of seq 4 and 5 reach the access
+    # switch but not the host member nor the destination.
+    a, b, access, member, other = "h1:eth1", "h2:bond0", "sw:eth2", "h2:eth2", "h2:eth1"
+    payload = b"echo payload"
+    sent: traffic.Frames = {}
+    received: traffic.Frames = {}
+    seen: dict[str, traffic.Frames] = {access: {}, member: {}}
+    for seq in range(10):
+        stamp = seq * 100 * MS
+        request, reply = (7, 8, (seq, payload)), (7, 0, (seq, payload))
+        sent[request] = [stamp]
+        seen[access][request] = [stamp + MS]
+        if seq not in (4, 5):
+            for frames in (received, seen[member]):
+                frames[request] = [stamp + MS]
+                frames[reply] = [stamp + MS]
+            sent[reply] = [stamp + 2 * MS]
+    windows = [traffic.Window("down", 0, 1000 * MS)]
+    along = {a: sent, access: seen[access], member: seen[member], other: None}
+    result = traffic.measure_frames(
+        {a: sent, b: received},
+        [traffic.Stream("h1-to-h2", 7, a, b)],
+        windows,
+        along,
+    )
+
+    [outage] = result["streams"]["h1-to-h2"]["outages"]
+    assert outage["where"] == ["request absent at destination"]
+    # The stream's own source is no point along its way.
+    assert outage["seen_at"] == [
+        {"point": other, "requests": None, "replies": None},
+        {"point": member, "requests": 0, "replies": 0},
+        {"point": access, "requests": 2, "replies": 0},
+    ]
+    without = traffic.measure_frames(
+        {a: sent, b: received}, [traffic.Stream("h1-to-h2", 7, a, b)], windows
+    )
+    assert "seen_at" not in without["streams"]["h1-to-h2"]["outages"][0]
+
+
 def test_kernel_drops_reads_the_tcpdump_summary() -> None:
     log = "listening on bond0\n120 packets captured\n120 packets received by filter\n0 packets dropped by kernel\n"
     assert traffic.kernel_drops(log) == 0

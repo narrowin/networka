@@ -16,6 +16,9 @@ were not delivered is an outage. Its lower bound is the time between the first a
 the last lost request. Its upper bound is the time between the last delivered
 request before the outage and the first delivered request after it. An outage counts
 in every window it overlaps, with its outage and its lost pings alike.
+
+Captures at other points, such as the points of a path check, can locate the
+lost pings of each outage: how many of its requests and replies each point saw.
 """
 
 from __future__ import annotations
@@ -230,11 +233,15 @@ def measure_frames(
     frames: Mapping[str, Frames],
     streams: Sequence[Stream],
     windows: Sequence[Window],
+    along: Mapping[str, Frames | None] | None = None,
 ) -> dict[str, Any]:
     """Measure every stream from decoded frames.
 
     Only requests sent from the start of the first window to the end of the
     last window count. Times in the result are seconds from that start.
+    With `along`, each outage gives `seen_at`: per point other than the
+    stream's ends, how many of its lost requests and replies the point saw,
+    or None for a point whose capture cannot be used.
     """
     start, end = windows[0].start_ns, windows[-1].end_ns
     result: dict[str, Any] = {
@@ -257,6 +264,11 @@ def measure_frames(
             frames[stream.source],
             None if stream.source_only else frames[stream.destination],
             windows,
+            {
+                point: seen
+                for point, seen in (along or {}).items()
+                if point not in (stream.source, stream.destination)
+            },
         )
         result["streams"][stream.name] = measured
         for w in windows:
@@ -284,7 +296,11 @@ def measure_frames(
 
 
 def _stream(
-    stream: Stream, sent: Frames, received: Frames | None, windows: Sequence[Window]
+    stream: Stream,
+    sent: Frames,
+    received: Frames | None,
+    windows: Sequence[Window],
+    along: Mapping[str, Frames | None],
 ) -> tuple[dict[str, Any], dict[Ping, int], set[Ping], set[Ping]]:
     """Match requests and replies of one stream at both ends and find its outages.
 
@@ -324,7 +340,7 @@ def _stream(
             bad[ping] = "late reply"
         else:
             good.add(ping)
-    outages = _outages(seen, sends, bad, windows)
+    outages = _outages(seen, sends, bad, windows, ident, along)
     gap_limit = SEND_GAP_LIMIT_NS
     by_time = [(sends[ping], ping[0]) for ping in seen]
     bounds: list[tuple[int, int | None]] = [(start, None), *by_time, (end, None)]
@@ -364,6 +380,8 @@ def _outages(
     sends: Mapping[Ping, int],
     bad: Mapping[Ping, str],
     windows: Sequence[Window],
+    ident: int,
+    along: Mapping[str, Frames | None],
 ) -> list[dict[str, Any]]:
     """Locate outages between delivered pings, leaving slots for unseen sequences."""
     start = windows[0].start_ns
@@ -396,24 +414,43 @@ def _outages(
         last_seq = (
             indexed[last][0] if last in indexed else indexed[next_delivered][0] - 1
         )
-        outages.append(
-            {
-                "first_seq": first_seq % ICMP_SEQUENCE_MODULUS,
-                "last_seq": last_seq % ICMP_SEQUENCE_MODULUS,
-                "lost": len(lost),
-                "absent_at_source": last - first + 1 - len(lost),
-                "lower_s": seconds(lower),
-                "upper_s": upper_s,
-                "summary": lost_text(len(lost), seconds(lower), upper_s),
-                "begins_s": seconds(begins - start),
-                "ends_s": seconds(ends - start),
-                "windows": [
-                    w.name for w in windows if begins < w.end_ns and ends >= w.start_ns
-                ],
-                "where": sorted({bad[ping] for ping in lost}),
-            }
-        )
+        outage: dict[str, Any] = {
+            "first_seq": first_seq % ICMP_SEQUENCE_MODULUS,
+            "last_seq": last_seq % ICMP_SEQUENCE_MODULUS,
+            "lost": len(lost),
+            "absent_at_source": last - first + 1 - len(lost),
+            "lower_s": seconds(lower),
+            "upper_s": upper_s,
+            "summary": lost_text(len(lost), seconds(lower), upper_s),
+            "begins_s": seconds(begins - start),
+            "ends_s": seconds(ends - start),
+            "windows": [
+                w.name for w in windows if begins < w.end_ns and ends >= w.start_ns
+            ],
+            "where": sorted({bad[ping] for ping in lost}),
+        }
+        if along:
+            outage["seen_at"] = _seen_at(lost, ident, along)
+        outages.append(outage)
     return outages
+
+
+def _seen_at(
+    lost: Sequence[Ping], ident: int, along: Mapping[str, Frames | None]
+) -> list[dict[str, Any]]:
+    """Per point, how many of the lost pings' requests and replies it saw."""
+    return [
+        {
+            "point": point,
+            "requests": None
+            if frames is None
+            else sum((ident, REQUEST, ping) in frames for ping in lost),
+            "replies": None
+            if frames is None
+            else sum((ident, REPLY, ping) in frames for ping in lost),
+        }
+        for point, frames in sorted(along.items())
+    ]
 
 
 def _longest(outages: list[dict[str, Any]]) -> dict[str, Any] | None:

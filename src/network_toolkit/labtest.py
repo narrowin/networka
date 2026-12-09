@@ -1811,12 +1811,41 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     return result
 
 
-def _path_checks(
+def _path_points(test: LabTest) -> set[str]:
+    """The points of every path check of the test."""
+    return {point for step in test.steps for point in lab_paths.points(step.path)}
+
+
+def _decode_path_points(
     test: LabTest,
     pcaps: Mapping[str, Path],
     frames: dict[str, traffic.Frames],
-    windows: Sequence[traffic.Window],
     stopped: Mapping[str, Any],
+) -> dict[str, str]:
+    """Decode the captures at the path check points into `frames`.
+
+    Return the points whose capture cannot be used, with the reason.
+    """
+    invalid: dict[str, str] = {}
+    for point in sorted(_path_points(test) - set(frames)):
+        pcap = pcaps.get(point)
+        if pcap is None or point in stopped.get("early_exits", []):
+            invalid[point] = "no complete capture"
+        elif not traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]:
+            invalid[point] = "the capture is missing or dropped packets"
+        else:
+            try:
+                frames[point] = traffic.decode(pcap)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                invalid[point] = f"the capture cannot be decoded ({error})"
+    return invalid
+
+
+def _path_checks(
+    test: LabTest,
+    frames: dict[str, traffic.Frames],
+    invalid: Mapping[str, str],
+    windows: Sequence[traffic.Window],
     result: dict[str, Any],
     part: Any,
 ) -> None:
@@ -1826,19 +1855,8 @@ def _path_checks(
     for step in test.steps:
         if not step.path:
             continue
-        invalid: dict[str, str] = {}
-        for point in sorted(lab_paths.points(step.path) - set(frames)):
-            pcap = pcaps.get(point)
-            if pcap is None or point in stopped.get("early_exits", []):
-                invalid[point] = "no complete capture"
-            elif not traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]:
-                invalid[point] = "the capture is missing or dropped packets"
-            else:
-                try:
-                    frames[point] = traffic.decode(pcap)
-                except (ValueError, OSError, subprocess.SubprocessError) as error:
-                    invalid[point] = f"the capture cannot be decoded ({error})"
-        proof = lab_paths.proof(step.path, frames, streams, by_name[step.name], invalid)
+        own = {p: invalid[p] for p in lab_paths.points(step.path) if p in invalid}
+        proof = lab_paths.proof(step.path, frames, streams, by_name[step.name], own)
         result.setdefault("path", {})[step.name] = proof
         part(
             proof["verdict"],
@@ -1907,7 +1925,13 @@ def _traffic(
     # Decode each capture once here; everything below judges these frames.
     try:
         frames = traffic.decode_points(pcaps, test.ends())
-        measured = traffic.measure_frames(frames, _streams_of(test), windows)
+        # The path check points also locate each outage's lost pings.
+        invalid = _decode_path_points(test, pcaps, frames, stopped)
+        along = {
+            point: None if point in invalid else frames[point]
+            for point in _path_points(test)
+        }
+        measured = traffic.measure_frames(frames, _streams_of(test), windows, along)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         check(False, f"the captures can be decoded ({error})")
         return
@@ -1990,7 +2014,7 @@ def _traffic(
         result["flood"] = flood
         part(flood["verdict"], f"Flood check: {flood.get('reason', flood['verdict'])}")
     if completed:
-        _path_checks(test, pcaps, frames, windows, stopped, result, part)
+        _path_checks(test, frames, invalid, windows, result, part)
     quiet = traffic.quiet(measured, QUIET)
     # An unclean quiet window makes the measurement unsound, not the network faulty (ADR 0012).
     clean = all(counts["ok"] for counts in quiet["streams"].values())
@@ -3103,6 +3127,8 @@ def _report_events(
                     f"(configured interval {traffic.INTERVAL_NS // 1_000_000} ms), "
                     f"observed outage bounds {_outage_text(outage['lower_s'], outage['upper_s'])}"
                 )
+            if seen := _seen_text(outage):
+                where = f"{where}; {seen}"
             rows.append((round(outage["begins_s"] * NS), name, f"{summary}, {where}"))
     for key, label in (("mlag_watch", "MLAG"), ("bond_watch", None)):
         for device, details in ((result.get(key) or {}).get("devices") or {}).items():
@@ -3116,6 +3142,26 @@ def _report_events(
         for t, what, detail in sorted(rows, key=lambda row: row[0])
     )
     return output
+
+
+def _seen_text(outage: Mapping[str, Any]) -> str:
+    """Which path check points saw the lost requests and, past the destination, the replies."""
+    seen_at = outage.get("seen_at")
+    if not seen_at or not outage["lost"]:
+        return ""
+    of = outage["lost"]
+    kinds = ["requests"]
+    if set(outage["where"]) - {"request absent at destination"}:
+        kinds.append("replies")
+    return "; ".join(
+        f"lost {kind} seen at "
+        + ", ".join(
+            f"{row['point']} "
+            + ("capture unusable" if row[kind] is None else f"{row[kind]} of {of}")
+            for row in seen_at
+        )
+        for kind in kinds
+    )
 
 
 def result_bytes(result: Mapping[str, Any]) -> bytes:
