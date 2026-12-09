@@ -12,11 +12,11 @@ import typer
 
 from network_toolkit import intent
 from network_toolkit.api.cumulus_preload import MODE as SSH_ONIE
-from network_toolkit.commands import cumulus_upgrade, routeros_upgrade
+from network_toolkit.commands import CONFIG_HELP, cumulus_upgrade, routeros_upgrade
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.exceptions import NetworkToolkitError
 
-Config = Annotated[Path, typer.Option("--config", "-c", help="Configuration path")]
+Config = Annotated[Path, typer.Option("--config", "-c", help=CONFIG_HELP)]
 ROUTEROS_PANEL = "RouterOS"
 CUMULUS_PANEL = "Cumulus"
 

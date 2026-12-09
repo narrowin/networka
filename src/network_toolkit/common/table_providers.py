@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
@@ -16,14 +16,8 @@ from network_toolkit.common.table_generator import (
     TableColumn,
     TableDefinition,
 )
-from network_toolkit.config import NetworkConfig, get_supported_device_types
+from network_toolkit.config import NetworkConfig
 from network_toolkit.credentials import CredentialResolver
-from network_toolkit.ip_device import (
-    get_supported_device_types as get_device_descriptions,
-)
-from network_toolkit.platforms.factory import (
-    get_supported_platforms as get_platform_ops,
-)
 from network_toolkit.sequence_manager import SequenceRecord
 
 if TYPE_CHECKING:
@@ -231,19 +225,19 @@ class VendorSequencesTableProvider(BaseModel, BaseTableProvider):
         """Get raw data for JSON/CSV output."""
         lines = []
         for seq in self.sequences:
-            scope = f"device={seq.device}" if seq.device else f"vendor={seq.vendor}"
+            scope = f"device={seq.device}" if seq.device else f"platform={seq.vendor}"
             lines.append(f"{scope} sequence={seq.name}")
         return "\n".join(lines)
 
     def get_verbose_info(self) -> list[str] | None:
         """Get additional verbose information."""
         if self.vendor_filter:
-            return [f"Vendor: {self.vendor_filter}, Sequences: {len(self.sequences)}"]
+            return [f"Platform: {self.vendor_filter}, Sequences: {len(self.sequences)}"]
         else:
             # Count unique vendors
             vendors = {seq.vendor for seq in self.sequences if seq.vendor}
             return [
-                f"Total Vendors: {len(vendors)}",
+                f"Total Platforms: {len(vendors)}",
                 f"Total Sequences: {len(self.sequences)}",
             ]
 
@@ -257,7 +251,7 @@ class SequenceInfoTableProvider(BaseModel, BaseTableProvider):
 
     def get_table_definition(self) -> TableDefinition:
         source = self.record.source
-        kind = "Vendor"
+        kind = "Platform"
         if source and source.origin in {"global", "device"}:
             kind = source.origin.title()
         scope = self.device or self.record.device or self.vendor or self.record.vendor
@@ -292,7 +286,7 @@ class SequenceInfoTableProvider(BaseModel, BaseTableProvider):
         if device := self.device or record.device:
             rows.append(["Device", device])
         if vendor := self.vendor or record.vendor:
-            rows.append(["Vendor", vendor])
+            rows.append(["Platform", vendor])
         rows.extend(
             [f"Command {i}", command] for i, command in enumerate(record.commands, 1)
         )
@@ -311,54 +305,11 @@ class SequenceInfoTableProvider(BaseModel, BaseTableProvider):
         return None
 
 
-class DeviceTypesInfoTableProvider(BaseModel, BaseTableProvider):
-    """Provider for device types information table."""
-
-    def get_table_definition(self) -> TableDefinition:
-        return TableDefinition(
-            title="Device Types",
-            columns=[
-                TableColumn(header="Device Type", style=StyleName.DEVICE),
-                TableColumn(header="Description", style=StyleName.OUTPUT),
-                TableColumn(header="Platform Ops", style=StyleName.SUCCESS),
-            ],
-        )
-
-    def get_table_rows(self) -> list[list[str]]:
-        """Get device types data."""
-        device_types = get_supported_device_types()
-        device_descriptions = get_device_descriptions()
-        platform_ops = get_platform_ops()
-
-        rows = []
-        for device_type in sorted(device_types):
-            description = device_descriptions.get(device_type, "No description")
-            has_platform_ops = "✓" if device_type in platform_ops else "✗"
-            rows.append([device_type, description, has_platform_ops])
-
-        return rows
-
-    def get_raw_output(self) -> str | None:
-        """Get raw data for JSON/CSV output."""
-        lines = []
-        for row in self.get_table_rows():
-            device_type, description, platform_ops = row
-            lines.append(
-                f"device_type={device_type} description={description} platform_ops={platform_ops}"
-            )
-        return "\n".join(lines)
-
-    def get_verbose_info(self) -> list[str] | None:
-        """Get additional verbose information."""
-        return ["Supported device types and their capabilities"]
-
-
 class DeviceInfoTableProvider(BaseModel, BaseTableProvider):
     """Provider for device information table."""
 
     config: NetworkConfig
     device_name: str
-    interactive_creds: Any | None = None
     config_path: Path | None = None
     show_provenance: bool = True  # Always show source column
     verbose_provenance: bool = False  # Full paths vs compact display (--trace)
@@ -428,20 +379,7 @@ class DeviceInfoTableProvider(BaseModel, BaseTableProvider):
         add_row("Inventory Source", self._get_device_inventory_source(), "-")
 
         # Connection parameters with credential sources
-        username_override = (
-            getattr(self.interactive_creds, "username", None)
-            if self.interactive_creds
-            else None
-        )
-        password_override = (
-            getattr(self.interactive_creds, "password", None)
-            if self.interactive_creds
-            else None
-        )
-
-        conn_params = self.config.get_device_connection_params(
-            self.device_name, username_override, password_override
-        )
+        conn_params = self.config.get_device_connection_params(self.device_name)
 
         # Get credential sources using the enhanced resolver
         user_source_str = self._get_credential_source("username")
@@ -493,17 +431,6 @@ class DeviceInfoTableProvider(BaseModel, BaseTableProvider):
 
         Uses the resolver's with_source methods to avoid duplicating resolution logic.
         """
-        # Check interactive override first
-        if self.interactive_creds:
-            if credential_type == "username" and getattr(
-                self.interactive_creds, "username", None
-            ):
-                return "interactive input"
-            if credential_type == "password" and getattr(
-                self.interactive_creds, "password", None
-            ):
-                return "interactive input"
-
         # Use CredentialResolver with source tracking
         resolver = CredentialResolver(self.config)
         try:

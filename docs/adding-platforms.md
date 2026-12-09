@@ -48,7 +48,7 @@ sequences:
 Inspect the selected source and commands.
 
 ```bash
-nw info system_info --vendor cisco_iosxe --config ./config
+nw info system_info --platform cisco_iosxe --config ./config
 ```
 
 Use `src/network_toolkit/builtin_sequences/<device_type>/common.yml` for a

@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from network_toolkit.api.upload import UploadOptions, upload_file
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.exceptions import NetworkToolkitError
@@ -68,7 +69,7 @@ def register(app: typer.Typer) -> None:
             ),
         ] = 5,
         config_file: Annotated[
-            Path, typer.Option("--config", "-c", help="Configuration file path")
+            Path, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = DEFAULT_CONFIG_PATH,
         verbose: Annotated[
             bool, typer.Option("--verbose", "-v", help="Enable verbose output")

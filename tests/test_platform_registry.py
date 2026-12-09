@@ -142,6 +142,7 @@ class TestPlatformRegistry:
             "nokia_srlinux",
             "cisco_iosxr",
             "linux",
+            "cumulus_linux",
             "generic",
         }
         assert set(PLATFORM_REGISTRY.keys()) == expected_platforms
@@ -284,9 +285,9 @@ class TestGetPlatformsByStatus:
         assert all(p.status == PlatformStatus.PLANNED for p in platforms.values())
 
     def test_get_experimental_platforms(self):
-        """Linux is experimental: it has state checks and no platform operations."""
+        """Linux and Cumulus Linux are experimental: no platform operations."""
         platforms = get_platforms_by_status(PlatformStatus.EXPERIMENTAL)
-        assert list(platforms) == ["linux"]
+        assert list(platforms) == ["linux", "cumulus_linux"]
 
 
 class TestGetPlatformsByVendor:
@@ -322,9 +323,13 @@ class TestGetPlatformsWithCapability:
     """Test get_platforms_with_capability function."""
 
     def test_get_platforms_with_staged_firmware(self):
-        """Verify RouterOS and Linux (Cumulus) have staged firmware."""
+        """Verify RouterOS and both Cumulus names have staged firmware."""
         platforms = get_platforms_with_capability("staged_firmware")
-        assert {p.device_type for p in platforms} == {"mikrotik_routeros", "linux"}
+        assert {p.device_type for p in platforms} == {
+            "mikrotik_routeros",
+            "linux",
+            "cumulus_linux",
+        }
 
     def test_get_platforms_with_bios_upgrade(self):
         """Verify getting platforms with BIOS upgrade capability."""

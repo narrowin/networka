@@ -8,6 +8,7 @@ from typing import Annotated
 
 import typer
 
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.common.logging import setup_logging
@@ -96,7 +97,7 @@ def register(app: typer.Typer) -> None:
     @list_app.command("devices")
     def devices(
         config_file: Annotated[
-            Path, typer.Option("--config", "-c", help="Configuration file path")
+            Path, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = DEFAULT_CONFIG_PATH,
         output_mode: Annotated[
             OutputMode | None,
@@ -145,7 +146,7 @@ def register(app: typer.Typer) -> None:
     @list_app.command("groups")
     def groups(
         config_file: Annotated[
-            Path, typer.Option("--config", "-c", help="Configuration file path")
+            Path, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = DEFAULT_CONFIG_PATH,
         output_mode: Annotated[
             OutputMode | None,
@@ -195,7 +196,7 @@ def register(app: typer.Typer) -> None:
     def sequences(
         config_file: Annotated[
             Path | None,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = None,
         platform: Annotated[
             str | None,

@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from network_toolkit.api.info import InfoOptions, get_info
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.logging import setup_logging
 from network_toolkit.common.output import (
@@ -38,7 +39,7 @@ def register(app: typer.Typer) -> None:
         ],
         config_file: Annotated[
             Path | None,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = None,
         platform: Annotated[
             str | None,

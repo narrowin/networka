@@ -25,7 +25,7 @@ class TestListCommand:
         assert "devices" in result.output
         assert "groups" in result.output
         assert "sequences" in result.output
-        # supported-types should NOT be here anymore - it's moved to config
+        # supported-types is no subcommand of any group any more
         assert "supported-types" not in result.output
 
     def test_list_devices_basic(self, config_file: Path) -> None:

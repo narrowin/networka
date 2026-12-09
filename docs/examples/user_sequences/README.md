@@ -27,8 +27,8 @@ sequences:
 
 3. List sequences:
 
-- `nw list sequences --vendor mikrotik_routeros`
-- `nw info my_quick_diag --vendor mikrotik_routeros` shows the selected commands and source.
+- `nw list sequences --platform mikrotik_routeros`
+- `nw info my_quick_diag --platform mikrotik_routeros` shows the selected commands and source.
 
 4. Run the sequence:
 

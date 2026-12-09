@@ -29,6 +29,7 @@ from typing import Annotated, Any
 import typer
 
 # Local application imports
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.commands.ssh_fallback import open_sequential_ssh_sessions
 from network_toolkit.commands.ssh_platform import get_platform_capabilities
 from network_toolkit.common.command_helpers import CommandContext
@@ -278,7 +279,7 @@ def register(app: typer.Typer) -> None:
         ],
         *,
         config_file: Annotated[
-            Path, typer.Option("--config", "-c", help="Path to config dir or YAML")
+            Path, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = DEFAULT_CONFIG_PATH,
         auth: Annotated[
             AuthMode,

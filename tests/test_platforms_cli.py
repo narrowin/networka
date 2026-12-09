@@ -38,10 +38,10 @@ class TestPlatformsListCommand:
 
         definitions = output.split("Active Scrapli definitions", 1)[1]
         assert "Packaged Scrapli" in definitions
-        assert "cumulus_linux" in definitions
+        assert "vyos_vyos" in definitions
         assert "cisco_ios," not in definitions
 
-        (tmp_path / "cumulus_linux.yaml").touch()
+        (tmp_path / "vyos_vyos.yaml").touch()
         monkeypatch.setattr("scrapli.cli.CLI_DEFINITIONS_PATH_OVERRIDE", str(tmp_path))
         result = runner.invoke(app, ["platforms", "list"])
         assert result.exit_code == 0
@@ -49,16 +49,16 @@ class TestPlatformsListCommand:
         registry, definitions = output.split("Active Scrapli definitions", 1)
         assert "mikrotik_routeros" in registry
         assert f"SCRAPLI_DEFINITIONS_PATH ({tmp_path})" in definitions
-        assert "cumulus_linux" in definitions
+        assert "vyos_vyos" in definitions
         assert "mikrotik_routeros" not in definitions
 
-        result = runner.invoke(app, ["platforms", "info", "cumulus_linux"])
+        result = runner.invoke(app, ["platforms", "info", "vyos_vyos"])
         assert result.exit_code == 0
 
         output = Text.from_ansi(result.stdout).plain
-        assert "Scrapli definition: cumulus_linux" in output
-        assert str(tmp_path / "cumulus_linux.yaml") in output
-        assert "Registered vendor operations: None" in output
+        assert "Scrapli definition: vyos_vyos" in output
+        assert str(tmp_path / "vyos_vyos.yaml") in output
+        assert "Registered platform operations: None" in output
 
     def test_list_implemented_platforms(self) -> None:
         """Test filtering by implemented status."""

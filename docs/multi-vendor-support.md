@@ -362,7 +362,7 @@ Error: Sequence 'system_info' not found for device type
 # Check device configuration
 nw info device-name
 
-# List available sequences for device's vendor
+# List available sequences for the device's platform
 nw list sequences --platform cisco_iosxe
 
 # Test with verbose logging

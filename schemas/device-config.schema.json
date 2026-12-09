@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Device Collection Configuration",
-  "description": "Schema for device collection files (config/devices/*.yml)",
+  "description": "Schema for device files (devices/*.yml)",
   "type": "object",
   "properties": {
     "devices": {
@@ -40,7 +40,7 @@
     },
     "DeviceConfig": {
       "additionalProperties": false,
-      "description": "Configuration for a single network device.\n\nAttributes\n----------\ndevice_type : SupportedDeviceType\n    Network driver type for connection establishment and command execution.\n    Determines which Scrapli platform definition to use for network operations.\n    Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'\n\nplatform : str | None\n    Hardware architecture platform for firmware operations.\n    Used to select correct firmware images for upgrades and hardware-specific operations.\n    Examples: 'x86', 'x86_64', 'arm', 'tile', 'mipsbe'\n    Optional - only required for firmware upgrade operations.",
+      "description": "Configuration for a single network device.\n\nAttributes\n----------\ndevice_type : SupportedDeviceType\n    Network driver type for connection establishment and command execution.\n    Determines which Scrapli platform definition to use for network operations.\n    Examples: 'mikrotik_routeros', 'cisco_iosxe', 'juniper_junos'\n\nplatform : str | None\n    Optional free-form label, such as the hardware architecture\n    ('x86_64', 'arm', 'mipsbe'). `nw info` shows it, falling back to\n    device_type; no operation reads it.",
       "properties": {
         "host": {
           "default": "",

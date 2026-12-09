@@ -70,25 +70,26 @@ class TestListCommands:
     """Test _list_commands function."""
 
     def test_list_commands_returns_expected_commands(self) -> None:
-        """Test that all expected CLI commands are returned."""
+        """The visible top-level commands come from the app; hidden ones stay out."""
         commands = _list_commands()
 
-        expected_commands = [
+        assert commands == [
             "info",
             "run",
             "upload",
             "download",
-            "backup",
-            "firmware",
-            "cli",
             "diff",
+            "cli",
             "list",
             "config",
-            "schema",
-            "complete",
+            "backup",
+            "firmware",
+            "report",
+            "sync",
+            "platforms",
+            "intent",
+            "test",
         ]
-
-        assert commands == expected_commands
 
     def test_cli_completes_commands(self) -> None:
         """The shell completion entry point emits one candidate per line."""

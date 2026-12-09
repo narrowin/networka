@@ -7,7 +7,6 @@ from network_toolkit.api.list import get_device_list, get_group_list
 from network_toolkit.common.table_providers import (
     DeviceInfoTableProvider,
     DeviceListTableProvider,
-    DeviceTypesInfoTableProvider,
     GroupInfoTableProvider,
     GroupListTableProvider,
 )
@@ -278,19 +277,6 @@ class TestInfoTableProviders:
         assert rows["Description"] == "Test group info"
         assert rows["Device Count"] == "1"
         assert rows["Devices"] == "device1"
-
-    def test_device_types_info_provider(self) -> None:
-        """Test DeviceTypesInfoTableProvider implementation."""
-        provider = DeviceTypesInfoTableProvider()
-
-        definition = provider.get_table_definition()
-        assert definition.title == "Device Types"
-
-        rows = provider.get_table_rows()
-        assert len(rows) > 0
-        # Should include MikroTik
-        device_types = [row[0] for row in rows]
-        assert any("mikrotik" in dt.lower() for dt in device_types)
 
 
 class TestTableProviderIntegration:

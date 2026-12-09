@@ -9,7 +9,7 @@ title: Networka
 inspect a packaged RouterOS sequence.
 
 ```bash
-nw info system_info --vendor mikrotik_routeros
+nw info system_info --platform mikrotik_routeros
 ```
 
 Replace the example IP with your RouterOS device and enter its credentials

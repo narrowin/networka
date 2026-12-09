@@ -222,7 +222,7 @@ def register(app: typer.Typer) -> None:
             ),
         ],
     ) -> None:
-        """Show the connection definition, vendor operations, and platform sequences."""
+        """Show the connection definition, platform operations, and platform sequences."""
         try:
             config = load_inspection_config(None)
         except ConfigurationError as exc:
@@ -255,7 +255,7 @@ def register(app: typer.Typer) -> None:
             ctx.print_info("Run 'nw platforms list' to see active definitions")
 
         if details is None:
-            ctx.console.print("Registered vendor operations: None")
+            ctx.console.print("Registered platform operations: None")
         else:
             _print_registered_operations(ctx, details)
         _print_platform_sequences(ctx, config, platform)

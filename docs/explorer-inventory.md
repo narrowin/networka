@@ -42,7 +42,7 @@ nw sync explorer
 
 | Option | Short | Description |
 |--------|-------|-------------|
-| `--config PATH` | `-c` | Config directory or `config.yml` path (default: the Networka config directory) |
+| `--config PATH` | `-c` | Configuration directory or `config.yml` path (default: `NW_CONFIG_DIR`, then `config/`, then the OS default) |
 | `--dry-run` | | Print the summary and write nothing |
 
 Example output:

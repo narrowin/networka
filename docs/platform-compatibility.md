@@ -27,9 +27,9 @@ by `SCRAPLI_DEFINITIONS_PATH`. An override replaces the packaged catalog for
 lookup. Registry filters apply to the operations table.
 
 Platform details show the definition and source selected by the platform name,
-any connection alias, registered vendor operations, and applicable sequence names
+any connection alias, registered platform operations, and applicable sequence names
 with their source. For a sequence's commands, run
-`nw info <sequence> --vendor <platform>`. The sequence view uses the same default
+`nw info <sequence> --platform <platform>`. The sequence view uses the same default
 configuration discovery as the regular inspection commands. A configured sequence
 can take precedence over a packaged sequence.
 

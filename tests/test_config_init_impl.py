@@ -131,26 +131,8 @@ class TestShellDetection:
 class TestShellCompletions:
     """Test shell completion installation and activation."""
 
-    @patch("network_toolkit.commands.config._detect_repo_root")
-    def test_install_shell_completions_no_repo(
-        self, mock_repo: Mock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Test shell completion installation when repo not found but packaged resources available."""
-        mock_repo.return_value = None
-        monkeypatch.setattr(Path, "home", lambda: tmp_path)
-
-        result = install_shell_completions("bash")
-        # Should succeed using packaged resources even when repo root not detected
-        assert result[0] is not None, (
-            "Should use packaged resources when repo not available"
-        )
-        assert result[1] is not None, "Should return rc file path"
-
-    @patch("network_toolkit.commands.config._detect_repo_root")
-    def test_install_shell_completions_invalid_shell(self, mock_repo: Mock) -> None:
+    def test_install_shell_completions_invalid_shell(self) -> None:
         """Test shell completion installation with invalid shell."""
-        mock_repo.return_value = Path("/fake/repo")
-
         with pytest.raises(
             ConfigurationError, match="Only bash and zsh shells are supported"
         ):
@@ -423,19 +405,14 @@ class TestConfigInitImpl:
             shell_type, existing_completion, existing_rc
         )
 
-    @patch("network_toolkit.commands.config._detect_repo_root")
-    def test_install_shell_completions_no_repo_but_packaged_resources_available(
-        self, mock_repo_detect: Mock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    def test_install_shell_completions_uses_packaged_resources(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Test that shell completion works when repo root not detected but packaged resources exist."""
-        # Simulate no repo root detected (e.g., installed package, not dev environment)
-        mock_repo_detect.return_value = None
+        """The packaged completion script is installed without a repository."""
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
-        # This should NOT return (None, None) because packaged resources should be used
         result = install_shell_completions("bash")
 
-        # Should succeed using packaged resources
         assert result[0] is not None, (
             "Should install completion using packaged resources"
         )

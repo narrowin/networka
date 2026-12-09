@@ -108,7 +108,8 @@ The comparison of each Ethernet port's state before and after a reboot inside `a
 _Avoid_: post-check, port check
 
 **RouterBOOT**:
-The boot firmware of a MikroTik **device**, upgraded in a second reboot.
+The boot firmware of a MikroTik **device**. The RouterOS plan states whether
+it is upgraded, in a second reboot, or kept.
 _Avoid_: bootloader
 
 ### Labs

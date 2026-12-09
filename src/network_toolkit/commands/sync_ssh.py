@@ -9,6 +9,7 @@ import typer
 import yaml
 from pydantic import ValidationError
 
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.logging import setup_logging
 from network_toolkit.config import (
     SSH_CONFIG_DEVICES_KEY,
@@ -202,11 +203,7 @@ def sync_ssh_config(
         typer.Option(
             "--config",
             "-c",
-            help=(
-                "Configuration directory whose config.yml applies and whose "
-                "devices/ holds the default output (default: NW_CONFIG_DIR, "
-                "then config/, then the OS default)"
-            ),
+            help=CONFIG_HELP,
         ),
     ] = None,
     default_device_type: Annotated[

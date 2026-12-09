@@ -10,9 +10,13 @@ import pydantic
 import typer
 import yaml
 
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.commands.sync_ssh import sync_app
-from network_toolkit.common.paths import default_modular_config_dir
-from network_toolkit.config import get_supported_device_types, load_dotenv_files
+from network_toolkit.config import (
+    get_supported_device_types,
+    load_dotenv_files,
+    resolve_config_dir,
+)
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.inventory import explorer
 
@@ -22,7 +26,7 @@ GROUPS_FILE = Path("groups/explorer.yml")
 
 
 def _resolve_paths(config: Path | None) -> tuple[Path, Path]:
-    path = (config or default_modular_config_dir()).expanduser()
+    path = config.expanduser() if config else resolve_config_dir()
     if path.is_file() or path.suffix.lower() in {".yml", ".yaml"}:
         config_file, config_dir = path, path.parent
     else:
@@ -101,8 +105,7 @@ def sync_explorer(
         typer.Option(
             "--config",
             "-c",
-            help="Configuration directory or config.yml path "
-            "(default: the Networka config directory)",
+            help=CONFIG_HELP,
         ),
     ] = None,
     dry_run: Annotated[

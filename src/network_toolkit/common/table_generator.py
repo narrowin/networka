@@ -126,7 +126,7 @@ class TableGenerator:
             for prefix in [
                 "Device:",
                 "Group:",
-                "Vendor Sequence:",
+                "Platform Sequence:",
                 "Global Sequence:",
                 "Device Sequence:",
             ]

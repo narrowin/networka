@@ -6,26 +6,18 @@ _nw_complete() {
 	typeset -A opt_args
 
 	_arguments -C \
-		'(- : )1:command:->cmds' \
-		'(-c --config)'{-c,--config}'[Configuration file or directory]:path:_files -g "*.yml *.yaml" -/' \
-		'(-v --verbose)'{-v,--verbose}'[Enable verbose output]' \
+		'1:command:->cmds' \
+		'--version[Show version information]' \
+		'*--inventory[Additional inventory path]:path:_files' \
+		'--inventory-prefer[Preferred inventory source]:source:' \
 		'(-h --help)'{-h,--help}'[Show help]' \
-		'(-s --store-results)'{-s,--store-results}'[Store results]' \
-		'(-)-results-dir[Results directory]:directory:_files -/' \
-		'(-o --output-mode)'{-o,--output-mode}'[Output mode]:mode:(default light dark no-color raw json)' \
-		'(-i --interactive-auth)'{-i,--interactive-auth}'[Interactive authentication]' \
-		'(-p --platform)'{-p,--platform}'[Platform type]:platform:(mikrotik_routeros)' \
-		'(-)--port[SSH port]:port:(22 2222 8022)' \
-		'(-)--layout[tmux layout]:layout:(tiled even-horizontal even-vertical main-horizontal main-vertical)' \
-		'(-)--auth[Authentication mode]:auth:(key-first key password interactive)' \
 		'*::args:->args'
 
-	local cfg
-	if [[ -n ${opt_args[--config]} ]]; then
-		cfg=${opt_args[--config]}
-	elif [[ -n ${opt_args[-c]} ]]; then
-		cfg=${opt_args[-c]}
-	fi
+	# After the command, words[1] is the command and CURRENT counts from it.
+	local cfg i
+	for (( i = 2; i < CURRENT; i++ )); do
+		[[ $words[i] == (-c|--config) ]] && cfg=$words[i+1]
+	done
 
 	case $state in
 		cmds)
@@ -33,7 +25,7 @@ _nw_complete() {
 			_describe -t commands 'nw commands' values && return
 			;;
 		args)
-			case $words[2] in
+			case $words[1] in
 				info)
 					local -a devices groups sequences annotated
 					if [[ -n "$cfg" ]]; then
@@ -54,7 +46,7 @@ _nw_complete() {
 					_describe -t targets 'targets' values && return
 					;;
 				run)
-					if (( CURRENT == 3 )); then
+					if (( CURRENT == 2 )); then
 						local -a groups devices annotated
 						if [[ -n "$cfg" ]]; then
 							groups=(${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
@@ -69,8 +61,8 @@ _nw_complete() {
 						for d in $devices; do annotated+="$d:device"; done
 						values=($annotated)
 						_describe -t targets 'targets (groups first)' values && return
-					elif (( CURRENT == 4 )); then
-						local target=$words[3]
+					elif (( CURRENT == 3 )); then
+						local target=$words[2]
 						if [[ -n "$cfg" ]]; then
 							values=(${(f)"$(nw __complete --for sequences --device "$target" --config "$cfg" 2>/dev/null)"})
 						else
@@ -79,7 +71,7 @@ _nw_complete() {
 						_describe -t sequences 'sequences' values && return
 					fi ;;
 				cli)
-					if (( CURRENT == 3 )); then
+					if (( CURRENT == 2 )); then
 						local -a groups devices annotated
 						if [[ -n "$cfg" ]]; then
 							groups=(${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
@@ -96,20 +88,15 @@ _nw_complete() {
 						_describe -t targets 'targets (groups first)' values && return
 					fi ;;
 				config)
-					if (( CURRENT == 3 )); then
-						values=("init:Initialize a Networka configuration" "validate:Validate the configuration file" "supported-types:Show supported device types" "update:Update configuration files")
+					if (( CURRENT == 2 )); then
+						values=("init:Initialize a Networka configuration" "validate:Validate the configuration file" "update:Update framework-provided configuration files")
 						_describe -t subcommands 'config subcommands' values && return
 					fi ;;
-				schema)
-					if (( CURRENT == 3 )); then
-						values=("update:Update JSON schemas for YAML editor validation" "info:Display information about JSON schema files")
-						_describe -t subcommands 'schema subcommands' values && return
-					fi ;;
 				backup)
-					if (( CURRENT == 3 )); then
-						values=("config:Backup device configuration" "comprehensive:Perform comprehensive backup" "vendors:Show vendor support")
+					if (( CURRENT == 2 )); then
+						values=("config:Backup device configuration")
 						_describe -t subcommands 'backup subcommands' values && return
-					elif (( CURRENT == 4 && ($words[3] == "config" || $words[3] == "comprehensive") )); then
+					elif (( CURRENT == 3 && $words[2] == "config" )); then
 						if [[ -n "$cfg" ]]; then
 							values=(${(f)"$(nw __complete --for devices --config "$cfg" 2>/dev/null)"} ${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
 						else
@@ -118,10 +105,10 @@ _nw_complete() {
 						_describe -t targets 'targets' values && return
 					fi ;;
 				firmware)
-					if (( CURRENT == 3 )); then
-						values=("upgrade:Upgrade device firmware" "downgrade:Downgrade device firmware" "bios:BIOS upgrade" "vendors:Show vendor support")
+					if (( CURRENT == 2 )); then
+						values=("downgrade:Downgrade RouterOS to an older package" "bios:Upgrade RouterBOOT on RouterBOARD devices" "stage:Upload and verify approved firmware" "apply:Apply staged firmware or resume verification")
 						_describe -t subcommands 'firmware subcommands' values && return
-					elif (( CURRENT == 4 && ($words[3] == "upgrade" || $words[3] == "downgrade" || $words[3] == "bios") )); then
+					elif (( CURRENT == 3 && ($words[2] == "downgrade" || $words[2] == "bios" || $words[2] == "stage") )); then
 						if [[ -n "$cfg" ]]; then
 							values=(${(f)"$(nw __complete --for devices --config "$cfg" 2>/dev/null)"} ${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
 						else
@@ -130,7 +117,18 @@ _nw_complete() {
 						_describe -t targets 'targets' values && return
 					fi ;;
 				upload)
-					if (( CURRENT == 3 )); then
+					if (( CURRENT == 2 )); then
+						if [[ -n "$cfg" ]]; then
+							values=(${(f)"$(nw __complete --for devices --config "$cfg" 2>/dev/null)"} ${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
+						else
+							values=(${(f)"$(nw __complete --for devices 2>/dev/null)"} ${(f)"$(nw __complete --for groups 2>/dev/null)"})
+						fi
+						_describe -t targets 'targets' values && return
+					elif (( CURRENT == 3 )); then
+						_files && return
+					fi ;;
+				download)
+					if (( CURRENT == 2 )); then
 						if [[ -n "$cfg" ]]; then
 							values=(${(f)"$(nw __complete --for devices --config "$cfg" 2>/dev/null)"} ${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
 						else
@@ -138,21 +136,10 @@ _nw_complete() {
 						fi
 						_describe -t targets 'targets' values && return
 					elif (( CURRENT == 4 )); then
-						_files && return
-					fi ;;
-				download)
-					if (( CURRENT == 3 )); then
-						if [[ -n "$cfg" ]]; then
-							values=(${(f)"$(nw __complete --for devices --config "$cfg" 2>/dev/null)"} ${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
-						else
-							values=(${(f)"$(nw __complete --for devices 2>/dev/null)"} ${(f)"$(nw __complete --for groups 2>/dev/null)"})
-						fi
-						_describe -t targets 'targets' values && return
-					elif (( CURRENT == 5 )); then
 						_files -/ && return
 					fi ;;
 				diff)
-					if (( CURRENT == 3 )); then
+					if (( CURRENT == 2 )); then
 						if [[ -n "$cfg" ]]; then
 							values=(${(f)"$(nw __complete --for devices --config "$cfg" 2>/dev/null)"} ${(f)"$(nw __complete --for groups --config "$cfg" 2>/dev/null)"})
 						else
@@ -161,7 +148,7 @@ _nw_complete() {
 						_describe -t targets 'targets' values && return
 					fi ;;
 				list)
-					if (( CURRENT == 3 )); then
+					if (( CURRENT == 2 )); then
 						values=("devices:List all devices" "groups:List all groups" "sequences:List all sequences")
 						_describe -t subcommands 'list subcommands' values && return
 					fi ;;

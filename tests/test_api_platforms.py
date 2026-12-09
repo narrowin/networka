@@ -124,6 +124,7 @@ class TestListPlatforms:
         options = PlatformListOptions(capability="staged_firmware")
         result = list_platforms(options)
         assert {p.device_type for p in result.platforms} == {
+            "cumulus_linux",
             "linux",
             "mikrotik_routeros",
         }

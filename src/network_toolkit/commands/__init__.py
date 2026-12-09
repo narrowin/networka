@@ -6,3 +6,5 @@
 Each module exposes a `register(app: typer.Typer) -> None` function
 that attaches its command(s) to the shared Typer application.
 """
+
+CONFIG_HELP = "Configuration directory or config.yml path"

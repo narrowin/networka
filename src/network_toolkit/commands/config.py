@@ -12,6 +12,7 @@ from typing import Annotated, cast
 import typer
 
 from network_toolkit import __version__
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.config_manifest import ConfigManifest
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
@@ -24,7 +25,11 @@ from network_toolkit.common.output import (
     set_output_mode,
 )
 from network_toolkit.common.paths import default_config_root, default_modular_config_dir
-from network_toolkit.config import install_editor_schemas, load_config
+from network_toolkit.config import (
+    install_editor_schemas,
+    load_config,
+    resolve_config_dir,
+)
 from network_toolkit.exceptions import (
     ConfigurationError,
     FileTransferError,
@@ -352,22 +357,6 @@ def _find_git_executable() -> str:
     return git_path
 
 
-def _detect_repo_root() -> Path | None:
-    """Detect the repository root directory (development mode only)."""
-    # Look for a .git folder upwards as a strong signal
-    here = Path(__file__).resolve()
-    for parent in [here, *here.parents]:
-        if (parent / ".git").exists() and (parent / "shell_completion").exists():
-            return parent
-    # Fallback to pyproject presence
-    for parent in [here, *here.parents]:
-        if (parent / "pyproject.toml").exists() and (
-            parent / "shell_completion"
-        ).exists():
-            return parent
-    return None
-
-
 def detect_shell(shell: str | None = None) -> str | None:
     """Detect the user's shell for completion installation."""
     if shell in {"bash", "zsh"}:
@@ -380,10 +369,7 @@ def detect_shell(shell: str | None = None) -> str | None:
 
 
 def install_shell_completions(selected: str) -> tuple[Path | None, Path | None]:
-    """Install shell completion scripts.
-
-    Tries packaged resources first, then falls back to repo-root files in dev.
-    """
+    """Install the packaged shell completion script."""
     if selected not in {"bash", "zsh"}:
         msg = "Only bash and zsh shells are supported for completion installation"
         raise ConfigurationError(msg)
@@ -392,11 +378,6 @@ def install_shell_completions(selected: str) -> tuple[Path | None, Path | None]:
         "bash_completion_nw.sh" if selected == "bash" else "zsh_completion_nw.zsh"
     )
     source = files("network_toolkit").joinpath("shell_completion", filename)
-    if not source.is_file():
-        repo_root = _detect_repo_root()
-        if repo_root is not None:
-            source = repo_root / "shell_completion" / filename
-
     if not source.is_file():
         logger.warning("Completion scripts not found; skipping")
         return (None, None)
@@ -774,11 +755,11 @@ def _config_update_impl(
 
     ctx = CommandContext()
 
-    # Resolve config directory
-    if config_dir is None:
-        config_dir = default_config_root()
-    else:
-        config_dir = Path(config_dir).expanduser().resolve()
+    try:
+        config_dir = resolve_config_dir(config_dir).resolve()
+    except NetworkToolkitError as e:
+        ctx.print_error(e.message)
+        raise typer.Exit(1) from None
 
     if not config_dir.exists():
         ctx.print_error(f"Config directory not found: {config_dir}")
@@ -1195,7 +1176,7 @@ def register(app: typer.Typer) -> None:
     @config_app.command("validate")
     def validate(
         config_file: Annotated[
-            Path, typer.Option("--config", "-c", help="Configuration file path")
+            Path, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = DEFAULT_CONFIG_PATH,
         output_mode: Annotated[
             OutputMode | None,
@@ -1246,7 +1227,7 @@ def register(app: typer.Typer) -> None:
     def update(
         config_dir: Annotated[
             Path | None,
-            typer.Option("--config", "-c", help="Configuration directory to update"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = None,
         check: Annotated[
             bool,

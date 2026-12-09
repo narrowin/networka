@@ -31,14 +31,6 @@ _nw() {
 	local cfg
 	cfg=$(_after_opt --config)
 	[[ -z "$cfg" ]] && cfg=$(_after_opt -c)
-	if [[ -z "$cfg" ]]; then
-		# Local ./config is no longer probed; rely on explicit --config or user defaults
-		if false; then
-			cfg="config"
-		else
-			cfg="devices.yml"
-		fi
-	fi
 
 	# Try to find nw command - check if available, otherwise try python module
 	local nw_cmd=""
@@ -55,14 +47,7 @@ _nw() {
 		local what="$1"; shift
 		case "$what" in
 			commands)
-				# Try the completion command first, then fallback to static list
-				local result
-				result=$($nw_cmd __complete --for commands 2>/dev/null)
-				if [[ -n "$result" ]]; then
-					echo "$result"
-				else
-					echo "info run upload download backup firmware cli diff list config schema complete"
-				fi
+				$nw_cmd __complete --for commands 2>/dev/null
 				return ;;
 			devices)
 				# Only use the completion command, no fallback parsing
@@ -116,11 +101,11 @@ _nw() {
 					$nw_cmd __complete --for tags 2>/dev/null
 				fi
 				return ;;
-			vendors)
+			platforms)
 				if [[ -n "$cfg" ]]; then
-					$nw_cmd __complete --for vendors --config "$cfg" 2>/dev/null
+					$nw_cmd __complete --for platforms --config "$cfg" 2>/dev/null
 				else
-					$nw_cmd __complete --for vendors 2>/dev/null
+					$nw_cmd __complete --for platforms 2>/dev/null
 				fi
 				return ;;
 		esac
@@ -151,7 +136,7 @@ _nw() {
 		--results-dir)
 			COMPREPLY=( $(compgen -d -- "$cur") ); return 0 ;;
 		--platform|-p)
-			COMPREPLY=( $(compgen -W "mikrotik_routeros" -- "$cur") ); return 0 ;;
+			COMPREPLY=( $(compgen -W "$(_nw_list platforms)" -- "$cur") ); return 0 ;;
 		--port)
 			COMPREPLY=( $(compgen -W "22 2222 8022" -- "$cur") ); return 0 ;;
 		--auth)
@@ -165,17 +150,14 @@ _nw() {
 	local upload_opts="--remote-name -r --verify --no-verify --checksum-verify --no-checksum-verify --max-concurrent -j $common_opts"
 	local download_opts="--delete-remote --keep-remote --verify --no-verify $common_opts"
 	local config_backup_opts="$common_opts"
-	local firmware_upgrade_opts="$common_opts"
-	local firmware_downgrade_opts="$common_opts"
-	local bios_upgrade_opts="$common_opts"
+	local firmware_stage_opts="--config -c --help -h"
 	local list_devices_opts="$output_opts $common_opts"
 	local list_groups_opts="$output_opts $common_opts"
-	local list_sequences_opts="--vendor --category $output_opts $common_opts"
-	local cli_opts="--config -c --auth --user --password --layout --session-name --window-name --reuse --sync --no-sync --use-sshpass --attach --no-attach --platform -p --port $common_opts"
-	local info_opts="--vendor --interactive-auth -i $output_opts $common_opts"
+	local list_sequences_opts="--platform -p --category $output_opts $common_opts"
+	local cli_opts="--config -c --auth --user --password --layout --session-name --window-name --sync --no-sync --attach --no-attach --platform -p --port $common_opts"
+	local info_opts="--platform -p $output_opts $common_opts"
 	local config_validate_opts="$common_opts"
-	local config_init_opts="$common_opts --force"
-	local config_supported_types_opts="--verbose -v --help -h"
+	local config_init_opts="--force -f --verbose -v --help -h"
 	local diff_opts="$common_opts"
 
 	# Helper: complete from a list or options
@@ -190,14 +172,8 @@ _nw() {
 				groups=$(_nw_list groups)
 				sequences=$(_nw_list sequences)
 				_opts "$devices $groups $sequences"
-			elif [[ $cur == --vendor=* ]]; then
-				# Complete vendor name after --vendor=
-				local vendors="${cur#--vendor=}"
-				vendors=$(_nw_list vendors)
-				COMPREPLY=( $(compgen -W "$vendors" -- "${cur#--vendor=}") )
-			elif [[ ${COMP_WORDS[COMP_CWORD-1]} == "--vendor" ]]; then
-				# Complete vendor name after --vendor
-				_opts "$(_nw_list vendors)"
+			elif [[ $cur == --platform=* ]]; then
+				COMPREPLY=( $(compgen -W "$(_nw_list platforms)" -- "${cur#--platform=}") )
 			else
 				_opts "$info_opts"
 			fi
@@ -211,7 +187,7 @@ _nw() {
 				_opts "$groups $devices"
 			elif [[ ${COMP_CWORD} -eq 3 ]]; then
 				local target="${COMP_WORDS[2]}"
-				# If target is a device, include vendor/device sequences
+				# If target is a device, include platform and device sequences
 				_opts "$(_nw_list sequences "$target")"
 			else
 				_opts "$run_opts"
@@ -256,8 +232,8 @@ _nw() {
 			;;
 		backup)
 			if [[ ${COMP_CWORD} -eq 2 ]]; then
-				_opts "config comprehensive vendors"
-			elif [[ ${COMP_CWORD} -eq 3 && ("${COMP_WORDS[2]}" == "config" || "${COMP_WORDS[2]}" == "comprehensive") ]]; then
+				_opts "config"
+			elif [[ ${COMP_CWORD} -eq 3 && "${COMP_WORDS[2]}" == "config" ]]; then
 				local groups devices
 				groups=$(_nw_list groups)
 				devices=$(_nw_list devices)
@@ -268,14 +244,16 @@ _nw() {
 			;;
 		firmware)
 			if [[ ${COMP_CWORD} -eq 2 ]]; then
-				_opts "upgrade downgrade bios vendors"
-			elif [[ ${COMP_CWORD} -eq 3 && ("${COMP_WORDS[2]}" == "upgrade" || "${COMP_WORDS[2]}" == "downgrade" || "${COMP_WORDS[2]}" == "bios") ]]; then
+				_opts "downgrade bios stage apply"
+			elif [[ ${COMP_CWORD} -eq 3 && ("${COMP_WORDS[2]}" == "downgrade" || "${COMP_WORDS[2]}" == "bios" || "${COMP_WORDS[2]}" == "stage") ]]; then
 				local groups devices
 				groups=$(_nw_list groups)
 				devices=$(_nw_list devices)
 				_opts "$devices $groups"
+			elif [[ "${COMP_WORDS[2]}" == "stage" || "${COMP_WORDS[2]}" == "apply" ]]; then
+				_opts "$firmware_stage_opts"
 			else
-				_opts "$firmware_upgrade_opts"
+				_opts "$common_opts"
 			fi
 			;;
 		diff)
@@ -316,8 +294,6 @@ _nw() {
 						_opts "$config_init_opts" ;;
 					validate)
 						_opts "$config_validate_opts" ;;
-					supported-types)
-						_opts "$config_supported_types_opts" ;;
 					update)
 						_opts "$common_opts" ;;
 					*)
@@ -325,26 +301,7 @@ _nw() {
 				esac
 			else
 				# Complete config subcommands
-				COMPREPLY=( $(compgen -W "init validate supported-types update" -- "$cur") )
-			fi
-			;;
-		complete)
-			# Handle completion command options
-			_opts "$common_opts --for --device"
-			;;
-		schema)
-			# Handle schema subcommands
-			if [[ $COMP_CWORD -gt 2 ]]; then
-				local schema_subcommand="${COMP_WORDS[2]}"
-				case "$schema_subcommand" in
-					update|info)
-						_opts "$common_opts" ;;
-					*)
-						_opts "$common_opts" ;;
-				esac
-			else
-				# Complete schema subcommands
-				COMPREPLY=( $(compgen -W "update info" -- "$cur") )
+				COMPREPLY=( $(compgen -W "init validate update" -- "$cur") )
 			fi
 			;;
 		*)

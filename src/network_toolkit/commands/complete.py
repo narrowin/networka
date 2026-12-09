@@ -11,6 +11,7 @@ from typing import Annotated
 
 import typer
 
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.config import NetworkConfig, load_config, load_inspection_config
 from network_toolkit.inventory.resolve import (
@@ -22,25 +23,11 @@ from network_toolkit.sequence_manager import SequenceManager
 
 
 def _list_commands() -> list[str]:
-    """Return top-level command names exposed by the CLI.
+    """Return the visible top-level command names of the CLI."""
+    from network_toolkit.cli import app  # cli.py imports this module
 
-    Keep this in sync with registrations in cli.py. We avoid importing the app
-    object to prevent circular imports.
-    """
-    return [
-        "info",
-        "run",
-        "upload",
-        "download",
-        "backup",
-        "firmware",
-        "cli",
-        "diff",
-        "list",
-        "config",
-        "schema",
-        "complete",
-    ]
+    group = typer.main.get_group(app)
+    return [name for name, command in group.commands.items() if not command.hidden]
 
 
 def _list_devices(config: NetworkConfig) -> list[str]:
@@ -68,16 +55,9 @@ def _list_tags(config: NetworkConfig) -> list[str]:
     return sorted(tags)
 
 
-def _list_vendors(config: NetworkConfig) -> list[str]:
-    """Return all vendor platforms available in sequences."""
-    vendors: set[str] = set()
-
-    # Get vendors from SequenceManager
-    sm = SequenceManager(config)
-    all_sequences = sm.list_all_sequences()
-    vendors.update(all_sequences.keys())
-
-    return sorted(vendors)
+def _list_platforms(config: NetworkConfig) -> list[str]:
+    """Return the platforms that have sequences."""
+    return sorted(SequenceManager(config).list_all_sequences())
 
 
 def _list_sequences(config: NetworkConfig, *, target: str | None) -> list[str]:
@@ -101,12 +81,12 @@ def register(app: typer.Typer) -> None:
                 "-f",
                 help=(
                     "Completion target: commands|devices|groups|sequences|"
-                    "sequence-groups|tags|vendors"
+                    "sequence-groups|tags|platforms"
                 ),
             ),
         ],
         config_file: Annotated[
-            Path | None, typer.Option("--config", "-c", help="Configuration file path")
+            Path | None, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = None,
         device: Annotated[
             str | None,
@@ -115,7 +95,7 @@ def register(app: typer.Typer) -> None:
                 "-d",
                 help=(
                     "Optional target context (device or group) to improve sequence "
-                    "suggestions by including vendor and device-defined sequences"
+                    "suggestions by including platform and device-defined sequences"
                 ),
             ),
         ] = None,
@@ -128,7 +108,7 @@ def register(app: typer.Typer) -> None:
             else:
                 cfg = (
                     load_inspection_config(config_file)
-                    if for_ in {"sequences", "vendors"}
+                    if for_ in {"sequences", "platforms"}
                     else load_config(config_file or DEFAULT_CONFIG_PATH)
                 )
                 if for_ == "devices":
@@ -141,8 +121,8 @@ def register(app: typer.Typer) -> None:
                     items = _list_sequence_groups(cfg)
                 elif for_ == "tags":
                     items = _list_tags(cfg)
-                elif for_ == "vendors":
-                    items = _list_vendors(cfg)
+                elif for_ == "platforms":
+                    items = _list_platforms(cfg)
                 else:
                     items = []
 
@@ -150,7 +130,7 @@ def register(app: typer.Typer) -> None:
                 # Plain newline-delimited output; no styles
                 typer.echo(item)
         except Exception as error:
-            if for_ in {"sequences", "vendors"}:
+            if for_ in {"sequences", "platforms"}:
                 typer.echo(str(error), err=True)
                 raise typer.Exit(1) from None
             raise typer.Exit(0) from None

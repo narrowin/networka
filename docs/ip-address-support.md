@@ -16,7 +16,7 @@ nw run 192.0.2.10 "/system/identity/print" --platform mikrotik_routeros --intera
 You can also inspect and run a packaged sequence.
 
 ```bash
-nw info system_info --vendor mikrotik_routeros
+nw info system_info --platform mikrotik_routeros
 nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
@@ -28,7 +28,7 @@ file for a target made up entirely of IP addresses.
 
 Use `nw platforms list` for the active Scrapli definition names and
 `nw platforms info mikrotik_routeros` for the source, sequences, and available
-vendor operations. Installed definitions describe how to communicate with a
+platform operations. Installed definitions describe how to communicate with a
 platform. Device qualification depends on the model, OS version, and operation.
 
 Supply the network OS with `--platform`. Scrapli loads the selected definition

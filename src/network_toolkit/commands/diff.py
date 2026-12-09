@@ -42,6 +42,7 @@ from network_toolkit.api.diff import (
     diff_targets,
 )
 from network_toolkit.api.structured_diff import compare_saved_json
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.common.output import OutputMode
@@ -130,7 +131,7 @@ def register(app: typer.Typer) -> None:
             ),
         ] = None,
         config_file: Annotated[
-            Path, typer.Option("--config", "-c", help="Configuration file path")
+            Path, typer.Option("--config", "-c", help=CONFIG_HELP)
         ] = DEFAULT_CONFIG_PATH,
         output_mode: Annotated[
             OutputMode | None,

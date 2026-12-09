@@ -12,6 +12,7 @@ from rich.table import Table
 
 from network_toolkit import intent
 from network_toolkit.client import NetworkaClient
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.credentials import prompt_for_credentials
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
@@ -96,7 +97,7 @@ def register(app: typer.Typer) -> None:
         ] = None,
         config_file: Annotated[
             Path,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = DEFAULT_CONFIG_PATH,
         interactive_auth: Annotated[
             bool,
@@ -137,7 +138,7 @@ def register(app: typer.Typer) -> None:
         *,
         config_file: Annotated[
             Path,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = DEFAULT_CONFIG_PATH,
     ) -> None:
         """Check an intent file against the inventory without contacting a device.

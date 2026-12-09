@@ -11,6 +11,7 @@ from rich.table import Table
 
 from network_toolkit import intent, lab, lab_summary, labtest
 from network_toolkit.client import NetworkaClient
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.commands.intent import (
     EXIT_CODES,
     _aborted,
@@ -133,7 +134,7 @@ def register(app: typer.Typer) -> None:
         ],
         config_file: Annotated[
             Path,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = DEFAULT_CONFIG_PATH,
         interactive_auth: Annotated[
             bool,
@@ -186,7 +187,7 @@ def register(app: typer.Typer) -> None:
         *,
         config_file: Annotated[
             Path,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = DEFAULT_CONFIG_PATH,
     ) -> None:
         """Check test files and their lab file without a lab or a device.

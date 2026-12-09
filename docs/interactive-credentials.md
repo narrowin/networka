@@ -2,7 +2,7 @@
 
 ## Overview
 
-Use the `--interactive-auth` flag (or the short `-i`) when you want the CLI to prompt for credentials at runtime instead of reading them from files or environment variables. `nw run` uses the prompted values to connect. `nw info` uses them when displaying credential provenance.
+Use the `--interactive-auth` flag (or the short `-i`) when you want the CLI to prompt for credentials at runtime instead of reading them from files or environment variables. `nw run`, `nw intent run` and `nw test run` take it and use the prompted values to connect.
 
 ## How It Works
 
@@ -42,18 +42,6 @@ These variables can live in the environment or in a `.env` file alongside the co
 ## Examples
 
 ```bash
-$ nw info sw-acc1 --interactive-auth
-Interactive authentication mode enabled
-Username [admin]: opsuser
-Password: ********
-Will use username: opsuser
-
-Device: sw-acc1
-├─ Host: 192.168.1.10
-├─ Port: 22
-├─ Credentials: Interactive (opsuser)
-└─ Groups: access_switches
-
 $ nw run sw-acc1,sw-acc2 '/system/clock/print' -i
 Interactive authentication mode enabled
 Username [admin]: opsuser

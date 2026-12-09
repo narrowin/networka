@@ -208,6 +208,20 @@ PLATFORM_REGISTRY: dict[str, PlatformInfo] = {
         has_builtin_sequences=False,
         docs_path=None,
     ),
+    "cumulus_linux": PlatformInfo(
+        device_type="cumulus_linux",
+        display_name="Cumulus Linux",
+        vendor="NVIDIA",
+        status=PlatformStatus.EXPERIMENTAL,
+        description=(
+            "Cumulus Linux switches: intent checks with the Linux readers, and "
+            "staged firmware with nw firmware stage and apply"
+        ),
+        capabilities=PlatformCapabilities(staged_firmware=True),
+        has_operations_class=False,
+        has_builtin_sequences=False,
+        docs_path=None,
+    ),
     "generic": PlatformInfo(
         device_type="generic",
         display_name="Generic Device",

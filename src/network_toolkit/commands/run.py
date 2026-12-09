@@ -15,6 +15,7 @@ from network_toolkit.api.run import (
     TargetResolutionError,
     run_commands,
 )
+from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.credentials import prompt_for_credentials
 from network_toolkit.common.defaults import (
@@ -51,7 +52,7 @@ def register(app: typer.Typer) -> None:
         *,
         config_file: Annotated[
             Path,
-            typer.Option("--config", "-c", help="Configuration directory or file path"),
+            typer.Option("--config", "-c", help=CONFIG_HELP),
         ] = DEFAULT_CONFIG_PATH,
         verbose: Annotated[
             bool, typer.Option("--verbose", "-v", help="Enable verbose logging")

@@ -63,6 +63,13 @@
   - Primary focus, fully featured
   - [Documentation](mikrotik/index.md)
 
+### NVIDIA
+
+- **Cumulus Linux** [E]
+  - Device Type: `cumulus_linux`
+  - Status: experimental
+  - Cumulus Linux switches: intent checks with the Linux readers, and staged firmware with nw firmware stage and apply
+
 ### Nokia
 
 - **Nokia SR Linux** [P]

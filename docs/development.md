@@ -48,6 +48,13 @@ uv run --locked --extra docs mkdocs build --clean --strict
 With go-task, use `task docs` to regenerate the references and build the
 site, or `task docs:serve` to preview it.
 
+After changing the config models in `config.py`, regenerate the
+repository's `schemas/` directory:
+
+```bash
+uv run --locked python -c "from pathlib import Path; from network_toolkit.config import write_json_schemas; write_json_schemas(Path('schemas'))"
+```
+
 ## Functional verification
 
 ### Offline CLI walkthrough
@@ -72,10 +79,10 @@ inside the block to exercise default rendering with redirected output.
     uv run --locked nw config validate --config "$config_dir" > "$work_dir/validate.txt"
     uv run --locked nw list devices --config "$config_dir" > "$work_dir/devices.txt"
     uv run --locked nw list groups --config "$config_dir" > "$work_dir/groups.txt"
-    uv run --locked nw list sequences --config "$config_dir" --vendor mikrotik_routeros \
+    uv run --locked nw list sequences --config "$config_dir" --platform mikrotik_routeros \
         > "$work_dir/sequences.txt"
     uv run --locked nw info health_check --config "$config_dir" > "$work_dir/health-check.txt"
-    uv run --locked nw info system_info --config "$config_dir" --vendor mikrotik_routeros \
+    uv run --locked nw info system_info --config "$config_dir" --platform mikrotik_routeros \
         > "$work_dir/system-info.txt"
 
     uv run --locked nw --help > "$work_dir/help.txt"
