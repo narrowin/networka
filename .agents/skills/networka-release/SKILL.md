@@ -16,7 +16,7 @@ describes what the release scripts check.
    change users can notice one entry under `[Unreleased]`, written from the
    commit body and diff in [glossary](../../../GLOSSARY.md) terms. Mark each
    entry `**Breaking:**` that
-   [Releases and versions](../../../GOVERNANCE.md#releases-and-versions)
+   [ADR 0030](../../../docs/adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md)
    calls breaking. A fix to a
    change made since the tag folds into that change's entry. A released
    section that changed without a `Changelog: amends X.Y.Z` line gets its

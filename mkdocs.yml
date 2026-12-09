@@ -89,6 +89,8 @@ nav:
     - adr/0026-test-and-lab-files-take-environment-variables-and-a-run-saves-them-expanded.md
     - adr/0027-a-stopped-run-fails-when-its-valid-pings-already-show-an-outage-above-the-limit.md
     - adr/0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md
+    - adr/0029-inventory-keeps-the-address-and-the-ssh-config-host-beside-it.md
+    - adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md
 
 theme:
   name: material

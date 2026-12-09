@@ -6,7 +6,7 @@ For project governance, see
 ## Quick start
 
 Install git and the [uv](https://docs.astral.sh/uv/) version pinned in
-`pyproject.toml`. uv selects Python 3.15.2 from `.python-version`. Networka
+`pyproject.toml`. uv selects the Python release in `.python-version`. Networka
 requires Python 3.15 or later, and CI uses Python 3.15.
 
 ```bash
@@ -37,7 +37,8 @@ run `actionlint` when available.
 ### Documentation
 
 Regenerate the CLI reference after changing help or commands. MkDocs uses
-the generated file in `docs/reference/cli.md`.
+the generated file in `docs/reference/cli.md`: change the help text,
+regenerate, and commit the file with the CLI change.
 
 ```bash
 uv run --locked python scripts/generate_cli_docs.py
@@ -175,8 +176,8 @@ GitHub shows that section as the release notes. The changelog check names
 each commit since the last tag that needs an entry and has none, each
 released section that differs from what its tag shipped without a declared
 correction, and an empty `[Unreleased]`. It then prints the lowest next
-version the `[Unreleased]` entries allow under the
-[version rules](https://github.com/narrowin/networka/blob/main/GOVERNANCE.md#releases-and-versions).
+version the `[Unreleased]` entries allow under
+[ADR 0030](adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md).
 
 ```bash
 uv run --locked python scripts/check_changelog.py --release

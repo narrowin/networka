@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
-as [GOVERNANCE.md](GOVERNANCE.md#releases-and-versions) applies it to 0.x releases.
+as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md) applies it to 0.x releases.
 
 ## [Unreleased]
 

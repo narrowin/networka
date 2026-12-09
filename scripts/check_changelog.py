@@ -11,7 +11,7 @@ removes something. With --release, ``## [Unreleased]`` must have entries, as
 they become the release notes.
 
 The check prints the lowest next version the ``[Unreleased]`` entries allow,
-following GOVERNANCE.md, and with --version VERSION it fails when VERSION is
+following docs/adr/0030, and with --version VERSION it fails when VERSION is
 lower; a pre-release of the lowest version counts as that version. With --notes VERSION it prints that version's section, the GitHub
 release text, and fails when the section has no entries.
 """
@@ -32,6 +32,7 @@ NO_ENTRY = re.compile(r"^Changelog: none\b", re.MULTILINE)
 AMENDS = re.compile(r"^Changelog: amends (\S+)", re.MULTILINE)
 BREAKING_ENTRY = re.compile(r"^\s*- \*\*Breaking(?::\*\*|\*\*:)", re.MULTILINE)
 BREAKING_REASON = "an [Unreleased] entry removes something or is marked **Breaking:**"
+VERSION_RULE = "docs/adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md"
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)((?:a|b|rc)\d+)?")
 
 
@@ -109,7 +110,7 @@ def lowest_next(since: str, unreleased: str) -> tuple[tuple[int, int, int], str]
     (major, minor, patch), pre = parse_version(since)
     if major:
         message = (
-            f"GOVERNANCE.md has version rules for 0.x only; add the rules for "
+            f"{VERSION_RULE} has a version rule for 0.x only; add the rule for "
             f"{major}.x before releasing after {since}"
         )
         raise SystemExit(message)
@@ -199,7 +200,7 @@ def main() -> int:
     if args.version and parse_version(args.version)[0] < lowest:
         print(
             f"Version {args.version} is lower than {lowest_text}, the lowest "
-            f"next version: {reason}. GOVERNANCE.md sets the version rules.",
+            f"next version: {reason}. {VERSION_RULE} sets the version rule.",
             file=sys.stderr,
         )
         return 1

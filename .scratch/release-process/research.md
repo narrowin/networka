@@ -316,11 +316,12 @@ here.
 
 ## 8. Decision
 
-On 2026-12-09 the operator chose option B. `GOVERNANCE.md` (Releases and
-versions) holds the version rule, `CLAUDE.md` (Changelog) says which entries
-are breaking and which fixes call for a release, and
-`scripts/check_changelog.py` computes the lowest next version, which
-`scripts/release.sh` enforces.
+On 2026-12-09 the operator chose option B: `scripts/check_changelog.py`
+computes the lowest next version and `scripts/release.sh` enforces it. The
+rule first went into `GOVERNANCE.md`. Later that day the operator asked for
+Matt Pocock's layout, so the rule moved to
+`docs/adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md`, and
+`CLAUDE.md` (Changelog) points to it.
 
 ## 9. Sources
 

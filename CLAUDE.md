@@ -79,8 +79,7 @@ artifact installation procedures.
   explicit authorization, with a named target and operation, for any other
   device, and for pushes, deployments, or publication.
 - Use [networka-verify](.agents/skills/networka-verify/SKILL.md) to verify a
-  code or package change. Match the checks to the changed contract. Record
-  commands, concrete observations, skips or warnings, and layers left untested.
+  code or package change.
 - Agents share this checkout: commit only your own files, one agent at a
   time, after the relevant checks. A review runs when the operator asks for
   one.
@@ -111,9 +110,9 @@ Changed, Removed or Fixed, for the operator who upgrades: what happens now,
 what happened before, and any step they must take. Start the entry of a
 breaking change with `**Breaking:**`, and after a fix that calls for a
 release right away, ask the operator whether to release it;
-[Releases and versions](GOVERNANCE.md#releases-and-versions) says which
-changes and fixes these are. A later change to
-unreleased work updates its entry. A commit users cannot notice ends its
+[ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md)
+says which changes and fixes these are. A later change to unreleased work
+updates its entry. A commit users cannot notice ends its
 message with the line `Changelog: none`; a `docs`, `style`, `test`, `chore`,
 `ci` or `build` commit that is not breaking needs neither. Released sections
 keep the text their tag shipped; a deliberate correction, such as an entry
@@ -127,7 +126,17 @@ operator asks for a review, and
 [networka-release](.agents/skills/networka-release/SKILL.md) when the
 operator asks for a release.
 
-### Specs
+### Issue tracker
 
 Each feature has one spec at `.scratch/<feature>/spec.md` and no ticket files.
 See [issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+The five default roles. See
+[triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+One context: `GLOSSARY.md` and `docs/adr/`. See
+[domain.md](docs/agents/domain.md) before adding a term or a decision record.

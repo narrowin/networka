@@ -23,5 +23,5 @@ behavior and files from the request or the diff.
   verification still needed.
 - Review the diff and run `git diff --check`. Report the commands and observed
   results for each check, including Python version, failed or skipped cases,
-  and layers left untested. Claims about device behavior require an authorized
-  device result.
+  and layers left untested. Claims about device behavior require a result
+  from a local test target or an authorized device.
