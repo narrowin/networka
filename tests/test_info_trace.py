@@ -384,11 +384,11 @@ sequences:
         # Should show it's available for multiple vendors
         assert "cisco_iosxe" in result.output or "mikrotik_routeros" in result.output
 
-    def test_info_sequence_with_vendor(
+    def test_info_sequence_with_platform(
         self,
         config_with_sequences: Path,
     ) -> None:
-        """Test that nw info <sequence_name> --vendor shows vendor-specific commands."""
+        """Test that nw info <sequence_name> --platform shows the platform's commands."""
         result = runner.invoke(
             app,
             [
@@ -396,7 +396,7 @@ sequences:
                 "system_info",
                 "--config",
                 str(config_with_sequences),
-                "--vendor",
+                "--platform",
                 "cisco_iosxe",
             ],
         )

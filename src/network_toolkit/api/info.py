@@ -17,7 +17,7 @@ class InfoOptions:
 
     targets: str
     config: NetworkConfig
-    vendor: str | None = None
+    platform: str | None = None
     verbose: bool = False
     device: str | None = None
 
@@ -53,8 +53,8 @@ def get_info(options: InfoOptions) -> InfoResult:
 
     manager = SequenceManager(options.config)
     known_sequences = manager.known_names()
-    if options.device and options.vendor:
-        msg = "Choose either --device or --vendor when inspecting a sequence."
+    if options.device and options.platform:
+        msg = "Choose either --device or --platform when inspecting a sequence."
         raise NetworkToolkitError(msg)
 
     records: Iterable[SequenceRecord]
@@ -63,8 +63,8 @@ def get_info(options: InfoOptions) -> InfoResult:
             msg = f"Device '{options.device}' not found in configuration."
             raise NetworkToolkitError(msg)
         records = manager.list_device_sequences(options.device).values()
-    elif options.vendor:
-        records = manager.list_platform_sequences(options.vendor).values()
+    elif options.platform:
+        records = manager.list_platform_sequences(options.platform).values()
     else:
         records = manager.catalog_records()
 
@@ -75,7 +75,7 @@ def get_info(options: InfoOptions) -> InfoResult:
     for target in target_list:
         target_type = (
             None
-            if target in known_sequences and (options.device or options.vendor)
+            if target in known_sequences and (options.device or options.platform)
             else select_named_target(options.config, target)
         )
         if target_type:

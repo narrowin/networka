@@ -38,14 +38,14 @@ def register(app: typer.Typer) -> None:
             typer.Argument(
                 help=(
                     "Device/group name, comma-separated list, or IP addresses. "
-                    "For IPs use --platform to specify device type"
+                    "For IPs use --platform to name the platform"
                 )
             ),
         ],
         command_or_sequence: Annotated[
             str,
             typer.Argument(
-                help=("RouterOS command to execute or name of a configured sequence"),
+                help="Command to execute or name of a configured sequence",
             ),
         ],
         *,
@@ -87,7 +87,7 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--platform",
                 "-p",
-                help="Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.",
+                help="Platform when using IP addresses (e.g., mikrotik_routeros)",
             ),
         ] = None,
         port: Annotated[

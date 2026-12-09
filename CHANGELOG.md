@@ -10,14 +10,18 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Removed
 
+- `nw diff --store-results/-s` and `--results-dir` are removed, with the `store_results` and `results_dir` parameters of `NetworkaClient.diff` and `DiffOptions`. They created an empty results directory and stored nothing; use `--save-current` to keep the fetched output. Drop the options from scripts that pass them.
+- `nw info --interactive-auth/-i` is removed. It prompted for a password and never logged in, because `nw info` contacts no device. Drop the option from scripts that pass it.
+- `nw cli --use-sshpass` is removed; use `--auth password`, which did the same.
+- `nw diff TARGET config` is refused for a device whose platform is not `mikrotik_routeros`, before any command is sent, with an error that names the device and its platform. Before, the RouterOS `/export compact` went to every device, and a Linux or Cumulus shell's error reply was compared as if it were the config. Device-to-device and group diffs apply the rule to each device. Diff a command or a sequence on other platforms.
+- `nw info --vendor` and `nw list sequences --vendor/-v` are renamed `--platform/-p`, because their value is a platform name such as `mikrotik_routeros`; `nw platforms list --vendor` keeps its name and takes a vendor name. On `nw list sequences`, `-v` is now the short form of `--verbose`, as on the other commands. The SDK follows: `InfoOptions.vendor` is `InfoOptions.platform`, and `get_sequence_list(vendor=...)` is `get_sequence_list(platform=...)`. Replace `--vendor` with `--platform` in scripts that call these two commands.
+- A `nw diff` error line names its subject as `[config] Error: ...`; before, it showed a stray backslash, `\[config] Error: ...`.
 - `nw firmware upgrade` is gone. Upgrade RouterOS with `nw firmware stage` and `nw firmware apply` on a named inventory group; a single device needs a group of one.
 - `nw firmware vendors` is gone. `nw platforms list --capability staged_firmware` (or `firmware_downgrade`, `bios_upgrade`) shows which platforms a firmware command supports.
 - Cisco IOS and IOS-XE have no firmware commands any more. `nw firmware downgrade` and `nw firmware bios` now refuse any platform other than `mikrotik_routeros` before connecting; before, Cisco upgrades and downgrades reported success once the reload started, without checking the image the device came back with.
 - The SDK no longer exports `upgrade_firmware`, `FirmwareUpgradeOptions`, `FirmwareUpgradeResult` and `DeviceUpgradeResult`, and `PlatformOperations` no longer declares the firmware methods; only `MikroTikRouterOSOperations` has `firmware_downgrade` and `bios_upgrade`.
 - `nw platforms list` drops the short flags `-s`, `-v` and `-c`; write `--status`, `--vendor` and `--capability`.
-
 ### Changed
-
 - `nw config init --install-schemas` and `nw config update` write `schemas/` and the `yaml.schemas` key of `.vscode/settings.json` into the configuration directory, generated from the installed Networka version, with no network access; `config update` does so before it fetches sequences and not under `--check`. Before, `config init` downloaded the schemas from the `main` branch on GitHub, which could disagree with the installed version, and `config update` wrote no schemas although its help said so. The settings now map `config.yml`, `devices/` and `groups/` in that directory; before, they named `config/config.yml` and the like, which matched no file of the layout `config init` creates.
 - `nw config update --config-dir` is now `--config` (`-c` stays). Replace `--config-dir` in scripts.
 - `nw sync ssh-config` takes `--config/-c`, and without `--config` or `--output` it writes `devices/ssh-hosts.yml` into the directory the other commands read: `NW_CONFIG_DIR`, then the nearest `config/` directory, then the OS default. Before, it always wrote into the OS default directory. Its short flag `-o` is removed; write `--output`.
@@ -27,9 +31,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 - The platform registry has a `staged_firmware` capability in place of `firmware_upgrade`. It marks `mikrotik_routeros` and `linux`, which covers Cumulus Linux, the platforms `nw firmware stage` and `apply` support. `nw platforms list` shows it in the Staged Firmware column, `nw platforms info` lists it, and `--capability` accepts every capability. The SDK's `PlatformSummary.firmware_upgrade` is now `staged_firmware`.
 - `nw firmware stage` and `apply` help says that `stage` takes a named inventory group (Cumulus ONIE SSH also takes a device), describes the plan and the upgrade record, groups the `apply` options into a RouterOS and a Cumulus panel, and marks `--lead`, `--max-clock-skew` and `--recovery-deadline` as required for RouterOS.
 - **Breaking:** Lab evidence is format 3. Replay no longer proves a `cables: down` reboot whose cables followed the switch's SSH greeting, and a run saved with format 2, as every run of 0.7.0 is, replays only with the nw that recorded it; replay names both formats and stops.
-
 ### Fixed
-
 - A Cumulus Linux switch registered as `cumulus_linux` now works wherever one registered as `linux` does: `nw firmware stage` with the `onie` and `vx` methods, the automatic log markers of a lab test, and lab power operations on a Cumulus VX node. Before, those refused `cumulus_linux` or skipped the switch, and only the SSH ONIE preload took both names. Forwarding sources of an intent file and host-bond watches still require `linux`, as they are Linux hosts and not switches.
 - `nw platforms list` and `list_platforms()` apply every filter given; before, only the first of `--status`, `--vendor` and `--capability` counted and the others were ignored.
 - When the recovery deadline of a `cables: down` reboot passes after QEMU reported the reset, the error names the cables without a port start; before, it could still say `no reset of <switch>` while the cables were being taken down.

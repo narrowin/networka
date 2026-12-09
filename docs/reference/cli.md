@@ -38,9 +38,9 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `run`: Execute a single command or a sequence on...
 * `upload`: Upload a file to a device or to all...
 * `download`: Download a file from a device or all...
-* `diff`: Diff config, a command, a sequence, or two...
+* `diff`: Diff config, a command, a sequence, two...
 * `cli`: Open tmux with CLI panes for a device or...
-* `list`: List network devices, groups, sequences,...
+* `list`: List devices, groups and sequences
 * `config`: Configuration management commands
 * `backup`: Backup operations for network devices
 * `firmware`: Staged firmware upgrades, RouterOS...
@@ -62,7 +62,7 @@ Examples:
 - nw info sw-acc1,sw-acc2           # Show multiple devices
 - nw info access_switches           # Show group info
 - nw info system_info               # Show sequence definitions by source
-- nw info system_info --vendor cisco_iosxe  # Show vendor-specific commands
+- nw info system_info --platform cisco_iosxe  # Show the platform&#x27;s commands
 - nw info system_info --device sw-acc1  # Show the device&#x27;s effective sequence
 - nw info sw-acc1,access_switches,health_check  # Mixed types
 
@@ -79,12 +79,11 @@ $ nw info [OPTIONS] {targets}
 **Options**:
 
 * `-c, --config <path>`: Configuration directory or file path
-* `--vendor <str>`: Show the sequence selected for a platform (e.g., cisco_iosxe, mikrotik_routeros)
+* `-p, --platform <str>`: Show the sequence selected for a platform (e.g., cisco_iosxe, mikrotik_routeros)
 * `--device <str>`: Show the sequence selected for this configured device
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
 * `-v, --verbose`: Enable verbose logging
 * `-t, --trace`: Show verbose provenance with full file paths and line numbers
-* `-i, --interactive-auth`: Prompt for username and password interactively
 * `--help`: Show this message and exit.
 
 ## `nw run`
@@ -99,8 +98,8 @@ $ nw run [OPTIONS] {target} {command_or_sequence}
 
 **Arguments**:
 
-* `target <str>`: Device/group name, comma-separated list, or IP addresses. For IPs use --platform to specify device type  [required]
-* `command_or_sequence <str>`: RouterOS command to execute or name of a configured sequence  [required]
+* `target <str>`: Device/group name, comma-separated list, or IP addresses. For IPs use --platform to name the platform  [required]
+* `command_or_sequence <str>`: Command to execute or name of a configured sequence  [required]
 
 **Options**:
 
@@ -110,7 +109,7 @@ $ nw run [OPTIONS] {target} {command_or_sequence}
 * `--results-dir <str>`: Override results directory
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw, json
 * `-i, --interactive-auth`: Prompt for username and password interactively
-* `-p, --platform <str>`: Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.
+* `-p, --platform <str>`: Platform when using IP addresses (e.g., mikrotik_routeros)
 * `--port <int range>`: SSH port when using IP addresses (default: 22)  [1&lt;=x&lt;=65535]
 * `--no-strict-host-key-checking`: Disable strict SSH host key checking (insecure, use only in lab environments)
 * `--help`: Show this message and exit.
@@ -166,14 +165,19 @@ $ nw download [OPTIONS] {<device|group>} {remote_file} {local_path}
 
 ## `nw diff`
 
-Diff config, a command, a sequence, or two saved JSON collections.
+Diff config, a command, a sequence, two files, or two saved JSON collections.
+
+&#x27;config&#x27; sends the RouterOS /export compact and is refused for a
+device whose platform is not mikrotik_routeros. When TARGET and
+SUBJECT are both existing files, nw diff compares them locally.
 
 Examples:
-  - nw diff sw-acc1 config -b saved/export_compact.txt
+  - nw diff sw-acc1 config -b saved/export_compact.txt   # RouterOS only
   - nw diff sw-acc1 &quot;/system/resource/print&quot; -b saved/resource.txt
   - nw diff lab_devices system_info -b saved/
   - nw diff sw-acc1,sw-acc2 &quot;/system/resource/print&quot;   # device-to-device
   - nw diff sw-acc1,sw-acc2 config                      # device-to-device
+  - nw diff saved/a.txt saved/b.txt                     # file-to-file
   - nw diff saved/run-001 saved/run-002 --structured --key name
 
 **Usage**:
@@ -184,8 +188,8 @@ $ nw diff [OPTIONS] {target} {subject}
 
 **Arguments**:
 
-* `target <str>`: Device/group name, comma-separated list, or first saved JSON path with --structured.  [required]
-* `subject <str>`: Subject to diff: &#x27;config&#x27; for /export compact, a RouterOS command starting with &#x27;/&#x27;, a configured sequence, or the second saved JSON path with --structured.  [required]
+* `target <str>`: Device/group name, comma-separated list, first file of a file-to-file diff, or first saved JSON path with --structured.  [required]
+* `subject <str>`: Subject to diff: &#x27;config&#x27; for the RouterOS /export compact (mikrotik_routeros only), a command starting with &#x27;/&#x27;, a configured sequence, the second file of a file-to-file diff, or the second saved JSON path with --structured.  [required]
 
 **Options**:
 
@@ -197,10 +201,8 @@ $ nw diff [OPTIONS] {target} {subject}
 * `--key <str>`: Unique identity field of a top-level JSON table
 * `--exclude-path <list[str]>`: Payload path excluded from structured comparison; repeatable
 * `-c, --config <path>`: Configuration file path  [default: /Users/md/Library/Application Support/networka]
-* `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
+* `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output mode: default, light, dark, no-color, raw; json with --structured
 * `-v, --verbose`: Enable verbose logging
-* `-s, --store-results`: Store diff outputs to files
-* `--results-dir <str>`: Override results directory
 * `--help`: Show this message and exit.
 
 ## `nw cli`
@@ -239,17 +241,16 @@ $ nw cli [OPTIONS] {target}
 * `--session-name <str>`: Custom session name
 * `--window-name <str>`: Custom window name
 * `--sync / --no-sync`: Enable synchronized typing (default: on)  [default: sync]
-* `--use-sshpass`: Use sshpass (same as --auth password)
 * `--attach / --no-attach`: Attach after creating  [default: attach]
 * `-v, --verbose`: Enable debug logging
-* `-p, --platform <str>`: Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.
+* `-p, --platform <str>`: Platform when using IP addresses (e.g., mikrotik_routeros)
 * `--port <int>`: SSH port when using IP addresses (default: 22)
 * `--no-strict-host-key-checking`: Disable strict SSH host key checking (insecure, use only in lab environments)
 * `--help`: Show this message and exit.
 
 ## `nw list`
 
-List network devices, groups, sequences, and platform information
+List devices, groups and sequences
 
 **Usage**:
 
@@ -303,7 +304,7 @@ $ nw list groups [OPTIONS]
 
 ### `nw list sequences`
 
-List all available command sequences, optionally filtered by vendor
+List all available command sequences, optionally filtered by platform
 or category.
 
 **Usage**:
@@ -315,10 +316,10 @@ $ nw list sequences [OPTIONS]
 **Options**:
 
 * `-c, --config <path>`: Configuration directory or file path
-* `-v, --vendor <str>`: Show sequences selected for a platform
+* `-p, --platform <str>`: Show sequences selected for a platform (e.g., mikrotik_routeros)
 * `--category <str>`: Filter by sequence category
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
-* `--verbose`: Show detailed information
+* `-v, --verbose`: Show detailed information
 * `--help`: Show this message and exit.
 
 ## `nw config`

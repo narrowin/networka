@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 import typer
 
@@ -23,9 +23,6 @@ from network_toolkit.common.table_providers import (
 )
 from network_toolkit.config import NetworkConfig, load_config, load_inspection_config
 from network_toolkit.exceptions import NetworkToolkitError
-
-if TYPE_CHECKING:
-    pass
 
 
 def _list_devices_impl(
@@ -61,7 +58,7 @@ def _list_groups_impl(
 def _list_sequences_impl(
     config: NetworkConfig,
     ctx: CommandContext,
-    vendor: str | None,
+    platform: str | None,
     category: str | None,
     *,
     verbose: bool,
@@ -69,11 +66,11 @@ def _list_sequences_impl(
     """Implementation logic for listing sequences."""
     from network_toolkit.api.list import get_sequence_list
 
-    sequences = get_sequence_list(config, vendor=vendor, category=category)
+    sequences = get_sequence_list(config, platform=platform, category=category)
 
     if not sequences:
-        if vendor:
-            ctx.print_warning(f"No sequences found for vendor '{vendor}'.")
+        if platform:
+            ctx.print_warning(f"No sequences found for platform '{platform}'.")
         elif category:
             ctx.print_warning(f"No sequences found for category '{category}'.")
         else:
@@ -81,7 +78,7 @@ def _list_sequences_impl(
         return
 
     provider = VendorSequencesTableProvider(
-        sequences=sequences, vendor_filter=vendor, verbose=verbose
+        sequences=sequences, vendor_filter=platform, verbose=verbose
     )
     ctx.render_table(provider, verbose)
 
@@ -92,7 +89,7 @@ def register(app: typer.Typer) -> None:
     # Create the list subcommand group
     list_app = typer.Typer(
         name="list",
-        help="List network devices, groups, sequences, and platform information",
+        help="List devices, groups and sequences",
         no_args_is_help=True,
     )
 
@@ -200,10 +197,12 @@ def register(app: typer.Typer) -> None:
             Path | None,
             typer.Option("--config", "-c", help="Configuration directory or file path"),
         ] = None,
-        vendor: Annotated[
+        platform: Annotated[
             str | None,
             typer.Option(
-                "--vendor", "-v", help="Show sequences selected for a platform"
+                "--platform",
+                "-p",
+                help="Show sequences selected for a platform (e.g., mikrotik_routeros)",
             ),
         ] = None,
         category: Annotated[
@@ -220,10 +219,10 @@ def register(app: typer.Typer) -> None:
             ),
         ] = None,
         verbose: Annotated[
-            bool, typer.Option("--verbose", help="Show detailed information")
+            bool, typer.Option("--verbose", "-v", help="Show detailed information")
         ] = False,
     ) -> None:
-        """List all available command sequences, optionally filtered by vendor
+        """List all available command sequences, optionally filtered by platform
         or category."""
         setup_logging("DEBUG" if verbose else "WARNING")
 
@@ -236,7 +235,7 @@ def register(app: typer.Typer) -> None:
                 verbose=verbose,
                 output_mode=output_mode,
             )
-            _list_sequences_impl(config, ctx, vendor, category, verbose=verbose)
+            _list_sequences_impl(config, ctx, platform, category, verbose=verbose)
         except typer.Exit:
             raise
         except Exception as error:

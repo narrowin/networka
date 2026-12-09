@@ -96,7 +96,7 @@ def test_get_sequence_list() -> None:
         },
     )
 
-    sequences = get_sequence_list(config, vendor="cisco_iosxe", category="test_scope")
+    sequences = get_sequence_list(config, platform="cisco_iosxe", category="test_scope")
     assert [sequence.name for sequence in sequences] == ["scope_check"]
     winner = sequences[0]
     assert winner.vendor == "cisco_iosxe"

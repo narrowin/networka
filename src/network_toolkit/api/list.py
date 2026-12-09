@@ -191,14 +191,14 @@ def _group_memberships_by_source(catalog: Any) -> dict[tuple[str, str], set[str]
 
 def get_sequence_list(
     config: NetworkConfig,
-    vendor: str | None = None,
+    platform: str | None = None,
     category: str | None = None,
 ) -> list[SequenceInfo]:
-    """Get list of available sequences."""
+    """Get list of available sequences, optionally those selected for a platform."""
     manager = SequenceManager(config)
     records = (
-        manager.list_platform_sequences(vendor).values()
-        if vendor
+        manager.list_platform_sequences(platform).values()
+        if platform
         else manager.catalog_records()
     )
     return sorted(
@@ -208,7 +208,7 @@ def get_sequence_list(
                 category=record.category,
                 description=record.description,
                 source=record.source,
-                vendor=record.vendor or vendor,
+                vendor=record.vendor or platform,
                 commands=record.commands,
                 timeout=record.timeout,
                 device_types=record.device_types,

@@ -33,7 +33,7 @@ class TestInfoExtendedFunctionality:
                 "test_device1,lab_devices,system_info",
                 "--config",
                 str(config_file),
-                "--vendor",
+                "--platform",
                 "mikrotik_routeros",
             ],
         )

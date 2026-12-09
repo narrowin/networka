@@ -23,7 +23,7 @@ Inspect the active definitions and the packaged RouterOS sequence.
 
 ```bash
 nw platforms list
-nw info system_info --vendor mikrotik_routeros
+nw info system_info --platform mikrotik_routeros
 ```
 
 Replace the example IP with a RouterOS device you can access. Enter the

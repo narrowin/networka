@@ -1,15 +1,18 @@
 """`nw diff` command implementation.
 
 Provides smart diffing of device configuration and operational state:
- - Config diff: compares current RouterOS export (compact) with a saved output file
+ - Config diff: compares the RouterOS `/export compact` with a saved output file;
+   refused for a device whose platform is not mikrotik_routeros
  - Command diff: compares a single command output with a saved output file
  - Sequence diff: compares a sequence's per-command outputs with files in a saved output directory
+ - File diff: when TARGET and SUBJECT are both existing files, compares them locally
+ - Structured diff: compares native JSON in two saved `nw run` results
 
 Subject-based UX:
     nw diff <targets> <subject>
 Where subject is one of:
-    - "config" (special keyword for /export compact)
-    - "/..." (a RouterOS command)
+    - "config" (RouterOS only: sends /export compact)
+    - "/..." (a command)
     - a sequence name (resolved per-device)
 
 Device-to-device: if exactly two devices are provided and no --saved-output is supplied,
@@ -55,8 +58,8 @@ def register(app: typer.Typer) -> None:
             str,
             typer.Argument(
                 help=(
-                    "Device/group name, comma-separated list, or first saved JSON "
-                    "path with --structured."
+                    "Device/group name, comma-separated list, first file of a "
+                    "file-to-file diff, or first saved JSON path with --structured."
                 ),
             ),
         ],
@@ -64,9 +67,10 @@ def register(app: typer.Typer) -> None:
             str,
             typer.Argument(
                 help=(
-                    "Subject to diff: 'config' for /export compact, a RouterOS command "
-                    "starting with '/', a configured sequence, or the second "
-                    "saved JSON path with --structured."
+                    "Subject to diff: 'config' for the RouterOS /export compact "
+                    "(mikrotik_routeros only), a command starting with '/', a "
+                    "configured sequence, the second file of a file-to-file diff, "
+                    "or the second saved JSON path with --structured."
                 ),
             ),
         ],
@@ -133,34 +137,30 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--output-mode",
                 "-o",
-                help="Output decoration mode: default, light, dark, no-color, raw",
+                help=(
+                    "Output mode: default, light, dark, no-color, raw; "
+                    "json with --structured"
+                ),
                 show_default=False,
             ),
         ] = None,
         verbose: Annotated[
             bool, typer.Option("--verbose", "-v", help="Enable verbose logging")
         ] = False,
-        store_results: Annotated[
-            bool,
-            typer.Option(
-                "--store-results",
-                "-s",
-                help="Store diff outputs to files",
-            ),
-        ] = False,
-        results_dir: Annotated[
-            str | None,
-            typer.Option("--results-dir", help="Override results directory"),
-        ] = None,
     ) -> None:
-        """Diff config, a command, a sequence, or two saved JSON collections.
+        """Diff config, a command, a sequence, two files, or two saved JSON collections.
+
+        'config' sends the RouterOS /export compact and is refused for a
+        device whose platform is not mikrotik_routeros. When TARGET and
+        SUBJECT are both existing files, nw diff compares them locally.
 
         Examples:
-          - nw diff sw-acc1 config -b saved/export_compact.txt
+          - nw diff sw-acc1 config -b saved/export_compact.txt   # RouterOS only
           - nw diff sw-acc1 "/system/resource/print" -b saved/resource.txt
           - nw diff lab_devices system_info -b saved/
           - nw diff sw-acc1,sw-acc2 "/system/resource/print"   # device-to-device
           - nw diff sw-acc1,sw-acc2 config                      # device-to-device
+          - nw diff saved/a.txt saved/b.txt                     # file-to-file
           - nw diff saved/run-001 saved/run-002 --structured --key name
         """
         # Create command context with proper styling
@@ -171,14 +171,7 @@ def register(app: typer.Typer) -> None:
         )
 
         if structured:
-            if (
-                heuristic
-                or ignore
-                or saved_output
-                or save_current
-                or store_results
-                or results_dir
-            ):
+            if heuristic or ignore or saved_output or save_current:
                 ctx.print_error(
                     "--structured compares saved JSON only; use --exclude-path for exclusions"
                 )
@@ -270,8 +263,6 @@ def register(app: typer.Typer) -> None:
             saved_output=saved_output,
             ignore_patterns=ignore,
             save_current=save_current,
-            store_results=store_results,
-            results_dir=results_dir,
             verbose=verbose,
             heuristic=heuristic,
         )
@@ -306,10 +297,8 @@ def register(app: typer.Typer) -> None:
 
             for item in items:
                 if item.error:
-                    # Escape brackets to prevent Rich from interpreting them as tags
-                    # especially since /command looks like a closing tag [/command]
-                    safe_subject = escape(item.subject)
-                    ctx.print_error(f"\\[{safe_subject}] Error: {item.error}")
+                    # print_error prints plain text, so the brackets need no escape
+                    ctx.print_error(f"[{item.subject}] Error: {item.error}")
                     has_errors = True
                     continue
 

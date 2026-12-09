@@ -98,12 +98,19 @@ class TestListCommand:
 
         assert result.exit_code == 0
 
-    def test_list_sequences_with_vendor_filter(self, config_file: Path) -> None:
-        """Test list sequences with vendor filter."""
+    def test_list_sequences_with_platform_filter(self, config_file: Path) -> None:
+        """Test list sequences with platform filter."""
         runner = CliRunner()
         result = runner.invoke(
             app,
-            ["list", "sequences", "--config", str(config_file), "--vendor", "mikrotik"],
+            [
+                "list",
+                "sequences",
+                "--config",
+                str(config_file),
+                "--platform",
+                "mikrotik_routeros",
+            ],
         )
 
         assert result.exit_code == 0

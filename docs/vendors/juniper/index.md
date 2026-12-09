@@ -32,7 +32,7 @@ nw run router1 "show system information"
 
 ```bash
 nw run router1 health_check
-nw info health_check --vendor juniper_junos
+nw info health_check --platform juniper_junos
 ```
 
 Add your own JunOS sequences under `sequences/juniper_junos/` in your

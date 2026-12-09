@@ -317,13 +317,6 @@ def register(app: typer.Typer) -> None:
                 "--sync/--no-sync", help="Enable synchronized typing (default: on)"
             ),
         ] = True,
-        use_sshpass: Annotated[
-            bool,
-            typer.Option(
-                "--use-sshpass",
-                help="Use sshpass (same as --auth password)",
-            ),
-        ] = False,
         attach: Annotated[
             bool, typer.Option("--attach/--no-attach", help="Attach after creating")
         ] = True,
@@ -335,7 +328,7 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--platform",
                 "-p",
-                help="Device type when using IP addresses (e.g., mikrotik_routeros). Note: This specifies the network driver type, not hardware platform.",
+                help="Platform when using IP addresses (e.g., mikrotik_routeros)",
             ),
         ] = None,
         port: Annotated[
@@ -429,7 +422,7 @@ def register(app: typer.Typer) -> None:
                 ctx.print_error(str(e))
                 raise typer.Exit(1) from None
 
-        mode = AuthMode.PASSWORD if use_sshpass else auth
+        mode = auth
 
         def build_command(dev: str) -> list[str] | None:
             try:

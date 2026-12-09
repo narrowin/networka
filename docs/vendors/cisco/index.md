@@ -84,7 +84,7 @@ Inspect the current IOS-XE sequence set and its source.
 
 ```bash
 nw platforms info cisco_iosxe
-nw info system_info --vendor cisco_iosxe
+nw info system_info --platform cisco_iosxe
 ```
 
 `cisco_ios` ships `backup_config` and `pre_maintenance`; check them with

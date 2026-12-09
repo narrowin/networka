@@ -16,7 +16,6 @@ from network_toolkit.config import NetworkConfig
 from network_toolkit.device import DeviceSession
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.inventory.resolve import resolve_named_targets
-from network_toolkit.results_enhanced import ResultsManager
 from network_toolkit.sequence_manager import SequenceManager
 from network_toolkit.session_pool import SessionPoolProtocol, device_session
 
@@ -33,8 +32,6 @@ class DiffOptions:
     saved_output: Path | None = None
     ignore_patterns: list[str] | None = None
     save_current: Path | None = None
-    store_results: bool = False
-    results_dir: str | None = None
     verbose: bool = False
     session_pool: SessionPoolProtocol | None = None
     heuristic: bool = False
@@ -158,6 +155,22 @@ def _save_artifact(device: str, name: str, text: str, save_path: Path | None) ->
         _write_text(dst / (f"{_sanitize_filename(name) or 'config'}.txt"), text)
 
 
+CONFIG_PLATFORM = "mikrotik_routeros"
+
+
+def _require_config_platform(config: NetworkConfig, device: str) -> None:
+    """Refuse 'config' before any command is sent to a non-RouterOS device."""
+    device_config = (config.devices or {}).get(device)
+    platform = device_config.device_type if device_config else "unknown"
+    if platform != CONFIG_PLATFORM:
+        msg = (
+            f"'config' sends the RouterOS command /export compact and is for "
+            f"platform {CONFIG_PLATFORM} only; device {device} has platform "
+            f"{platform}. Diff a command or a sequence instead."
+        )
+        raise NetworkToolkitError(msg)
+
+
 def _perform_device_diff(
     device: str,
     options: DiffOptions,
@@ -182,6 +195,7 @@ def _perform_device_diff(
     try:
         if is_config:
             # Diff config vs file
+            _require_config_platform(options.config, device)
             if options.saved_output.is_dir():
                 # Try to find file in dir
                 cand = options.saved_output / f"{device}.rsc"
@@ -355,16 +369,6 @@ def diff_targets(options: DiffOptions) -> DiffResult:
     known_sequence = sm.exists(subj)
     is_config = subj.lower() == "config" and not known_sequence
     is_command = subj.startswith("/") and not known_sequence
-    mode_label = "config" if is_config else ("command" if is_command else "sequence")
-    cmd_ctx = f"diff_{options.targets}_{mode_label}_{_sanitize_filename(subj)}"
-
-    # Initialize ResultsManager if needed
-    _ = ResultsManager(
-        options.config,
-        store_results=options.store_results,
-        results_dir=options.results_dir,
-        command_context=cmd_ctx,
-    )
 
     target_resolution = resolve_named_targets(options.config, options.targets)
     devices = target_resolution.resolved_devices
@@ -387,6 +391,9 @@ def diff_targets(options: DiffOptions) -> DiffResult:
                     "Device-to-device diff only supports 'config' or a single command."
                 )
                 raise NetworkToolkitError(msg)
+            if is_config:
+                _require_config_platform(options.config, dev_a)
+                _require_config_platform(options.config, dev_b)
 
             def _fetch_device_output(dev: str) -> str:
                 with device_session(

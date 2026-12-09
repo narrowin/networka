@@ -32,7 +32,7 @@ nw run eos1 "show version"
 
 ```bash
 nw run eos1 health_check
-nw info health_check --vendor arista_eos
+nw info health_check --platform arista_eos
 ```
 
 Add your own EOS sequences under `sequences/arista_eos/` in your

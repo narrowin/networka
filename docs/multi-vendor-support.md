@@ -207,23 +207,23 @@ nw run sw-cisco system_info
 nw run all_switches health_check
 ```
 
-### Listing Sequences by Vendor
+### Listing Sequences by Platform
 
 ```bash
 # Browse available definitions by scope and origin
 nw list sequences
 
 # List sequences selected for a platform
-nw list sequences --vendor mikrotik_routeros
+nw list sequences --platform mikrotik_routeros
 
 # List sequences by category
 nw list sequences --category monitoring
 
 # Include source paths
-nw list sequences --vendor cisco_iosxe --verbose
+nw list sequences --platform cisco_iosxe --verbose
 
 # Print the exact source and commands selected for a platform or device
-nw info system_info --vendor cisco_iosxe
+nw info system_info --platform cisco_iosxe
 nw info system_info --device cisco-switch
 ```
 
@@ -363,7 +363,7 @@ Error: Sequence 'system_info' not found for device type
 nw info device-name
 
 # List available sequences for device's vendor
-nw list sequences --vendor cisco_iosxe
+nw list sequences --platform cisco_iosxe
 
 # Test with verbose logging
 nw run device-name system_info --verbose

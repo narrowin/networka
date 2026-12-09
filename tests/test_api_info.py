@@ -41,7 +41,7 @@ def test_get_info_targets() -> None:
     assert record.source and record.source.origin == "device"
 
     vendor = get_info(
-        InfoOptions(targets="owner_check", config=config, vendor="mikrotik_routeros")
+        InfoOptions(targets="owner_check", config=config, platform="mikrotik_routeros")
     )
     assert vendor.targets[0].sequence_records == []
     assert vendor.unknown_targets == []

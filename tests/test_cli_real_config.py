@@ -45,7 +45,7 @@ class TestCLIWithRealConfig:
         )
 
         result = CliRunner().invoke(
-            app, ["list", "sequences", "--vendor", "mikrotik_routeros", *config_args]
+            app, ["list", "sequences", "--platform", "mikrotik_routeros", *config_args]
         )
 
         assert result.exit_code == 0, result.output

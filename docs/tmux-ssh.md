@@ -13,8 +13,8 @@ command can open sequential sessions.
 
 - OpenSSH and tmux on your PATH for multi-pane sessions.
 - Networka includes the Python libtmux dependency.
-- Use sshpass when you want automatic password entry. OpenSSH can also prompt
-  in each pane.
+- sshpass for automatic password entry with `--auth password`. OpenSSH can
+  also prompt in each pane.
 
 ## Usage
 

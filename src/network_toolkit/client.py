@@ -166,8 +166,6 @@ class NetworkaClient:
         saved_output: Path | None = None,
         ignore_patterns: list[str] | None = None,
         save_current: Path | None = None,
-        store_results: bool = False,
-        results_dir: str | None = None,
         verbose: bool = False,
     ) -> DiffResult:
         """
@@ -175,12 +173,11 @@ class NetworkaClient:
 
         Args:
             targets: Device name, group name, or IP address.
-            subject: Command or sequence to run and compare.
+            subject: 'config' (RouterOS /export compact, refused on other
+                platforms), a command starting with '/', or a sequence name.
             saved_output: Path to saved output file or directory.
             ignore_patterns: Regex patterns to ignore in diff.
             save_current: Path to save the current output.
-            store_results: Whether to save diff results.
-            results_dir: Directory to save results.
             verbose: Enable verbose logging.
 
         Returns:
@@ -195,8 +192,6 @@ class NetworkaClient:
             saved_output=saved_output,
             ignore_patterns=ignore_patterns,
             save_current=save_current,
-            store_results=store_results,
-            results_dir=results_dir,
             verbose=verbose,
             session_pool=self._session_pool,
         )
