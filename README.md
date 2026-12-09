@@ -3,9 +3,15 @@
     <source media="(prefers-color-scheme: dark)" srcset="https://narrowin.github.io/networka/assets/images/networka_readme_dark.png"/>
     <img src="https://narrowin.github.io/networka/assets/images/networka_readme.png" alt="Networka logo" width="260"/>
   </picture>
+  <h3>Network automation CLI</h3>
   <p>
-    Run a command on every device, check the state you planned, and upgrade a
-    whole group with checks before and after the reboot. One CLI, over SSH.
+    The <code>Eierlegende Wollmilchsau</code> of network operations — optimized
+    for your daily workflows.
+  </p>
+  <p>
+    Run commands on every device, check the state you intended, test a change
+    in a lab, and upgrade a whole group with checks before and after the
+    reboot. One CLI, over SSH.
   </p>
   <p>
     <a href="https://narrowin.github.io/networka/getting-started/">Get started</a> ·

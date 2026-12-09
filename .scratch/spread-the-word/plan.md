@@ -26,9 +26,9 @@ State on 2026-12-09, evening:
 
 - **Demo.** `PATH="$PWD/.venv/bin:$PATH" vhs docs/assets/gifs/networka-demo.tape`
   records it again; `.scratch/demo-recording/README.md` says what it needs.
-- **GitHub.** The description is "Run commands, check device state and
-  upgrade network devices from one CLI. Python, multi-vendor, with saved
-  evidence." The topics are network-automation, networking,
+- **GitHub.** The description is "Network automation CLI: run commands,
+  check intent, test changes in a lab and upgrade with checks. Python,
+  multi-vendor, with saved evidence." The topics are network-automation, networking,
   network-engineering, mikrotik, routeros, cisco, ssh, cli, python,
   containerlab and hacktoberfest.
 - **Issues.**
@@ -192,7 +192,7 @@ Title: `Networka: state checks with saved evidence, and upgrades checked before 
 
 ### 3.6 Hacker News
 
-Title: `Show HN: Networka – a CLI to run commands, check device state and upgrade network devices`
+Title: `Show HN: Networka – network automation CLI with intent checks, lab tests and checked upgrades`
 
 URL: `https://github.com/narrowin/networka`
 
