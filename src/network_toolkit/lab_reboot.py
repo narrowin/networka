@@ -26,10 +26,9 @@ GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "lin
 LINUX_UPTIME = "cat /proc/uptime"
 # A running CHR sends its SSH greeting within milliseconds; one second without it
 # means the switch stopped answering. Tries start every 0.2 s, well below a fast
-# LACP interval. A booting CHR accepts the TCP connection but sends no greeting on
-# a connection opened before it answers, so that try waits out its whole timeout and
-# the greeting shows only on the next connection. With 5 s tries the greeting came
-# back on that 5.2 s grid (docs/lab-tests.md), so both waits use one-second tries.
+# LACP interval. With 5 s tries back, the returning greeting showed on their 5.2 s
+# grid (docs/lab-tests.md), so both waits use one-second tries, and a try that waits
+# out its second is followed at once.
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 
