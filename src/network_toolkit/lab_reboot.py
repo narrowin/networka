@@ -32,8 +32,9 @@ LINUX_UPTIME = "cat /proc/uptime"
 # 5.2 s grid, which fit a greeting about 1.2 s after the try began, and one-second
 # tries saw it late too; those runs saved no greeting time. The wait back
 # therefore opens a connection every 0.2 s, holds each up to 5 s and takes the
-# first greeting. With it, two 7.26rc1 lab runs measured the greeting 8.3 ms after
-# its connection was made (docs/lab-tests.md).
+# first greeting. With it, four 7.26rc1 lab runs measured the greeting 8.3 to
+# 10.5 ms after its connection was made; in two of them that connection had been
+# opened 1.01 s and 4.13 s before it was made (docs/lab-tests.md).
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 GREETING_HOLD_S = 5.0
