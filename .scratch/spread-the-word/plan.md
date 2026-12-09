@@ -15,7 +15,7 @@ part 3.
 | 2 | Push the new README and docs pages | The old README had no install line for the release, and its first command sat at line 115. | Commit `README.md`, `docs/index.md`, `docs/getting-started.md`, `docs/running-commands.md`, `docs/overrides/home.html`. |
 | 3 | Record a new demo GIF | The old one shows `networka==0.1.10` with Textual, runs 67 seconds and weighs 5 MB. The README and the docs no longer show it. | See 1.1. |
 | 4 | Set the GitHub topics and description | Topics are how the repository shows up in GitHub topic pages and search. | See 1.2. |
-| 5 | Upload a social preview image | Every link posted to Slack, LinkedIn, Reddit or Hacker News shows this image. Without it GitHub shows a generic card. | Repository Settings → General → Social preview. 1280×640 px, under 1 MB: the pig logo, "networka" and "Run commands across network devices". |
+| 5 | Upload a social preview image | Every link posted to Slack, LinkedIn, Reddit or Hacker News shows this image. Without it GitHub shows a generic card. | Repository Settings → General → Social preview. 1280×640 px, under 1 MB: the pig logo, "networka" and "Run commands, check device state and upgrade network devices". |
 | 6 | Open four or five issues labelled `good first issue` | The repository has none. A contributor who follows a post finds nothing to pick up. | See 1.3. |
 | 7 | Decide on the "Production ready" card of the docs home | The card says "battle-tested in real network environments", while the package classifier says Beta. | Either name the evidence on the card or reword it in `docs/overrides/home.html`. |
 
@@ -50,7 +50,7 @@ Then put the GIF back under the introduction of the README.
 ### 1.2 GitHub topics and description
 
 ```bash
-gh repo edit narrowin/networka --description "Run commands across network devices: a lightweight multi-vendor CLI and Python library for network engineers"
+gh repo edit narrowin/networka --description "Run commands, check device state and upgrade network devices from one CLI. Python, multi-vendor, with saved evidence."
 ```
 
 ```bash
@@ -70,23 +70,41 @@ Each of these is real today:
 4. `nw diff TARGET config` for `cisco_iosxe`; today it is refused for every
    platform other than `mikrotik_routeros`.
 5. A demo tape file and GIF as in 1.1.
+6. Readers and normalizers for one more platform, such as `arista_eos`, so
+   that the neutral checks (`mlag`, `lacp_member`, `interface_up`) run on
+   it. `platforms/linux/intent.py` is the smallest complete example.
 
 ## 2. The reply in the Slack thread
 
 For the thread where someone asks which open-source network automation
-project needs contributors. Send it after step 6 of part 1, so the link leads
-to issues.
+project needs contributors. It leads with what is being built now: checks
+around a change, and upgrades that are checked before and after the reboot.
 
-> If you'd like something smaller to start with, and in Python: we maintain
-> Networka, a lightweight CLI for running commands and sequences across
-> network devices over SSH (Typer, Pydantic, Scrapli).
+> If Python is more your thing, have a look at Networka:
 > https://github.com/narrowin/networka
 >
-> RouterOS and Cisco IOS/IOS-XE are implemented; Arista EOS, NX-OS and Junos
-> only have command sequences so far, so there is real work in adding backup
-> and diff for them, plus docs and tests. I've labelled a few issues
-> "good first issue". Happy to walk you through the code if you want to pick
-> one.
+> It started as "run this command on 30 switches". The part we're building
+> right now is the interesting one: checks you can trust around a change.
+>
+> • *Intent checks.* A YAML file says what state the network should be in:
+> MLAG connected, LACP members in use, STP root, VLANs. `nw intent run` reads
+> the devices as JSON, gives pass / fail / error per item and saves what
+> every device returned, so you can replay the verdict later without the
+> devices. "Could not read it" is an error, never a pass.
+> • *Upgrades with checks before and after.* `nw firmware apply` reboots a
+> whole group at the same instant, then compares every port with its state
+> before the reboot and runs your intent file. A port that came back at
+> another speed, or an MLAG peer that did not reconnect, fails the upgrade
+> by name.
+> • *Lab tests.* Against containerlab it takes cables down and reboots
+> switches, and measures the outage with pings every 100 ms. We use it to
+> measure MikroTik MLAG failover on each RouterOS release:
+> https://github.com/narrowin/mikrotik-mlag-testsuite
+>
+> Today the checks exist for RouterOS and Linux/Cumulus. Adding them for
+> EOS, NX-OS, Junos or SR Linux is the obvious place to help: one small
+> Python module per platform that turns the device's JSON into the fields
+> the checks compare. Happy to walk you through it.
 
 ## 3. Where to post, in this order
 
@@ -126,17 +144,24 @@ Pull request title: `Add Networka to Tools`.
 
 ### 3.2 Network to Code Slack
 
-> We've open-sourced Networka, a small CLI for the "I just need to run this
-> on twenty switches now" case: `nw run access_switches "show version"`, no
-> playbook and no Python file to write. It saves the output and can diff a
-> device against it later. It reads a Nornir SimpleInventory or your SSH
-> config, so there's no second inventory to keep.
+> We've open-sourced Networka, a small Python CLI for the work around a
+> change: check the network before, do the change, check it after, and keep
+> the evidence.
 >
-> RouterOS and Cisco IOS/IOS-XE are implemented, other platforms run command
-> sequences. Apache 2.0, Python, built on Scrapli.
+> `nw intent run intent.yaml --save saved` compares device state (MLAG, LACP,
+> STP, VLANs, ports) with the exact values you wrote down, as pass / fail /
+> error, and saves every reply so the verdict can be replayed without the
+> devices. `nw firmware apply` reboots a group of RouterOS devices at one
+> instant and fails the upgrade if a port or an MLAG peer did not come back
+> as it was. And `nw run access_switches "show version"` is there for the
+> everyday command on twenty switches.
+>
+> It reads a Nornir SimpleInventory or your SSH config. The checks exist for
+> RouterOS and Linux/Cumulus today; other platforms run commands and
+> sequences. Apache 2.0, built on Scrapli.
 > https://github.com/narrowin/networka
 >
-> I'd like to hear where it breaks on your devices.
+> I'd like to hear which checks you would need on your platform.
 
 ### 3.3 containerlab community
 
