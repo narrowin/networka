@@ -157,9 +157,11 @@ def _cables_down_during_reboot(
 ) -> None:
     """Take the switch's cables down once it stops answering and back up when it answers.
 
-    A switch that reboots on hardware loses carrier on its ports at shutdown and
-    regains it when it boots. A CHR keeps carrier through its reboot, so
-    Networka sets every cable of the switch down and up as a cable step does.
+    A switch that reboots on hardware loses carrier on its ports while it
+    reboots. A CHR keeps carrier through its reboot, so Networka sets every
+    cable of the switch down and up as a cable step does. The greeting stands
+    in for the ports: it stops early in the shutdown and returns at a time not
+    tied to when RouterOS starts its ports (docs/lab-tests.md).
     """
     ends = cable_ends(session.lab, switch)
     if not ends:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The lab test guide, the glossary and ADR 0011 no longer say that a reboot with `cables: down` behaves as on hardware. They say that the cables go down at the first missing SSH greeting, right after the reboot command returns and while the shutdown still runs, and come back at the greeting, which can be seconds away from when RouterOS starts its ports. The path check text says that it proves presence at the listed points, not absence elsewhere.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added
