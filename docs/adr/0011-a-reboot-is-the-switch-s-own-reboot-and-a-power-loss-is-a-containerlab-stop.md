@@ -30,3 +30,4 @@ A RouterOS guest ignores carrier on its container interface, so Networka still s
 A capture point on a powered switch would end with its container, so `nw test run` refuses one.
 A queue or filter on a powered switch's interfaces is lost when containerlab parks them.
 A recovery that misses its deadline stops the remaining steps with ERROR.
+On 2026-12-09 the reboot gained `cables: down`, for a switch on hardware whose ports lose carrier at shutdown after its goodbye and regain it at boot. It does not freeze the guest: RouterOS keeps running its shutdown and boot, and only the cables go down, from the first missing SSH greeting until the greeting returns.

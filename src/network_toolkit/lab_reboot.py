@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import signal
 import socket
 import time
 from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -22,6 +24,10 @@ if TYPE_CHECKING:
 POLL_S = 5
 GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "linux"}
 LINUX_UPTIME = "cat /proc/uptime"
+# A running CHR sends its SSH greeting within milliseconds; one second without it
+# means the switch stopped answering. Polls are spaced well below a fast LACP interval.
+ANSWER_TIMEOUT_S = 1.0
+ANSWER_POLL_S = 0.2
 
 
 def validate_target(
@@ -97,10 +103,10 @@ def _deadline(
             )
 
 
-def ssh_ready(host: str, port: int) -> bool:
+def ssh_ready(host: str, port: int, timeout: float = POLL_S) -> bool:
     # Read the SSH greeting without a login while the switch is booting.
     try:
-        with socket.create_connection((host, port), timeout=POLL_S) as connection:
+        with socket.create_connection((host, port), timeout=timeout) as connection:
             with connection.makefile("rb") as stream:
                 return stream.readline(256).startswith(b"SSH-")
     except OSError:
@@ -111,6 +117,65 @@ def _restarted(before: int, after: int, elapsed_ns: int) -> bool:
     return 0 <= after < before and after <= elapsed_ns
 
 
+def cable_ends(topology: lab.Lab, switch: str) -> tuple[lab.Point, ...]:
+    """The switch's own end of each of its data cables, in topology order."""
+    return tuple(
+        end
+        for left, right in topology.links
+        for end in (left, right)
+        if end.node == switch
+    )
+
+
+def _wait_answer(
+    session: lab.Session, switch: str, port: int, *, answering: bool
+) -> int:
+    """Poll the SSH greeting until it is `answering`; return the last try's start."""
+    host = session.lab.node(switch).address
+    while True:
+        tried = time.monotonic_ns()
+        if ssh_ready(host, port, ANSWER_TIMEOUT_S) is answering:
+            return tried
+        time.sleep(ANSWER_POLL_S)
+
+
+def _set_cables(session: lab.Session, ends: Sequence[lab.Point], state: str) -> None:
+    """Set every cable at once, as a switch's ports go down or come up together."""
+    with ThreadPoolExecutor(max_workers=len(ends)) as jobs:
+        futures = [jobs.submit(session.set_link, str(end), state) for end in ends]
+        errors = [error for job in futures if (error := job.exception())]
+    if errors:
+        raise lab.LabError("; ".join(str(error) for error in errors))
+
+
+def _cables_down_during_reboot(
+    client: NetworkaClient, session: lab.Session, switch: str, number: int
+) -> None:
+    """Take the switch's cables down once it stops answering and back up when it answers.
+
+    A switch that reboots on hardware loses carrier on its ports at shutdown and
+    regains it when it boots. A CHR keeps carrier through its reboot, so
+    Networka sets every cable of the switch down and up as a cable step does.
+    """
+    ends = cable_ends(session.lab, switch)
+    if not ends:
+        msg = f"{switch} has no data cables in the lab"
+        raise lab.LabError(msg)
+    port = client.devices[switch].port or client.config.general.port
+    tried = _wait_answer(session, switch, port, answering=False)
+    session.mark(
+        "reboot_silent",
+        switch=switch,
+        number=number,
+        tried_mono_ns=tried,
+        cables=[str(end) for end in ends],
+    )
+    _set_cables(session, ends, "down")
+    tried = _wait_answer(session, switch, port, answering=True)
+    session.mark("reboot_answering", switch=switch, number=number, tried_mono_ns=tried)
+    _set_cables(session, ends, "up")
+
+
 def run(
     client: NetworkaClient,
     session: lab.Session,
@@ -119,6 +184,8 @@ def run(
     recovery_deadline_s: float,
     items: list[intent.IntentItem],
     options: Mapping[str, Any],
+    *,
+    cables_down: bool = False,
 ) -> None:
     validate_target(client, session.lab, switch)
     before = routeros.read_uptime(client, switch, **options)
@@ -130,6 +197,8 @@ def run(
     with _deadline(recovery_deadline_s, since_ns=dispatch["mono_ns"]):
         command = routeros.reboot(client, switch, **options)
         session.mark("reboot_command", switch=switch, number=number, reply=command)
+        if cables_down:
+            _cables_down_during_reboot(client, session, switch, number)
         wait_uptime(
             client, session, {switch: before_ns}, number, dispatch, options, "reboot"
         )
@@ -280,6 +349,107 @@ def recovery_proof(
     return {**checked, "verdict": recovered.verdict}
 
 
+def _set_link_reply(reply: Mapping[str, Any], *, up: bool) -> bool:
+    request = reply["request"]
+    return (
+        request["execute"] == "set_link"
+        and set(request["arguments"]) == {"name", "up"}
+        and isinstance(request["arguments"]["name"], str)
+        and request["arguments"]["up"] is up
+        and reply["reply"].get("id") == request.get("id") == 2
+        and "return" in reply["reply"]
+    )
+
+
+def _cable_change(
+    events: Sequence[Mapping[str, Any]],
+    topology: lab.Lab,
+    end: lab.Point,
+    state: str,
+    window: tuple[int, int],
+) -> int:
+    """Prove one cable change of the switch's end inside `window`; return when it was seen."""
+    low, high = window
+    peer = topology.peer(end)
+    found = {
+        name: [
+            e
+            for e in events
+            if e["name"] == name
+            and e.get("point") == str(end)
+            and e.get("state") == state
+            and low <= e["mono_ns"] <= high
+        ]
+        for name in ("cable_applied", "cable_observed")
+    }
+    if any(len(changes) != 1 for changes in found.values()):
+        msg = f"Expected one {state} change of {end} in its reboot window."
+        raise ValueError(msg)
+    [applied], [observed] = found["cable_applied"], found["cable_observed"]
+    guests = set(applied["qmp"])
+    needed = {str(end)} | (
+        {str(peer)} if topology.node(peer.node).kind == "mikrotik_chr" else set()
+    )
+    if (
+        applied["errors"]
+        or not needed <= guests <= {str(end), str(peer)}
+        or not all(
+            _set_link_reply(reply, up=state == "up")
+            for reply in applied["qmp"].values()
+        )
+        or observed["confirmed"] is not True
+        or observed["far"] != ([] if str(peer) in guests else [str(peer)])
+        or observed["mono_ns"] < applied["mono_ns"]
+    ):
+        msg = f"The saved {state} change of {end} does not show both ends {state}."
+        raise ValueError(msg)
+    return int(observed["mono_ns"])
+
+
+def cables_proof(
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    switch: str,
+    number: int,
+    start: Mapping[str, Any],
+    booted_ns: int,
+) -> dict[str, Any]:
+    """Prove every cable of the switch went down after it stopped answering and up after it answered."""
+    own = [e for e in events if e.get("number") == number and e.get("switch") == switch]
+    [command] = [e for e in own if e["name"] == "reboot_command"]
+    [silent] = [e for e in own if e["name"] == "reboot_silent"]
+    [answering] = [e for e in own if e["name"] == "reboot_answering"]
+    topology = lab.parse_topology(json.loads((folder / lab.TOPOLOGY_DATA).read_text()))
+    ends = cable_ends(topology, switch)
+    if not ends or silent["cables"] != [str(end) for end in ends]:
+        msg = "The saved cables do not match the switch's cables in the lab."
+        raise ValueError(msg)
+    if not (
+        command["mono_ns"] <= silent["tried_mono_ns"] <= silent["mono_ns"]
+        and silent["mono_ns"] <= answering["tried_mono_ns"] <= answering["mono_ns"]
+    ):
+        msg = "The saved answer checks are out of order."
+        raise ValueError(msg)
+    down = [
+        _cable_change(
+            events, topology, end, "down", (silent["mono_ns"], answering["mono_ns"])
+        )
+        for end in ends
+    ]
+    up = [
+        _cable_change(events, topology, end, "up", (answering["mono_ns"], booted_ns))
+        for end in ends
+    ]
+    origin = start["mono_ns"]
+    return {
+        "cables": [str(end) for end in ends],
+        "silent_s": (silent["mono_ns"] - origin) / NS,
+        "down_s": (max(down) - origin) / NS,
+        "answering_s": (answering["mono_ns"] - origin) / NS,
+        "up_s": (max(up) - origin) / NS,
+    }
+
+
 def proof(
     folder: Path,
     events: Sequence[Mapping[str, Any]],
@@ -287,6 +457,8 @@ def proof(
     number: int,
     recovery_deadline_s: float,
     items: list[intent.IntentItem],
+    *,
+    cables_down: bool = False,
 ) -> dict[str, Any]:
     """Recheck the raw switch readings and complete lab state against the deadline."""
     result: dict[str, Any] = {
@@ -305,6 +477,15 @@ def proof(
         result["before_uptime_s"] = before / NS
         after, elapsed_ns = uptime_proof(own, before, start, switch, number, "reboot")
         result.update(after_uptime_s=after / NS, elapsed_s=elapsed_ns / NS)
+        if cables_down:
+            result.update(
+                cables_proof(
+                    folder, events, switch, number, start, start["mono_ns"] + elapsed_ns
+                )
+            )
+        elif any(e["name"] in ("reboot_silent", "reboot_answering") for e in own):
+            msg = "The saved run changed cables in a reboot that keeps them up."
+            raise ValueError(msg)
         checked = recovery_proof(folder, own, switch, number, items, "reboot")
         elapsed = (checked["mono_ns"] - start["mono_ns"]) / NS
         result.update(recovered_s=elapsed, state=checked["verdict"])
@@ -317,7 +498,15 @@ def proof(
         if command["reply"].get("error"):
             msg = f"RouterOS did not confirm the reboot command: {command['reply']['error']}"
             raise ValueError(msg)
-    except (OSError, KeyError, IndexError, ValueError, intent.IntentError) as error:
+    except (
+        OSError,
+        KeyError,
+        IndexError,
+        TypeError,
+        ValueError,
+        lab.LabError,
+        intent.IntentError,
+    ) as error:
         result["reason"] = str(error)
         return result
     result["verdict"] = "pass"

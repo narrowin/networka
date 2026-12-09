@@ -188,7 +188,7 @@ Packet loss, delay or both, added to the traffic that leaves one **point**.
 _Avoid_: netem (in prose), degradation, shaping
 
 **Reboot**:
-A restart of one switch's operating system from its own command, during which its data links may keep carrier.
+A restart of one switch's operating system from its own command, during which its data links may keep carrier. With `cables: down` its **cables** go down once it stops answering and come back when it answers again, as on hardware.
 _Avoid_: soft reboot, hardware failure, power loss
 
 **Power loss**:

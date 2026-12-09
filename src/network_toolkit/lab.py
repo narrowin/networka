@@ -602,6 +602,8 @@ class Session:
         self.repairs: dict[Point, int] = {}
         self.restore_errors: list[str] = []
         self.stopped: dict[str, Any] | None = None
+        # Cables of a rebooting switch change at once, each marking from its own thread.
+        self.marking = threading.Lock()
         self.start_clock = (time.time_ns(), time.monotonic_ns())
 
     def __enter__(self) -> Session:
@@ -626,13 +628,13 @@ class Session:
 
     def mark(self, name: str, **data: Any) -> dict[str, Any]:
         """Append one event with its epoch and monotonic time to events.jsonl."""
-        event = {
-            "name": name,
-            "epoch_ns": time.time_ns(),
-            "mono_ns": time.monotonic_ns(),
-            **data,
-        }
-        with (self.directory / "events.jsonl").open("a") as file:
+        with self.marking, (self.directory / "events.jsonl").open("a") as file:
+            event = {
+                "name": name,
+                "epoch_ns": time.time_ns(),
+                "mono_ns": time.monotonic_ns(),
+                **data,
+            }
             file.write(json.dumps(event) + "\n")
         return event
 

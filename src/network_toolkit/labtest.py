@@ -144,6 +144,7 @@ class Cable:
 class Reboot:
     switch: str
     recovery_deadline_s: float
+    cables_down: bool = False
 
 
 @dataclass(frozen=True)
@@ -458,10 +459,14 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
             _fail(f"{at}: {kind}", "lists a node twice")
         return lab_power.Power(", ".join(nodes), on, nodes)
     if kind == "reboot":
-        _fields(action, at, (("reboot",), ()))
+        _fields(action, at, (("reboot",), ("cables",)))
         if not deadline:
             _fail(where, "a reboot needs a positive recovery_deadline_s")
-        return Reboot(_text(action["reboot"], f"{where}: reboot"), deadline)
+        if action.get("cables", "down") != "down":
+            _fail(f"{at}: cables", "must be down")
+        return Reboot(
+            _text(action["reboot"], f"{where}: reboot"), deadline, "cables" in action
+        )
     if kind == "observe":
         _fields(action, at, (("observe",), ()))
         if action["observe"] is not True or "recovery_deadline_s" in entry:
@@ -1318,6 +1323,7 @@ def _run_steps(
                         action.recovery_deadline_s,
                         items,
                         run_options,
+                        cables_down=action.cables_down,
                     )
                 elif isinstance(action, lab_mobile.Action):
                     mobile.run(action, number)
@@ -1741,6 +1747,7 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
                 n,
                 action.recovery_deadline_s,
                 test.items(),
+                cables_down=action.cables_down,
             )
             reboots[step.name] = proof
             part(
@@ -2167,6 +2174,8 @@ def _traffic(
             step_detail.update(cable=action.cable, state=action.state)
         elif isinstance(action, Reboot):
             step_detail.update(reboot=action.switch)
+            if action.cables_down:
+                step_detail.update(cables="down")
             verdicts.append(result["reboots"][step.name]["verdict"])
         elif isinstance(action, lab_mobile.Action):
             proof = lab_mobile.proof(folder, events, mobile_actions, n + 1, measured)
@@ -2278,6 +2287,13 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             "reboot",
             f"{event['switch']} command returned: {event['reply']['error'] or 'accepted'}",
         )
+    if name == "reboot_silent":
+        return (
+            "reboot",
+            f"{event['switch']} stopped answering; setting {', '.join(event['cables'])} down",
+        )
+    if name == "reboot_answering":
+        return "reboot", f"{event['switch']} answers again; setting its cables up"
     if name == "reboot_state_checked":
         return (
             "recovery",
@@ -2939,6 +2955,10 @@ def _report_traffic(
         if "after_uptime_s" in reboot:
             output.append(
                 f"- Uptime before dispatch was {reboot['before_uptime_s']:g} s. The switch reported {reboot['after_uptime_s']:g} s at +{reboot['elapsed_s']:g} s."
+            )
+        if "cables" in reboot:
+            output.append(
+                f"- The switch stopped answering at +{reboot['silent_s']:g} s, and its cables {_cell(', '.join(reboot['cables']))} were down at both ends by +{reboot['down_s']:g} s. It answered again at +{reboot['answering_s']:g} s, and the cables were up by +{reboot['up_s']:g} s."
             )
         if "recovered_s" in reboot:
             output.append(
