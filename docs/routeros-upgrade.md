@@ -8,20 +8,19 @@ each device returned with the planned release and the same port state.
 ## Choose the firmware command
 
 On RouterOS, every firmware command checks the device after its reboot, at
-different depths. Cisco firmware commands report success once the device
-accepts the reload, without checking that it came back with the new image.
+different depths. `downgrade` and `bios` work on RouterOS only.
 
 | Task | Command | Checks the device after the reboot |
 |---|---|---|
 | Upgrade RouterOS on a group to one newer release | `nw firmware stage`, then `nw firmware apply` (this page) | Yes: release, packages, port comparison, RouterBOOT and an optional intent file; writes an upgrade record |
-| Install one RouterOS package file without a plan | `nw firmware upgrade <device-or-group> <file.npk>` | Running version equals the uploaded package after a fresh boot; no port comparison, no record |
 | Downgrade RouterOS | `nw firmware downgrade <device-or-group> <file.npk>` | Running version equals the uploaded package after a fresh boot; no port comparison, no record |
 | Upgrade RouterBOOT without a RouterOS upgrade | `nw firmware bios <device-or-group>` | RouterBOARD `current-firmware` equals `upgrade-firmware` after a fresh boot |
-| Upgrade Cisco IOS or IOS-XE | `nw firmware upgrade`, `nw firmware downgrade` ([Cisco](vendors/cisco/index.md#firmware-management)) | No |
 | Upgrade Cumulus Linux | `nw firmware stage`, then `nw firmware apply` ([Cumulus Linux upgrade](cumulus-upgrade.md)) | Yes: management, approved intent and operator validation evidence |
 
 `stage` refuses a release that is not newer than the installed one, so it
-cannot downgrade; use `downgrade` for that.
+cannot downgrade; use `downgrade` for that. `downgrade` installs one package
+file and does not check the device's extra packages, which stay at their
+installed release; remove or downgrade them yourself.
 
 ## Prerequisites
 
@@ -38,13 +37,13 @@ cannot downgrade; use `downgrade` for that.
 
 ## Write the package plan
 
-The plan names the exact release, every device of the group, and each package
-by name. Paths are relative to the plan. Include `routeros` and every extra
-package the device has installed.
+The plan names the exact release, what happens to RouterBOOT, every device
+of the group, and each package by name.
 
 ```json
 {
   "release": "7.24.7",
+  "boot_firmware": "upgrade",
   "devices": {
     "switch1": {
       "routeros": {"path": "routeros-7.24.7-arm64.npk", "sha256": "<published SHA-256>"}
@@ -52,6 +51,31 @@ package the device has installed.
   }
 }
 ```
+
+| Field | Meaning |
+|---|---|
+| `release` | The exact RouterOS 7 release to install, newer than the installed one |
+| `boot_firmware` | Required: `"upgrade"` or `"keep"` |
+| `devices` | Every member of the group, each with its packages by name |
+| `routeros`, extra package names | Each with `path`, relative to the plan, and its published `sha256`; include `routeros` and every extra package the device has installed |
+
+### Keep or upgrade RouterBOOT
+
+With `"upgrade"`, `apply` upgrades RouterBOOT after the RouterOS reboot, in a
+second reboot of the devices whose RouterBOOT differs from the firmware of the
+new RouterOS. With `"keep"`, `apply` leaves RouterBOOT as it is and schedules
+no second reboot; the upgrade record notes for each device that RouterBOOT
+was kept by the plan, with its `current-firmware` and `upgrade-firmware`.
+A device without RouterBOOT, such as CHR, gets no RouterBOOT step with either
+value.
+
+`"keep"` has two limits:
+
+- A device whose RouterBOARD settings have `auto-upgrade=yes` upgrades
+  RouterBOOT itself at a later reboot. Networka does not read or change that
+  setting.
+- `stage` refuses a release that is already installed, so after a run with
+  `"keep"` the only way to upgrade RouterBOOT is `nw firmware bios`.
 
 ## Stage the packages
 
@@ -61,9 +85,27 @@ uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --con
 
 Staging leaves the devices running. RouterOS installs the staged packages at
 its next reboot. Every file is read back against the SHA-256 in the plan.
+`stage` prints one line per device: its address, the RouterOS change and
+`RouterBOOT <current>: upgrade after RouterOS`, `RouterBOOT <current>: keep`
+or, as for this CHR, `no RouterBOOT`. A device that could not be staged shows
+its verdict and error instead.
+
+```text
+Group keep_group  RouterOS 7.25.2
+  switch2  172.30.143.3  RouterOS 7.24.7 -> 7.25.2  no RouterBOOT
+PASS  keep.json
+```
+
 Continue only when the output ends with `PASS  upgrade.json`. If staging does
 not pass, fix the cause and stage again with a new record path; files already
 on a device that match the plan are kept.
+
+`stage` refuses the plan before it touches a device when `boot_firmware` is
+missing or is neither `"upgrade"` nor `"keep"`:
+
+```text
+Set "boot_firmware" to "upgrade" or "keep".
+```
 
 Staging refuses a device when:
 
@@ -99,7 +141,8 @@ needs a new staging record.
 | `--exclude-port` | A port the port comparison does not judge, as `DEVICE:PORT`; repeatable | Ports whose state may change during the window, such as a powered device that restarts with the switch |
 | `--yes` | Approve the reboot of exactly the recorded group without a prompt | Unattended runs whose group was reviewed beforehand |
 
-`apply` shows the exact group for approval and then:
+`apply` shows the exact group for approval, one line per device as `stage`
+prints it, and then:
 
 1. Checks that every recovery check of a supplied intent file can run on its
    device, verifies the staged files and reads the port state of every
@@ -117,8 +160,9 @@ needs a new staging record.
    retries pending items every 5 seconds and keeps each device's passing
    results. A resume keeps the start of each saved window and can extend
    it with a longer deadline.
-6. Continues to RouterBOOT on devices that pass RouterOS recovery and their
-   applicable intent checks. Each device that needs RouterBOOT must pass its
+6. With `"boot_firmware": "keep"`, records RouterBOOT as kept and stops.
+   With `"upgrade"`, continues to RouterBOOT on devices that pass RouterOS
+   recovery and their applicable intent checks. Each device that needs RouterBOOT must pass its
    clock check before preparation and again before scheduling. The first
    clock check gets its own window of `--recovery-deadline` seconds, starting
    after RouterOS recovery and intent checks. Devices that pass reboot
@@ -186,8 +230,10 @@ RouterBOOT reboot. A rerun judges with the exclusions given to it; a saved
 result stands as described below.
 
 Keep `upgrade.json` with the change record. It holds the verdict of each
-device and of the group, the port readings, the schedule replies, the package
-state, the excluded ports and the RouterBOOT results. Intent results are
+device and of the group, the plan's `boot_firmware`, the port readings, the
+schedule replies, the package state, the excluded ports and the RouterBOOT
+results. A record without `boot_firmware`, written before plans had it, is
+applied as `"upgrade"`. Intent results are
 saved as `os_checks` and `boot_checks`, or as `status: not_configured`
 without an intent file. A rerun keeps each result it replaces under
 `superseded`. When a rerun prepares another RouterBOOT reboot for newly

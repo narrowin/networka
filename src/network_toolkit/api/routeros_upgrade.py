@@ -50,6 +50,7 @@ BOOT_MARGIN = 5
 # Seconds between intent reads while LACP, MLAG and STP converge after a reboot.
 INTENT_INTERVAL = 5
 CLOCK_CHECK_INTERVAL = 5
+BOOT_FIRMWARE = ("upgrade", "keep")
 SCHEDULE = re.compile(r"nwupgrade[0-9a-f]{16}(?:os|boot)")
 # Some NPKs use a different architecture label than /system/resource.
 PACKAGE_ARCHITECTURE = {"x86_64": "i386", "mipsbe": "mips"}
@@ -305,13 +306,17 @@ def verify_hash(session: DeviceSession, package: dict[str, Any]) -> None:
 
 def prepare_plan(path: Path, members: list[str]) -> dict[str, Any]:
     plan = json.loads(path.read_text())
-    release = plan["release"]
+    release = plan.get("release")
     require(
         isinstance(release, str) and VERSION.fullmatch(release),
         "Use an exact RouterOS 7 release.",
     )
     require(
-        set(plan["devices"]) == set(members),
+        plan.get("boot_firmware") in BOOT_FIRMWARE,
+        'Set "boot_firmware" to "upgrade" or "keep".',
+    )
+    require(
+        set(plan.get("devices", {})) == set(members),
         "Provide a package set for every group member.",
     )
     for name, packages in plan["devices"].items():
@@ -478,6 +483,7 @@ def stage(
         "group": group,
         "members": names,
         "release": plan["release"],
+        "boot_firmware": plan["boot_firmware"],
         "packages": plan["devices"],
         "id": uuid4().hex[:16],
         "inventory": {
@@ -1483,20 +1489,11 @@ def apply(
         else:
             verify_routerboot_intent(round_, recovery, round_, "checks")
 
-    def plan_routerboot(name: str) -> dict[str, Any]:
-        board = os_result[name]["evidence"]["routerboard"]
-        if board["routerboard"] == "no":
-            return {"status": "device has no RouterBOOT"}
-        current = board.get("current-firmware")
-        wanted = board.get("upgrade-firmware")
-        require(current and wanted, "RouterBOOT version is missing.")
-        return {
-            "status": "current" if current == wanted else "needs-upgrade",
-            "version": wanted,
-        }
+    def plan_device_routerboot(name: str) -> dict[str, Any]:
+        return plan_routerboot(record, os_result[name]["evidence"]["routerboard"])
 
     routerboot = {
-        name: _outcome(plan_routerboot, name)
+        name: _outcome(plan_device_routerboot, name)
         for name in names
         if name not in scheduled
         and os_result[name]["verdict"] == "pass"
@@ -1589,6 +1586,30 @@ def apply(
         record["applied"] = True
     save(path, record)
     return record
+
+
+def keeps_routerboot(record: dict[str, Any]) -> bool:
+    # A record written before plans had boot_firmware was approved as "upgrade".
+    return record.get("boot_firmware", "upgrade") == "keep"
+
+
+def plan_routerboot(record: dict[str, Any], board: dict[str, Any]) -> dict[str, Any]:
+    """Decide RouterBOOT for one device from its reading after the RouterOS reboot."""
+    if board["routerboard"] == "no":
+        return {"status": "device has no RouterBOOT"}
+    current = board.get("current-firmware")
+    wanted = board.get("upgrade-firmware")
+    if keeps_routerboot(record):
+        return {
+            "status": "kept by the plan",
+            "current-firmware": current,
+            "upgrade-firmware": wanted,
+        }
+    require(current and wanted, "RouterBOOT version is missing.")
+    return {
+        "status": "current" if current == wanted else "needs-upgrade",
+        "version": wanted,
+    }
 
 
 def stage_routerboot(session: DeviceSession, wanted: str) -> None:

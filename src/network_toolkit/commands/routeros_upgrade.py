@@ -72,9 +72,11 @@ class _ApplyDisplay:
         record: Path,
         *,
         has_intent: bool,
+        keep_boot: bool = False,
     ):
         self.addresses = addresses
         self.has_intent = has_intent
+        self.keep_boot = keep_boot
         target = f"{len(addresses)} devices"
         if len(addresses) == 1:
             name, address = next(iter(addresses.items()))
@@ -93,6 +95,8 @@ class _ApplyDisplay:
         activity = self.activity
         now = time.time()
         step, title = PHASES[activity.phase]
+        if activity.phase == "routerboot_prepare" and self.keep_boot:
+            title = "RouterBOOT kept by the plan"
         timing = f"{_duration(time.monotonic() - self.started)} elapsed"
         if activity.target is not None:
             target = activity.target
@@ -145,7 +149,9 @@ class _ApplyDisplay:
         if width >= 64 and height >= 10:
             trail = Text()
             for index, name in enumerate(STEPS):
-                if name == "Intent" and not self.has_intent:
+                if (name == "Intent" and not self.has_intent) or (
+                    name == "RouterBOOT" and self.keep_boot
+                ):
                     continue
                 marker, style = (
                     ("✓", "green")
@@ -387,8 +393,11 @@ def _progress(
     record: Path,
     *,
     has_intent: bool,
+    keep_boot: bool,
 ) -> Iterator[_ApplyDisplay]:
-    display = _ApplyDisplay(group, release, addresses, record, has_intent=has_intent)
+    display = _ApplyDisplay(
+        group, release, addresses, record, has_intent=has_intent, keep_boot=keep_boot
+    )
     thread = Thread(target=display.watch, name="firmware-progress", daemon=True)
     thread.start()
     try:
@@ -405,6 +414,35 @@ def _finish(record: dict, path: Path) -> None:
         raise typer.Exit(1 if decision == "fail" else 2)
 
 
+def _device_lines(record: dict) -> list[str]:
+    """One line per device: what RouterOS and RouterBOOT do, or why staging failed."""
+    lines = []
+    for name in record["members"]:
+        address = record["inventory"][name][0]
+        result = record.get("staging", {}).get(name, {})
+        before = result.get("evidence", {}).get("before")
+        if before is None:
+            status = result.get("verdict", "error").upper()
+            error = _one_line(result.get("error", "not staged"))
+            lines.append(f"  {name}  {address}  {status}  {error}")
+            continue
+        board = before["routerboard"]
+        if board.get("routerboard") == "no":
+            boot = "no RouterBOOT"
+        else:
+            action = (
+                "keep"
+                if routeros_upgrade.keeps_routerboot(record)
+                else "upgrade after RouterOS"
+            )
+            boot = f"RouterBOOT {board.get('current-firmware', 'unknown')}: {action}"
+        lines.append(
+            f"  {name}  {address}  "
+            f"RouterOS {before['version']} -> {record['release']}  {boot}"
+        )
+    return lines
+
+
 def stage(group: str, plan: Path, record: Path, config: Path) -> None:
     try:
         with NetworkaClient(config) as client:
@@ -412,6 +450,9 @@ def stage(group: str, plan: Path, record: Path, config: Path) -> None:
     except (NetworkToolkitError, OSError, ValueError, KeyError, TypeError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
+    typer.echo(f"Group {group}  RouterOS {result['release']}")
+    for line in _device_lines(result):
+        typer.echo(line)
     _finish(result, record)
 
 
@@ -441,15 +482,15 @@ def apply(
                 address, _port = staged["inventory"][name]
                 addresses[name] = address
             typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
-            for name, address in addresses.items():
-                typer.echo(f"  {name}  {address}")
+            for line in _device_lines(staged):
+                typer.echo(line)
             if intent is None:
                 typer.echo("No intent file configured")
             if excluded:
                 typer.echo(f"Excluded from port comparison: {_ports(excluded)}")
             if not yes:
                 typer.confirm(
-                    "Approve coordinated reboot of these devices, including needed RouterBOOT reboots?",
+                    "Approve the coordinated reboots of these devices?",
                     abort=True,
                 )
             with (
@@ -459,6 +500,7 @@ def apply(
                     addresses,
                     record,
                     has_intent=intent is not None,
+                    keep_boot=routeros_upgrade.keeps_routerboot(staged),
                 ) as display,
                 NetworkaClient(config) as client,
             ):

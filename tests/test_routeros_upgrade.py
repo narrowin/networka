@@ -1,5 +1,6 @@
-"""Tests for the port comparison and progress output of `nw firmware apply`."""
+"""Tests for the plan, port comparison and progress output of the RouterOS upgrade."""
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ import pytest
 
 from network_toolkit.api import routeros_upgrade
 from network_toolkit.commands.routeros_upgrade import _ApplyDisplay
+from network_toolkit.device_transfers import calculate_file_checksum
 
 UP = {"status": "link-ok", "rate": "1Gbps", "full-duplex": True}
 DOWN = {"status": "no-link"}
@@ -177,3 +179,95 @@ def test_progress_stops_for_device_after_its_final_result(
     assert "ERROR switch1  192.0.2.11" in failures[0]
     assert "No reply before the cutoff." in failures[0]
     assert display.devices == {}
+
+
+def _write_plan(tmp_path: Path, **keys: Any) -> Path:
+    package = tmp_path / "routeros-7.25.2-arm64.npk"
+    package.write_bytes(b"npk")
+    plan = {
+        "release": "7.25.2",
+        "devices": {
+            "switch1": {
+                "routeros": {
+                    "path": package.name,
+                    "sha256": calculate_file_checksum(package),
+                }
+            }
+        },
+        **keys,
+    }
+    path = tmp_path / "packages.json"
+    path.write_text(json.dumps(plan))
+    return path
+
+
+@pytest.mark.parametrize("keys", [{}, {"boot_firmware": "skip"}])
+def test_prepare_plan_refuses_missing_or_unknown_boot_firmware(
+    tmp_path: Path, keys: dict[str, Any]
+) -> None:
+    with pytest.raises(
+        routeros_upgrade.UpgradeError,
+        match='"boot_firmware" to "upgrade" or "keep"',
+    ):
+        routeros_upgrade.prepare_plan(_write_plan(tmp_path, **keys), ["switch1"])
+
+
+def test_stage_saves_boot_firmware_in_record(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        routeros_upgrade, "group_members", lambda _client, _group: ["switch1"]
+    )
+    monkeypatch.setattr(
+        routeros_upgrade, "_endpoint", lambda _device, _port: ["192.0.2.11", 22]
+    )
+    monkeypatch.setattr(
+        routeros_upgrade,
+        "run_group",
+        lambda names, _action: {name: {"verdict": "pass"} for name in names},
+    )
+    record_path = tmp_path / "upgrade.json"
+
+    routeros_upgrade.stage(
+        MagicMock(),
+        "core",
+        _write_plan(tmp_path, boot_firmware="keep"),
+        record_path,
+    )
+
+    assert json.loads(record_path.read_text())["boot_firmware"] == "keep"
+
+
+ROUTERBOARD = {
+    "routerboard": "yes",
+    "current-firmware": "7.12",
+    "upgrade-firmware": "7.25.2",
+}
+
+
+def test_plan_routerboot_keeps_firmware_and_records_readings() -> None:
+    result = routeros_upgrade._outcome(
+        lambda _name: routeros_upgrade.plan_routerboot(
+            {"boot_firmware": "keep"}, ROUTERBOARD
+        ),
+        "switch1",
+    )
+
+    assert result == {
+        "verdict": "pass",
+        "evidence": {
+            "status": "kept by the plan",
+            "current-firmware": "7.12",
+            "upgrade-firmware": "7.25.2",
+        },
+    }
+
+
+@pytest.mark.parametrize("record", [{}, {"boot_firmware": "upgrade"}])
+def test_plan_routerboot_upgrades_when_record_says_upgrade_or_nothing(
+    record: dict[str, Any],
+) -> None:
+    assert routeros_upgrade.plan_routerboot(record, ROUTERBOARD) == {
+        "status": "needs-upgrade",
+        "version": "7.25.2",
+    }
