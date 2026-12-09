@@ -2297,7 +2297,15 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             f"{event['switch']} stopped answering; setting {', '.join(event['cables'])} down",
         )
     if name == "reboot_answering":
-        return "reboot", f"{event['switch']} answers again; setting its cables up"
+        delay = (
+            f", greeting {(event['greeting_mono_ns'] - event['connected_mono_ns']) / NS:g} s after its connection was made"
+            if "greeting_mono_ns" in event
+            else ""
+        )
+        return (
+            "reboot",
+            f"{event['switch']} answers again{delay}; setting its cables up",
+        )
     if name == "reboot_state_checked":
         return (
             "recovery",
@@ -2963,6 +2971,10 @@ def _report_traffic(
         if "cables" in reboot:
             output.append(
                 f"- The switch stopped answering at +{reboot['silent_s']:g} s, and its cables {_cell(', '.join(reboot['cables']))} were down at both ends by +{reboot['down_s']:g} s. It answered again at +{reboot['answering_s']:g} s, and the cables were up by +{reboot['up_s']:g} s."
+            )
+        if "greeting_s" in reboot:
+            output.append(
+                f"- The connection that got the greeting was made at +{reboot['connected_s']:g} s and got it at +{reboot['greeting_s']:g} s, {reboot['greeting_s'] - reboot['connected_s']:g} s later."
             )
         if "recovered_s" in reboot:
             output.append(

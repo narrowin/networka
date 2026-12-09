@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import selectors
 import signal
 import socket
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,11 +28,13 @@ GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "lin
 LINUX_UPTIME = "cat /proc/uptime"
 # A running CHR sends its SSH greeting within milliseconds; one second without it
 # means the switch stopped answering. Tries start every 0.2 s, well below a fast
-# LACP interval. With 5 s tries back, the returning greeting showed on their 5.2 s
-# grid (docs/lab-tests.md), so both waits use one-second tries, and a try that waits
-# out its second is followed at once.
+# LACP interval. A booting CHR sends its greeting about 1.2 s after a connection
+# opens, so one-second tries back can miss it again and again, and one 5 s try at
+# a time showed it on a 5.2 s grid (docs/lab-tests.md). The wait back therefore
+# opens a connection every 0.2 s, holds each up to 5 s and takes the first greeting.
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
+GREETING_HOLD_S = 5.0
 
 
 def validate_target(
@@ -130,20 +134,89 @@ def cable_ends(topology: lab.Lab, switch: str) -> tuple[lab.Point, ...]:
     )
 
 
-def _wait_answer(
-    session: lab.Session, switch: str, port: int, *, answering: bool
-) -> int:
-    """Poll the SSH greeting until it is `answering`; return the last try's start.
-
-    A try starts ANSWER_POLL_S after the previous one started, or at once after
-    a try that waited out its timeout on a connection without a greeting.
-    """
-    host = session.lab.node(switch).address
+def _wait_silent(host: str, port: int) -> int:
+    """Try the SSH greeting every ANSWER_POLL_S until a try gets none; return its start."""
     while True:
         tried = time.monotonic_ns()
-        if ssh_ready(host, port, ANSWER_TIMEOUT_S) is answering:
+        if not ssh_ready(host, port, ANSWER_TIMEOUT_S):
             return tried
         time.sleep(max(0.0, ANSWER_POLL_S - (time.monotonic_ns() - tried) / NS))
+
+
+@dataclass
+class _Try:
+    connection: socket.socket
+    opened_ns: int
+    connected_ns: int = 0
+    received: bytes = b""
+
+
+@dataclass(frozen=True)
+class Greeting:
+    """When the connection that got the first greeting opened, connected and got it."""
+
+    opened_ns: int
+    connected_ns: int
+    greeting_ns: int
+
+
+def _first_greeting(host: str, port: int) -> Greeting:
+    """Open a connection every ANSWER_POLL_S, hold each up to GREETING_HOLD_S, take the first greeting."""
+    family, kind, protocol, _, address = socket.getaddrinfo(
+        host, port, type=socket.SOCK_STREAM
+    )[0]
+    poll_ns, hold_ns = int(ANSWER_POLL_S * NS), int(GREETING_HOLD_S * NS)
+    tries: list[_Try] = []
+    with selectors.DefaultSelector() as selector:
+
+        def drop(attempt: _Try) -> None:
+            selector.unregister(attempt.connection)
+            attempt.connection.close()
+            tries.remove(attempt)
+
+        try:
+            next_ns = time.monotonic_ns()
+            while True:
+                now = time.monotonic_ns()
+                if now >= next_ns:
+                    connection = socket.socket(family, kind, protocol)
+                    connection.setblocking(False)
+                    connection.connect_ex(address)
+                    attempt = _Try(connection, now)
+                    tries.append(attempt)
+                    selector.register(connection, selectors.EVENT_WRITE, attempt)
+                    next_ns = now + poll_ns
+                for attempt in [t for t in tries if now - t.opened_ns >= hold_ns]:
+                    drop(attempt)
+                wait_s = max(0.0, (next_ns - time.monotonic_ns()) / NS)
+                for key, _ in selector.select(wait_s):
+                    attempt = key.data
+                    seen = time.monotonic_ns()
+                    if not attempt.connected_ns:
+                        failed = attempt.connection.getsockopt(
+                            socket.SOL_SOCKET, socket.SO_ERROR
+                        )
+                        if failed:
+                            drop(attempt)
+                        else:
+                            attempt.connected_ns = seen
+                            selector.modify(
+                                attempt.connection, selectors.EVENT_READ, attempt
+                            )
+                        continue
+                    try:
+                        data = attempt.connection.recv(256)
+                    except OSError:
+                        drop(attempt)
+                        continue
+                    attempt.received += data
+                    if attempt.received.startswith(b"SSH-"):
+                        return Greeting(attempt.opened_ns, attempt.connected_ns, seen)
+                    if not data or len(attempt.received) >= len(b"SSH-"):
+                        drop(attempt)
+        finally:
+            for attempt in tries:
+                attempt.connection.close()
 
 
 def _set_cables(session: lab.Session, ends: Sequence[lab.Point], state: str) -> None:
@@ -163,15 +236,16 @@ def _cables_down_during_reboot(
     A switch that reboots on hardware loses carrier on its ports while it
     reboots. A CHR keeps carrier through its reboot, so Networka sets every
     cable of the switch down and up as a cable step does. The greeting stands
-    in for the ports: it stops early in the shutdown and returns at a time not
-    tied to when RouterOS starts its ports (docs/lab-tests.md).
+    in for the ports: it stops early in the shutdown, and the cables hold the
+    ports down until it returns (docs/lab-tests.md).
     """
     ends = cable_ends(session.lab, switch)
     if not ends:
         msg = f"{switch} has no data cables in the lab"
         raise lab.LabError(msg)
     port = client.devices[switch].port or client.config.general.port
-    tried = _wait_answer(session, switch, port, answering=False)
+    host = session.lab.node(switch).address
+    tried = _wait_silent(host, port)
     session.mark(
         "reboot_silent",
         switch=switch,
@@ -180,8 +254,15 @@ def _cables_down_during_reboot(
         cables=[str(end) for end in ends],
     )
     _set_cables(session, ends, "down")
-    tried = _wait_answer(session, switch, port, answering=True)
-    session.mark("reboot_answering", switch=switch, number=number, tried_mono_ns=tried)
+    greeting = _first_greeting(host, port)
+    session.mark(
+        "reboot_answering",
+        switch=switch,
+        number=number,
+        tried_mono_ns=greeting.opened_ns,
+        connected_mono_ns=greeting.connected_ns,
+        greeting_mono_ns=greeting.greeting_ns,
+    )
     _set_cables(session, ends, "up")
 
 
@@ -433,9 +514,17 @@ def cables_proof(
     if not ends or silent["cables"] != [str(end) for end in ends]:
         msg = "The saved cables do not match the switch's cables in the lab."
         raise ValueError(msg)
+    # Earlier runs saved only the start of the try that got the greeting.
+    returned = [
+        answering[key]
+        for key in ("tried_mono_ns", "connected_mono_ns", "greeting_mono_ns")
+        if key in answering
+    ]
     if not (
         command["mono_ns"] <= silent["tried_mono_ns"] <= silent["mono_ns"]
-        and silent["mono_ns"] <= answering["tried_mono_ns"] <= answering["mono_ns"]
+        and silent["mono_ns"] <= returned[0]
+        and returned == sorted(returned)
+        and returned[-1] <= answering["mono_ns"]
     ):
         msg = "The saved answer checks are out of order."
         raise ValueError(msg)
@@ -450,13 +539,19 @@ def cables_proof(
         for end in ends
     ]
     origin = start["mono_ns"]
-    return {
+    result: dict[str, Any] = {
         "cables": [str(end) for end in ends],
         "silent_s": (silent["mono_ns"] - origin) / NS,
         "down_s": (max(down) - origin) / NS,
         "answering_s": (answering["mono_ns"] - origin) / NS,
         "up_s": (max(up) - origin) / NS,
     }
+    if "greeting_mono_ns" in answering:
+        result.update(
+            connected_s=(answering["connected_mono_ns"] - origin) / NS,
+            greeting_s=(answering["greeting_mono_ns"] - origin) / NS,
+        )
+    return result
 
 
 def proof(
