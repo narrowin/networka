@@ -148,7 +148,7 @@ NVIDIA documents a clean ONIE install for Cumulus Linux 4.4.1 to 5.19.0. The ins
 
 ## Stage
 
-Put the switches in a named inventory group with the `linux` platform and strict SSH host key checking. Use an account with SFTP access, space in its home directory for the installer, and permission to run `sudo -n decode-syseeprom`. Start with the checksum approved against your NVIDIA installer provenance.
+Put the switches in a named inventory group with the `cumulus_linux` or `linux` platform and strict SSH host key checking. Use an account with SFTP access, space in its home directory for the installer, and permission to run `sudo -n decode-syseeprom`. Start with the checksum approved against your NVIDIA installer provenance.
 
 The stage JSON contains `group`, `method` (`onie`), `release`, `sha256`, and a `devices` object keyed by the exact inventory names. Each device has a `packages` object mapping Debian package names to exact **target** versions and a `services` list of required systemd `.service` units. For example, `"services": ["switchd.service"]` requires that service to be active after restore. The running package versions and service state are recorded during staging.
 

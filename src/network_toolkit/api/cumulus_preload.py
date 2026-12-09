@@ -210,8 +210,7 @@ def ssh_sessions(
         msg = "Inventory target must match the approved devices exactly"
         raise ValueError(msg)
     if not all(
-        client.devices[name].device_type in {"linux", "cumulus_linux"}
-        for name in request.devices
+        intent.cumulus(client.devices[name].device_type) for name in request.devices
     ):
         msg = "Cumulus preload requires the cumulus_linux or linux inventory platform"
         raise ValueError(msg)

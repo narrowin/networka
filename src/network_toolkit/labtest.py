@@ -15,7 +15,6 @@ computes the same `result.json` and `report.md` again without the lab.
 from __future__ import annotations
 
 import html
-import importlib
 import ipaddress
 import json
 import math
@@ -883,8 +882,11 @@ def _switches(client: NetworkaClient, the_lab: lab.Lab, test: LabTest) -> list[s
         )
     for name in the_lab.nodes:
         device = client.devices.get(name)
-        module = intent.PLATFORMS.get(device.device_type) if device else None
-        if module and hasattr(importlib.import_module(module), "log_marker"):
+        try:
+            module = intent.platform(device.device_type) if device else None
+        except intent.IntentError:
+            module = None
+        if module and hasattr(module, "log_marker"):
             found.add(name)
     return sorted(found)
 

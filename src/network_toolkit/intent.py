@@ -47,6 +47,8 @@ PLATFORMS = {
     "mikrotik_routeros": "network_toolkit.platforms.mikrotik_routeros.intent",
     "linux": "network_toolkit.platforms.linux.intent",
 }
+# Inventory device types a Cumulus Linux switch may carry.
+CUMULUS = frozenset({"cumulus_linux", "linux"})
 
 # Field names of the normalized state each check compares.
 BRIDGE_PORT = ("forwarding", "role", "edge")
@@ -97,9 +99,14 @@ class IntentError(NetworkToolkitError):
     """An intent file, its evidence, or an item cannot be used."""
 
 
+def cumulus(device_type: str) -> bool:
+    """Whether a device of this type can be a Cumulus Linux switch."""
+    return device_type in CUMULUS
+
+
 def platform(device_type: str) -> ModuleType:
     """Return the readers and normalizers for a Networka device type."""
-    if device_type == "cumulus_linux":
+    if cumulus(device_type):
         device_type = "linux"
     if device_type not in PLATFORMS:
         supported = ", ".join(sorted(PLATFORMS))

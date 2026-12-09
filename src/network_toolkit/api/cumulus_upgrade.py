@@ -310,10 +310,10 @@ def _targets(client: NetworkaClient, stage: Stage) -> dict[str, dict[str, Any]]:
     for name in resolved.resolved_devices:
         params = config.get_device_connection_params(name)
         if (
-            client.devices[name].device_type != "linux"
+            not intent.cumulus(client.devices[name].device_type)
             or params["transport"] == "telnet"
         ):
-            msg = f"{name} requires the Linux platform over SSH"
+            msg = f"{name} requires the cumulus_linux or linux platform over SSH"
             raise ValueError(msg)
         if stage.method == "onie" and not config.general.ssh_strict_host_key_checking:
             msg = f"{name} requires strict SSH host key checking for ONIE"

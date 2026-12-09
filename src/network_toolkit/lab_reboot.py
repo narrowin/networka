@@ -22,7 +22,10 @@ if TYPE_CHECKING:
 
 # RouterOS accepted password logins spaced five seconds apart on the Small lab.
 POLL_S = 5
-GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "linux"}
+GUEST_PLATFORMS = {
+    "mikrotik_chr": frozenset({"mikrotik_routeros"}),
+    "nvidia_cumulusvx": intent.CUMULUS,
+}
 LINUX_UPTIME = "cat /proc/uptime"
 
 
@@ -46,10 +49,9 @@ def validate_target(
         raise lab.LabError(msg)
     device = client.devices[switch]
     container = lab.containers(topology.name).get(switch)
-    platform = (
-        GUEST_PLATFORMS.get(node.kind)
-        if power
-        else ("mikrotik_routeros" if node.kind == "mikrotik_chr" else None)
+    # A reboot supports RouterOS only; a power operation every guest kind.
+    platforms = (
+        GUEST_PLATFORMS.get(node.kind) if power or node.kind == "mikrotik_chr" else None
     )
     if device.ssh_config_host:
         # The checks below prove the target by its topology address, which an
@@ -60,8 +62,8 @@ def validate_target(
         )
         raise lab.LabError(msg)
     if (
-        platform is None
-        or device.device_type != platform
+        platforms is None
+        or device.device_type not in platforms
         or device.host != node.address
         or container is None
         or container.address != node.address
