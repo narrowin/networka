@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-09
+
 ### Added
 
 - `nw report logs` ranks saved Log Analytics replies against a `--metadata` file of log rules: per rule the matched rows, the outages paired from down and up rows per device and port, and whether a saved reply held fewer rows than the server reported. `--save` writes `report.md` and `result.json`, and `--replay` rebuilds the report from the evidence and compares it with a saved one. It opens no session.
