@@ -10,15 +10,22 @@ from typing import Any
 from network_toolkit import lab, traffic
 
 KINDS = ("requests", "replies")
+# Points captured to locate lost pings, which the delivered pings need not cross.
+LOCATE = "locate"
 
 
 @dataclass(frozen=True)
 class StreamPath:
-    """The points that every delivered ping of one stream must cross."""
+    """The points that every delivered ping of one stream must cross.
+
+    `locate` names points that are only captured, so they locate lost pings
+    without being judged.
+    """
 
     stream: str
     requests: tuple[str, ...]
     replies: tuple[str, ...]
+    locate: tuple[str, ...] = ()
 
 
 def parse(raw: Any, streams: Sequence[str]) -> tuple[StreamPath, ...]:
@@ -31,11 +38,15 @@ def parse(raw: Any, streams: Sequence[str]) -> tuple[StreamPath, ...]:
         if stream not in streams:
             msg = f"path names no stream of the lab: {stream!r}"
             raise ValueError(msg)
-        if not isinstance(entry, dict) or not entry or set(entry) - set(KINDS):
+        if (
+            not isinstance(entry, dict)
+            or not set(entry) & set(KINDS)
+            or set(entry) - {*KINDS, LOCATE}
+        ):
             msg = f"the path of {stream} needs requests, replies or both"
             raise ValueError(msg)
         points: dict[str, tuple[str, ...]] = {}
-        for kind in KINDS:
+        for kind in (*KINDS, LOCATE):
             values = entry.get(kind, [])
             if not isinstance(values, list) or (kind in entry and not values):
                 msg = f"the path {kind} of {stream} must be a nonempty list"
@@ -47,12 +58,18 @@ def parse(raw: Any, streams: Sequence[str]) -> tuple[StreamPath, ...]:
             if len(set(points[kind])) != len(points[kind]):
                 msg = f"the path {kind} of {stream} repeat a point"
                 raise ValueError(msg)
-        paths.append(StreamPath(stream, points["requests"], points["replies"]))
+        if set(points[LOCATE]) & {*points["requests"], *points["replies"]}:
+            msg = f"the path locate of {stream} names a point it already checks"
+            raise ValueError(msg)
+        paths.append(
+            StreamPath(stream, points["requests"], points["replies"], points[LOCATE])
+        )
     return tuple(paths)
 
 
 def points(paths: Sequence[StreamPath]) -> set[str]:
-    return {p for path in paths for p in (*path.requests, *path.replies)}
+    """Every point to capture: the checked points and those that only locate."""
+    return {p for path in paths for p in (*path.requests, *path.replies, *path.locate)}
 
 
 def proof(

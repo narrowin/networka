@@ -212,7 +212,7 @@ A check of a **test** that broadcast and unknown-unicast frames sent from a host
 _Avoid_: flood probe, loop check
 
 **Path check**:
-A check of an observe **step** that every delivered **ping** of a named **stream** crosses the stated **points**, so a **test** proves which way a stream takes before its **fault**.
+A check of an observe **step** that every delivered **ping** of a named **stream** crosses the stated **points**, so a **test** proves which way a stream takes before its **fault**. Points the stream lists under `locate` are only captured, to locate **lost pings**, and are not checked.
 _Avoid_: route check, path probe
 
 **Host-entry watch**:
