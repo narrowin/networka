@@ -1,6 +1,10 @@
 <div align="center">
-  <img src="https://narrowin.github.io/networka/assets/images/networka_readme.png" alt="Networka logo" width="280"/>
-  <h3>Run commands across network devices</h3>
+  <img src="https://narrowin.github.io/networka/assets/images/networka_readme.png" alt="Networka logo" width="260"/>
+  <h3>Know that your network came back.</h3>
+  <p>
+    Run a command on every device, check the state you planned, and upgrade a
+    whole group<br/>with checks before and after the reboot. One CLI, over SSH.
+  </p>
   <p>
     <a href="https://narrowin.github.io/networka/getting-started/">Get started</a> ·
     <a href="https://narrowin.github.io/networka/">Documentation</a> ·
@@ -16,12 +20,12 @@
   </p>
 </div>
 
-Networka is a lightweight CLI and Python library for network engineers. Run
-one command or a named sequence on a device or a whole group over SSH, save
-the output, and later compare a device with that saved output.
+You upgraded twelve switches in one maintenance window. Did every port come
+back? Networka answers, and names the port:
 
-Use Networka for on-demand troubleshooting and before-and-after checks. Pair it
-with continuous monitoring for alerting, telemetry, and ongoing checks.
+```text
+RouterOS  switch2  192.0.2.12  FAIL  Port state differs from before the reboot: ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
+```
 
 ## Install
 
@@ -29,149 +33,140 @@ with continuous monitoring for alerting, telemetry, and ongoing checks.
 uv tool install --python 3.15 networka
 ```
 
-Networka needs Python 3.15, and [uv](https://docs.astral.sh/uv/) downloads it
-when it is missing. Networka runs on Linux (x86-64 and arm64) and on macOS with
-Apple Silicon. To try it without installing:
+[uv](https://docs.astral.sh/uv/) downloads Python 3.15 when it is missing.
+Networka runs on Linux and on macOS with Apple Silicon.
 
-```bash
-uvx --python 3.15 --from networka nw platforms list
-```
+## Run a command
 
-## First run
-
-You need no inventory for a first run. Name the address and the platform, and
-enter the device's credentials when prompted. Replace the example address with
-a RouterOS device you can reach.
+No inventory and no files. Give the address and the platform, and enter the
+credentials when prompted.
 
 ```bash
 nw run 192.0.2.10 "/system/identity/print" --platform mikrotik_routeros --interactive-auth
 ```
 
-A sequence is a named list of commands, chosen by the device's platform.
-Inspect a packaged sequence, then run it.
+With an inventory, the same runs on a whole group, and a named sequence runs
+several commands at once.
 
 ```bash
-nw info system_info --platform mikrotik_routeros
+nw run access_switches "show version"
+nw run access_switches system_info --store-results
 ```
 
-The output, trimmed:
+[Getting started](https://narrowin.github.io/networka/getting-started/) shows
+how to add an inventory; `nw sync ssh-config` builds one from your SSH config.
+
+## Check the state you planned
+
+Write down what the network should look like, with exact values.
+
+```yaml
+- device: switch1
+  check: mlag
+  params: {bridge: bridge}
+  expected: {connected: true}
+- device: switch1
+  check: stp_mode
+  params: {bridge: bridge}
+  expected: none
+```
+
+```bash
+nw intent run intent.yaml --save saved
+```
+
+From a saved run of these checks on two switches, trimmed:
 
 ```text
-┃ Property      ┃ Value                                                                ┃
-│ Description   │ Complete system information gathering                                │
-│ Origin        │ builtin                                                              │
-│ Command Count │ 5                                                                    │
-│ Platform      │ mikrotik_routeros                                                    │
-│ Command 1     │ /system/identity/print                                               │
-│ Command 2     │ /system/resource/print                                               │
-│ Command 3     │ /system/routerboard/print                                            │
-│ Command 4     │ /system/clock/print                                                  │
-│ Command 5     │ /system/package/print                                                │
+┃ Item ┃ Source ┃ Device  ┃ Check       ┃ Expected            ┃ Observed            ┃ Verdict ┃
+│ 1    │ -      │ switch1 │ mlag        │ {"connected": true} │ {"connected": true} │ pass    │
+│ 2    │ -      │ switch2 │ mlag        │ {"connected": true} │ {"connected": true} │ pass    │
+│ 3    │ -      │ switch1 │ stp_mode    │ "none"              │ "none"              │ pass    │
+│ 4    │ -      │ switch2 │ stp_mode    │ "none"              │ "none"              │ pass    │
+Intent verdict: pass
 ```
+
+- Every item is `pass`, `fail` or `error`. A check that could not read the
+  state is `error`, never `pass`.
+- `--save` keeps what every device returned. `nw intent replay saved` judges
+  it again later, without the devices.
+- There are checks for MLAG, LACP, bonds, bridge ports, VLANs, spanning tree
+  and ping, on MikroTik RouterOS and Linux. Networka reads the device's own
+  JSON, not CLI text.
+
+[All checks](https://narrowin.github.io/networka/intent/)
+
+## Upgrade a group
 
 ```bash
-nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
+nw firmware stage upgrade_group packages.json upgrade.json
+nw firmware apply upgrade.json --lead 120 --max-clock-skew 5 --recovery-deadline 600 --intent recovery.yml
 ```
 
-For another platform, change `--platform` and the command, for example
-`--platform cisco_iosxe` with `"show version"`. For recurring work,
-`nw config init` creates a configuration directory, and you then target
-devices and groups by name. [Getting started](https://narrowin.github.io/networka/getting-started/)
-walks through both.
+- **Before the reboot** it verifies every staged file against its SHA-256,
+  compares the device clocks and reads the state of every port.
+- **One reboot** of the whole group at the same instant. If one device
+  cannot be scheduled, no device reboots.
+- **After the reboot** every device must run the planned release, and every
+  port must be as it was: status, rate, duplex, SFP module. Then your own
+  intent file runs.
+- **A record** keeps the plan, every reading and every verdict.
 
-## What you can do
+For [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/) and
+[Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/).
 
-- **Run a command or a sequence on devices and groups**:
-  `nw run access_switches "show version"`.
-  [Running commands](https://narrowin.github.io/networka/running-commands/)
-- **Save the output and compare it later**: `nw run router1 system_info --store-results`,
-  then `nw diff` against the saved output or another device.
+## Try the change in a lab first
+
+`nw test` runs against a containerlab lab: it takes cables down, reboots
+switches, and measures with pings every 100 ms how long traffic stops.
+[Lab tests](https://narrowin.github.io/networka/lab-tests/)
+
+See it at work in the
+[MikroTik MLAG test suite](https://github.com/narrowin/mikrotik-mlag-testsuite),
+which measures how long traffic stops when a switch or a link of an MLAG pair
+fails, on RouterOS itself, release by release.
+
+## Also included
+
+- `nw diff` compares a device with its saved output or with another device.
   [Results](https://narrowin.github.io/networka/results/)
-- **Back up configuration**: `nw backup config office_switches`.
+- `nw backup config office_switches` backs up a group.
   [Backups](https://narrowin.github.io/networka/backups/)
-- **Reuse the inventory you have**: `nw sync ssh-config` builds devices from
-  your [SSH config](https://narrowin.github.io/networka/ssh-config-sync/), and
-  Networka reads a [Nornir SimpleInventory](https://narrowin.github.io/networka/nornir-inventory/),
+- `nw cli office_switches` opens one SSH pane per device in tmux.
+  [tmux](https://narrowin.github.io/networka/tmux-ssh/)
+- It reads a [Nornir SimpleInventory](https://narrowin.github.io/networka/nornir-inventory/),
   including the one containerlab writes.
-- **Open interactive SSH panes**: `nw cli office_switches` opens one pane per
-  device in [tmux](https://narrowin.github.io/networka/tmux-ssh/).
-- **Upgrade in stages**: `nw firmware stage` uploads and verifies the packages
-  for a group, and `nw firmware apply` reboots the group and checks each
-  device afterwards, for [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/)
-  and [Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/).
-- **Check device state and test labs**: `nw intent` checks that devices are in
-  the planned state, and `nw test` measures traffic in containerlab labs while
-  the network changes.
-  [Lab tests and state checks](https://narrowin.github.io/networka/lab-tests/)
-- **Use it from Python**: `NetworkaClient` runs commands, transfers files,
-  backs up and diffs.
-  [Library](https://narrowin.github.io/networka/library/)
+- A [Python library](https://narrowin.github.io/networka/library/):
+  `from network_toolkit import NetworkaClient`.
 
 ## Platforms
 
+- **Checks and staged upgrades:** MikroTik RouterOS; Linux and Cumulus Linux
+  are experimental.
+- **Commands, sequences and backup:** MikroTik RouterOS, Cisco IOS and IOS-XE.
+- **Commands and sequences:** Arista EOS, Cisco NX-OS, Juniper Junos.
+
 `nw platforms list` shows the platforms of your installed version.
-
-| Platform | Status | Config backup | Staged firmware |
-|---|---|---|---|
-| `mikrotik_routeros` | Implemented | ✓ | ✓ |
-| `cisco_ios` | Implemented | ✓ | — |
-| `cisco_iosxe` | Implemented | ✓ | — |
-| `arista_eos` | Sequences only | — | — |
-| `cisco_nxos` | Sequences only | — | — |
-| `juniper_junos` | Sequences only | — | — |
-| `linux` | Experimental | — | ✓ |
-| `cumulus_linux` | Experimental | — | ✓ |
-| `cisco_iosxr` | Planned | — | — |
-| `nokia_srlinux` | Planned | — | — |
-
-A platform with the status Sequences only has packaged sequences and runs
-commands, without backup or firmware operations. See
-[platform compatibility](https://narrowin.github.io/networka/platform-compatibility/)
-and [multi-vendor support](https://narrowin.github.io/networka/multi-vendor-support/).
+[Platform compatibility](https://narrowin.github.io/networka/platform-compatibility/)
 
 ## Networka, Ansible and Nornir
 
-| | Networka | Ansible | Nornir |
-|---|---|---|---|
-| Primary interface | CLI commands | YAML playbooks | Python scripts |
-| Time to first command | Seconds after install | After writing playbook + inventory | After writing Python script |
-| Learning curve | Familiar CLI patterns | YAML, Jinja2, modules | Python programming |
-| Best for | Daily operations, ad-hoc commands | Infrastructure-as-code, compliance | Custom automation frameworks |
-
-Networka is built for network engineers who want to run commands now. Ansible
-excels at declarative infrastructure-as-code. Nornir shines when you need full
-Python programmability. Different tools, each great at what they do.
-
-## Python library
-
-```python
-from network_toolkit import NetworkaClient, DeviceSession
-
-client = NetworkaClient()
-
-with DeviceSession("router1", client.config) as session:
-    output = session.execute_command("show version")
-    print(output)
-```
-
-The [library documentation](https://narrowin.github.io/networka/library/)
-covers sessions, targets without an inventory, credentials and recipes.
+Ansible is for declarative infrastructure-as-code, and Nornir is for writing
+your own automation in Python. Networka is for the engineer at the terminal
+during a change: no playbook and no Python file to write first.
 
 ## Community
 
 - Report a bug or request a feature in [GitHub Issues](https://github.com/narrowin/networka/issues).
 - Read [CONTRIBUTING.md](https://github.com/narrowin/networka/blob/main/CONTRIBUTING.md)
-  before you open a pull request, and [SECURITY.md](https://github.com/narrowin/networka/blob/main/SECURITY.md)
+  before a pull request and [SECURITY.md](https://github.com/narrowin/networka/blob/main/SECURITY.md)
   to report a vulnerability.
 - If Networka saves you time, a [star on GitHub](https://github.com/narrowin/networka)
   helps other network engineers find it.
 
-## License
-
-Apache License 2.0: free for commercial and personal use, with no paid tiers.
-Networka is maintained by [narrowin](https://narrowin.ch/en/about.html); see
-[GOVERNANCE.md](https://github.com/narrowin/networka/blob/main/GOVERNANCE.md).
-
-Networka builds on [Scrapli](https://github.com/carlmontanari/scrapli),
+Apache License 2.0, free, no paid tiers. Maintained by
+[narrowin](https://narrowin.ch/en/about.html)
+([governance](https://github.com/narrowin/networka/blob/main/GOVERNANCE.md)).
+Built on [Scrapli](https://github.com/carlmontanari/scrapli),
 [Typer](https://github.com/fastapi/typer), [Pydantic](https://github.com/pydantic/pydantic)
 and [Rich](https://github.com/Textualize/rich).
