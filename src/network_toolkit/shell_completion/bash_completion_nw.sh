@@ -37,7 +37,7 @@ _nw() {
 	if command -v nw >/dev/null 2>&1; then
 		nw_cmd="nw"
 	elif command -v python >/dev/null 2>&1; then
-		nw_cmd="python -m network_toolkit.cli"
+		nw_cmd="python -m network_toolkit"
 	else
 		return 0  # No way to run completion
 	fi

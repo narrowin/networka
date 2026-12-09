@@ -366,6 +366,7 @@ def validate_registry() -> list[str]:
                 [
                     info.capabilities.firmware_downgrade,
                     info.capabilities.bios_upgrade,
+                    info.capabilities.staged_firmware,
                     info.capabilities.config_backup,
                     info.capabilities.comprehensive_backup,
                 ]

@@ -162,8 +162,9 @@ prints it, and then:
    it with a longer deadline.
 6. With `"boot_firmware": "keep"`, records RouterBOOT as kept and stops.
    With `"upgrade"`, continues to RouterBOOT on devices that pass RouterOS
-   recovery and their applicable intent checks. Each device that needs RouterBOOT must pass its
-   clock check before preparation and again before scheduling. The first
+   recovery and their applicable intent checks. Each device that needs
+   RouterBOOT must pass its clock check before preparation and again before
+   scheduling. The first
    clock check gets its own window of `--recovery-deadline` seconds, starting
    after RouterOS recovery and intent checks. Devices that pass reboot
    together and are checked again, including their applicable intent items.

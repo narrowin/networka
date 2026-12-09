@@ -17,7 +17,8 @@ The completions provide intelligent suggestions powered by the CLI itself:
 - **Command sequences**: Global, platform, and device-specific sequences
 - **Platforms**: Values of `--platform` (bash)
 - **File paths**: Context-aware file completion for config files, firmware, etc.
-- **Options**: The options of each command (bash)
+- **Options**: The common options of `run`, `info`, `list`, `config`, `backup`,
+  `firmware`, `diff`, `upload`, `download` and `cli` (bash); `--help` lists them all
 
 ## Installation
 
