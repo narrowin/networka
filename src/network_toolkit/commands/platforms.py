@@ -99,7 +99,7 @@ def _print_platform_sequences(
         )
 
     ctx.console.print(
-        f"Inspect commands with nw info <sequence> --vendor {platform}",
+        f"Inspect commands with nw info <sequence> --platform {platform}",
         markup=False,
         highlight=False,
     )

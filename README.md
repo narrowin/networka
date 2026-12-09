@@ -112,7 +112,7 @@ Inspect a packaged sequence and run it on a RouterOS device. Replace the
 example address and enter your device credentials when prompted.
 
 ```bash
-nw info system_info --vendor mikrotik_routeros
+nw info system_info --platform mikrotik_routeros
 nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
