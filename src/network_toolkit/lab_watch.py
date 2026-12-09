@@ -570,6 +570,13 @@ def _word(value: Any) -> str:
     return str(value)
 
 
+def _window(seen_ns: int, row: Mapping[str, Any], zero: int) -> str:
+    """The bounds of a change, rounded outward to the millisecond."""
+    lower = (seen_ns - zero) // 1_000_000
+    upper = -(-(row["done_ns"] - zero) // 1_000_000)
+    return f"; between {lower / 1000:.3f} and {upper / 1000:.3f} s"
+
+
 def _member_changes(
     rows: Sequence[Mapping[str, Any]],
     states: Sequence[tuple[str, Any]],
@@ -578,23 +585,20 @@ def _member_changes(
 ) -> list[dict[str, Any]]:
     """The first value of each member field and every later change, per member.
 
-    A change after the first sample ends with its bounds: after the start of
-    the sample before, which saw the old value, and by the end of the sample
-    that saw the new one, as a read can take most of a short interval.
+    A change ends with its bounds, rounded outward to the millisecond: after
+    the start of the last sample that saw the old value, and by the end of the
+    sample that saw the new one, as a read can take most of a short interval.
+    A bond state change counts from the sample before; a member change from
+    the last sample that read that member, so a failed read in between widens
+    the window. A member's first value has no bounds.
     """
     changes: list[dict[str, Any]] = []
     last: Any = ("read", None)
     previous: dict[str, dict[str, Any]] = {}
+    seen: dict[str, int] = {}
     for n, (row, (kind, value)) in enumerate(zip(rows, states, strict=True)):
         time_s = traffic.seconds(row["started_ns"] - zero)
-        bounds = (
-            ""
-            if n == 0
-            else (
-                f"; between {(rows[n - 1]['started_ns'] - zero) / traffic.NS:.3f} "
-                f"and {(row['done_ns'] - zero) / traffic.NS:.3f} s"
-            )
-        )
+        bounds = "" if n == 0 else _window(rows[n - 1]["started_ns"], row, zero)
         if kind != "read":
             if _key(kind, value) != last:
                 changes.append(
@@ -621,14 +625,16 @@ def _member_changes(
                 if before is None or before[key] != fields[key]
             ]
             if parts:
+                window = "" if before is None else _window(seen[member], row, zero)
                 changes.append(
                     {
                         "time_s": time_s,
                         "member": member,
-                        "detail": ", ".join(parts) + bounds,
+                        "detail": ", ".join(parts) + window,
                     }
                 )
             previous[member] = fields
+            seen[member] = row["started_ns"]
     return changes
 
 

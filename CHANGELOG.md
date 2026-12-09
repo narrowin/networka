@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Each host-bond watch change after the first sample ends with its bounds, from the start of the sample before to the end of the sample that saw it, so a change can be ordered against an outage when a read takes most of a short `interval_s`.
+- Each host-bond watch change ends with its bounds, rounded outward to the millisecond, from the start of the last sample that saw the old value to the end of the sample that saw the new one, so a change can be ordered against an outage when a read takes most of a short `interval_s`. A member change counts from the last sample that read that member, so a failed read in between widens the bounds, and a member's first value has none.
 
 ### Fixed
 
