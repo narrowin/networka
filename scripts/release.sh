@@ -94,9 +94,10 @@ if ! git diff-index --quiet HEAD --; then
     exit 1
 fi
 
-# The Unreleased section becomes the GitHub release notes, even with --force
-if ! uv run --locked python scripts/check_changelog.py --release; then
-    echo "ERROR: CHANGELOG.md is incomplete; fix the problems listed above before releasing."
+# The Unreleased section becomes the GitHub release notes and sets the lowest
+# version, even with --force
+if ! uv run --locked python scripts/check_changelog.py --release --version "$VERSION"; then
+    echo "ERROR: Fix the problems listed above before releasing."
     exit 1
 fi
 

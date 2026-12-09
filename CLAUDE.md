@@ -108,7 +108,11 @@ artifact installation procedures.
 `CHANGELOG.md` is the release notes: GitHub shows each version's section as
 the text of its release. Write each entry under `## [Unreleased]`, in Added,
 Changed, Removed or Fixed, for the operator who upgrades: what happens now,
-what happened before, and any step they must take. A later change to
+what happened before, and any step they must take. Start the entry of a
+breaking change with `**Breaking:**`, and after a fix that calls for a
+release right away, ask the operator whether to release it;
+[Releases and versions](GOVERNANCE.md#releases-and-versions) says which
+changes and fixes these are. A later change to
 unreleased work updates its entry. A commit users cannot notice ends its
 message with the line `Changelog: none`; a `docs`, `style`, `test`, `chore`,
 `ci` or `build` commit that is not breaking needs neither. Released sections

@@ -314,7 +314,15 @@ here.
   ([FastAPI](https://fastapi.tiangolo.com/deployment/versions/),
   [PEP 440](https://peps.python.org/pep-0440/)).
 
-## 8. Sources
+## 8. Decision
+
+On 2026-12-09 the operator chose option B. `GOVERNANCE.md` (Releases and
+versions) holds the version rule, `CLAUDE.md` (Changelog) says which entries
+are breaking and which fixes call for a release, and
+`scripts/check_changelog.py` computes the lowest next version, which
+`scripts/release.sh` enforces.
+
+## 9. Sources
 
 - https://semver.org/spec/v2.0.0.html
 - https://semver.org/

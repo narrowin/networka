@@ -5,10 +5,15 @@ A commit since the release tag must change CHANGELOG.md or carry a
 build and it is not breaking. A commit without a Conventional Commits type
 counts as needing an entry. Each released section
 must keep the text its tag shipped, unless a commit since the tag declares the
-correction with a ``Changelog: amends X.Y.Z`` line. With --release,
-``## [Unreleased]`` must have entries, as they become the release notes.
-With --notes VERSION it prints that version's section, the GitHub release
-text, and fails when the section has no entries.
+correction with a ``Changelog: amends X.Y.Z`` line. A commit marked
+breaking needs an ``[Unreleased]`` entry that is marked ``**Breaking:**`` or
+removes something. With --release, ``## [Unreleased]`` must have entries, as
+they become the release notes.
+
+The check prints the lowest next version the ``[Unreleased]`` entries allow,
+following GOVERNANCE.md, and with --version VERSION it fails when VERSION is
+lower; a pre-release of the lowest version counts as that version. With --notes VERSION it prints that version's section, the GitHub
+release text, and fails when the section has no entries.
 """
 
 from __future__ import annotations
@@ -25,6 +30,9 @@ SUBJECT = re.compile(r"(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
 NO_ENTRY_TYPES = {"docs", "style", "test", "chore", "ci", "build"}
 NO_ENTRY = re.compile(r"^Changelog: none\b", re.MULTILINE)
 AMENDS = re.compile(r"^Changelog: amends (\S+)", re.MULTILINE)
+BREAKING_ENTRY = re.compile(r"^\s*- \*\*Breaking(?::\*\*|\*\*:)", re.MULTILINE)
+BREAKING_REASON = "an [Unreleased] entry removes something or is marked **Breaking:**"
+VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)((?:a|b|rc)\d+)?")
 
 
 def git(*args: str) -> str:
@@ -63,12 +71,54 @@ def commits(since: str) -> list[tuple[str, str, list[str]]]:
     return found
 
 
+def marked_breaking(message: str) -> bool:
+    """Tell whether a commit message declares a breaking change."""
+    match = SUBJECT.match(message)
+    return bool(match and match["breaking"]) or "BREAKING CHANGE:" in message
+
+
 def needs_entry(message: str) -> bool:
     """Tell whether a commit message announces a change users can notice."""
     match = SUBJECT.match(message)
-    if not match or match["breaking"] or "BREAKING CHANGE:" in message:
+    if not match or marked_breaking(message):
         return True
     return match["type"] not in NO_ENTRY_TYPES
+
+
+def has_entries(body: str, kind: str) -> bool:
+    """Tell whether a changelog section has entries under ``### kind``."""
+    return re.search(rf"^### {kind}\n+- ", body, re.MULTILINE) is not None
+
+
+def section_is_breaking(body: str) -> bool:
+    """Tell whether a changelog section removes something or marks an entry breaking."""
+    return bool(BREAKING_ENTRY.search(body)) or has_entries(body, "Removed")
+
+
+def parse_version(text: str) -> tuple[tuple[int, int, int], bool]:
+    """Return the release numbers of a version and whether it is a pre-release."""
+    match = VERSION.fullmatch(text)
+    if not match:
+        message = f"{text} is not a version such as 0.8.0 or 0.8.0rc1"
+        raise SystemExit(message)
+    return (int(match[1]), int(match[2]), int(match[3])), bool(match[4])
+
+
+def lowest_next(since: str, unreleased: str) -> tuple[tuple[int, int, int], str]:
+    """Return the lowest version ``unreleased`` allows after the tag ``since``, and why."""
+    (major, minor, patch), pre = parse_version(since)
+    if major:
+        message = (
+            f"GOVERNANCE.md has version rules for 0.x only; add the rules for "
+            f"{major}.x before releasing after {since}"
+        )
+        raise SystemExit(message)
+    # A pre-release of 0.y.0 already allows breaking changes; one of 0.y.z does not.
+    if section_is_breaking(unreleased) and not (pre and patch == 0):
+        return (0, minor + 1, 0), BREAKING_REASON
+    if pre:
+        return (0, minor, patch), f"{since} is a pre-release of it"
+    return (0, minor, patch + 1), "no [Unreleased] entry is breaking"
 
 
 def main() -> int:
@@ -81,6 +131,10 @@ def main() -> int:
         "--release",
         action="store_true",
         help="also require entries under ## [Unreleased]",
+    )
+    parser.add_argument(
+        "--version",
+        help="also require VERSION to be at least the lowest next version",
     )
     parser.add_argument(
         "--notes",
@@ -105,7 +159,7 @@ def main() -> int:
     amended = {name for _, message, _ in history for name in AMENDS.findall(message)}
 
     problems = [
-        f"{sha} {message.partition(chr(10))[0]}: "
+        f"{sha} {message.partition('\n')[0]}: "
         "no CHANGELOG.md change and no 'Changelog: none' line"
         for sha, message, files in history
         if needs_entry(message)
@@ -118,11 +172,17 @@ def main() -> int:
         for name, body in shipped.items()
         if name != "Unreleased" and name not in amended and current.get(name) != body
     ]
-    if args.release and not current.get("Unreleased"):
+    unreleased = current.get("Unreleased", "")
+    problems += [
+        f"{sha} {message.partition('\n')[0]}: marked breaking, but no "
+        "[Unreleased] entry removes something or is marked **Breaking:**"
+        for sha, message, _ in history
+        if marked_breaking(message) and not section_is_breaking(unreleased)
+    ]
+    if args.release and not unreleased:
         problems.append(
             "[Unreleased] has no entries, so the release would have no notes"
         )
-
     if problems:
         print(f"CHANGELOG.md is incomplete since {since}:", file=sys.stderr)
         for problem in problems:
@@ -134,6 +194,17 @@ def main() -> int:
         )
         return 1
     print(f"CHANGELOG.md records every change since {since}.")
+    lowest, reason = lowest_next(since, unreleased)
+    lowest_text = ".".join(map(str, lowest))
+    if args.version and parse_version(args.version)[0] < lowest:
+        print(
+            f"Version {args.version} is lower than {lowest_text}, the lowest "
+            f"next version: {reason}. GOVERNANCE.md sets the version rules.",
+            file=sys.stderr,
+        )
+        return 1
+    if unreleased:
+        print(f"The next version is {lowest_text} or higher: {reason}.")
     return 0
 
 

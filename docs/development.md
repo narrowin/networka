@@ -174,7 +174,9 @@ For an authorized release, first complete `## [Unreleased]` in
 GitHub shows that section as the release notes. The changelog check names
 each commit since the last tag that needs an entry and has none, each
 released section that differs from what its tag shipped without a declared
-correction, and an empty `[Unreleased]`.
+correction, and an empty `[Unreleased]`. It then prints the lowest next
+version the `[Unreleased]` entries allow under the
+[version rules](https://github.com/narrowin/networka/blob/main/GOVERNANCE.md#releases-and-versions).
 
 ```bash
 uv run --locked python scripts/check_changelog.py --release
@@ -196,9 +198,9 @@ the changelog check, `task lint`, `task format:check`, `task typecheck` and
 `release.sh` needs the same clean tree, the release branch checked out
 (`main`, or the one named with `--branch`), a `.pre-release-passed` for the
 current commit, a version such as `1.2.3` or `1.2.3rc1` without an existing
-`v` tag, and a `CHANGELOG.md` that passes the changelog check. The dry run
-checks all of these too. `--force` skips the branch and marker checks, not the
-changelog check. A real
+`v` tag, and a `CHANGELOG.md` that passes the changelog check with a version
+no lower than the one it prints. The dry run checks all of these too.
+`--force` skips the branch and marker checks, not the changelog check. A real
 release updates the version in `src/network_toolkit/__about__.py`,
 `CHANGELOG.md`, `CITATION.cff` and `uv.lock`, commits them, and pushes the
 branch and the `v` tag in one atomic push. GitHub Actions checks the release artifacts on Python 3.15 on

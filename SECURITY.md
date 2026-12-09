@@ -2,10 +2,7 @@
 
 ## Supported Versions
 
-We provide security updates for:
-
-- Latest stable release (current minor version)
-- Previous minor version (for 90 days after new release)
+Security fixes go into the latest release only.
 
 ## Reporting a Vulnerability
 
