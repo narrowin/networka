@@ -3,7 +3,7 @@
   <h3>Know that your network came back.</h3>
   <p>
     Run a command on every device, check the state you planned, and upgrade a
-    whole group<br/>with checks before and after the reboot. One CLI, over SSH.
+    whole group with checks before and after the reboot. One CLI, over SSH.
   </p>
   <p>
     <a href="https://narrowin.github.io/networka/getting-started/">Get started</a> ·
@@ -24,7 +24,9 @@ You upgraded twelve switches in one maintenance window. Did every port come
 back? Networka answers, and names the port:
 
 ```text
-RouterOS  switch2  192.0.2.12  FAIL  Port state differs from before the reboot: ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
+RouterOS  switch2  192.0.2.12  FAIL
+  Port state differs from before the reboot:
+  ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
 ```
 
 ## Install
