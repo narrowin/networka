@@ -98,7 +98,8 @@ returned. `replay` judges that saved evidence again, without the devices:
 
 ```bash
 nw firmware stage upgrade_group packages.json upgrade.json
-nw firmware apply upgrade.json --lead 120 --max-clock-skew 5 --recovery-deadline 600 --intent recovery.yml
+nw firmware apply upgrade.json --intent recovery.yml \
+  --lead 120 --max-clock-skew 5 --recovery-deadline 600
 ```
 
 - **Before the reboot** it verifies every staged file against its SHA-256,
