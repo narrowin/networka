@@ -5,8 +5,14 @@ title: Networka
 
 ## Quick start {#quick-start}
 
-[Install Networka from the checkout](getting-started.md#installation) and
-inspect a packaged RouterOS sequence.
+Install Networka with [uv](https://docs.astral.sh/uv/), which downloads
+Python 3.15 when it is missing.
+
+```bash
+uv tool install --python 3.15 networka
+```
+
+Inspect a packaged RouterOS sequence.
 
 ```bash
 nw info system_info --platform mikrotik_routeros
@@ -22,11 +28,6 @@ nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 See how to [run a reusable sequence](running-commands.md),
 [save the output](results.md), [compare it with saved output](reference/cli.md#nw-diff),
 and [check intended operating state](intent.md).
-
-<div align="center">
-  <img src="assets/gifs/networka-setup.gif" alt="Networka Setup Demo" width="100%"/>
-  <p><em>Networka setup and command execution demonstration</em></p>
-</div>
 
 ## Key features
 

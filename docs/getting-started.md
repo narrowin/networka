@@ -3,19 +3,25 @@
 Networka requires Python 3.15 or later. Use Linux x86-64 or ARM64, or Apple
 Silicon macOS. See [platform compatibility](platform-compatibility.md).
 
-The examples on this page use the current checkout. Install it in an
-isolated tool environment from the checkout directory.
+Install the published release with [uv](https://docs.astral.sh/uv/), which
+downloads Python 3.15 when it is missing.
 
 ```bash
-uv tool install --python 3.15 .
+uv tool install --python 3.15 networka
 nw --version
 ```
 
-To use the project environment instead, run `uv sync --locked` and prefix
-the examples with `uv run --locked`.
+These pages describe the `main` branch, which can be ahead of the published
+release; the [changelog](https://github.com/narrowin/networka/blob/main/CHANGELOG.md)
+lists what is unreleased. To follow the pages exactly, install from a
+checkout of the repository instead.
 
-For the published release, use `uv tool install --python 3.15 networka`.
-Use the installed release's `nw --help` to check its available commands.
+```bash
+uv tool install --python 3.15 .
+```
+
+To use the project environment of the checkout, run `uv sync --locked` and
+prefix the examples with `uv run --locked`.
 
 ## Run your first sequence
 
