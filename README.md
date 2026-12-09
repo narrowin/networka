@@ -1,5 +1,8 @@
 <div align="center">
-  <img src="https://narrowin.github.io/networka/assets/images/networka_readme.png" alt="Networka logo" width="260"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://narrowin.github.io/networka/assets/images/networka_readme_dark.png"/>
+    <img src="https://narrowin.github.io/networka/assets/images/networka_readme.png" alt="Networka logo" width="260"/>
+  </picture>
   <h3>Know that your network came back.</h3>
   <p>
     Run a command on every device, check the state you planned, and upgrade a
@@ -75,23 +78,16 @@ Write down what the network should look like, with exact values.
 
 ```bash
 nw intent run intent.yaml --save saved
+nw intent replay saved
 ```
 
-From a saved run of these checks on two switches, trimmed:
+`run` reads the devices, judges every item and saves what the devices
+returned. `replay` judges that saved evidence again, without the devices:
 
-```text
-┃ Item ┃ Source ┃ Device  ┃ Check       ┃ Expected            ┃ Observed            ┃ Verdict ┃
-│ 1    │ -      │ switch1 │ mlag        │ {"connected": true} │ {"connected": true} │ pass    │
-│ 2    │ -      │ switch2 │ mlag        │ {"connected": true} │ {"connected": true} │ pass    │
-│ 3    │ -      │ switch1 │ stp_mode    │ "none"              │ "none"              │ pass    │
-│ 4    │ -      │ switch2 │ stp_mode    │ "none"              │ "none"              │ pass    │
-Intent verdict: pass
-```
+<img src="https://narrowin.github.io/networka/assets/images/nw-intent-replay.svg" alt="nw intent replay saved prints one row per item with its device, check, expected value, observed value and verdict, and ends with: Intent verdict: pass" width="880"/>
 
 - Every item is `pass`, `fail` or `error`. A check that could not read the
   state is `error`, never `pass`.
-- `--save` keeps what every device returned. `nw intent replay saved` judges
-  it again later, without the devices.
 - There are checks for MLAG, LACP, bonds, bridge ports, VLANs, spanning tree
   and ping, on MikroTik RouterOS and Linux. Networka reads the device's own
   JSON, not CLI text.
