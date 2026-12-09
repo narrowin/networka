@@ -1,7 +1,8 @@
 # Spread the word: plan and post texts
 
 Written 2026-12-09. The repository has 9 stars, 0 forks, no open issues and
-one topic (`hacktoberfest`). The published release is 0.7.0.
+one topic (`hacktoberfest`). The published release was 0.7.0; 0.8.0 followed
+the same day.
 
 The order matters: a visitor who arrives from a post must be able to install
 and run the first command without an error. Do part 1 before any post in
@@ -13,7 +14,7 @@ State on 2026-12-09, evening:
 
 | # | Step | State |
 |---|---|---|
-| 1 | Release the unreleased work as 0.8.0 | Open. The README and the docs describe `main`; on 0.7.0 `nw info system_info --platform mikrotik_routeros` fails, because 0.7.0 still takes `--vendor`. The unreleased changelog has Breaking and Removed entries, so ADR 0030 makes it 0.8.0. |
+| 1 | Release the unreleased work as 0.8.0 | Done: [v0.8.0](https://github.com/narrowin/networka/releases/tag/v0.8.0) is on PyPI since 2026-12-09. From a clean install, `uvx --python 3.15 --from networka==0.8.0 nw info system_info --platform mikrotik_routeros` prints the sequence and exits 0. |
 | 2 | Push the new README and docs pages | Done. |
 | 3 | Record a new demo GIF | Done: `docs/assets/gifs/networka-demo.gif`, from the tape beside it, on the lab's MLAG pair. |
 | 4 | Set the GitHub topics and description | Done. |
