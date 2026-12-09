@@ -150,6 +150,80 @@ class TestScrapliSyncTransport:
         assert options.enable_strict_key is False
         assert options.known_hosts_path is None
 
+    def test_ssh_config_host_becomes_the_destination(self) -> None:
+        argv = ssh_command(
+            {
+                "host": "10.9.9.9",
+                "ssh_destination": "lab-rtr",
+                "auth_username": "admin",
+            }
+        )
+        assert argv[-1] == "admin@lab-rtr"
+        assert "10.9.9.9" not in argv
+
+    def test_without_an_ssh_config_host_the_address_is_the_destination(self) -> None:
+        argv = ssh_command({"host": "10.9.9.9", "auth_username": "admin"})
+        assert argv[-1] == "admin@10.9.9.9"
+
+    @patch.dict(
+        os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
+    )
+    @patch("network_toolkit.transport.openssh.ssh_config_available")
+    def test_connection_params_carry_the_ssh_config_host(
+        self, available: MagicMock
+    ) -> None:
+        available.return_value = True
+        config = NetworkConfig(
+            general=GeneralConfig(),
+            devices={
+                "r1": DeviceConfig(host="10.9.9.9", ssh_config_host="lab-rtr"),
+            },
+        )
+
+        params = config.get_device_connection_params("r1")
+
+        assert params["ssh_destination"] == "lab-rtr"
+        assert params["host"] == "10.9.9.9"
+
+    @patch.dict(
+        os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
+    )
+    @patch("network_toolkit.transport.openssh.ssh_config_available")
+    def test_params_keep_the_address_without_an_ssh_config(
+        self, available: MagicMock
+    ) -> None:
+        available.return_value = False
+        config = NetworkConfig(
+            general=GeneralConfig(),
+            devices={
+                "r1": DeviceConfig(host="10.9.9.9", ssh_config_host="lab-rtr"),
+            },
+        )
+
+        params = config.get_device_connection_params("r1")
+
+        assert "ssh_destination" not in params
+        assert params["host"] == "10.9.9.9"
+
+    @patch.dict(
+        os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
+    )
+    @patch("network_toolkit.transport.openssh.ssh_config_available")
+    def test_params_keep_the_address_when_openssh_reads_no_config(
+        self, available: MagicMock
+    ) -> None:
+        available.return_value = True
+        config = NetworkConfig(
+            general=GeneralConfig(ssh_config_file=False),
+            devices={
+                "r1": DeviceConfig(host="10.9.9.9", ssh_config_host="lab-rtr"),
+            },
+        )
+
+        params = config.get_device_connection_params("r1")
+
+        assert "ssh_destination" not in params
+
     def test_disabled_strict_checking_reads_no_known_hosts_file(self) -> None:
         argv = ssh_command(
             {

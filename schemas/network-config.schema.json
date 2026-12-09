@@ -31,6 +31,18 @@
           "title": "Host",
           "type": "string"
         },
+        "ssh_config_host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ssh Config Host"
+        },
         "description": {
           "anyOf": [
             {
@@ -225,6 +237,7 @@
       "type": "object"
     },
     "DeviceOverrides": {
+      "additionalProperties": false,
       "description": "Device-specific configuration overrides.",
       "properties": {
         "user": {
@@ -450,6 +463,7 @@
       "type": "object"
     },
     "VendorPlatformConfig": {
+      "additionalProperties": false,
       "description": "Configuration for vendor platform support.",
       "properties": {
         "description": {
@@ -479,6 +493,7 @@
       "type": "object"
     },
     "VendorSequence": {
+      "additionalProperties": false,
       "description": "Vendor-specific command sequence definition.",
       "properties": {
         "description": {
@@ -530,6 +545,16 @@
           },
           "title": "Commands",
           "type": "array"
+        },
+        "commands_by_version": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Commands By Version",
+          "type": "object"
         }
       },
       "required": [

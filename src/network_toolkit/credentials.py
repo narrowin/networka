@@ -506,6 +506,19 @@ class ConnectionParameterBuilder:
             "ssh_known_hosts_file": self.config.general.ssh_known_hosts_file,
         }
 
+        # OpenSSH reaches the device through its SSH config entry when this
+        # machine has an SSH config to read; every other caller keeps the
+        # inventory address. Imported here because the transport package pulls
+        # in the native Scrapli bindings.
+        from network_toolkit.transport.openssh import ssh_config_available
+
+        if (
+            device.ssh_config_host
+            and self.config.general.ssh_config_file
+            and ssh_config_available()
+        ):
+            params["ssh_destination"] = device.ssh_config_host
+
         # Only add platform if it's not None (for generic/linux connections)
         if scrapli_platform is not None:
             # Use mapped platform for Scrapli - this determines the network driver

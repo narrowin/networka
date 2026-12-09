@@ -66,21 +66,69 @@ device type in inventory. Inspect definition names with `nw platforms list`.
 The sync command performs these operations:
 
 1. **Add new hosts**: Hosts in SSH config but not in inventory are added
-2. **Update changed hosts**: Hosts already in inventory are updated if `host`, `user`, or `port` changed in SSH config
+2. **Update changed hosts**: Hosts already in inventory are updated if `host`, `ssh_config_host`, `user` or `port` changed in SSH config
 3. **Preserve manual edits**: Fields like `device_type`, `tags`, `description` are never overwritten
 4. **Remove stale hosts**: With `--prune`, hosts no longer in SSH config are removed (only those originally synced)
 
 ### Field handling
 
-The sync tracks these fields from SSH config:
+The sync asks the OpenSSH client what it resolves for each host, so `Include`,
+`Match` and every other directive hold, and tracks these fields:
 
 | SSH Config | YAML Inventory | Behavior |
 |------------|----------------|----------|
+| `Host` | `ssh_config_host` | The name OpenSSH reaches the device by |
 | `HostName` | `host` | Created on add, updated on change |
-| `User` | `user` | Created if set, removed if unset in SSH config |
-| `Port` | `port` | Created if set, removed if unset in SSH config |
+| `User` | `user` | Created when the SSH config states one, removed when it stops |
+| `Port` | `port` | The resolved port, `22` when the SSH config states none |
 
 All other fields in the YAML inventory are preserved across syncs.
+
+A `User` that matches the account running the sync is not written, so the
+local user name of one machine does not land in a shared inventory.
+
+### Jump hosts and other routes {#jump-hosts}
+
+`ssh_config_host` is what makes a jump host work. Every SSH command — `nw
+run`, `nw cli`, backup, upload and download — hands that name to `ssh`, and
+OpenSSH then applies the whole entry: `ProxyJump`, `ProxyCommand`,
+`IdentityFile`, `Port`, `User`, ciphers and any `Match` block.
+
+```
+Host router-behind-bastion
+    HostName 10.20.0.1
+    User admin
+    ProxyJump bastion.example.net
+```
+
+```bash
+nw sync ssh-config
+nw run router-behind-bastion "/system/identity/print"
+```
+
+Three limits to know:
+
+- The bastion must be set up for an unattended login: its key in
+  `known_hosts` and key authentication. OpenSSH applies command-line options
+  to the final device only — `ssh(1)` states that "configuration directives
+  supplied on the command-line generally apply to the destination host and not
+  any specified jump hosts" — so `--no-strict-host-key-checking` does not
+  relax the bastion and Networka cannot answer a password prompt from it. Log
+  in once with `ssh bastion.example.net` before the first run.
+- `transport: telnet`, `transport: ssh2` and the Cumulus firmware commands
+  open their own connection to `host` and do not read the SSH config, so they
+  reach a device behind a bastion only from a machine that can dial its
+  address.
+- With `general.ssh_config_file: false` OpenSSH reads no configuration at all.
+  The sync then warns and writes addresses without `ssh_config_host`.
+
+### Included files
+
+An `Include` before the first `Host` or `Match` block is followed, with the
+same rules OpenSSH applies: a path without a leading slash is read from
+`~/.ssh`, `~` expands, and a pattern that matches no file is skipped. An
+`Include` inside a `Host` or `Match` block holds for that condition alone, so
+its hosts are not synced.
 
 ### The ssh_config_devices list
 
@@ -88,12 +136,16 @@ The output file is a normal devices file. Beside `devices:` it lists under
 `ssh_config_devices:` the devices the sync manages:
 
 ```yaml
-# Written by 'nw sync ssh-config'. Each run sets host, user and port of the
-# devices in ssh_config_devices from the SSH config and keeps every other field.
+# Written by 'nw sync ssh-config'. Each run sets host, ssh_config_host, user
+# and port of the devices in ssh_config_devices from the SSH config and
+# keeps every other field. OpenSSH reaches a device through its
+# ssh_config_host, so its route and key come from the SSH config; host is the
+# address every other caller dials.
 devices:
   router1:
     host: 192.168.1.1
     device_type: generic
+    ssh_config_host: router1
     user: admin
     port: 22
 ssh_config_devices:
@@ -156,21 +208,6 @@ nw sync ssh-config ~/.ssh/config --verbose
 
 ## Error handling
 
-### Include directives not supported
-
-SSH config files with `Include` directives cannot be parsed directly:
-
-```
-Error: SSH config files with 'Include' directives are not currently supported.
-Please flatten your SSH config or specify the included file directly.
-```
-
-**Solution**: Either flatten your SSH config or point directly at an included file:
-
-```bash
-nw sync ssh-config ~/.ssh/config.d/routers
-```
-
 ### Invalid YAML in inventory file
 
 If the output file contains invalid YAML:
@@ -203,6 +240,7 @@ devices:
   router1:
     host: 192.168.1.1
     device_type: mikrotik_routeros    # Changed from generic
+    ssh_config_host: router1
     user: admin
     port: 22
     tags: [edge, critical]            # Added manually
@@ -211,7 +249,8 @@ ssh_config_devices:
 - router1
 ```
 
-These manual additions are preserved on subsequent syncs. Only `host`, `user`, and `port` are updated from SSH config.
+These manual additions are preserved on subsequent syncs. Only
+`host`, `ssh_config_host`, `user` and `port` are updated from SSH config.
 
 ### Combining with other inventory sources
 

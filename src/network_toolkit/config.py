@@ -344,6 +344,10 @@ class DeviceConfig(ConfigHistoryMixin, BaseModel):
 
     # Empty until a lab test fills it from the containerlab lab.
     host: str = ""
+    # The device's entry in the user's SSH config. OpenSSH resolves its
+    # address, user, port, key and route, jump host included, so `nw` hands
+    # this name to `ssh` instead of `host` whenever an SSH config is in play.
+    ssh_config_host: str | None = None
     description: str | None = None
     device_type: SupportedDeviceType = (
         "mikrotik_routeros"  # Default to most common type

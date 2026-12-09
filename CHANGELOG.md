@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A device may carry `ssh_config_host`, its entry in the user's SSH config, beside its `host` address. Every command that reaches a device through OpenSSH hands that name to `ssh`, so the device's route, key, user and port come from the SSH config and a `ProxyJump` jump host is followed. The address stays what the `ssh2` and `telnet` transports, the Cumulus firmware commands and the firmware group guards dial, so a machine without an SSH config still connects. `nw sync ssh-config` writes both fields, asks the OpenSSH client for the values instead of parsing the file, follows an `Include` that stands before the first `Host` or `Match` block, and warns when `general.ssh_config_file` is false. `nw info` shows the field.
+
 ### Changed
 
 - A path check stream takes a `locate` list of points that are captured for the whole test and counted in every outage's `seen_at`, but not judged, so a peer link that the stream normally does not cross can locate its lost pings. A test without `locate` is unchanged, and saved runs replay as before.

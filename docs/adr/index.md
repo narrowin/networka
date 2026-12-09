@@ -30,3 +30,4 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0026: Test and lab files take environment variables, and a run saves them expanded](0026-test-and-lab-files-take-environment-variables-and-a-run-saves-them-expanded.md)
 - [0027: A stopped run fails when its valid pings already show an outage above the limit](0027-a-stopped-run-fails-when-its-valid-pings-already-show-an-outage-above-the-limit.md)
 - [0028: A missed start deadline fails when the devices showed a wrong state](0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md)
+- [0029: Inventory keeps the address and the SSH config host beside it](0029-inventory-keeps-the-address-and-the-ssh-config-host-beside-it.md)

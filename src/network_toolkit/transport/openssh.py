@@ -24,6 +24,13 @@ class AuthMode(str, Enum):
     INTERACTIVE = "interactive"
 
 
+def ssh_config_available() -> bool:
+    """Whether OpenSSH has a configuration to read on this machine."""
+    return (Path.home() / ".ssh" / "config").is_file() or Path(
+        "/etc/ssh/ssh_config"
+    ).is_file()
+
+
 def ssh_command(
     params: dict[str, Any],
     *,
@@ -101,8 +108,10 @@ def ssh_command(
             ["-T", "-s", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no"]
         )
     username = params.get("auth_username")
-    host = params["host"]
-    command.extend(["--", f"{username}@{host}" if username else host])
+    # The SSH config host resolves route, address, user, port and key through
+    # OpenSSH; the inventory host stays the address every other caller dials.
+    destination = params.get("ssh_destination") or params["host"]
+    command.extend(["--", f"{username}@{destination}" if username else destination])
     if subsystem:
         command.append(subsystem)
     return command

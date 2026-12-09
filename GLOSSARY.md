@@ -43,6 +43,10 @@ _Avoid_: login method
 The user's OpenSSH configuration, which `nw cli`, `nw run` and file transfer all follow.
 _Avoid_: SSH profile, SSH policy
 
+**SSH config host**:
+A **device**'s entry in the **SSH config**, named by the inventory key `ssh_config_host`. Networka hands this name to `ssh`, so OpenSSH resolves the device's address, user, port, key and route, a jump host included. The inventory `host` address stays what every other connection dials.
+_Avoid_: SSH alias, jump host entry, bastion name
+
 **Login device**:
 A device in Explorer that has an SSH login, which `nw sync explorer` copies into the **inventory**.
 

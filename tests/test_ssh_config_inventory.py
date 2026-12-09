@@ -207,6 +207,31 @@ Host switch-01
         assert data["devices"]["router-01"]["device_type"] == "generic"
         assert data["ssh_config_devices"] == ["router-01", "switch-01"]
 
+    def test_sync_records_the_ssh_config_host(
+        self, ssh_config_file: Path, output_file: Path
+    ) -> None:
+        """Each synced device keeps the name OpenSSH resolves it by."""
+        from typer.testing import CliRunner
+
+        from network_toolkit.cli import app
+
+        result = CliRunner().invoke(
+            app,
+            [
+                "sync",
+                "ssh-config",
+                str(ssh_config_file),
+                "--output",
+                str(output_file),
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        data = yaml.safe_load(output_file.read_text())
+        assert data["devices"]["router-01"]["ssh_config_host"] == "router-01"
+        assert data["devices"]["router-01"]["host"] == "10.1.0.1"
+        assert data["devices"]["switch-01"]["ssh_config_host"] == "switch-01"
+
         # The written file loads as a devices file of a config directory.
         (output_file.parent.parent / "config.yml").write_text("general: {}\n")
         config = load_config(output_file.parent.parent, discover_default=False)
@@ -608,10 +633,10 @@ Host router-01
         assert "user" not in data["devices"]["router-01"]
         assert data["devices"]["router-01"]["port"] == 22
 
-    def test_sync_removes_port_when_removed_from_ssh_config(
+    def test_sync_follows_port_back_to_the_default(
         self, tmp_path: Path, output_file: Path
     ) -> None:
-        """Should remove port from inventory when removed from SSH config."""
+        """Should follow the SSH config when it drops a port."""
         from typer.testing import CliRunner
 
         from network_toolkit.cli import app
@@ -655,10 +680,10 @@ Host router-01
         assert result.exit_code == 0, result.output
         assert "Updated 1 hosts" in result.output
 
-        # Verify port was removed
+        # The port follows the SSH config back to the default OpenSSH port
         data = yaml.safe_load(output_file.read_text())
         assert "router-01" in data["devices"]
-        assert "port" not in data["devices"]["router-01"]
+        assert data["devices"]["router-01"]["port"] == 22
         assert data["devices"]["router-01"]["user"] == "admin"
 
     def test_sync_dry_run_prefix(
@@ -749,16 +774,30 @@ class TestSSHConfigErrors:
         assert hosts == {}
 
     def test_parse_ssh_config_with_include_directive(self, tmp_path: Path) -> None:
-        """Should error when Include directive is present."""
-        from network_toolkit.exceptions import ConfigurationError
+        """Should read the hosts of an included file, as OpenSSH does."""
+        included_dir = tmp_path / "config.d"
+        included_dir.mkdir()
+        (included_dir / "routers.conf").write_text(
+            """\
+Host included-01
+    HostName 10.3.0.1
+    User lab
+""",
+            encoding="utf-8",
+        )
+
+        (included_dir / "conditional.conf").write_text(
+            "Host conditional-01\n    HostName 10.4.0.1\n", encoding="utf-8"
+        )
 
         config = tmp_path / "ssh_config"
         config.write_text(
-            """\
+            f"""\
+Include {included_dir}/routers.conf
+
 Host router-01
     HostName 10.1.0.1
-
-Include ~/.ssh/config.d/*
+    Include {included_dir}/conditional.conf
 
 Host switch-01
     HostName 10.2.0.1
@@ -766,11 +805,13 @@ Host switch-01
             encoding="utf-8",
         )
 
-        options = SSHConfigOptions(path=config)
-        with pytest.raises(ConfigurationError) as exc_info:
-            parse_ssh_config(options)
+        hosts = parse_ssh_config(SSHConfigOptions(path=config))
 
-        assert "include" in str(exc_info.value).lower()
+        assert sorted(hosts) == ["included-01", "router-01", "switch-01"]
+        assert hosts["included-01"].hostname == "10.3.0.1"
+        assert hosts["included-01"].user == "lab"
+        # An include inside a Host block holds for that host alone.
+        assert "conditional-01" not in hosts
 
     def test_pattern_too_long_rejected(self, tmp_path: Path) -> None:
         """Should reject patterns that are too long (ReDoS prevention)."""

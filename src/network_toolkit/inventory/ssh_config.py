@@ -1,28 +1,42 @@
 """SSH config inventory parser.
 
-Parse ~/.ssh/config to extract host definitions for inventory sync.
-Uses Paramiko for SSH config parsing with custom host enumeration.
+List the hosts of an OpenSSH configuration and resolve each one with the
+OpenSSH client, so `Include`, `Match` and every other directive hold.
 """
 
 from __future__ import annotations
 
 import fnmatch
+import glob
+import os
 import re
+import shlex
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from paramiko import SSHConfig
-
 from network_toolkit.common.defaults import SSH_PORT_MAX, SSH_PORT_MIN
-from network_toolkit.exceptions import ConfigurationError
+from network_toolkit.exceptions import ConfigurationError, NetworkToolkitError
+from network_toolkit.transport.openssh import effective_ssh_config
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
 # Pattern validation constants
 MAX_PATTERN_LENGTH = 200
 MAX_PATTERN_WILDCARDS = 20
+
+# OpenSSH stops at this include depth, and so do we.
+MAX_INCLUDE_DEPTH = 16
+
+# Seconds for one `ssh -G` resolution.
+RESOLVE_TIMEOUT_S = 10.0
+
+# Resolved without any configuration file, this name gives OpenSSH's own
+# defaults. A user equal to that default is the local account, which no SSH
+# config stated.
+BASELINE_HOST = "nw-ssh-config-baseline"
 
 # Valid hostname pattern (letters, numbers, dots, hyphens, underscores)
 VALID_HOSTNAME_PATTERN = re.compile(r"^[a-zA-Z0-9._-]+$")
@@ -40,7 +54,13 @@ class SSHConfigOptions:
 
 @dataclass
 class SSHHost:
-    """Parsed SSH host entry."""
+    """One host of the SSH config, with the values OpenSSH resolves for it.
+
+    `name` is the name the SSH config states and the name to hand to `ssh`.
+    `hostname` and `port` are what OpenSSH resolves for that name. `user` is
+    None when no SSH config stated one, so that the local account of the
+    machine that ran the sync stays out of the inventory.
+    """
 
     name: str
     hostname: str
@@ -48,66 +68,112 @@ class SSHHost:
     port: int | None
 
 
-def enumerate_ssh_hosts(config_path: Path) -> list[str]:
-    """Extract concrete Host entries (no wildcards).
+def _read_lines(path: Path) -> list[str]:
+    """Read one configuration file.
 
-    Paramiko doesn't expose the host list directly, so we parse the file
-    to find Host directives and filter out wildcard patterns.
+    Raises:
+        ConfigurationError: If the file cannot be read or decoded.
+    """
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError as e:
+        msg = f"SSH config file not found: {path}"
+        raise ConfigurationError(msg, details={"path": str(path)}) from e
+    except PermissionError as e:
+        msg = f"Permission denied reading SSH config: {path}"
+        raise ConfigurationError(msg, details={"path": str(path)}) from e
+    except UnicodeDecodeError as e:
+        msg = f"SSH config file contains invalid encoding: {path}"
+        raise ConfigurationError(
+            msg, details={"path": str(path), "error": str(e)}
+        ) from e
+    except OSError as e:
+        msg = f"Failed to read SSH config: {path}"
+        raise ConfigurationError(
+            msg, details={"path": str(path), "error": str(e)}
+        ) from e
+
+
+def _include_paths(spec: str) -> list[Path]:
+    """Expand one Include specification into the files it names.
+
+    OpenSSH reads a path without a leading slash from `~/.ssh` for a user
+    configuration, whatever directory the including file sits in, and skips a
+    pattern that matches no file. This follows both.
+    """
+    paths: list[Path] = []
+    for raw in shlex.split(spec):
+        pattern = Path(raw).expanduser()
+        search = (
+            str(pattern)
+            if pattern.is_absolute()
+            else str(Path.home() / ".ssh" / pattern)
+        )
+        paths.extend(Path(match) for match in sorted(glob.glob(search)))
+    return [path for path in paths if path.is_file()]
+
+
+@dataclass
+class _Parse:
+    """How far one read of a configuration and its includes has come."""
+
+    # Files already read, so a circular include ends.
+    seen: set[Path] = field(default_factory=set)
+    # Still before the first Host or Match block of the whole read.
+    outside_blocks: bool = True
+
+
+def _config_lines(path: Path, depth: int, parse: _Parse) -> Iterator[str]:
+    """Yield the lines of a configuration file with its includes in place.
+
+    Only an include that stands before the first Host or Match block is
+    followed. OpenSSH reads one inside a block for that condition alone, so
+    its hosts are no hosts of their own.
+
+    Raises:
+        ConfigurationError: If a file cannot be read or the includes nest
+            deeper than OpenSSH allows.
+    """
+    resolved = path.resolve() if path.exists() else path
+    if resolved in parse.seen:
+        return
+    parse.seen.add(resolved)
+    if depth > MAX_INCLUDE_DEPTH:
+        msg = f"SSH config includes nest deeper than {MAX_INCLUDE_DEPTH} files: {path}"
+        raise ConfigurationError(msg, details={"path": str(path), "depth": depth})
+
+    for line in _read_lines(path):
+        if re.match(r"^\s*(Host|Match)\s", line, re.IGNORECASE):
+            parse.outside_blocks = False
+        if match := re.match(r"^\s*Include\s+(.+)", line, re.IGNORECASE):
+            if parse.outside_blocks:
+                for included in _include_paths(match.group(1).strip()):
+                    yield from _config_lines(included, depth + 1, parse)
+            continue
+        yield line
+
+
+def enumerate_ssh_hosts(config_path: Path) -> list[str]:
+    """Extract concrete Host entries (no wildcards), includes followed.
 
     Args:
         config_path: Path to SSH config file.
 
     Returns:
-        List of concrete host names (no wildcards).
+        List of concrete host names (no wildcards), in the order read.
 
     Raises:
-        ConfigurationError: If the file cannot be read or contains unsupported
-            directives.
+        ConfigurationError: If a file cannot be read.
     """
     hosts: list[str] = []
-    expanded_path = config_path.expanduser()
-
-    try:
-        with open(expanded_path, encoding="utf-8") as f:
-            for line in f:
-                # Detect Include directives (not currently supported)
-                if re.match(r"^\s*Include\s+", line, re.IGNORECASE):
-                    msg = (
-                        "SSH config files with 'Include' directives are not "
-                        "currently supported. Please flatten your SSH config or "
-                        "specify the included file directly."
-                    )
-                    raise ConfigurationError(
-                        msg,
-                        details={"path": str(config_path), "line": line.strip()},
-                    )
-
-                if match := re.match(r"^\s*Host\s+(.+)", line, re.IGNORECASE):
-                    for pattern in match.group(1).split():
-                        # Skip wildcard patterns
-                        if "*" not in pattern and "?" not in pattern:
-                            # Validate hostname characters
-                            if VALID_HOSTNAME_PATTERN.match(pattern):
-                                hosts.append(pattern)
-    except FileNotFoundError as e:
-        msg = f"SSH config file not found: {config_path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(config_path)},
-        ) from e
-    except PermissionError as e:
-        msg = f"Permission denied reading SSH config: {config_path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(config_path)},
-        ) from e
-    except UnicodeDecodeError as e:
-        msg = f"SSH config file contains invalid encoding: {config_path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(config_path), "error": str(e)},
-        ) from e
-
+    for line in _config_lines(config_path.expanduser(), 0, _Parse()):
+        if match := re.match(r"^\s*Host\s+(.+)", line, re.IGNORECASE):
+            for pattern in match.group(1).split():
+                # Skip wildcard and negated patterns: they name no single host.
+                if any(char in pattern for char in "*?!"):
+                    continue
+                if VALID_HOSTNAME_PATTERN.match(pattern) and pattern not in hosts:
+                    hosts.append(pattern)
     return hosts
 
 
@@ -171,6 +237,27 @@ def _safe_port(port_value: Any, host_name: str) -> int | None:
         ) from e
 
 
+def _resolve(path: Path, name: str) -> dict[str, str]:
+    """Ask the OpenSSH client what it resolves for one name.
+
+    Raises:
+        ConfigurationError: If OpenSSH cannot resolve the name.
+    """
+    try:
+        return effective_ssh_config(
+            ["ssh", "-F", str(path), "--", name], RESOLVE_TIMEOUT_S
+        )
+    except subprocess.TimeoutExpired as e:
+        msg = f"OpenSSH did not resolve host '{name}' within {RESOLVE_TIMEOUT_S}s"
+        raise ConfigurationError(msg, details={"host": name, "path": str(path)}) from e
+    except FileNotFoundError as e:
+        msg = "The OpenSSH client 'ssh' is required to read an SSH config"
+        raise ConfigurationError(msg, details={"path": str(path)}) from e
+    except NetworkToolkitError as e:
+        msg = f"Could not resolve host '{name}' from {path}: {e.message}"
+        raise ConfigurationError(msg, details={"host": name, "path": str(path)}) from e
+
+
 def parse_ssh_config(options: SSHConfigOptions) -> dict[str, SSHHost]:
     """Parse SSH config into SSHHost objects.
 
@@ -192,58 +279,34 @@ def parse_ssh_config(options: SSHConfigOptions) -> dict[str, SSHHost]:
         for pattern in options.exclude_patterns:
             _validate_pattern(pattern)
 
-    config = SSHConfig()
     path = options.path.expanduser()
+    names = [
+        name
+        for name in enumerate_ssh_hosts(path)
+        if not (
+            options.include_patterns
+            and not any(fnmatch.fnmatch(name, p) for p in options.include_patterns)
+        )
+        and not (
+            options.exclude_patterns
+            and any(fnmatch.fnmatch(name, p) for p in options.exclude_patterns)
+        )
+    ]
+    if not names:
+        return {}
 
-    try:
-        with open(path, encoding="utf-8") as f:
-            config.parse(f)
-    except FileNotFoundError as e:
-        msg = f"SSH config file not found: {path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(path)},
-        ) from e
-    except PermissionError as e:
-        msg = f"Permission denied reading SSH config: {path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(path)},
-        ) from e
-    except UnicodeDecodeError as e:
-        msg = f"SSH config file contains invalid encoding: {path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(path), "error": str(e)},
-        ) from e
-    except OSError as e:
-        msg = f"Failed to read SSH config: {path}"
-        raise ConfigurationError(
-            msg,
-            details={"path": str(path), "error": str(e)},
-        ) from e
-
+    # OpenSSH's own defaults, so a resolved user equal to this one is the local
+    # account that no SSH config stated.
+    default_user = _resolve(Path(os.devnull), BASELINE_HOST).get("user")
     hosts: dict[str, SSHHost] = {}
-
-    for host_name in enumerate_ssh_hosts(path):
-        # Apply include patterns
-        if options.include_patterns:
-            if not any(fnmatch.fnmatch(host_name, p) for p in options.include_patterns):
-                continue
-
-        # Apply exclude patterns
-        if options.exclude_patterns:
-            if any(fnmatch.fnmatch(host_name, p) for p in options.exclude_patterns):
-                continue
-
-        # Lookup resolved values from Paramiko
-        host_config = config.lookup(host_name)
-
-        hosts[host_name] = SSHHost(
-            name=host_name,
-            hostname=host_config.get("hostname", host_name),
-            user=host_config.get("user"),
-            port=_safe_port(host_config.get("port"), host_name),
+    for name in names:
+        resolved = _resolve(path, name)
+        user = resolved.get("user")
+        hosts[name] = SSHHost(
+            name=name,
+            hostname=resolved.get("hostname", name),
+            user=user if user != default_user else None,
+            port=_safe_port(resolved.get("port"), name),
         )
 
     return hosts

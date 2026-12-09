@@ -439,6 +439,12 @@ class DeviceInfoTableProvider(BaseModel, BaseTableProvider):
 
         # Basic device information with sources
         add_row("Host", device_config.host, get_source("host"))
+        if device_config.ssh_config_host:
+            add_row(
+                "SSH Config Host",
+                device_config.ssh_config_host,
+                get_source("ssh_config_host"),
+            )
         add_row(
             "Description", device_config.description or "N/A", get_source("description")
         )
@@ -554,9 +560,14 @@ class DeviceInfoTableProvider(BaseModel, BaseTableProvider):
 
         device_config = devices[self.device_name]
         source = self._get_device_inventory_source()
+        ssh_config_host = (
+            f" ssh_config_host={device_config.ssh_config_host}"
+            if device_config.ssh_config_host
+            else ""
+        )
         return (
-            f"device={self.device_name} source={source} host={device_config.host} "
-            f"type={device_config.device_type}"
+            f"device={self.device_name} source={source} host={device_config.host}"
+            f"{ssh_config_host} type={device_config.device_type}"
         )
 
     def get_verbose_info(self) -> list[str] | None:

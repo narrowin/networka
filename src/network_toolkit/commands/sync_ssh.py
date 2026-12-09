@@ -21,8 +21,11 @@ from network_toolkit.inventory.ssh_config import (
 # The devices this command manages are listed under SSH_CONFIG_DEVICES_KEY
 # beside `devices:`, so every device entry holds only device keys.
 HEADER = (
-    "# Written by 'nw sync ssh-config'. Each run sets host, user and port of the\n"
-    f"# devices in {SSH_CONFIG_DEVICES_KEY} from the SSH config and keeps every other field.\n"
+    "# Written by 'nw sync ssh-config'. Each run sets host, ssh_config_host, user\n"
+    f"# and port of the devices in {SSH_CONFIG_DEVICES_KEY} from the SSH config and\n"
+    "# keeps every other field. OpenSSH reaches a device through its\n"
+    "# ssh_config_host, so its route and key come from the SSH config; host is the\n"
+    "# address every other caller dials.\n"
 )
 
 # Default paths
@@ -120,11 +123,14 @@ def _write_inventory(
     path.write_text(HEADER + body, encoding="utf-8")
 
 
-def _apply_ssh_fields(entry: dict[str, Any], ssh_host: SSHHost) -> list[str]:
-    """Set host, user and port from the SSH config and return what changed."""
+def _apply_ssh_fields(
+    entry: dict[str, Any], ssh_host: SSHHost, *, write_ssh_config_host: bool
+) -> list[str]:
+    """Set the fields this command owns and return what changed."""
     changes: list[str] = []
     for key, value in (
         ("host", ssh_host.hostname),
+        ("ssh_config_host", ssh_host.name if write_ssh_config_host else None),
         ("user", ssh_host.user),
         ("port", ssh_host.port),
     ):
@@ -141,6 +147,21 @@ def _apply_ssh_fields(entry: dict[str, Any], ssh_host: SSHHost) -> list[str]:
 def _get_default_output_path() -> Path:
     """Get the default output path for SSH config sync."""
     return default_modular_config_dir() / DEFAULT_OUTPUT_FILE
+
+
+def _reads_ssh_config() -> bool:
+    """Whether the configuration lets OpenSSH read the user's SSH config."""
+    path = default_modular_config_dir() / "config.yml"
+    if not path.is_file():
+        return True
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except OSError, yaml.YAMLError:
+        return True
+    general = data.get("general") if isinstance(data, dict) else None
+    if not isinstance(general, dict):
+        return True
+    return bool(general.get("ssh_config_file", True))
 
 
 @sync_app.command("ssh-config")
@@ -209,7 +230,7 @@ def sync_ssh_config(
 
     - Add new hosts from SSH config
 
-    - Update host/user/port if changed in SSH config
+    - Update host, ssh_config_host, user and port if changed in SSH config
 
     - Preserve manual edits (device_type, tags, description, etc.)
 
@@ -258,6 +279,17 @@ def sync_ssh_config(
     removed: list[str] = []
     unchanged: list[str] = []
 
+    # Without the SSH config OpenSSH cannot resolve an entry name, so the
+    # devices carry the address alone.
+    writes_ssh_config_host = _reads_ssh_config()
+    if not writes_ssh_config_host:
+        typer.echo(
+            "Warning: general.ssh_config_file is false, so OpenSSH ignores the SSH "
+            "config. Writing addresses without ssh_config_host, which leaves every "
+            "route of the SSH config, jump hosts included, unused.",
+            err=True,
+        )
+
     for name, ssh_host in ssh_hosts.items():
         current = devices.get(name)
         if current is None:
@@ -265,14 +297,18 @@ def sync_ssh_config(
                 "host": ssh_host.hostname,
                 "device_type": default_device_type,
             }
-            _apply_ssh_fields(new_entry, ssh_host)
+            _apply_ssh_fields(
+                new_entry, ssh_host, write_ssh_config_host=writes_ssh_config_host
+            )
             devices[name] = new_entry
             synced.add(name)
             added.append(name)
         elif name not in synced:
             # Written by hand: never touch it.
             unchanged.append(name)
-        elif changes := _apply_ssh_fields(current, ssh_host):
+        elif changes := _apply_ssh_fields(
+            current, ssh_host, write_ssh_config_host=writes_ssh_config_host
+        ):
             # Every other field, such as device_type or tags, stays as edited.
             updated.append((name, changes))
         else:
