@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-09
+
 ### Changed
 
 - `nw firmware apply` continues each device to RouterBOOT once that device passes RouterOS recovery, its applicable intent checks and its clock check, instead of waiting for the whole group. Eligible devices still register, confirm and cancel the RouterBOOT reboot together, and one failed device still makes the group FAIL. A rerun schedules newly eligible devices, keeps earlier RouterBOOT results under `previous_routerboot_reboots` and revisits saved recoveries in scheduling order. Older records keep their full-group RouterBOOT intent checks.
