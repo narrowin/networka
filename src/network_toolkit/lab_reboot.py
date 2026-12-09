@@ -25,9 +25,11 @@ POLL_S = 5
 GUEST_PLATFORMS = {"mikrotik_chr": "mikrotik_routeros", "nvidia_cumulusvx": "linux"}
 LINUX_UPTIME = "cat /proc/uptime"
 # A running CHR sends its SSH greeting within milliseconds; one second without it
-# means the switch stopped answering. Polls are spaced well below a fast LACP interval.
-# A booting CHR answered a five-second watch read about 2 s before a one-second
-# greeting try succeeded, so the wait for the greeting to return uses POLL_S.
+# means the switch stopped answering. Tries start every 0.2 s, well below a fast
+# LACP interval. A booting CHR accepts the TCP connection but sends no greeting on
+# a connection opened before it answers, so that try waits out its whole timeout and
+# the greeting shows only on the next connection. With 5 s tries the greeting came
+# back on that 5.2 s grid (docs/lab-tests.md), so both waits use one-second tries.
 ANSWER_TIMEOUT_S = 1.0
 ANSWER_POLL_S = 0.2
 
@@ -132,15 +134,17 @@ def cable_ends(topology: lab.Lab, switch: str) -> tuple[lab.Point, ...]:
 def _wait_answer(
     session: lab.Session, switch: str, port: int, *, answering: bool
 ) -> int:
-    """Poll the SSH greeting until it is `answering`; return the last try's start."""
+    """Poll the SSH greeting until it is `answering`; return the last try's start.
+
+    A try starts ANSWER_POLL_S after the previous one started, or at once after
+    a try that waited out its timeout on a connection without a greeting.
+    """
     host = session.lab.node(switch).address
     while True:
         tried = time.monotonic_ns()
-        # A booting switch may send its greeting late, so that wait takes longer.
-        timeout = POLL_S if answering else ANSWER_TIMEOUT_S
-        if ssh_ready(host, port, timeout) is answering:
+        if ssh_ready(host, port, ANSWER_TIMEOUT_S) is answering:
             return tried
-        time.sleep(ANSWER_POLL_S)
+        time.sleep(max(0.0, ANSWER_POLL_S - (time.monotonic_ns() - tried) / NS))
 
 
 def _set_cables(session: lab.Session, ends: Sequence[lab.Point], state: str) -> None:
