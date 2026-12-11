@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ios_replies import INTERFACE_UP, VERSION_TEXT
 
-from network_toolkit import lab, lab_reboot
+from network_toolkit import lab, lab_power, lab_reboot
 
 # A cut of the topology-data.json that containerlab 0.83 wrote for the Small MLAG lab.
 TOPOLOGY = {
@@ -237,3 +238,155 @@ def test_cables_proof_refuses_a_port_start_of_another_nic(tmp_path: Path) -> Non
 
     with pytest.raises(ValueError, match="not that of its guest NIC nic2"):
         cables_proof(tmp_path, events)
+
+
+# The iol-probe lab: two IOL-L2 17.18.2 switches, each with a Linux host on two
+# cables, joined by two cables; cut from the topology-data.json containerlab
+# wrote on 2026-12-11.
+IOL_TOPOLOGY = {
+    "name": "iol-probe",
+    "nodes": {
+        name: {
+            "shortname": name,
+            "longname": f"clab-iol-probe-{name}",
+            "kind": kind,
+            "mgmt-ipv4-address": address,
+        }
+        for name, kind, address in (
+            ("host1", "linux", "172.30.160.101"),
+            ("host2", "linux", "172.30.160.102"),
+            ("sw1", "cisco_iol", "172.30.160.11"),
+            ("sw2", "cisco_iol", "172.30.160.12"),
+        )
+    },
+    "links": [
+        {
+            "endpoints": {
+                "a": {"node": a, "interface": i},
+                "z": {"node": z, "interface": j},
+            }
+        }
+        for (a, i), (z, j) in (
+            (("host1", "eth1"), ("sw1", "eth1")),
+            (("host1", "eth2"), ("sw1", "eth2")),
+            (("host2", "eth1"), ("sw2", "eth1")),
+            (("host2", "eth2"), ("sw2", "eth2")),
+            (("sw1", "eth3"), ("sw2", "eth3")),
+            (("sw1", "eth4"), ("sw2", "eth4")),
+        )
+    ],
+}
+
+
+def test_power_loss_of_an_iol_switch_stops_it_and_its_neighbours_lose_carrier() -> None:
+    plan = lab_power.layout(lab.parse_topology(IOL_TOPOLOGY), ["sw1"])
+
+    assert plan.switches == ("sw1",)
+    assert plan.cut == ()
+    assert plan.peers == {}
+    assert [str(end) for end in plan.far] == [
+        "host1:eth1",
+        "host1:eth2",
+        "sw2:eth3",
+        "sw2:eth4",
+    ]
+
+
+def test_power_loss_of_a_host_takes_its_cables_down_beside_an_iol_switch() -> None:
+    plan = lab_power.layout(lab.parse_topology(IOL_TOPOLOGY), ["host1"])
+
+    assert plan.switches == ()
+    assert [str(end) for end in plan.cut] == ["host1:eth1", "host1:eth2"]
+    assert [str(end) for end in plan.far] == ["sw1:eth1", "sw1:eth2"]
+
+
+def ios_version(line: str) -> str:
+    """The recorded `show version` reply of sw1 with another recorded uptime line."""
+    return VERSION_TEXT.replace("sw1 uptime is 2 minutes", line)
+
+
+@pytest.mark.parametrize(
+    ("line", "seconds"),
+    [
+        # Recorded on sw1 24 to 74 s after containerlab started it.
+        ("sw1 uptime is 0 minutes", 0),
+        ("sw1 uptime is 1 minute", 60),
+        ("sw1 uptime is 2 minutes", 120),
+        ("sw2 uptime is 3 hours, 59 minutes", (3 * 60 + 59) * 60),
+        # Edited: IOS puts weeks and days before the hours.
+        ("sw2 uptime is 2 weeks, 3 days, 1 hour, 0 minutes", 1_472_400),
+    ],
+)
+def test_ios_uptime_counts_the_whole_minutes_of_show_version(
+    line: str, seconds: int
+) -> None:
+    assert lab_reboot.ios_uptime_ns(ios_version(line)) == seconds * 1_000_000_000
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "",
+        "                ^\n% Invalid input detected at '^' marker.\n",
+        # Cut short before the uptime line.
+        VERSION_TEXT.split("sw1 uptime")[0],
+        # Another command's reply.
+        INTERFACE_UP,
+        ios_version("sw1 uptime is 2 minutes, 3 hours"),
+        ios_version("sw1 uptime is 5 seconds"),
+        # No lab switch runs a year, and the length of an IOS year is not known.
+        ios_version("sw1 uptime is 1 year, 2 minutes"),
+        ios_version("sw1 uptime is 2 minutes\nsw1 uptime is 2 minutes"),
+    ],
+)
+def test_ios_uptime_gives_an_error_for_a_reply_without_one_uptime_line(
+    reply: str,
+) -> None:
+    with pytest.raises(ValueError, match="Invalid IOS uptime reply"):
+        lab_reboot.ios_uptime_ns(reply)
+
+
+def ios_reading(output: str | None, error: str | None = None) -> dict[str, Any]:
+    return {
+        "show version": {"command": "show version", "output": output, "error": error}
+    }
+
+
+def test_uptime_of_an_iol_switch_is_read_from_its_saved_show_version_reply() -> None:
+    assert lab_reboot.uptime_ns(ios_reading(VERSION_TEXT), "cisco_iol") == 120 * 10**9
+    with pytest.raises(ValueError, match="timed out"):
+        lab_reboot.uptime_ns(ios_reading(None, "timed out"), "cisco_iol")
+
+
+def power_uptimes(*reads: tuple[float, str]) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": "power_uptime",
+            "switch": "sw1",
+            "number": 3,
+            "mono_ns": int(at * 10**9),
+            "uptime": ios_reading(ios_version(f"sw1 uptime is {uptime}")),
+        }
+        for at, uptime in reads
+    ]
+
+
+def iol_fresh_boot(events: list[dict[str, Any]]) -> tuple[int, int]:
+    return lab_reboot.uptime_proof(
+        events, 180 * 10**9, {"mono_ns": 0}, "sw1", 3, "power", "cisco_iol"
+    )
+
+
+def test_an_iol_fresh_boot_needs_its_uptime_rounded_up_to_fit_since_power_on() -> None:
+    # Reads of a power loss of sw1 in the iol-probe lab, in seconds after power
+    # on. IOS started counting about 15 s after containerlab started the node.
+    events = power_uptimes((28.02, "0 minutes"), (58.66, "0 minutes"))
+
+    with pytest.raises(ValueError, match="does not prove a new boot"):
+        iol_fresh_boot(events)
+    assert iol_fresh_boot([*events, *power_uptimes((63.75, "0 minutes"))]) == (
+        0,
+        63_750_000_000,
+    )
+    with pytest.raises(ValueError, match="does not prove a new boot"):
+        iol_fresh_boot(power_uptimes((100.0, "1 minute")))

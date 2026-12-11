@@ -56,3 +56,24 @@ A missing reset or port start ends the step with ERROR at the recovery deadline;
 The launcher of a `mikrotik_chr` node cannot re-plug a NIC that RouterOS rejected at boot while Networka holds the monitor, and a port the startup config disables never starts; both end in that ERROR.
 The events `reboot_reset`, `reboot_ports_watched` and `reboot_port_started` replaced `reboot_silent` and `reboot_answering`. Replay no longer proves the greeting timing: no archived run keeps the `events.jsonl` it would need, so evidence format 3 dropped it, and runs saved with it replay only with the nw that recorded them.
 The probe reboots behind the signals ran on arm64 under TCG. On x86 with KVM both signals arrive in the same way: in the thirteen Lab calibration runs of the mikrotik-mlag-testsuite on GitHub-hosted runners on 7.26rc1 archived at its commit `ab5d0a3`, three Small (48301044912, 48301073746, 48301100440) and ten Medium (48300781359 to 48301018565), QEMU reported the reset at +0.278188 to +0.316899 s after dispatch and the port starts at +4.92048 to +7.80353 s, and in Medium run 48301018565 at +16.938 to +16.9462 s.
+
+## Amendment of 2026-12-11
+
+A power loss also stops a Cisco IOL switch (`cisco_iol` with a `cisco_iosxe` inventory entry), and a `cisco_iol` switch may be the neighbour of a powered node.
+The Cisco campus lab needs it for its first fault, the loss of the active distribution switch.
+A reboot of `cisco_iol` stays out: the power loss covers the loss of the switch.
+
+Measured on 2026-12-11 in the `iol-probe` lab (two IOL-L2 17.18.2 switches with two Linux hosts, containerlab in the OrbStack VM `debian-clab`), in two stop and start cycles of `sw1` with a 10 s hold and one `nw test run` of a power loss of `sw1`:
+
+- `containerlab stop --node sw1` returned after 1.1 s with every neighbour's interface up without carrier, as on a CHR; `containerlab start --node sw1` restarted the same container, and every cable had carrier again 1.0 to 1.1 s after the start began.
+- The startup configuration was kept: both the containerlab startup lines and a line saved with `write memory` before the stop were in the running and the startup configuration after the start.
+- The SSH greeting returned after 23.3 s and 23.4 s, the host's LACP bond bundled after 19.6 s and 19.7 s, and `sw1` showed its port-channel bundled at its first read after 23.7 s.
+- `show version` gave `sw1 uptime is 3 hours, 49 minutes` before and `sw1 uptime is 0 minutes` after; it changed to `1 minute` between 74.2 and 77.5 s and in the other cycle between 70.4 and 85.7 s after the start. IOS gives whole minutes, cut down, and starts counting about 15 s after the start.
+
+So the fresh boot of an IOS switch is proven by this rule: the uptime after the power loss, rounded up to the next whole minute, is at most the time since power on, and it is lower than the uptime before.
+A reply of N minutes means less than N + 1 minutes, so N + 1 minutes within the time since power on proves that the switch booted after power on.
+In the `nw test run` the reads gave `0 minutes` from 28.0 s on, and the proof held at the read 63.75 s after power on; every state check passed at 64.7 s, and replay gave the same verdict.
+The rule costs up to about a minute of recovery time beyond the boot, which the recovery deadline must allow; a switch whose uptime is 0 minutes when the power loss starts gives ERROR.
+
+Considered: N whole minutes within the time since power on, which allows a boot up to a minute before power on and so does not prove the boot; and the container's start time, which proves that the container started, not that IOS booted.
+The rule is the operator's to confirm; another rule changes `lab_reboot.UPTIME_RESOLUTION_NS` and this amendment.

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Abrupt power loss and recovery of containerlab nodes.
 
-Containerlab stops and starts the switches: RouterOS CHR and Cumulus VX. A
-Linux node keeps running with its data cables down, so its kernel keeps state
+Containerlab stops and starts the switches: RouterOS CHR, Cumulus VX and Cisco
+IOL. A Linux node keeps running with its data cables down, so its kernel keeps state
 such as bond and neighbour entries and its streams and captures go on.
 """
 
@@ -140,8 +140,9 @@ def layout(topology: lab.Lab, nodes: Sequence[str]) -> Layout:
         if kind == "mikrotik_chr":
             peers[end] = _nic(topology, end)
         else:
+            # Their data interfaces are container interfaces that follow carrier.
             _need(
-                kind in {"linux", "nvidia_cumulusvx"},
+                kind in {"linux", "nvidia_cumulusvx", "cisco_iol"},
                 f"{end} is not a supported power-loss neighbour",
             )
     switches = tuple(n for n in nodes if topology.node(n).kind in SWITCH_KINDS)

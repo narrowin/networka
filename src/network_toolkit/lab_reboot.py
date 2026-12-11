@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import signal
 import socket
 import time
@@ -25,8 +26,18 @@ POLL_S = 5
 GUEST_PLATFORMS = {
     "mikrotik_chr": frozenset({"mikrotik_routeros"}),
     "nvidia_cumulusvx": intent.CUMULUS,
+    # Power loss only: a reboot supports RouterOS only.
+    "cisco_iol": frozenset({"cisco_iosxe"}),
 }
 LINUX_UPTIME = "cat /proc/uptime"
+IOS_UPTIME = "show version"
+MINUTE_NS = 60 * 1_000_000_000
+# IOS gives its uptime in whole minutes, cut down (ADR 0011).
+UPTIME_RESOLUTION_NS = {"cisco_iol": MINUTE_NS}
+# The parts of an IOS uptime, in the order IOS gives them. A reply with years
+# gives an error: no lab switch runs a year, and the length of an IOS year
+# was not measured.
+_IOS_MINUTES = {"week": 7 * 24 * 60, "day": 24 * 60, "hour": 60, "minute": 1}
 
 
 def validate_target(
@@ -119,8 +130,11 @@ def ssh_ready(host: str, port: int, timeout: float = POLL_S) -> bool:
         return False
 
 
-def _restarted(before: int, after: int, elapsed_ns: int) -> bool:
-    return 0 <= after < before and after <= elapsed_ns
+def _restarted(
+    before: int, after: int, elapsed_ns: int, resolution_ns: int = 0
+) -> bool:
+    """A lower uptime whose highest value the reading allows fits since dispatch."""
+    return 0 <= after < before and after + resolution_ns <= elapsed_ns
 
 
 def cable_ends(topology: lab.Lab, switch: str) -> tuple[lab.Point, ...]:
@@ -267,7 +281,30 @@ def read_uptime(
 ) -> dict[str, Any]:
     if kind == "nvidia_cumulusvx":
         return {LINUX_UPTIME: intent.read(client, switch, LINUX_UPTIME, options)}
+    if kind == "cisco_iol":
+        return {IOS_UPTIME: intent.read(client, switch, IOS_UPTIME, options)}
     return routeros.read_uptime(client, switch, **options)
+
+
+def ios_uptime_ns(text: str) -> int:
+    """The uptime of an IOS `show version` reply, which counts whole minutes.
+
+    The reply has one line such as `sw1 uptime is 3 hours, 49 minutes`; IOL
+    gives `0 minutes` in its first minute.
+    """
+    invalid = ValueError("Invalid IOS uptime reply")
+    lines = re.findall(r"^\S+ uptime is (.+)$", text, re.MULTILINE)
+    if len(lines) != 1:
+        raise invalid
+    units = list(_IOS_MINUTES)
+    minutes = after = 0
+    for part in lines[0].rstrip().split(", "):
+        match = re.fullmatch(r"(\d+) (week|day|hour|minute)s?", part)
+        if not match or units.index(match[2]) < after:
+            raise invalid
+        after = units.index(match[2]) + 1
+        minutes += int(match[1]) * _IOS_MINUTES[match[2]]
+    return minutes * MINUTE_NS
 
 
 def uptime_ns(reading: Mapping[str, Any], kind: str) -> int:
@@ -284,6 +321,8 @@ def uptime_ns(reading: Mapping[str, Any], kind: str) -> int:
             msg = "Invalid Linux uptime reply"
             raise ValueError(msg)
         return int(seconds) * 1_000_000_000 + int(fraction) * 10_000_000
+    if kind == "cisco_iol":
+        return ios_uptime_ns(intent.reply_output(reading, IOS_UPTIME))
     return routeros.uptime_ns(reading)
 
 
@@ -314,7 +353,10 @@ def wait_uptime(
             except ValueError:
                 continue
             if _restarted(
-                before_ns, after_ns, observed["mono_ns"] - dispatch["mono_ns"]
+                before_ns,
+                after_ns,
+                observed["mono_ns"] - dispatch["mono_ns"],
+                UPTIME_RESOLUTION_NS.get(kind, 0),
             ):
                 del pending[switch]
 
@@ -375,7 +417,7 @@ def uptime_proof(
         except ValueError:
             continue
         elapsed = event["mono_ns"] - start["mono_ns"]
-        if _restarted(before, after, elapsed):
+        if _restarted(before, after, elapsed, UPTIME_RESOLUTION_NS.get(kind, 0)):
             return after, elapsed
     msg = "The recorded uptime does not prove a new boot."
     raise ValueError(msg)
