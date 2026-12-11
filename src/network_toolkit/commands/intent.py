@@ -162,16 +162,21 @@ def register(app: typer.Typer) -> None:
             Path, typer.Argument(help="Directory written by 'nw intent run --save'")
         ],
     ) -> None:
-        """Check saved evidence again without devices.
+        """Judge saved evidence again without devices and compare results.json.
 
-        Exit status: 0 pass, 1 fail, 2 error (not verified, or unusable evidence).
+        Writes nothing. Exit status: 0 pass, 1 fail, 2 error (not verified,
+        unusable evidence, or a results.json that the replay does not reproduce).
         """
         try:
             ctx = CommandContext()
-            report = intent.replay_directory(directory)
+            report, differs = intent.replay_directory(directory)
             _print_report(ctx, report)
         except Exception as error:  # no traceback for the operator: exit 2
             raise _error(error) from None
+        for name in differs:
+            typer.echo(f"error: the replay differs from {directory / name}", err=True)
+        if differs:
+            raise typer.Exit(2)
         raise typer.Exit(EXIT_CODES[report.verdict])
 
     app.add_typer(intent_app, rich_help_panel="Remote Operations")

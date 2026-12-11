@@ -971,6 +971,10 @@ class IntentReport:
         ]
         return {"verdict": self.verdict, "items": items}
 
+    def to_bytes(self) -> bytes:
+        """The exact bytes of `results.json`, written by a run and compared by replay."""
+        return (json.dumps(self.to_json(), indent=2) + "\n").encode("utf-8")
+
 
 _CLAIMED: dict[str, tuple[str, Check]] = {}
 
@@ -1315,15 +1319,16 @@ def run_intent(
     intent: list[IntentItem],
     save_dir: str | Path | None = None,
     *,
-    parallel: bool = False,
+    parallel: bool = True,
     **run_options: Any,
 ) -> IntentReport:
     """Collect every reading once, then evaluate it exactly as `replay_intent` does.
 
     Every item is resolved against the inventory before any device is read.
     Items that need the same reader with the same arguments on one device
-    share one reading. With `parallel`, different devices are read concurrently;
-    readers on each device remain serial, and interruption cancels native reads.
+    share one reading. Different devices are read concurrently, up to 32 at a
+    time, unless `parallel` is false; readers on each device remain serial,
+    and interruption cancels native reads.
     With `save_dir`, `intent.yaml` is written from the
     validated items before collecting, and `evidence.json` and `results.json`
     after. `run_options` are passed to `NetworkaClient.run`.
@@ -1368,7 +1373,7 @@ def run_intent(
             unreachable = _connection_failure(device_name, reading["replies"])
         device["finished"] = _now()
 
-    if parallel:
+    if parallel and plan:
         # A device's readers remain serial on its session. Different devices
         # can be read together so the full state does not add their SSH delays.
         with cancellable_operation() as cancel:
@@ -1394,14 +1399,16 @@ def run_intent(
     report = replay_intent(intent, evidence)
     if folder is not None:
         (folder / EVIDENCE_FILE).write_text(json.dumps(evidence, indent=2) + "\n")
-        (folder / RESULTS_FILE).write_text(
-            json.dumps(report.to_json(), indent=2) + "\n"
-        )
+        (folder / RESULTS_FILE).write_bytes(report.to_bytes())
     return report
 
 
-def replay_directory(folder: str | Path) -> IntentReport:
-    """Replay a directory written by `run_intent`: `intent.yaml` and `evidence.json`."""
+def replay_directory(folder: str | Path) -> tuple[IntentReport, list[str]]:
+    """Judge a directory written by `run_intent` again, without writing to it.
+
+    Judges `intent.yaml` and `evidence.json`, and also names the saved file,
+    `results.json`, when the new judgement does not reproduce it byte for byte.
+    """
     folder = Path(folder)
     intent = load_intent(folder / INTENT_FILE)
     try:
@@ -1409,4 +1416,10 @@ def replay_directory(folder: str | Path) -> IntentReport:
     except (OSError, ValueError) as error:
         msg = f"{folder / EVIDENCE_FILE}: cannot read the evidence: {error}"
         raise IntentError(msg) from None
-    return replay_intent(intent, evidence)
+    report = replay_intent(intent, evidence)
+    try:
+        saved = (folder / RESULTS_FILE).read_bytes()
+    except OSError as error:
+        msg = f"{folder / RESULTS_FILE}: cannot read the saved file: {error}"
+        raise IntentError(msg) from None
+    return report, [] if saved == report.to_bytes() else [RESULTS_FILE]

@@ -18,6 +18,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Changed
 
+- **Breaking:** `nw intent replay` compares the new results with the saved `results.json` byte for byte and exits 2, naming the file, when they differ, as `nw test replay` does with `result.json` and `report.md`. Before, it judged the saved evidence again without comparing, so a change to a check could change a past verdict without notice. A saved directory without `results.json` now exits 2. In Python, `intent.replay_directory` returns the report and the list of saved files the replay does not reproduce; unpack both where you used the report alone.
+- `nw intent run` and the state checks of a lab test, before the first step, after a step and after the last, read their devices in parallel, up to 32 at a time; the readings of one device stay in order on its session. Before, they read one device after another: 132 items on five Cisco IOL-L2 17.18.2 switches and two Linux hosts took 45 s, and now take 12 s, as long as the slowest device. In Python, `intent.run_intent` reads in parallel unless you pass `parallel=False`.
 - Networka requires Pydantic 2.14.4 or later. Before, it accepted any Pydantic 2 release from 2.5.0. Installing or upgrading Networka upgrades an older Pydantic; a project that pins Pydantic below 2.14.4 must raise that pin.
 
 ### Fixed

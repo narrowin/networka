@@ -835,7 +835,7 @@ $ nw intent [OPTIONS] COMMAND [ARGS]...
 
 * `run`: Read every item from its device, check it,...
 * `check`: Check an intent file against the inventory...
-* `replay`: Check saved evidence again without devices.
+* `replay`: Judge saved evidence again without devices...
 
 ### `nw intent run`
 
@@ -886,9 +886,10 @@ $ nw intent check [OPTIONS] {file}
 
 ### `nw intent replay`
 
-Check saved evidence again without devices.
+Judge saved evidence again without devices and compare results.json.
 
-Exit status: 0 pass, 1 fail, 2 error (not verified, or unusable evidence).
+Writes nothing. Exit status: 0 pass, 1 fail, 2 error (not verified,
+unusable evidence, or a results.json that the replay does not reproduce).
 
 **Usage**:
 

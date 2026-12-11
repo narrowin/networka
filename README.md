@@ -113,7 +113,8 @@ nw intent replay saved
 ```
 
 `run` reads the devices, judges every item and saves what the devices
-returned. `replay` judges that saved evidence again, without the devices.
+returned. `replay` judges that saved evidence again, without the devices,
+and exits 2 if the results differ from the saved ones.
 
 - Every item is `pass`, `fail` or `error`. A check that could not read the
   state is `error`, never `pass`.

@@ -173,8 +173,24 @@ inside a check give that item `error`, in a run and in a replay alike.
 When a read finds that a device does not accept a connection, its remaining
 readings in that run are not tried and carry the same error.
 
+`nw intent run` reads the devices in parallel, up to 32 at a time; the
+readings of one device run in order on its own session. A run therefore
+takes about as long as its slowest device: 132 items on five Cisco IOL-L2
+17.18.2 switches and two Linux hosts read in 12 s, where one device after
+another took 45 s.
+
+`nw intent replay` writes nothing. Besides judging the saved items and
+evidence again, it compares the new results with the saved `results.json`
+byte for byte, as `nw test replay` does with `result.json` and `report.md`.
+A difference prints `error: the replay differs from <file>` and exits 2, as
+a missing `results.json` does, so a change to a check cannot change a past
+verdict without notice.
+
 In Python, `run_intent` reads the devices and then judges the evidence through
-`replay_intent`, so a replay gives the same results:
+`replay_intent`. `replay_directory` judges a saved directory again and also
+returns the saved files it does not reproduce, an empty list when
+`results.json` matches. Pass `parallel=False` to `run_intent` to read one
+device after another:
 
 ```python
 from network_toolkit import NetworkaClient, intent
@@ -182,7 +198,8 @@ from network_toolkit import NetworkaClient, intent
 items = intent.load_intent("intent.yaml")
 with NetworkaClient() as client:
     report = intent.run_intent(client, items, save_dir="saved")
-assert intent.replay_directory("saved").results == report.results
+replayed, differs = intent.replay_directory("saved")
+assert differs == [] and replayed.results == report.results
 ```
 
 Extra keyword arguments of `run_intent` go to `NetworkaClient.run`, for
@@ -691,7 +708,8 @@ keeps the same contract.
    checks, as `tests/test_platforms_mikrotik.py` does with RouterOS replies.
    Include a down port and a bond member without a partner.
 5. Run an intent file against the lab with `nw intent run FILE --save DIR`
-   and check that `nw intent replay DIR` prints the same results.
+   and check that `nw intent replay DIR` exits with the run's verdict and
+   no difference.
 
 The development setup needs a uv release in the range set in `pyproject.toml`. The
 [intent examples](examples/intent/README.md) replay archived MLAG lab

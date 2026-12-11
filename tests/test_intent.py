@@ -153,8 +153,9 @@ def test_run_intent_saves_evidence_that_replays_to_the_same_results(
     source.write_text(INTENT)
     items = intent.load_intent(source)
     live = intent.run_intent(_routeros_client(), items, tmp_path / "out")
-    replayed = intent.replay_directory(tmp_path / "out")
+    replayed, differs = intent.replay_directory(tmp_path / "out")
     assert live.verdict == "pass"
+    assert differs == []
     assert [r for _, r in live.results] == [r for _, r in replayed.results]
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [
         "evidence.json",
@@ -215,7 +216,9 @@ def test_replay_of_malformed_evidence_is_error_and_exit_2(tmp_path: Path) -> Non
         "devices": {"r1": {"device_type": "mikrotik_routeros", "readings": None}}
     }
     (tmp_path / "evidence.json").write_text(json.dumps(evidence))
-    report = intent.replay_directory(tmp_path)
+    report = intent.replay_intent(
+        intent.load_intent(tmp_path / "intent.yaml"), evidence
+    )
     assert report.verdict == "error"
     assert intent.same(True, True) and not intent.same(True, 1)
     assert not intent.same({"a": [False]}, {"a": [0]})
@@ -335,9 +338,10 @@ def test_ios_run_replays_to_the_same_results(tmp_path: Path) -> None:
     live = intent.run_intent(
         _ios_client(), intent.load_intent(source), tmp_path / "out"
     )
-    replayed = intent.replay_directory(tmp_path / "out")
+    replayed, differs = intent.replay_directory(tmp_path / "out")
 
     assert live.verdict == "pass"
+    assert differs == []
     assert [r for _, r in live.results] == [r for _, r in replayed.results]
     evidence = json.loads((tmp_path / "out" / "evidence.json").read_text())
     readings = evidence["devices"]["sw1"]["readings"]
