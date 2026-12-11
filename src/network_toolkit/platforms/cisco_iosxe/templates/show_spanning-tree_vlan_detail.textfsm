@@ -1,22 +1,22 @@
-# `show spanning-tree vlan <n> detail`. The bridge fields fill down. The
-# bridge row, without INTERFACE, is recorded on the last bridge line
-# (`Timers: ... aging`), and each port row on the port's last line
-# (`BPDU: sent`). Each port header clears the port fields, and the empty EOF
-# state stops the implicit last record, so a reply cut short gives no row
-# for the part it lost. A second VLAN section starts clean, so its fields
-# never come from the first. PVST omits the transmit hold-count. IOS prints
-# a guard line only for a guard that is on, before the port's `BPDU: sent`
-# line, so a port row without one has that guard off.
-Value Filldown,Required VLAN_ID (\d+)
-Value Filldown PROTOCOL (\S+)
-Value Filldown BRIDGE_PRIORITY (\d+)
-Value Filldown SYSID (\d+)
-Value Filldown BRIDGE_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
-Value Filldown IS_ROOT (We\s+are\s+the\s+root)
-Value Filldown ROOT_PRIORITY (\d+)
-Value Filldown ROOT_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
-Value Filldown ROOT_PORT (\S+)
-Value Filldown TOPOLOGY_CHANGES (\d+)
+# `show spanning-tree vlan <n> detail`. The bridge row ends on the last
+# bridge line, `Timers: ... aging`, whose AGING it captures. Each value line
+# of a port is a row of its own: the port line, each edge and guard line,
+# and the `BPDU: sent` line that ends the port's block, whose BPDU_SENT it
+# captures, so a value never carries over to the next port (an exception
+# ADR 0031 proposes). The normalizer joins the rows of a port. PVST omits
+# the transmit hold-count. IOS prints a guard line only for a guard that is
+# on.
+Value VLAN_ID (\d+)
+Value PROTOCOL (\S+)
+Value BRIDGE_PRIORITY (\d+)
+Value SYSID (\d+)
+Value BRIDGE_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
+Value IS_ROOT (We\s+are\s+the\s+root)
+Value ROOT_PRIORITY (\d+)
+Value ROOT_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
+Value ROOT_PORT (\S+)
+Value TOPOLOGY_CHANGES (\d+)
+Value AGING (\d+)
 Value INTERFACE (\S+)
 Value PORT_VLAN (\d+)
 Value PORT_ROLE (\w+)
@@ -25,9 +25,9 @@ Value EDGE (portfast)
 Value BPDU_GUARD (Bpdu\s+guard)
 Value ROOT_GUARD (Root\s+guard)
 Value LOOP_GUARD (Loop\s+guard)
+Value BPDU_SENT (\d+)
 
 Start
-  ^\s*VLAN\d+\s+is\s+executing -> Continue.Clearall
   ^\s*VLAN0*${VLAN_ID}\s+is\s+executing\s+the\s+${PROTOCOL}\s+compatible\s+Spanning\s+Tree\s+protocol\s*$$
   ^\s+Bridge\s+Identifier\s+has\s+priority\s+${BRIDGE_PRIORITY},\s+sysid\s+${SYSID},\s+address\s+${BRIDGE_ADDRESS}\s*$$
   ^\s+Configured\s+hello\s+time\s+\d+,\s+max\s+age\s+\d+,\s+forward\s+delay\s+\d+(,\s+transmit\s+hold-count\s+\d+)?\s*$$
@@ -39,22 +39,19 @@ Start
   ^\s+from\s+\S+\s*$$
   ^\s+Times:\s+hold\s+\d+,\s+topology\s+change\s+\d+,\s+notification\s+\d+\s*$$
   ^\s+hello\s+\d+,\s+max\s+age\s+\d+,\s+forward\s+delay\s+\d+\s*$$
-  ^\s+Timers:\s+hello\s+\d+,\s+topology\s+change\s+\d+,\s+notification\s+\d+,\s+aging\s+\d+\s*$$ -> Record
-  ^\s*Port\s+\d+\s+\( -> Continue.Clear
-  ^\s*Port\s+\d+\s+\(${INTERFACE}\)\s+of\s+VLAN0*${PORT_VLAN}\s+is\s+${PORT_ROLE}\s+${PORT_STATE}\s*$$
+  ^\s+Timers:\s+hello\s+\d+,\s+topology\s+change\s+\d+,\s+notification\s+\d+,\s+aging\s+${AGING}\s*$$ -> Record
+  ^\s*Port\s+\d+\s+\(${INTERFACE}\)\s+of\s+VLAN0*${PORT_VLAN}\s+is\s+${PORT_ROLE}\s+${PORT_STATE}\s*$$ -> Record
   ^\s+Port\s+path\s+cost\s+\d+,\s+Port\s+priority\s+\d+,\s+Port\s+Identifier\s+\d+\.\d+\.\s*$$
   ^\s+Designated\s+(root|bridge)\s+has\s+priority\s+\d+,\s+address\s+[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\s*$$
   ^\s+Designated\s+port\s+id\s+is\s+\d+\.\d+,\s+designated\s+path\s+cost\s+\d+\s*$$
   ^\s+Timers:\s+message\s+age\s+\d+,\s+forward\s+delay\s+\d+,\s+hold\s+\d+\s*$$
   ^\s+Number\s+of\s+transitions\s+to\s+forwarding\s+state:\s+\d+\s*$$
-  ^\s+The\s+port\s+is\s+in\s+the\s+${EDGE}(\s+edge)?(\s+trunk)?\s+mode(\s+by\s+default)?\s*$$
+  ^\s+The\s+port\s+is\s+in\s+the\s+${EDGE}(\s+edge)?(\s+trunk)?\s+mode(\s+by\s+default)?\s*$$ -> Record
   ^\s+Link\s+type\s+is\s+[\w-]+(\s+by\s+default)?\s*$$
-  ^\s+${BPDU_GUARD}\s+is\s+enabled(\s+by\s+default)?\s*$$
+  ^\s+${BPDU_GUARD}\s+is\s+enabled(\s+by\s+default)?\s*$$ -> Record
   ^\s+Bpdu\s+filter\s+is\s+enabled(\s+by\s+default)?\s*$$
-  ^\s+${LOOP_GUARD}\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$
-  ^\s+${ROOT_GUARD}\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$
-  ^\s+BPDU:\s+sent\s+\d+,\s+received\s+\d+\s*$$ -> Record
+  ^\s+${LOOP_GUARD}\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$ -> Record
+  ^\s+${ROOT_GUARD}\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$ -> Record
+  ^\s+BPDU:\s+sent\s+${BPDU_SENT},\s+received\s+\d+\s*$$ -> Record
   ^\s*$$
   ^. -> Error
-
-EOF

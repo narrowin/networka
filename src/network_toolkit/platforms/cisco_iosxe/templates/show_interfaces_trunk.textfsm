@@ -1,33 +1,26 @@
-# `show interfaces trunk`: one row per section and port, with
-# ntc-templates' INTERFACE for the port. SECTION names the table the row
-# comes from: `Mode` (mode, encapsulation, status and native VLAN) or the
-# heading of a VLAN list. VLANS holds the list text of the port line and of
-# its wrapped continuation lines, which the normalizer joins: VLAN numbers,
-# commas and ranges, or `none`.
+# `show interfaces trunk`, with ntc-templates' INTERFACE for the port. Each
+# port line and each wrapped VLAN list line is a row. SECTION names the
+# table of the row: `Mode` (mode, encapsulation, status and native VLAN) or
+# the heading of a VLAN list. VLANS is the list text of one line: VLAN
+# numbers, commas and ranges, or `none`; the normalizer joins a wrapped line
+# to its port.
 Value Filldown SECTION (Mode|Vlans\s+allowed\s+on\s+trunk|Vlans\s+allowed\s+and\s+active\s+in\s+management\s+domain|Vlans\s+in\s+spanning\s+tree\s+forwarding\s+state\s+and\s+not\s+pruned)
-Value Required INTERFACE (\S+)
+Value INTERFACE (\S+)
 Value MODE (\S+)
 Value ENCAPSULATION (\S+)
 Value STATUS (\S+)
 Value NATIVE_VLAN (\d+)
-Value List VLANS ([0-9,-]+|none)
+Value VLANS ([0-9,-]+|none)
 
 Start
-  ^Port\s+${SECTION}\s+Encapsulation\s+Status\s+Native\s+vlan\s*$$ -> Modes
+  ^Port\s+${SECTION}\s+Encapsulation\s+Status\s+Native\s+vlan\s*$$ -> Table
   ^\s*$$
   ^. -> Error
 
-Modes
-  ^${INTERFACE}\s+${MODE}\s+${ENCAPSULATION}\s+${STATUS}\s+${NATIVE_VLAN}\s*$$ -> Record
-  ^\s*$$
-  ^Port\s+${SECTION}\s*$$ -> Lists
-  ^. -> Error
-
-Lists
-  ^Port\s+Vlans\s -> Continue.Record
+Table
   ^Port\s+${SECTION}\s*$$
-  ^\S+\s+\S+\s*$$ -> Continue.Record
-  ^${INTERFACE}\s+${VLANS}\s*$$
-  ^\s+${VLANS}\s*$$
+  ^${INTERFACE}\s+${MODE}\s+${ENCAPSULATION}\s+${STATUS}\s+${NATIVE_VLAN}\s*$$ -> Record
+  ^${INTERFACE}\s+${VLANS}\s*$$ -> Record
+  ^\s+${VLANS}\s*$$ -> Record
   ^\s*$$
   ^. -> Error

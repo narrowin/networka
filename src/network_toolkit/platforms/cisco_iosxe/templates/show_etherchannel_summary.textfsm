@@ -1,17 +1,13 @@
-# `show etherchannel summary`: one row per channel group, with
-# ntc-templates' value names. MEMBER_INTERFACE and MEMBER_INTERFACE_STATUS
-# list each `port(flags)` token of the group line and of its wrapped
-# continuation lines, up to eight per line: the Continue rules capture the
-# tokens by position, and the full-line rule after them must match, or the
-# line is an error. GROUPS_IN_USE is the count the reply gives of its own
-# groups.
-Value Filldown GROUPS_IN_USE (\d+)
-Value Required GROUP (\d+)
+# `show etherchannel summary`, with ntc-templates' value names for the
+# group. The count line, each group line and each wrapped member line is a
+# row. MEMBERS is the `port(flags)` text of a group line or a wrapped line;
+# the normalizer splits it and joins a wrapped line to its group.
+Value GROUPS_IN_USE (\d+)
+Value GROUP (\d+)
 Value BUNDLE_NAME (\S+?)
 Value BUNDLE_STATUS (\w+)
 Value BUNDLE_PROTOCOL (LACP|PAgP|-)
-Value List MEMBER_INTERFACE ([^\s(]+)
-Value List MEMBER_INTERFACE_STATUS (\w+)
+Value MEMBERS ([^\s(]+\(\w+\)(\s+[^\s(]+\(\w+\))*)
 
 Start
   ^Flags:\s+D\s+-\s+down\s+P\s+-\s+bundled\s+in\s+port-channel\s*$$
@@ -24,7 +20,7 @@ Start
   ^\s+w\s+-\s+waiting\s+to\s+be\s+aggregated\s*$$
   ^\s+d\s+-\s+default\s+port\s*$$
   ^\s+A\s+-\s+formed\s+by\s+Auto\s+LAG\s*$$
-  ^Number\s+of\s+channel-groups\s+in\s+use:\s+${GROUPS_IN_USE}\s*$$
+  ^Number\s+of\s+channel-groups\s+in\s+use:\s+${GROUPS_IN_USE}\s*$$ -> Record
   ^Number\s+of\s+aggregators:\s+\d+\s*$$
   ^Group\s+Port-channel\s+Protocol\s+Ports\s*$$ -> Groups
   ^\s*$$
@@ -32,27 +28,7 @@ Start
 
 Groups
   ^-+\+-+\+-+\+-+\s*$$
-  # A group line.
-  ^\d+\s -> Continue.Record
-  ^${GROUP}\s+${BUNDLE_NAME}\(${BUNDLE_STATUS}\)\s+${BUNDLE_PROTOCOL}(\s|$$) -> Continue
-  ^\d+\s+\S+\s+\S+\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){1}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){2}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){3}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){4}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){5}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){6}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\s+\S+(\s+\S+){7}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^\d+\s+\S+\(\w+\)\s+(LACP|PAgP|-)(\s+[^\s(]+\(\w+\)){0,8}\s*$$
-  # A continuation line of the group above.
-  ^\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){1}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){2}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){3}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){4}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){5}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){6}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+\S+){7}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
-  ^(\s+[^\s(]+\(\w+\)){1,8}\s*$$
+  ^${GROUP}\s+${BUNDLE_NAME}\(${BUNDLE_STATUS}\)\s+${BUNDLE_PROTOCOL}(\s+${MEMBERS})?\s*$$ -> Record
+  ^\s+${MEMBERS}\s*$$ -> Record
   ^\s*$$
   ^. -> Error

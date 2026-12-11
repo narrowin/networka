@@ -1,7 +1,7 @@
 # `show ip ospf | include Routing Process`: one line per OSPF process, such as
 # ` Routing Process "ospf 1" with ID 10.77.254.2`. IOS prints nothing when no
 # OSPF process runs, so a row proves that one does.
-Value Required PROCESS_ID (\d+)
+Value PROCESS_ID (\d+)
 Value ROUTER_ID (\d+\.\d+\.\d+\.\d+)
 
 Start

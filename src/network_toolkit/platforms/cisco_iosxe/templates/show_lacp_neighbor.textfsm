@@ -1,7 +1,5 @@
 # `show lacp neighbor`: the partner of every member, by channel group, with
-# ntc-templates' value names. The group header line records a marker row
-# without MEMBER_INTERFACE, which proves the group was listed even when its
-# members have no row. A partner of 0000.0000.0000 is no partner.
+# ntc-templates' value names. A partner of 0000.0000.0000 is no partner.
 Value Filldown GROUP (\d+)
 Value MEMBER_INTERFACE (\S+)
 Value FLAGS ([SF][AP])
@@ -13,8 +11,7 @@ Start
   ^Flags:\s+S\s+-\s+Device\s+is\s+requesting\s+Slow\s+LACPDUs\s*$$
   ^\s+F\s+-\s+Device\s+is\s+requesting\s+Fast\s+LACPDUs\s*$$
   ^\s+A\s+-\s+Device\s+is\s+in\s+Active\s+mode\s+P\s+-\s+Device\s+is\s+in\s+Passive\s+mode\s*$$
-  # The marker row of the group.
-  ^Channel\s+group\s+${GROUP}\s+neighbors\s*$$ -> Record
+  ^Channel\s+group\s+${GROUP}\s+neighbors\s*$$
   ^\s+LACP\s+port\s+Admin\s+Oper\s+Port\s+Port\s*$$
   ^Port\s+Flags\s+Priority\s+Dev\s+ID\s+Age\s+key\s+Key\s+Number\s+State\s*$$
   ^${MEMBER_INTERFACE}\s+${FLAGS}\s+${PARTNER_SYSTEM_PRIORITY}\s+${PARTNER_SYSTEM_MAC}\s+\d+[smhd]\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+${PORT_STATE}\s*$$ -> Record

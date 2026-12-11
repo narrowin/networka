@@ -1,11 +1,10 @@
 # `show spanning-tree summary`: the mode and every VLAN with a spanning-tree
-# instance. A VLAN without a row runs no spanning tree. The required total
-# line proves the table was read to its end: INSTANCES counts its rows and
-# UNIT says what they are, so the normalizer can check that no VLAN row was
-# lost.
-Value Required MODE (\S+)
+# instance, as one row. A VLAN without a row runs no spanning tree. The
+# total line gives INSTANCES, the count of the table's rows, and UNIT, what
+# they are.
+Value MODE (\S+)
 Value List VLAN_IDS (\d+)
-Value Required INSTANCES (\d+)
+Value INSTANCES (\d+)
 Value UNIT (vlan|mst|msti)
 
 Start

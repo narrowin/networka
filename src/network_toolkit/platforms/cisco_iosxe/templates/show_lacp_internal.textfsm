@@ -1,7 +1,7 @@
 # `show lacp internal`: the actor side of every member, by channel group,
 # with ntc-templates' MEMBER_INTERFACE for the port.
 Value Filldown GROUP (\d+)
-Value Required MEMBER_INTERFACE (\S+)
+Value MEMBER_INTERFACE (\S+)
 Value FLAGS ([SF][AP])
 Value STATE (\S+)
 Value PORT_STATE (0x[0-9A-Fa-f]{1,2})

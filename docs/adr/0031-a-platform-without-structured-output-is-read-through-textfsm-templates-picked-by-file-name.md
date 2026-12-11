@@ -36,7 +36,7 @@ Networka's templates use ntc's value names where ntc has a template for the comm
 - **Only Networka's own templates.** Rejected by the operator: ntc reads more real IOS XE forms for the four commands it is used for, such as the Catalyst 3850 version line and Catalyst switchport lines.
 - **Genie parsers.** Rejected: Genie needs pyATS, about 517 MB installed, and has no wheel for Python 3.15, which Networka supports.
 - **TTP templates.** Rejected: nearly every template would be new, and TTP has no default that turns an unknown line into an error.
-- **Regular expressions in each normalizer.** Rejected: TextFSM states make the accepted lines of a reply explicit in one file per command. The guards read single lines that a template leaves out.
+- **Regular expressions in each normalizer.** Rejected: a template lists the accepted lines of a reply in one file per command and refuses any other line. The normalizer decides from the template's rows, and reads the reply text itself only for a line the template leaves out, such as the administrative native VLAN tagging line (amended 2026-12-11).
 
 ## Consequences
 
@@ -53,3 +53,24 @@ The `gateway_group` and `routing_neighbour` checks add three reader commands, so
 - `show standby <interface> <group>` uses ntc's `cisco_ios_show_standby.textfsm`. Its guard requires one row, for the interface and group asked for, with the `Group name` line, a known state, a virtual IP and a priority.
 - `show ip ospf neighbor` uses ntc's `cisco_ios_show_ip_ospf_neighbor.textfsm`. Its guard requires the column header first, one row per remaining line, and an interface that looks like a whole name.
 - `show ip ospf | include Routing Process` uses Networka's own template, as ntc has none.
+
+## Amendment of 2026-12-11: templates capture, normalizers decide
+
+The operator decided on 2026-12-11: "We want to keep the templates really simple and do the logic in Python."
+Networka's own template only names the lines of a reply and captures their values: `Value` lines, `Filldown` or `List` only as the plain capture of a section's fields or a line's values, one rule per kind of line, `-> Record` on the line that ends a row, states only to walk a fixed header or trailer, such as the MAC table's title, underline, column names and column rule, and the blank lines after its total, and `^. -> Error` for a line it does not know.
+It uses no `Continue` rules, no `Clear` or `Clearall`, no `EOF` state, no `Required` and no row that exists only for a check.
+The normalizer joins a wrapped line to its row, splits tokens such as `Et0/1(P)`, decides whether a row and the reply are whole, cross-checks the counts IOS prints, and gives every error with its reason.
+
+Proposed exception, awaiting the operator's confirmation: the `show spanning-tree vlan <n> detail` template records a port's edge and guard lines as rows of their own, although none of these lines ends a row, so that a value never carries over to the next port; the normalizer joins them to their port.
+With `-> Record` only on the `BPDU: sent` line and no `Clear`, a port block that lost its `BPDU: sent` line would lend its edge and guard values to the next port, and the normalizer could not see that.
+If the operator rejects the exception, the template records on `BPDU: sent` only and that carry-over is accepted.
+
+- `show etherchannel summary`: each group line and each wrapped member line is a row with the `port(flags)` text; the normalizer joins and splits them instead of sixteen positional `Continue` rules.
+- `show spanning-tree vlan <n> detail`: the bridge row ends on its `aging` line, and each port line, edge line, guard line and `BPDU: sent` line is a row (the proposed exception above); the normalizer joins a port's rows and rejects a block without its `BPDU: sent` line, naming the port, instead of `Clear`, `Clearall` and an empty `EOF` state.
+- `show lacp neighbor` and `show lacp internal`: no row for the group header alone and no `Required`; the normalizer reads the member rows of the group.
+- `show interfaces trunk`: each port line and wrapped list line is a row; the normalizer joins a wrapped list and rejects a line that does not fit its section, instead of `Continue.Record`.
+- `show mac address-table address`: no `Filldown,Required` column rule; the template still walks the header, captures the column rule as a plain value and accepts only blank lines after the total; the normalizer requires the total as the last row and equal to the entry count, and the column rule for a reply without an entry.
+- `ping` and `show spanning-tree summary`: no `Required` and no done state; the normalizer requires the success line, or the mode and total lines.
+
+On the recorded replies cut at every character, without their first lines, without or with a doubled line, with an unknown line, or replaced by another command's reply, every reply that gave `error` before still does, and every other reply gives the same value.
+A few damaged replies that passed before now give `error`: a doubled `BPDU: sent` line, or an edge, guard or `BPDU: sent` line outside a port's block, a port block without its `BPDU: sent` line, as when a port line is doubled or the reply is cut inside a port block, which now also stops the reply answering for its bridge and its other ports, and a doubled EtherChannel count line.

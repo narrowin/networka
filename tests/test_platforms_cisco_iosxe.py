@@ -302,9 +302,8 @@ def test_a_guard_line_without_its_port_end_is_error() -> None:
     result = intent.check_bridge_port(
         state, IOS, "vlan10", "Et1/1", {"bpdu_guard": True}
     )
-    assert (
-        result.reason
-        == "expected one spanning-tree port Ethernet1/1 in vlan10, found 0"
+    assert result.reason == (
+        "the spanning-tree reply ends before Ethernet1/1's BPDU: sent line"
     )
 
 
@@ -629,7 +628,7 @@ def test_version_and_ping_without_their_closing_line_are_error() -> None:
     result = intent.check_ping(
         ping, IOS, "172.30.160.1", 3, None, {"received": 3}, vrf="clab-mgmt"
     )
-    assert result.reason == "the ping reply gives no row"
+    assert result.reason == "the ping reply ends before its success line"
 
 
 def without(text: str, line: str) -> str:
@@ -706,6 +705,27 @@ def test_an_etherchannel_member_cut_in_its_token_is_error() -> None:
     )
 
 
+def test_a_wrapped_member_line_belongs_to_the_group_above() -> None:
+    wrapped = ETHERCHANNEL_TEXT.replace(
+        "Et0/2(P)\n", "Et0/2(P)\n                                   Et1/1(P)\n"
+    )
+    result = intent.check_bond_members(
+        evidence(**{ETHERCHANNEL: wrapped}),
+        IOS,
+        "Po1",
+        ["Ethernet0/1", "Ethernet0/2", "Ethernet1/1"],
+    )
+    assert result.verdict == "pass"
+    first = wrapped.index("1      Po1")
+    orphan = wrapped[:first] + "             Et1/2(P)\n" + wrapped[first:]
+    lost = intent.check_bond_members(
+        evidence(**{ETHERCHANNEL: orphan}), IOS, "Po1", ["Ethernet0/1"]
+    )
+    assert lost.reason == (
+        "the show etherchannel summary reply has members before any group"
+    )
+
+
 def test_a_member_the_neighbor_table_omits_is_error() -> None:
     # Cut before Et0/2's row: Et0/1 keeps its zero row, Et0/2 has none.
     state = evidence(**{LACP_NEIGHBOR: LACP_NEIGHBOR_TEXT.rpartition("\n")[0]})
@@ -762,6 +782,26 @@ def test_a_trunk_reply_without_the_forwarding_section_is_error(reply: str) -> No
     )
 
 
+def test_a_wrapped_vlan_list_belongs_to_the_port_above() -> None:
+    domain = "management domain\nPo2            1,10"
+    wrapped = TRUNK_TEXT.replace(
+        domain, "management domain\nPo2            1,\n               10"
+    )
+    result = intent.check_vlan_membership(
+        evidence(**{TRUNK: wrapped}), IOS, "Po2", 10, "tagged"
+    )
+    assert result.verdict == "pass"
+    # Without its heading, the allowed list reads as a line of the Mode table.
+    lost = without(TRUNK_TEXT, "Port           Vlans allowed on trunk")
+    result = intent.check_vlan_membership(
+        evidence(**{TRUNK: lost}), IOS, "Po2", 10, "tagged"
+    )
+    assert result.reason == (
+        "the show interfaces trunk reply has a line for Po2 that does not fit "
+        "its Mode section"
+    )
+
+
 def test_a_vlan_not_found_reply_for_another_vlan_is_error() -> None:
     other = evidence(
         **{vlan_show(99): "\nVLAN id 98 not found in current VLAN database\n"}
@@ -779,7 +819,7 @@ def test_a_vlan_not_found_reply_for_another_vlan_is_error() -> None:
         # Cut before the total line: the VLAN 10 row lost reads as no instance.
         (
             STP_SUMMARY_TEXT.split("\nVLAN0010")[0],
-            "the show_spanning-tree_summary reply gives no row",
+            "the spanning-tree summary ends before its total line",
         ),
         (
             without(STP_SUMMARY_TEXT, "VLAN0010"),
@@ -820,23 +860,53 @@ def test_an_alternate_port_does_not_forward() -> None:
     assert host.verdict == "pass"
 
 
-@pytest.mark.parametrize(
-    "reply",
-    [
-        # Cut inside the portfast port's block, before its portfast line.
-        STP_ROOT[: STP_ROOT.index("   The port is in the portfast mode")],
-        # The portfast port's block, cut before its BPDU line, followed by
-        # the next port's block.
-        without(STP_ROOT, "   BPDU: sent 1348, received 0"),
-    ],
-)
-def test_an_edge_port_whose_block_was_cut_is_error(reply: str) -> None:
+def test_an_edge_port_whose_block_was_cut_is_error() -> None:
+    # Cut inside the portfast port's block, before its portfast line.
+    reply = STP_ROOT[: STP_ROOT.index("   The port is in the portfast mode")]
     result = intent.check_bridge_port(
         evidence(**{stp_detail("vlan10"): reply}), IOS, "vlan10", "Po1", {"edge": True}
     )
     assert result.reason == (
-        "expected one spanning-tree port Port-channel1 in vlan10, found 0"
+        "the spanning-tree reply ends before Port-channel1's BPDU: sent line"
     )
+
+
+@pytest.mark.parametrize("port", ["Po1", "Po2"])
+def test_a_port_block_without_its_bpdu_line_is_error(port: str) -> None:
+    # Po1's block lost its `BPDU: sent` line; its portfast line is not Po2's.
+    reply = without(STP_ROOT, "   BPDU: sent 1348, received 0")
+    result = intent.check_bridge_port(
+        evidence(**{stp_detail("vlan10"): reply}), IOS, "vlan10", port, {"edge": False}
+    )
+    assert result.reason == (
+        "the spanning-tree reply starts the next port before Port-channel1's "
+        "BPDU: sent line"
+    )
+
+
+def test_a_port_line_outside_a_block_is_error() -> None:
+    doubled = STP_ROOT.replace(
+        "   BPDU: sent 1348, received 0",
+        "   BPDU: sent 1348, received 0\n   BPDU: sent 1348, received 0",
+    )
+    result = intent.check_bridge_port(
+        evidence(**{stp_detail("vlan10"): doubled}),
+        IOS,
+        "vlan10",
+        "Po1",
+        {"edge": True},
+    )
+    assert result.reason == (
+        "the spanning-tree reply has an edge, guard or BPDU line outside a port's block"
+    )
+
+
+def test_a_detail_reply_without_its_vlan_line_is_error() -> None:
+    state = evidence(**{stp_detail("vlan10"): STP_ROOT.partition("\n")[2]})
+    bridge = intent.check_stp_bridge(state, IOS, "vlan10", {"root_bridge": True})
+    port = intent.check_bridge_port(state, IOS, "vlan10", "Po1", {"edge": True})
+    reason = "the spanning-tree reply names VLAN none, not VLAN 10 once"
+    assert (bridge.reason, port.reason) == (reason, reason)
 
 
 @pytest.mark.parametrize(
@@ -865,6 +935,8 @@ def test_a_vlan_without_its_own_spanning_tree_is_error(reply: str, reason: str) 
     [
         # Cut after the title: the old template read it as no entry.
         MAC_HEADER.split("\n\n")[0],
+        # The reply lost its title line.
+        MAC_FOUND.partition("\n")[2],
         # The total counts another number of entries.
         MAC_FOUND.replace("criterion: 1", "criterion: 2"),
     ],

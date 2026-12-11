@@ -1,9 +1,9 @@
 # `show mac address-table address <mac>`, with ntc-templates' value names.
-# TABLE is set only from the column rule line and fills down, so a reply
-# with the whole header and no entry still gives one row, proof that the
-# lookup ran and found nothing, while a reply cut before the column rule
-# gives no row. TOTAL closes a reply with entries.
-Value Filldown,Required TABLE (-+\s+-+\s+-+\s+-+)
+# The header is the title, its underline, the column names and the column
+# rule, whose text TABLE captures. Each entry line and the total line is a
+# row; a reply with the whole header and no entry gives one row, of TABLE.
+# Only blank lines follow the total line.
+Value TABLE (-+\s+-+\s+-+\s+-+)
 Value VLAN_ID (\d+)
 Value DESTINATION_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
 Value TYPE (\S+)
@@ -26,7 +26,7 @@ Columns
 
 Entries
   ^\s*${VLAN_ID}\s+${DESTINATION_ADDRESS}\s+${TYPE}\s+${DESTINATION_PORT}\s*$$ -> Record
-  ^Total\s+Mac\s+Addresses\s+for\s+this\s+criterion:\s+${TOTAL}\s*$$ -> Done
+  ^Total\s+Mac\s+Addresses\s+for\s+this\s+criterion:\s+${TOTAL}\s*$$ -> Record Done
   ^. -> Error
 
 Done

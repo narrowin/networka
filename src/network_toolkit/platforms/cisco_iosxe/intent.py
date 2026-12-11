@@ -5,8 +5,12 @@ IOS XE on IOL has no structured output, so every reply is CLI text read
 through one TextFSM template per command, picked by file name (ADR 0031):
 the ntc-templates file where ntc's template is good, and Networka's own
 strict template where ntc has none or reads wrong values. An own template
-ends each state in an error, so text it does not know never becomes a row;
-the ntc templates do not, so their normalizers guard the fields they read.
+only names the lines of a reply and captures their values, and ends each
+state in an error, so text it does not know never becomes a row; the ntc
+templates do not, so their normalizers guard the fields they read. The
+normalizers decide everything else: they join wrapped lines to their row,
+split tokens, check that a row and the reply are whole, and cross-check
+the counts IOS prints.
 The normalizers turn the rows into the neutral fields of
 `network_toolkit.intent`, or raise `ValueError` when the evidence cannot
 decide: an empty reply, `%` error text, a line the template does not know,
@@ -66,6 +70,8 @@ _FULL_NAMES = {full.lower(): full for full in SHORT_NAMES.values()}
 STP_MODES = {"rapid-pvst": "rstp", "mst": "mstp", "pvst": "stp"}
 STP_ROLES = {"root", "designated", "alternate", "backup", "disabled"}
 STP_STATES = {"forwarding", "blocking", "learning", "listening", "discarding"}
+# The spanning-tree detail values a port's edge and guard lines give.
+_PORT_FLAGS = ("EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD")
 # HSRP states and the neutral gateway group states.
 HSRP_STATES = {
     "Active": "active",
@@ -349,11 +355,14 @@ def template(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def template_rows(name: str, text: str) -> list[dict[str, Any]]:
+def template_rows(
+    name: str, text: str, *, allow_empty: bool = False
+) -> list[dict[str, Any]]:
     """The rows of `text` read through the template `name`.
 
     Empty text, a `%` error line, and a line the template does not know
-    raise `ValueError`, as does text that gives no row.
+    raise `ValueError`, as does text that gives no row, unless
+    `allow_empty` accepts that.
     """
     what = name.removeprefix("cisco_ios_")
     if not text.strip():
@@ -368,7 +377,7 @@ def template_rows(name: str, text: str) -> list[dict[str, Any]]:
         line = str(failure).rpartition("Input Line: ")[2] or str(failure)
         msg = f"the {what} reply has a line its template does not know: {line}"
         raise ValueError(msg) from None
-    if not rows:
+    if not rows and not allow_empty:
         msg = f"the {what} reply gives no row"
         raise ValueError(msg)
     return rows  # type: ignore[no-any-return]
@@ -474,11 +483,14 @@ def ping(
 ) -> dict[str, Any]:
     """`sent`, `received` and `reachable` from the success line.
 
-    The `Sending` line must name `dest` and `count`, and the success line
-    must count `count` pings.
+    The reply must reach its success line, the `Sending` line must name
+    `dest` and `count`, and the success line must count `count` pings.
     """
     command = ping_command(dest, count, interface, vrf)
     row = _one(_rows(evidence, command, "ping"), "ping summary")
+    if not row["TOTAL"]:
+        msg = "the ping reply ends before its success line"
+        raise ValueError(msg)
     destination = row["DESTINATION"]
     if not destination or ipaddress.ip_address(destination) != ipaddress.ip_address(
         dest
@@ -505,28 +517,61 @@ def bond_members(evidence: Mapping[str, Any], bond: str) -> list[str]:
     group = channel_group(bond)
     text = intent.reply_output(evidence, ETHERCHANNEL)
     rows = template_rows("show_etherchannel_summary", text)
-    counted = {row["GROUPS_IN_USE"] for row in rows}
-    if counted != {str(len(rows))}:
+    counted = [row["GROUPS_IN_USE"] for row in rows if row["GROUPS_IN_USE"]]
+    groups = _channel_groups(rows)
+    if counted != [str(len(groups))]:
         msg = (
-            f"the show etherchannel summary reply lists {len(rows)} channel groups, "
-            f"but counts {', '.join(sorted(counted)) or 'none'}"
+            f"the show etherchannel summary reply lists {len(groups)} channel groups, "
+            f"but counts {', '.join(counted) or 'none'}"
         )
         raise ValueError(msg)
-    last = [line for line in text.splitlines() if line.strip()][-1]
-    if not re.search(r"\S+\(\w+\)\s*$", last):
+    if not groups:
+        msg = "the show etherchannel summary reply lists no channel group"
+        raise ValueError(msg)
+    if not rows[-1]["MEMBERS"]:
         msg = "the show etherchannel summary reply does not end with a member"
         raise ValueError(msg)
-    row = _one([r for r in rows if r["GROUP"] == str(group)], f"channel group {group}")
+    row = _one(
+        [g for g in groups if g["GROUP"] == str(group)], f"channel group {group}"
+    )
     if interface(row["BUNDLE_NAME"]) != f"Port-channel{group}":
         msg = f"channel group {group} is {row['BUNDLE_NAME']}, not Port-channel{group}"
         raise ValueError(msg)
-    return [interface(port) for port in row["MEMBER_INTERFACE"]]
+    return [interface(member.partition("(")[0]) for member in row["MEMBERS"]]
+
+
+def _channel_groups(rows: list[dict]) -> list[dict]:
+    """The group rows of the EtherChannel summary, each with its members.
+
+    `MEMBERS` becomes the list of `port(flags)` tokens of the group line and
+    of the wrapped lines below it. A wrapped line before any group line
+    cannot be read.
+    """
+    groups: list[dict] = []
+    for row in rows:
+        if row["GROUP"]:
+            groups.append({**row, "MEMBERS": row["MEMBERS"].split()})
+        elif row["MEMBERS"]:
+            if not groups:
+                msg = "the show etherchannel summary reply has members before any group"
+                raise ValueError(msg)
+            groups[-1]["MEMBERS"] += row["MEMBERS"].split()
+    return groups
 
 
 def _flags(port_state: str) -> dict[str, bool]:
     """The eight LACP port-state bits, as the Linux normalizer reads them."""
     bits = int(port_state, 16)
     return {name: bool(bits >> i & 1) for i, name in enumerate(intent.LACP_FLAGS)}
+
+
+def _member_rows(rows: list[dict], group: str) -> list[dict]:
+    """The member rows of a channel group in an LACP table.
+
+    The group fills down, so TextFSM also gives a row of the last group
+    alone at the end of the table; it names no member.
+    """
+    return [r for r in rows if r["GROUP"] == group and r["MEMBER_INTERFACE"]]
 
 
 def lacp_member(evidence: Mapping[str, Any], bond: str, member: str) -> dict:
@@ -543,37 +588,20 @@ def lacp_member(evidence: Mapping[str, Any], bond: str, member: str) -> dict:
     that lost its partner keeps a row there.
     """
     group, port = str(channel_group(bond)), _interface(member, "member")
-    members = [
-        r
-        for r in _rows(evidence, LACP_INTERNAL, "show_lacp_internal")
-        if r["GROUP"] == group
-    ]
+    members = _member_rows(_rows(evidence, LACP_INTERNAL, "show_lacp_internal"), group)
     actor = _one(
         [r for r in members if interface(r["MEMBER_INTERFACE"]) == port],
         f"Port-channel{group} member {port}",
     )
-    neighbors = [
-        r
-        for r in _rows(evidence, LACP_NEIGHBOR, "show_lacp_neighbor")
-        if r["GROUP"] == group
-    ]
-    if not neighbors:
-        msg = f"the LACP neighbor table does not list channel group {group}"
-        raise ValueError(msg)
-    listed = [
-        interface(r["MEMBER_INTERFACE"]) for r in neighbors if r["MEMBER_INTERFACE"]
-    ]
-    if omitted := sorted(
-        {interface(r["MEMBER_INTERFACE"]) for r in members} - set(listed)
-    ):
+    neighbors = _member_rows(
+        _rows(evidence, LACP_NEIGHBOR, "show_lacp_neighbor"), group
+    )
+    listed = {interface(r["MEMBER_INTERFACE"]) for r in neighbors}
+    if omitted := sorted({interface(r["MEMBER_INTERFACE"]) for r in members} - listed):
         msg = f"the LACP neighbor table of channel group {group} omits {', '.join(omitted)}"
         raise ValueError(msg)
     partner = _one(
-        [
-            r
-            for r in neighbors
-            if r["MEMBER_INTERFACE"] and interface(r["MEMBER_INTERFACE"]) == port
-        ],
+        [r for r in neighbors if interface(r["MEMBER_INTERFACE"]) == port],
         f"LACP neighbor row of {port}",
     )
     state: dict[str, Any] = {"actor": _flags(actor["PORT_STATE"])}
@@ -622,6 +650,29 @@ def _section(row: Mapping[str, Any]) -> str:
     return " ".join(row["SECTION"].split())
 
 
+def _trunk_ports(rows: list[dict]) -> list[dict]:
+    """The port rows of the trunk table, each VLAN list joined with its wrapped lines.
+
+    A wrapped line continues the VLAN list of the port line above it in the
+    same section. A port line that does not fit its section, and a wrapped
+    line without its port line, cannot be read.
+    """
+    ports: list[dict] = []
+    for row in rows:
+        section = _section(row)
+        if row["INTERFACE"]:
+            if (section == "Mode") != bool(row["MODE"]):
+                msg = f"the show interfaces trunk reply has a line for {row['INTERFACE']} that does not fit its {section} section"
+                raise ValueError(msg)
+            ports.append(dict(row))
+        elif row["VLANS"]:
+            if not ports or not ports[-1]["VLANS"] or _section(ports[-1]) != section:
+                msg = "the show interfaces trunk reply has a wrapped VLAN list without its port"
+                raise ValueError(msg)
+            ports[-1]["VLANS"] += row["VLANS"]
+    return ports
+
+
 def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
     """`untagged`, `tagged` or `absent` from the port's operational mode.
 
@@ -660,7 +711,7 @@ def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
         raise ValueError(msg)
     trunk = [
         r
-        for r in _rows(evidence, TRUNK, "show_interfaces_trunk")
+        for r in _trunk_ports(_rows(evidence, TRUNK, "show_interfaces_trunk"))
         if interface(r["INTERFACE"]) == name
     ]
     active = _one(
@@ -671,17 +722,59 @@ def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
         [r for r in trunk if _section(r) == _FORWARDING],
         f"spanning-tree forwarding VLAN list of {name}",
     )
-    if vlan not in _vlans("".join(active["VLANS"])):
+    if vlan not in _vlans(active["VLANS"]):
         return "absent"
     native = row["NATIVE_VLAN"] == str(vlan) and tagging == "disabled"
     return "untagged" if native else "tagged"
 
 
-def _stp(evidence: Mapping[str, Any], bridge: str) -> list[dict]:
-    """The spanning-tree detail rows of the VLAN; every row must be for it.
+def _bridge_ports(rows: list[dict]) -> list[dict]:
+    """The ports of a spanning-tree detail reply, each joined from its block's rows.
 
-    A VLAN without spanning tree and a switch in MST mode get their own
-    error, as neither reply holds the VLAN's spanning tree.
+    A port's block runs from its port line to its `BPDU: sent` line, and
+    each edge and guard line between them is a row of one value. A block
+    without its `BPDU: sent` line, where the next port starts or the reply
+    ends first, and an edge, guard or `BPDU: sent` line outside a block
+    cannot be read.
+    """
+    ports: list[dict] = []
+    block: dict | None = None
+    for row in rows:
+        if row["INTERFACE"]:
+            if block is not None:
+                msg = (
+                    f"the spanning-tree reply starts the next port before "
+                    f"{block['INTERFACE']}'s BPDU: sent line"
+                )
+                raise ValueError(msg)
+            block = dict(row)
+        elif row["BPDU_SENT"] or any(row[flag] for flag in _PORT_FLAGS):
+            if block is None:
+                msg = (
+                    "the spanning-tree reply has an edge, guard or BPDU line "
+                    "outside a port's block"
+                )
+                raise ValueError(msg)
+            for flag in _PORT_FLAGS:
+                block[flag] = block[flag] or row[flag]
+            if row["BPDU_SENT"]:
+                ports.append(block)
+                block = None
+    if block is not None:
+        msg = f"the spanning-tree reply ends before {block['INTERFACE']}'s BPDU: sent line"
+        raise ValueError(msg)
+    return ports
+
+
+def _stp(evidence: Mapping[str, Any], bridge: str) -> tuple[list[dict], list[dict]]:
+    """The bridge rows and the ports of the VLAN's spanning-tree detail.
+
+    The reply must name the VLAN once, every port must be in it, and every
+    port block must be whole, so a reply cut inside a port block answers
+    neither for the bridge nor for a port. A bridge row ends on the
+    `Timers: ... aging` line, so a row without `AGING` is not one. A VLAN
+    without spanning tree and a switch in MST mode get their own error, as
+    neither reply holds the VLAN's spanning tree.
     """
     vlan = str(bridge_vlan(bridge))
     text = intent.reply_output(evidence, stp_detail(bridge))
@@ -695,10 +788,17 @@ def _stp(evidence: Mapping[str, Any], bridge: str) -> list[dict]:
         msg = "the switch runs MST; stp_bridge and bridge_port read per-VLAN spanning tree"
         raise ValueError(msg)
     rows = template_rows("show_spanning-tree_vlan_detail", text)
-    if any(r["VLAN_ID"] != vlan or r["PORT_VLAN"] not in ("", vlan) for r in rows):
+    named = [r["VLAN_ID"] for r in rows if r["VLAN_ID"]]
+    if named != [vlan]:
+        msg = (
+            f"the spanning-tree reply names VLAN {', '.join(named) or 'none'}, "
+            f"not VLAN {vlan} once"
+        )
+        raise ValueError(msg)
+    if any(r["PORT_VLAN"] not in ("", vlan) for r in rows):
         msg = f"the spanning-tree reply is not only for VLAN {vlan}"
         raise ValueError(msg)
-    return rows
+    return [r for r in rows if r["AGING"]], _bridge_ports(rows)
 
 
 def stp_bridge(evidence: Mapping[str, Any], bridge: str) -> dict:
@@ -708,8 +808,7 @@ def stp_bridge(evidence: Mapping[str, Any], bridge: str) -> dict:
     priority 32768 in VLAN 10 is `0x800a`. `root_port` is `None` on the root.
     A bridge that is not the root must name the root and its root port.
     """
-    rows = [r for r in _stp(evidence, bridge) if not r["INTERFACE"]]
-    row = _one(rows, f"spanning-tree bridge of {bridge}")
+    row = _one(_stp(evidence, bridge)[0], f"spanning-tree bridge of {bridge}")
     if not row["BRIDGE_PRIORITY"] or not row["TOPOLOGY_CHANGES"]:
         msg = f"the spanning-tree reply of {bridge} has no bridge identifier"
         raise ValueError(msg)
@@ -741,11 +840,7 @@ def bridge_port(evidence: Mapping[str, Any], bridge: str, port: str) -> dict:
     """
     name = _interface(port, "port")
     row = _one(
-        [
-            r
-            for r in _stp(evidence, bridge)
-            if r["INTERFACE"] and interface(r["INTERFACE"]) == name
-        ],
+        [p for p in _stp(evidence, bridge)[1] if interface(p["INTERFACE"]) == name],
         f"spanning-tree port {name} in {bridge}",
     )
     role, state = row["PORT_ROLE"], row["PORT_STATE"]
@@ -768,12 +863,18 @@ def stp_mode(evidence: Mapping[str, Any], bridge: str) -> str:
     The VLAN must exist. In rapid-PVST and PVST mode a VLAN without a row
     in the summary runs no spanning tree, which IOS also shows for a VLAN
     without an active port. In MST mode every VLAN is in an instance. A
-    summary whose total line counts other VLANs than its rows cannot
-    answer.
+    summary without its mode line or its total line, or whose total line
+    counts other VLANs than its rows, cannot answer.
     """
     vlan = bridge_vlan(bridge)
     _vlan_exists(evidence, vlan)
     row = _one(_rows(evidence, STP_SUMMARY, "show_spanning-tree_summary"), "mode")
+    if not row["MODE"]:
+        msg = "the spanning-tree summary has no mode line"
+        raise ValueError(msg)
+    if not row["INSTANCES"]:
+        msg = "the spanning-tree summary ends before its total line"
+        raise ValueError(msg)
     if row["UNIT"] == "vlan" and int(row["INSTANCES"]) != len(row["VLAN_IDS"]):
         msg = (
             f"the spanning-tree summary counts {row['INSTANCES']} VLANs "
@@ -791,15 +892,20 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
     """The port the VLAN's MAC table entry for `mac` points to, `None` without one.
 
     `None` needs the VLAN to exist. An entry for another MAC, entries for
-    `mac` only in other VLANs, or entries that disagree, cannot decide; a
-    reply with entries must end with their total.
+    `mac` only in other VLANs, or entries that disagree, cannot decide. A
+    reply with entries must end with their total, and a reply without one
+    must reach its column rule.
     """
     vlan = bridge_vlan(bridge)
-    rows = _rows(evidence, mac_show(mac), "show_mac_address-table_address")
+    text = intent.reply_output(evidence, mac_show(mac))
+    rows = template_rows("show_mac_address-table_address", text, allow_empty=True)
     entries = [r for r in rows if r["DESTINATION_ADDRESS"]]
     totals = [int(r["TOTAL"]) for r in rows if r["TOTAL"]]
-    if (entries or totals) and totals != [len(entries)]:
+    if (entries or totals) and (totals != [len(entries)] or not rows[-1]["TOTAL"]):
         msg = f"the MAC table reply for {mac} does not end with its total"
+        raise ValueError(msg)
+    if not any(r["TABLE"] for r in rows):
+        msg = f"the MAC table reply for {mac} ends before its column rule"
         raise ValueError(msg)
     if any(r["DESTINATION_ADDRESS"] != cisco_mac(mac) for r in entries):
         msg = f"the MAC table reply is not only for {mac}"

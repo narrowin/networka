@@ -379,14 +379,16 @@ Six templates come from ntc-templates, which Networka installs pinned to
 `cisco_ios_show_standby` and `cisco_ios_show_ip_ospf_neighbor`. The
 others are Networka's own, packaged in
 `src/network_toolkit/platforms/cisco_iosxe/templates/`, where ntc has no
-template or one that reads wrong values on IOL replies. Every state of
-Networka's templates ends in an error, and the normalizers guard each field
-they read through an ntc template, so an empty reply, `%` error text,
-another command's reply or a line the template does not know gives
-`error`. A reply cut short gives `error`, unless the cut leaves text a
-whole reply could also have: a MAC table cut right after its header reads
-as no entry, and a table cut inside its last value can read as fewer
-members or other flags.
+template or one that reads wrong values on IOL replies. Networka's
+templates only name the lines of a reply and capture their values, and
+every state ends in an error. The normalizers decide the rest: they join
+wrapped lines to their row, check that each row and the reply are whole,
+compare the counts IOS prints, and guard each field they read through an
+ntc template, so an empty reply, `%` error text, another command's reply
+or a line the template does not know gives `error`. A reply cut short
+gives `error`, unless the cut leaves text a whole reply could also have: a
+MAC table cut right after its header reads as no entry, and a table cut
+inside its last value can read as fewer members or other flags.
 
 IOS runs spanning tree and the MAC table per VLAN, so `bridge` names one
 VLAN as `vlan<N>`, such as `vlan10`; any other `bridge` is refused before a
