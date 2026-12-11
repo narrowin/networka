@@ -884,7 +884,7 @@ def test_a_port_block_without_its_bpdu_line_is_error(port: str) -> None:
     )
 
 
-def test_a_port_line_outside_a_block_is_error() -> None:
+def test_a_bpdu_line_outside_a_port_block_is_error() -> None:
     doubled = STP_ROOT.replace(
         "   BPDU: sent 1348, received 0",
         "   BPDU: sent 1348, received 0\n   BPDU: sent 1348, received 0",
@@ -905,7 +905,7 @@ def test_a_detail_reply_without_its_vlan_line_is_error() -> None:
     state = evidence(**{stp_detail("vlan10"): STP_ROOT.partition("\n")[2]})
     bridge = intent.check_stp_bridge(state, IOS, "vlan10", {"root_bridge": True})
     port = intent.check_bridge_port(state, IOS, "vlan10", "Po1", {"edge": True})
-    reason = "the spanning-tree reply names VLAN none, not VLAN 10 once"
+    reason = "the spanning-tree reply names no VLAN"
     assert (bridge.reason, port.reason) == (reason, reason)
 
 

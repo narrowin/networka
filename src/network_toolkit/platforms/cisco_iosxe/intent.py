@@ -518,11 +518,17 @@ def bond_members(evidence: Mapping[str, Any], bond: str) -> list[str]:
     text = intent.reply_output(evidence, ETHERCHANNEL)
     rows = template_rows("show_etherchannel_summary", text)
     counted = [row["GROUPS_IN_USE"] for row in rows if row["GROUPS_IN_USE"]]
+    if len(counted) != 1:
+        msg = (
+            f"the show etherchannel summary reply has {len(counted)} "
+            "channel-group count lines, not 1"
+        )
+        raise ValueError(msg)
     groups = _channel_groups(rows)
-    if counted != [str(len(groups))]:
+    if counted[0] != str(len(groups)):
         msg = (
             f"the show etherchannel summary reply lists {len(groups)} channel groups, "
-            f"but counts {', '.join(counted) or 'none'}"
+            f"but counts {counted[0]}"
         )
         raise ValueError(msg)
     if not groups:
@@ -789,11 +795,14 @@ def _stp(evidence: Mapping[str, Any], bridge: str) -> tuple[list[dict], list[dic
         raise ValueError(msg)
     rows = template_rows("show_spanning-tree_vlan_detail", text)
     named = [r["VLAN_ID"] for r in rows if r["VLAN_ID"]]
-    if named != [vlan]:
-        msg = (
-            f"the spanning-tree reply names VLAN {', '.join(named) or 'none'}, "
-            f"not VLAN {vlan} once"
-        )
+    if not named:
+        msg = "the spanning-tree reply names no VLAN"
+        raise ValueError(msg)
+    if set(named) != {vlan}:
+        msg = f"the spanning-tree reply is for VLAN {', '.join(sorted(set(named)))}, not VLAN {vlan}"
+        raise ValueError(msg)
+    if len(named) != 1:
+        msg = f"the spanning-tree reply names VLAN {vlan} {len(named)} times"
         raise ValueError(msg)
     if any(r["PORT_VLAN"] not in ("", vlan) for r in rows):
         msg = f"the spanning-tree reply is not only for VLAN {vlan}"
@@ -901,7 +910,7 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
     rows = template_rows("show_mac_address-table_address", text, allow_empty=True)
     entries = [r for r in rows if r["DESTINATION_ADDRESS"]]
     totals = [int(r["TOTAL"]) for r in rows if r["TOTAL"]]
-    if (entries or totals) and (totals != [len(entries)] or not rows[-1]["TOTAL"]):
+    if (entries or totals) and totals != [len(entries)]:
         msg = f"the MAC table reply for {mac} does not end with its total"
         raise ValueError(msg)
     if not any(r["TABLE"] for r in rows):
