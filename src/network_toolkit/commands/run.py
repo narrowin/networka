@@ -18,11 +18,7 @@ from network_toolkit.api.run import (
 from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.credentials import prompt_for_credentials
-from network_toolkit.common.defaults import (
-    DEFAULT_CONFIG_PATH,
-    SSH_PORT_MAX,
-    SSH_PORT_MIN,
-)
+from network_toolkit.common.defaults import SSH_PORT_MAX, SSH_PORT_MIN
 from network_toolkit.common.output import OutputManager, OutputMode
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.ip_device import is_ip_list
@@ -50,9 +46,9 @@ def register(app: typer.Typer) -> None:
         ],
         *,
         config_file: Annotated[
-            Path,
+            Path | None,
             typer.Option("--config", "-c", help=CONFIG_HELP),
-        ] = DEFAULT_CONFIG_PATH,
+        ] = None,
         verbose: Annotated[
             bool, typer.Option("--verbose", "-v", help="Enable verbose logging")
         ] = False,
@@ -109,10 +105,15 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Execute a single command or a sequence on a device or a group."""
         config = None
-        if is_ip_list(target) and interactive_auth and device_type:
-            from network_toolkit.config import create_minimal_config
+        if is_ip_list(target) and device_type:
+            from network_toolkit.config import (
+                create_minimal_config,
+                resolve_config_dir,
+            )
 
-            config = create_minimal_config()
+            no_config_dir = config_file is None and not resolve_config_dir().exists()
+            if interactive_auth or no_config_dir:
+                config = create_minimal_config()
 
         ctx = CommandContext(
             output_mode=output_mode,

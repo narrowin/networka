@@ -22,6 +22,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Fixed
 
+- `nw run` on an IP address with `--platform` runs on `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` when no configuration directory exists. Before, it stopped with "Configuration directory not found" unless you also passed `--interactive-auth`. When a configuration directory exists, `nw run` still reads it.
 - `nw backup config` and `nw run --store-results` create a private directory for each device backup or saved run. When `general.backup_dir` or `general.results_dir` is omitted, Networka saves to its per-user `networka-output` data directory. Earlier versions defaulted to shared temporary storage. On Linux and macOS, choose an output location that other users cannot modify.
 
 ## [0.8.2] - 2026-12-09

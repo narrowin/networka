@@ -1061,8 +1061,8 @@ def create_minimal_config() -> NetworkConfig:
     """
     Create a minimal NetworkConfig without requiring config files.
 
-    This is used for IP-based operations with interactive auth where
-    no configuration directory or files are needed.
+    ``nw run`` uses it for an address with ``--platform`` when
+    ``--interactive-auth`` is given or no configuration directory exists.
 
     Returns
     -------

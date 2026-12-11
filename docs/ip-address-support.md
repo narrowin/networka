@@ -21,8 +21,16 @@ nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
 The first command shows the selected commands and their source. The second
-runs them on the device. This interactive path works without a configuration
-file for a target made up entirely of IP addresses.
+runs them on the device. A target made up entirely of IP addresses needs no
+configuration directory: the prompt supplies the access details, or
+`NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` do when you leave out
+`--interactive-auth`. When a configuration directory exists, `nw run` reads
+its settings, unless you pass `--interactive-auth`.
+
+```bash
+export NW_USER_DEFAULT=admin NW_PASSWORD_DEFAULT='...'
+nw run 192.0.2.10 system_info --platform mikrotik_routeros
+```
 
 ## Choose a platform
 

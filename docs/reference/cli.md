@@ -103,7 +103,7 @@ $ nw run [OPTIONS] {target} {command_or_sequence}
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path
 * `-v, --verbose`: Enable verbose logging
 * `-s, --store-results`: Store command results to files
 * `--results-dir <str>`: Override results directory

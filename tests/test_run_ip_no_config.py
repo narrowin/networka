@@ -7,6 +7,13 @@ The fix adds create_minimal_config() which creates a minimal NetworkConfig witho
 config files on the filesystem.
 """
 
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from typer.testing import CliRunner
+
+from network_toolkit.cli import app
 from network_toolkit.common.paths import default_output_root
 from network_toolkit.config import NetworkConfig, create_minimal_config
 
@@ -54,3 +61,41 @@ class TestMinimalConfig:
 
         # But should have same defaults
         assert config1.general == config2.general
+
+
+@patch("network_toolkit.device.DeviceSession")
+def test_run_on_address_with_env_credentials_needs_no_config_dir(
+    mock_device_session: MagicMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An address with --platform runs on NW_*_DEFAULT credentials alone."""
+    session = MagicMock()
+    session.execute_command.return_value = "name: lab-router"
+    session.__enter__ = MagicMock(return_value=session)
+    session.__exit__ = MagicMock(return_value=None)
+    mock_device_session.return_value = session
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("NW_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("NW_USER_DEFAULT", "admin")
+    monkeypatch.setenv("NW_PASSWORD_DEFAULT", "secret")
+    missing = tmp_path / "missing"
+    monkeypatch.setattr("network_toolkit.config.DEFAULT_CONFIG_PATH", missing)
+    monkeypatch.setattr(
+        "network_toolkit.common.command_helpers.DEFAULT_CONFIG_PATH", missing
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "run",
+            "192.0.2.10",
+            "/system/identity/print",
+            "--platform",
+            "mikrotik_routeros",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Configuration directory not found" not in result.output
+    session.execute_command.assert_called_once_with("/system/identity/print")
