@@ -434,7 +434,8 @@ def interface_up(evidence: Mapping[str, Any], interface: str) -> bool:
     as `is up, line protocol is down (notconnect)`; a suspended LACP member,
     `line protocol is down (suspended)`, keeps its carrier. An SVI has no
     carrier of its own: its line protocol, followed by `, Autostate Enabled`,
-    is up while a port of its VLAN forwards. Another reason for a down line
+    is the value (IOL-L2 keeps it up even with no forwarding port in the
+    VLAN). Another reason for a down line
     protocol, and a status the ntc template reads but Networka does not
     know, such as `reset`, cannot decide.
     """

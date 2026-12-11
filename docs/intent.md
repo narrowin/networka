@@ -425,7 +425,8 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
   than `up`, `down` and `administratively down`, such as `reset`, gives
   `error`. A port without a cable shows `up` on IOL. An SVI, such as
   `Vlan10`, has no carrier: its line protocol, shown with `, Autostate
-  Enabled`, is up while a port of its VLAN forwards, and is the value.
+  Enabled`, is the value. IOL-L2 17.18.2 keeps an SVI's line protocol up
+  even when its VLAN has no forwarding port left.
 - `version`: the `show version` reply must give the version, the hostname
   of its uptime line and the configuration register.
 - `ping`: the `Sending` line must name `dest` and `count`, and the success
