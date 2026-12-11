@@ -71,22 +71,32 @@ for platform in platforms:
 
 from network_toolkit.platforms.cisco_iosxe import intent as ios
 
-# Every packaged Cisco template compiles, and one reads a reply.
+# Every packaged Cisco template and every ntc-templates file the readers
+# use compiles from the installed packages, and each kind reads a reply.
+import ntc_templates
+
+assert version("ntc-templates") == "9.4.1", version("ntc-templates")
+assert Path(ntc_templates.__file__).resolve().is_relative_to(environment)
 templates = package.joinpath("platforms", "cisco_iosxe", "templates")
 names = [t.name.removesuffix(".textfsm") for t in templates.iterdir()]
-assert "show_version" in names and "ping" in names, names
-for name in names:
+assert "ping" in names and "show_spanning-tree_vlan_detail" in names, names
+for name in names + list(ios.NTC_TEMPLATES):
     textfsm.TextFSM(io.StringIO(ios.template(name)))
-version = ios.template_rows("show_version", "Cisco IOS Software [IOSXE], Linux Software "
+shown = ios.template_rows("cisco_ios_show_version", "Cisco IOS Software [IOSXE], Linux Software "
     "(X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.18.2, RELEASE SOFTWARE (fc3)\n"
     "sw1 uptime is 2 minutes\nConfiguration register is 0x0\n")
-assert version[0]["VERSION"] == "17.18.2", version
+assert shown[0]["VERSION"] == "17.18.2", shown
+ping = ios.template_rows("ping", "Type escape sequence to abort.\n"
+    "Sending 3, 100-byte ICMP Echos to 10.0.10.1, timeout is 2 seconds:\n!!!\n"
+    "Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/1 ms\n")
+assert ping[0]["TOTAL"] == "3", ping
 
 print(f"{artifact.name} sha256={hashlib.sha256(artifact.read_bytes()).hexdigest()}")
 print(f"Python {sys.version.split()[0]}: {sys.argv[2]}")
 print(
     f"CLI help, {NetworkaClient.__name__} and Scrapli {Cli.__name__} imports, "
-    "py.typed, built-in YAML and the Cisco TextFSM templates passed."
+    "py.typed, built-in YAML, the Cisco TextFSM templates and the "
+    "ntc-templates files passed."
 )
 PY
 )

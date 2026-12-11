@@ -53,6 +53,7 @@ dependencies = [
     "platformdirs>=3.6.0,<5",
     "deepdiff==9.2.1",
     "textfsm==2.1.2",
+    "ntc-templates==9.4.1",
 ]
 
 [project.optional-dependencies]

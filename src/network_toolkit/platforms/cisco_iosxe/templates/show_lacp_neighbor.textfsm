@@ -1,20 +1,22 @@
-# `show lacp neighbor`: the partner of every member, by channel group. Each
-# group header also gives a row without PORT, which proves the group was
-# listed. A partner of 0000.0000.0000 is no partner.
+# `show lacp neighbor`: the partner of every member, by channel group, with
+# ntc-templates' value names. The group header line records a marker row
+# without MEMBER_INTERFACE, which proves the group was listed even when its
+# members have no row. A partner of 0000.0000.0000 is no partner.
 Value Filldown GROUP (\d+)
-Value PORT (\S+)
+Value MEMBER_INTERFACE (\S+)
 Value FLAGS ([SF][AP])
-Value SYSTEM_PRIORITY (\d+)
-Value SYSTEM_MAC ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
+Value PARTNER_SYSTEM_PRIORITY (\d+)
+Value PARTNER_SYSTEM_MAC ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
 Value PORT_STATE (0x[0-9A-Fa-f]{1,2})
 
 Start
-  ^Flags:\s+S - Device is requesting Slow LACPDUs\s*$$
-  ^\s+F - Device is requesting Fast LACPDUs\s*$$
-  ^\s+A - Device is in Active mode\s+P - Device is in Passive mode\s*$$
-  ^Channel group ${GROUP} neighbors\s*$$ -> Record
-  ^\s+LACP port\s+Admin\s+Oper\s+Port\s+Port\s*$$
-  ^Port\s+Flags\s+Priority\s+Dev ID\s+Age\s+key\s+Key\s+Number\s+State\s*$$
-  ^${PORT}\s+${FLAGS}\s+${SYSTEM_PRIORITY}\s+${SYSTEM_MAC}\s+\d+[smhd]\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+${PORT_STATE}\s*$$ -> Record
+  ^Flags:\s+S\s+-\s+Device\s+is\s+requesting\s+Slow\s+LACPDUs\s*$$
+  ^\s+F\s+-\s+Device\s+is\s+requesting\s+Fast\s+LACPDUs\s*$$
+  ^\s+A\s+-\s+Device\s+is\s+in\s+Active\s+mode\s+P\s+-\s+Device\s+is\s+in\s+Passive\s+mode\s*$$
+  # The marker row of the group.
+  ^Channel\s+group\s+${GROUP}\s+neighbors\s*$$ -> Record
+  ^\s+LACP\s+port\s+Admin\s+Oper\s+Port\s+Port\s*$$
+  ^Port\s+Flags\s+Priority\s+Dev\s+ID\s+Age\s+key\s+Key\s+Number\s+State\s*$$
+  ^${MEMBER_INTERFACE}\s+${FLAGS}\s+${PARTNER_SYSTEM_PRIORITY}\s+${PARTNER_SYSTEM_MAC}\s+\d+[smhd]\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+${PORT_STATE}\s*$$ -> Record
   ^\s*$$
   ^. -> Error

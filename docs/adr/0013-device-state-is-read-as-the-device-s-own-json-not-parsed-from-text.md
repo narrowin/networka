@@ -22,4 +22,4 @@ The first intent draft invented a normalized observation file format, and the op
 ## Consequences
 
 Adding a platform means adding its readers and normalizers, as described in [intent verification](../intent.md#add-a-platform).
-A platform that returns no structured state is read through Networka's own strict TextFSM templates instead, as [ADR 0031](0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md) records.
+A platform that returns no structured state is read through TextFSM templates picked by file name instead, as [ADR 0031](0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md) records.

@@ -84,7 +84,7 @@ The part of a **platform** that turns **replies** into the fields a **check** co
 _Avoid_: parser, translator, mapper
 
 **TextFSM template**:
-The file through which a **normalizer** reads the text **reply** of one command on a **platform** without structured output; it ships with Networka and refuses any line it does not know.
+The file through which a **normalizer** reads the text **reply** of one command on a **platform** without structured output, picked by file name; it ships with Networka and refuses any line it does not know, or comes from the pinned ntc-templates package with a guard in the normalizer on each field it reads.
 _Avoid_: parser
 
 ### State comparison

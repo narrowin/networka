@@ -15,7 +15,7 @@ evidence the same way live and on replay.
 | Decision | Alternative considered | Why |
 | --- | --- | --- |
 | Reading and judging are separate. Readers only read and save replies; checks only compare saved evidence. | Check while reading, as a script does. | Saved evidence replays to the same verdict without devices, and a check can be tested without a lab. JSNAPy (save, then check) and SuzieQ (poll, then assert) split the work the same way. |
-| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through Networka's own strict TextFSM templates ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines turns unexpected text into `error`. |
+| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through TextFSM templates picked by file name, from ntc-templates where its template is good and from Networka otherwise ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines, or a guard on each field read through an ntc template, turns unexpected text into `error`. |
 | A neutral model with one folder per platform. `network_toolkit/intent.py` holds the checks; `platforms/<platform>/intent.py` holds readers and normalizers. | One check per vendor and command. | A check written once applies to every platform that can normalize the fields. NAPALM getters and Genie models put vendor output behind common fields in the same way. |
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
 | Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. ANTA (success, failure, error), pyATS (passed, failed, errored) and nornir-salt (PASS, FAIL, ERROR) use the same three outcomes. |
@@ -356,12 +356,21 @@ state of 0, so `lacp_member` fails.
 ## Cisco IOS XE commands
 
 IOS XE on IOL returns CLI text only, so each reply is read through the
-TextFSM template of its command, packaged in
-`src/network_toolkit/platforms/cisco_iosxe/templates/` and picked by the
-reader ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md)).
-Every template state ends in an error, so an empty reply, `%` error text,
-a reply cut short, another command's reply or a line the template does not
-know gives `error`, never `pass` or `fail`.
+TextFSM template of its command, picked by the reader by file name
+([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)).
+Four templates come from ntc-templates, which Networka installs pinned to
+9.4.1: `cisco_ios_show_version`, `cisco_ios_show_interfaces`,
+`cisco_ios_show_interfaces_switchport` and `cisco_ios_show_vlan`. The
+others are Networka's own, packaged in
+`src/network_toolkit/platforms/cisco_iosxe/templates/`, where ntc has no
+template or one that reads wrong values on IOL replies. Every state of
+Networka's templates ends in an error, and the normalizers guard each field
+they read through an ntc template, so an empty reply, `%` error text,
+another command's reply or a line the template does not know gives
+`error`. A reply cut short gives `error`, unless the cut leaves text a
+whole reply could also have: a MAC table cut right after its header reads
+as no entry, and a table cut inside its last value can read as fewer
+members or other flags.
 
 IOS runs spanning tree and the MAC table per VLAN, so `bridge` names one
 VLAN as `vlan<N>`, such as `vlan10`; any other `bridge` is refused before a
@@ -372,10 +381,12 @@ write full names in `expected`. `mlag` and `bridge_ports` are not supported
 on IOS XE.
 
 `stp_bridge` and `bridge_port` read the per-VLAN spanning-tree output of
-`rapid-pvst` and `pvst` mode. In `mst` mode IOS reports MST instances
-instead of VLANs; no MST reply has been recorded, and the template does not
-know those lines, so both checks give `error` on a switch in `mst` mode.
-`stp_mode` reports `mstp` there.
+`rapid-pvst` and `pvst` mode. In `mst` mode IOS answers with the MST0
+instance instead of the VLAN, so both checks give `error` with "the switch
+runs MST; stp_bridge and bridge_port read per-VLAN spanning tree".
+`stp_mode` reports `mstp` there. A VLAN that runs no spanning tree gives
+`error` with "VLAN N runs no spanning tree"; `stp_mode` reports `none` for
+it.
 
 | Reader | Command | Checked live |
 | --- | --- | --- |
@@ -393,19 +404,28 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
 - `interface_up`: `administratively down` and `down` have no carrier. IOL
   shows a lost carrier as `is up, line protocol is down (notconnect)`, and
   a member suspended by LACP as `line protocol is down (suspended)` with
-  its carrier. Another reason for a down line protocol gives `error`. A
-  port without a cable shows `up` on IOL.
+  its carrier. Another reason for a down line protocol, or a status other
+  than `up`, `down` and `administratively down`, such as `reset`, gives
+  `error`. A port without a cable shows `up` on IOL.
+- `version`: the `show version` reply must give the version, the hostname
+  of its uptime line and the configuration register.
 - `ping`: the `Sending` line must name `dest` and `count`, and the success
   line, such as `Success rate is 66 percent (2/3)`, must count `count`
-  pings. The containerlab management port is in VRF `clab-mgmt`, so a ping
+  pings, so a ping cut short gives `error`. The containerlab management port is in VRF `clab-mgmt`, so a ping
   to the management network needs `vrf: clab-mgmt`.
 - `bond_members`: every port of the channel group in `show etherchannel
-  summary`, whatever its flag.
+  summary`, whatever its flag. The table must list as many groups as its
+  `Number of channel-groups in use` line counts, and its last line must
+  end with a member, so a reply cut inside the last group line gives
+  `error`. A reply cut right after a whole member of the last group line
+  reads as fewer members.
 - `lacp_member`, `lacp_actor`: the eight flags are the bits of the
   `Port State` byte, as on Linux. The actor side is reported as the device
   shows it, also for a suspended member. A member whose `show lacp
-  neighbor` row is `0000.0000.0000`, or that has no row, has no partner.
-  A member whose `show lacp internal` state is `down`, such as a shut port,
+  neighbor` row is `0000.0000.0000` has no partner. `show lacp neighbor`
+  must list the channel group and have a row for every member `show lacp
+  internal` lists in it; a member that lost its partner keeps the zero row,
+  so a member without a row gives `error`, as a cut reply does. A member whose `show lacp internal` state is `down`, such as a shut port,
   has no partner either, as IOS keeps the last partner row of a port it
   shut. Without a partner, `lacp_member` fails and `lacp_partner_system`
   gives `error`. The partner
@@ -413,16 +433,22 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
 - `vlan_membership`: an access port carries its access VLAN untagged. A
   trunk carries a VLAN in its "allowed and active in management domain"
   list, untagged when it is the native VLAN and native VLAN tagging is
-  disabled, else tagged. A bundle member gives `error`: check the
+  disabled, else tagged. The switchport reply must have one
+  `Administrative Native VLAN tagging` line, and an `Operational Native VLAN
+  tagging` line must agree with it. The trunk table must give the port one
+  row in its last section, the forwarding list, so a reply cut in an
+  earlier list gives `error`. A bundle member gives `error`: check the
   port-channel. A port with a voice VLAN, and an operational mode other
   than `static access` or `trunk`, give `error`.
 - `stp_bridge`: a per-VLAN bridge ID carries the VLAN in its priority, as
-  IOS sends it: priority 32768 in VLAN 10 is `0x800a`.
+  IOS sends it: priority 32768 in VLAN 10 is `0x800a`. A bridge that is
+  not the root must name the root and its root port.
 - `bridge_port`: `edge` is true for a port in portfast mode.
 - `stp_mode`: `rapid-pvst` is `rstp`, `mst` is `mstp` and `pvst` is `stp`.
   A VLAN that exists but has no row in the summary is `none`; IOS also shows
   no row for a VLAN without an active port. A VLAN that does not exist gives
-  `error`.
+  `error`, as does a summary whose total line counts another number of
+  VLANs than it lists.
 - `host_entry`: `null` needs `show vlan id <N>` to show the VLAN exists. A
   reply with entries must end with its total. Entries for the MAC only in
   other VLANs give `error`, as an entry on another bridge does on RouterOS.

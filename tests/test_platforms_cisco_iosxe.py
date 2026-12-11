@@ -1,28 +1,45 @@
 """Tests for the Cisco IOS XE intent checks on recorded IOL replies.
 
-The replies are in `ios_replies`. A reply marked "edited" was changed by
-hand from a recorded one to show a state that was not recorded.
+The replies are in `ios_replies`, each recorded on IOL-L2 17.18.2.
 """
 
 from unittest.mock import MagicMock
 
 import pytest
 from ios_replies import (
+    ETHERCHANNEL_TEXT,
     HOST,
+    INTERFACE_ET02,
     INTERFACE_NO_CARRIER,
     INTERFACE_SHUTDOWN,
     INTERFACE_SUSPENDED,
     INTERFACE_UP,
     LACP_INTERNAL_SHUT,
     LACP_NEIGHBOR_SHUT,
+    LACP_NEIGHBOR_TEXT,
     MAC_FOUND,
+    MAC_HEADER,
+    MAC_IN_VLAN_20,
     PING_VRF,
     REPLIES,
+    STP_ALTERNATE,
+    STP_MST,
+    STP_NO_INSTANCE,
     STP_NOT_ROOT,
+    STP_PVST,
+    STP_ROOT,
+    STP_SUMMARY_MST,
+    STP_SUMMARY_NO_VLAN10,
     STP_SUMMARY_TEXT,
-    SWITCHPORT_ACCESS,
+    SWITCHPORT_TRUNK,
+    SWITCHPORT_TRUNK_ET,
+    SWITCHPORT_VOICE,
+    TRUNK_BLOCKED,
+    TRUNK_NOT_ACTIVE,
     TRUNK_TEXT,
     VERSION_TEXT,
+    VLAN_10,
+    VLAN_10_NO_STP,
 )
 
 from network_toolkit import intent
@@ -31,6 +48,7 @@ from network_toolkit.platforms.cisco_iosxe.intent import (
     ETHERCHANNEL,
     LACP_INTERNAL,
     LACP_NEIGHBOR,
+    NTC_TEMPLATES,
     STP_SUMMARY,
     TRUNK,
     VERSION,
@@ -42,6 +60,8 @@ from network_toolkit.platforms.cisco_iosxe.intent import (
     ping_command,
     stp_detail,
     switchport_show,
+    template,
+    template_rows,
     vlan_show,
 )
 
@@ -78,8 +98,7 @@ def test_interface_up(reply: str, carrier: bool) -> None:
 
 
 def test_interface_up_of_another_interface_is_error() -> None:
-    other = INTERFACE_UP.replace("Ethernet0/1", "Ethernet0/2", 1)
-    state = evidence(**{interface_show("Ethernet0/1"): other})
+    state = evidence(**{interface_show("Ethernet0/1"): INTERFACE_ET02})
     result = intent.check_interface_up(state, IOS, "Ethernet0/1")
     assert result.reason == (
         "the show interfaces reply is for Ethernet0/2, not Ethernet0/1"
@@ -177,19 +196,24 @@ def test_vlan_membership() -> None:
     assert membership(STATE, "Po2", 10).observed == "tagged"
     assert membership(STATE, "Po2", 1).observed == "untagged"
     assert membership(STATE, "Po2", 20).observed == "absent"
-    # Edited: VLAN 10 pruned from the active list of the trunk.
-    pruned = evidence(
-        **{TRUNK: TRUNK_TEXT.replace("Po2            1,10\n", "Po2            1\n", 1)}
-    )
-    assert membership(pruned, "Po2", 10).observed == "absent"
+    # iol-rare r1: VLAN 30 is allowed but not created, VLAN 40 is suspended;
+    # neither is in the allowed and active list.
+    trunk = switchport_show("Et0/2")
+    active = evidence(**{trunk: SWITCHPORT_TRUNK_ET, TRUNK: TRUNK_NOT_ACTIVE})
+    assert membership(active, "Et0/2", 10).observed == "tagged"
+    assert membership(active, "Et0/2", 30).observed == "absent"
+    assert membership(active, "Et0/2", 40).observed == "absent"
+    # iol-rare r2: spanning tree blocks Et0/2, yet VLAN 10 is allowed and active.
+    blocked = evidence(**{trunk: SWITCHPORT_TRUNK_ET, TRUNK: TRUNK_BLOCKED})
+    assert membership(blocked, "Et0/2", 10).observed == "tagged"
     member = membership(STATE, "Ethernet0/1", 10)
     assert member.reason == (
         "Ethernet0/1 is a member of Port-channel1; check the port-channel"
     )
-    # Edited: a voice VLAN on the access port.
-    voice = SWITCHPORT_ACCESS.replace("Voice VLAN: none", "Voice VLAN: 20 (VLAN0020)")
-    phone = membership(evidence(**{switchport_show("Po1"): voice}), "Po1", 10)
-    assert phone.reason == "Port-channel1 has voice VLAN 20, which is not supported"
+    # iol-rare r3: an access port in VLAN 10 with voice VLAN 20.
+    voice = evidence(**{switchport_show("Et0/3"): SWITCHPORT_VOICE})
+    phone = membership(voice, "Et0/3", 10)
+    assert phone.reason == "Ethernet0/3 has voice VLAN 20, which is not supported"
 
 
 def test_stp_bridge() -> None:
@@ -228,15 +252,17 @@ def test_bridge_port() -> None:
 
 def test_stp_mode() -> None:
     assert intent.check_stp_mode(STATE, IOS, "vlan10", "rstp").verdict == "pass"
-    # Edited: no spanning tree in VLAN 10.
-    off = STP_SUMMARY_TEXT.replace(
-        "VLAN0010                     0         0        0          2          2\n",
-        "",
+    # iol-rare r3: `no spanning-tree vlan 10`, and VLAN 10 exists.
+    off = evidence(
+        **{STP_SUMMARY: STP_SUMMARY_NO_VLAN10, vlan_show(10): VLAN_10_NO_STP}
     )
-    result = intent.check_stp_mode(
-        evidence(**{STP_SUMMARY: off}), IOS, "vlan10", "rstp"
-    )
+    result = intent.check_stp_mode(off, IOS, "vlan10", "rstp")
     assert (result.observed, result.verdict) == ("none", "fail")
+    # iol-rare r4: MST mode; every VLAN is in an instance.
+    mst = intent.check_stp_mode(
+        evidence(**{STP_SUMMARY: STP_SUMMARY_MST}), IOS, "vlan10", "mstp"
+    )
+    assert (mst.observed, mst.verdict) == ("mstp", "pass")
     missing = intent.check_stp_mode(STATE, IOS, "vlan99", "none")
     assert (missing.verdict, missing.reason) == ("error", "VLAN 99 does not exist")
 
@@ -254,9 +280,8 @@ def test_host_entry() -> None:
 
 
 def test_host_entry_in_another_vlan_is_error() -> None:
-    # Edited: the host learned in VLAN 20 only.
-    moved = MAC_FOUND.replace("  10    0200.0000.0001", "  20    0200.0000.0001")
-    state = evidence(**{mac_show(HOST): moved})
+    # iol-rare r3: a static entry for the host in VLAN 20 only.
+    state = evidence(**{mac_show(HOST): MAC_IN_VLAN_20})
     result = intent.check_host_entry(state, IOS, "vlan10", HOST, None)
     assert (result.verdict, result.reason) == (
         "error",
@@ -364,6 +389,249 @@ def test_version_and_ping_without_their_closing_line_are_error() -> None:
         ping, IOS, "172.30.160.1", 3, None, {"received": 3}, vrf="clab-mgmt"
     )
     assert result.reason == "the ping reply gives no row"
+
+
+def without(text: str, line: str) -> str:
+    """`text` with the one line that starts with `line` deleted."""
+    lines = text.splitlines()
+    found = [n for n, each in enumerate(lines) if each.startswith(line)]
+    assert len(found) == 1, (line, found)
+    del lines[found[0]]
+    return "\n".join(lines)
+
+
+def test_ntc_templates_load_by_file_name_from_the_package() -> None:
+    for name in NTC_TEMPLATES:
+        assert template(name).startswith("Value "), name
+    row = template_rows("cisco_ios_show_version", VERSION_TEXT)[0]
+    assert (row["VERSION"], row["HOSTNAME"]) == ("17.18.2", "sw1")
+
+
+def test_a_version_reply_without_its_first_line_is_error() -> None:
+    # The ntc template has no required value: without the first line it
+    # still reads hostname and register, with version ''.
+    state = evidence(**{VERSION: VERSION_TEXT.partition("\n")[2]})
+    result = check_version(state, "17.18.2")
+    assert (result.verdict, result.reason) == (
+        "error",
+        "the show version reply lacks the version, hostname or configuration register",
+    )
+
+
+def test_an_interface_status_networka_does_not_know_is_error() -> None:
+    # The ntc template reads any status; `is reset` must not mean no carrier.
+    reply = INTERFACE_UP.replace("is up, line", "is reset, line", 1)
+    state = evidence(**{interface_show("Ethernet0/1"): reply})
+    result = intent.check_interface_up(state, IOS, "Ethernet0/1", expected=False)
+    assert result.reason == (
+        "Ethernet0/1 is reset, line protocol is up (connected), "
+        "which does not tell carrier"
+    )
+
+
+def test_a_ping_whose_success_line_counts_fewer_pings_is_error() -> None:
+    # A ping cut short: ntc's template has no total and would read 0 received.
+    command = ping_command("172.30.160.1", 3, vrf="clab-mgmt")
+    reply = PING_VRF.replace("100 percent (3/3)", "0 percent (0/1)")
+    result = intent.check_ping(
+        evidence(**{command: reply}),
+        IOS,
+        "172.30.160.1",
+        3,
+        None,
+        {"reachable": True},
+        vrf="clab-mgmt",
+    )
+    assert result.reason == "the ping sent 3/1 pings, not 3"
+
+
+def test_an_etherchannel_reply_without_a_counted_group_is_error() -> None:
+    # Cut at the line boundary before group 2; the reply counts 2 groups.
+    state = evidence(**{ETHERCHANNEL: ETHERCHANNEL_TEXT.rpartition("\n")[0]})
+    result = intent.check_bond_members(
+        state, IOS, "Po1", ["Ethernet0/1", "Ethernet0/2"]
+    )
+    assert result.reason == (
+        "the show etherchannel summary reply lists 1 channel groups, but counts 2"
+    )
+
+
+def test_an_etherchannel_member_cut_in_its_token_is_error() -> None:
+    state = evidence(**{ETHERCHANNEL: ETHERCHANNEL_TEXT[:-2]})
+    result = intent.check_bond_members(state, IOS, "Po1", ["Ethernet0/1"])
+    assert result.reason == (
+        "the show_etherchannel_summary reply has a line its template does not know: "
+        "2      Po2(SU)         LACP        Et0/3(P)        Et1/0("
+    )
+
+
+def test_a_member_the_neighbor_table_omits_is_error() -> None:
+    # Cut before Et0/2's row: Et0/1 keeps its zero row, Et0/2 has none.
+    state = evidence(**{LACP_NEIGHBOR: LACP_NEIGHBOR_TEXT.rpartition("\n")[0]})
+    scd = {"synchronization": True}
+    for member in ("Et0/1", "Et0/2"):
+        result = intent.check_lacp_member(state, IOS, "Po1", member, scd)
+        assert result.reason == (
+            "the LACP neighbor table of channel group 1 omits Ethernet0/2"
+        )
+
+
+def test_native_vlan_tagging_must_be_read_from_one_agreeing_line() -> None:
+    port = switchport_show("Port-channel2")
+    tagged = SWITCHPORT_TRUNK.replace("tagging: disabled", "tagging: enabled")
+    native = intent.check_vlan_membership(
+        evidence(**{port: tagged}), IOS, "Po2", 1, "untagged"
+    )
+    assert (native.observed, native.verdict) == ("tagged", "fail")
+    # The upstream ethertype form: an operational line that disagrees.
+    disagree = SWITCHPORT_TRUNK.replace(
+        "Voice VLAN:", "Operational Native VLAN tagging: enabled\nVoice VLAN:"
+    )
+    result = intent.check_vlan_membership(
+        evidence(**{port: disagree}), IOS, "Po2", 1, "untagged"
+    )
+    assert result.reason == (
+        "Port-channel2 native VLAN tagging is disabled but operationally not"
+    )
+    lost = without(SWITCHPORT_TRUNK, "Administrative Native VLAN tagging")
+    missing = intent.check_vlan_membership(
+        evidence(**{port: lost}), IOS, "Po2", 1, "untagged"
+    )
+    assert missing.reason == (
+        "the switchport reply of Port-channel2 has 0 administrative native VLAN "
+        "tagging lines, not 1"
+    )
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # Cut at the line boundary before the forwarding section.
+        TRUNK_TEXT.rpartition("\n\nPort")[0],
+        # Cut inside the active list: `1,10` reads as `1`.
+        TRUNK_TEXT[: TRUNK_TEXT.index("1,10") + 1],
+    ],
+)
+def test_a_trunk_reply_without_the_forwarding_section_is_error(reply: str) -> None:
+    result = intent.check_vlan_membership(
+        evidence(**{TRUNK: reply}), IOS, "Po2", 10, "tagged"
+    )
+    assert result.reason == (
+        "expected one spanning-tree forwarding VLAN list of Port-channel2, found 0"
+    )
+
+
+def test_a_vlan_not_found_reply_for_another_vlan_is_error() -> None:
+    other = evidence(
+        **{vlan_show(99): "\nVLAN id 98 not found in current VLAN database\n"}
+    )
+    result = intent.check_host_entry(other, IOS, "vlan99", "02:00:00:00:00:ff", None)
+    assert result.reason == "the show vlan id reply is not for VLAN 99"
+    listed = evidence(**{vlan_show(99): VLAN_10})
+    wrong = intent.check_stp_mode(listed, IOS, "vlan99", "none")
+    assert wrong.reason == "the show vlan id reply is not for VLAN 99"
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        # Cut before the total line: the VLAN 10 row lost reads as no instance.
+        (
+            STP_SUMMARY_TEXT.split("\nVLAN0010")[0],
+            "the show_spanning-tree_summary reply gives no row",
+        ),
+        (
+            without(STP_SUMMARY_TEXT, "VLAN0010"),
+            "the spanning-tree summary counts 2 VLANs but lists 1",
+        ),
+    ],
+)
+def test_a_summary_that_lost_a_vlan_row_is_error(reply: str, reason: str) -> None:
+    result = intent.check_stp_mode(
+        evidence(**{STP_SUMMARY: reply}), IOS, "vlan10", "rstp"
+    )
+    assert (result.verdict, result.reason) == ("error", reason)
+
+
+def test_a_bridge_without_its_root_port_line_is_error() -> None:
+    reply = without(STP_NOT_ROOT, "  Root port is")
+    result = intent.check_stp_bridge(
+        evidence(**{stp_detail("vlan10"): reply}), IOS, "vlan10", {"root_bridge": False}
+    )
+    assert result.reason == "the spanning-tree reply of vlan10 does not tell the root"
+
+
+def test_pvst_detail() -> None:
+    # iol-rare r5: PVST has no transmit hold-count, which the old template rejected.
+    state = evidence(**{stp_detail("vlan10"): STP_PVST})
+    bridge = intent.check_stp_bridge(state, IOS, "vlan10", {"root_bridge": True})
+    assert (bridge.verdict, bridge.observed) == ("pass", {"root_bridge": True})
+    port = intent.check_bridge_port(state, IOS, "vlan10", "Et0/1", {"edge": False})
+    assert port.verdict == "pass"
+
+
+def test_an_alternate_port_does_not_forward() -> None:
+    state = evidence(**{stp_detail("vlan10"): STP_ALTERNATE})
+    expected = {"forwarding": False, "role": "alternate", "edge": False}
+    result = intent.check_bridge_port(state, IOS, "vlan10", "Ethernet0/2", expected)
+    assert (result.observed, result.verdict) == (expected, "pass")
+    host = intent.check_bridge_port(state, IOS, "vlan10", "Po1", {"edge": True})
+    assert host.verdict == "pass"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # Cut inside the portfast port's block, before its portfast line.
+        STP_ROOT[: STP_ROOT.index("   The port is in the portfast mode")],
+        # The portfast port's block, cut before its BPDU line, followed by
+        # the next port's block.
+        without(STP_ROOT, "   BPDU: sent 1348, received 0"),
+    ],
+)
+def test_an_edge_port_whose_block_was_cut_is_error(reply: str) -> None:
+    result = intent.check_bridge_port(
+        evidence(**{stp_detail("vlan10"): reply}), IOS, "vlan10", "Po1", {"edge": True}
+    )
+    assert result.reason == (
+        "expected one spanning-tree port Port-channel1 in vlan10, found 0"
+    )
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (
+            STP_NO_INSTANCE.replace("vlan 20", "vlan 10"),
+            "VLAN 10 runs no spanning tree",
+        ),
+        (STP_NO_INSTANCE, "the spanning-tree reply is not for VLAN 10"),
+        (
+            STP_MST,
+            "the switch runs MST; stp_bridge and bridge_port read per-VLAN spanning tree",
+        ),
+    ],
+)
+def test_a_vlan_without_its_own_spanning_tree_is_error(reply: str, reason: str) -> None:
+    state = evidence(**{stp_detail("vlan10"): reply})
+    bridge = intent.check_stp_bridge(state, IOS, "vlan10", {"root_bridge": True})
+    port = intent.check_bridge_port(state, IOS, "vlan10", "Et0/1", {"edge": False})
+    assert (bridge.reason, port.reason) == (reason, reason)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # Cut after the title: the old template read it as no entry.
+        MAC_HEADER.split("\n\n")[0],
+        # The total counts another number of entries.
+        MAC_FOUND.replace("criterion: 1", "criterion: 2"),
+    ],
+)
+def test_a_mac_reply_that_does_not_prove_its_entries_is_error(reply: str) -> None:
+    state = evidence(**{mac_show(HOST): reply})
+    result = intent.check_host_entry(state, IOS, "vlan10", HOST, None)
+    assert result.verdict == "error", result
 
 
 def test_log_marker_sends_the_text_to_the_log() -> None:

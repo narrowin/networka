@@ -1,17 +1,18 @@
-# `show lacp internal`: the actor side of every member, by channel group.
+# `show lacp internal`: the actor side of every member, by channel group,
+# with ntc-templates' MEMBER_INTERFACE for the port.
 Value Filldown GROUP (\d+)
-Value Required PORT (\S+)
+Value Required MEMBER_INTERFACE (\S+)
 Value FLAGS ([SF][AP])
 Value STATE (\S+)
 Value PORT_STATE (0x[0-9A-Fa-f]{1,2})
 
 Start
-  ^Flags:\s+S - Device is requesting Slow LACPDUs\s*$$
-  ^\s+F - Device is requesting Fast LACPDUs\s*$$
-  ^\s+A - Device is in Active mode\s+P - Device is in Passive mode\s*$$
-  ^Channel group ${GROUP}\s*$$
-  ^\s+LACP port\s+Admin\s+Oper\s+Port\s+Port\s*$$
+  ^Flags:\s+S\s+-\s+Device\s+is\s+requesting\s+Slow\s+LACPDUs\s*$$
+  ^\s+F\s+-\s+Device\s+is\s+requesting\s+Fast\s+LACPDUs\s*$$
+  ^\s+A\s+-\s+Device\s+is\s+in\s+Active\s+mode\s+P\s+-\s+Device\s+is\s+in\s+Passive\s+mode\s*$$
+  ^Channel\s+group\s+${GROUP}\s*$$
+  ^\s+LACP\s+port\s+Admin\s+Oper\s+Port\s+Port\s*$$
   ^Port\s+Flags\s+State\s+Priority\s+Key\s+Key\s+Number\s+State\s*$$
-  ^${PORT}\s+${FLAGS}\s+${STATE}\s+\d+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+${PORT_STATE}\s*$$ -> Record
+  ^${MEMBER_INTERFACE}\s+${FLAGS}\s+${STATE}\s+\d+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+${PORT_STATE}\s*$$ -> Record
   ^\s*$$
   ^. -> Error

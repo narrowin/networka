@@ -1,18 +1,23 @@
 # `show spanning-tree summary`: the mode and every VLAN with a spanning-tree
-# instance. A VLAN without a row runs no spanning tree.
+# instance. A VLAN without a row runs no spanning tree. The required total
+# line proves the table was read to its end: INSTANCES counts its rows and
+# UNIT says what they are, so the normalizer can check that no VLAN row was
+# lost.
 Value Required MODE (\S+)
-Value List VLANS (\d+)
+Value List VLAN_IDS (\d+)
+Value Required INSTANCES (\d+)
+Value UNIT (vlan|mst|msti)
 
 Start
-  ^Switch is in ${MODE} mode( \(IEEE Standard\))?\s*$$
-  ^Root bridge for:\s+\S.*$$
+  ^Switch\s+is\s+in\s+${MODE}\s+mode(\s+\(IEEE\s+Standard\))?\s*$$
+  ^Root\s+bridge\s+for:\s+\S.*$$
   ^\s+VLAN\d+(,\s*VLAN\d+)*,?\s*$$
-  ^[A-Za-z][A-Za-z ]*\s+is\s+(enabled|disabled)(\s.*)?$$
-  ^Configured Pathcost method used is \w+\s*$$
-  ^Name\s+Blocking\s+Listening\s+Learning\s+Forwarding\s+STP Active\s*$$
+  ^[A-Za-z]+(\s+[A-Za-z]+)*\s+is\s+(enabled|disabled)(\s.*)?$$
+  ^Configured\s+Pathcost\s+method\s+used\s+is\s+\w+(\s+\(Operational\s+value\s+is\s+\w+\))?\s*$$
+  ^Name\s+Blocking\s+Listening\s+Learning\s+Forwarding\s+STP\s+Active\s*$$
   ^-+(\s+-+)+\s*$$
-  ^VLAN0*${VLANS}(\s+\d+){5}\s*$$
+  ^VLAN0*${VLAN_IDS}(\s+\d+){5}\s*$$
   ^MST\d+(\s+\d+){5}\s*$$
-  ^\d+ (vlan|msti)s?(\s+\d+){5}\s*$$
+  ^${INSTANCES}\s+${UNIT}s?(\s+\d+){5}\s*$$
   ^\s*$$
   ^. -> Error

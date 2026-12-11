@@ -1,33 +1,58 @@
-# `show etherchannel summary`: one row per channel group. PORTS holds the
-# member text of the group line and of its wrapped continuation lines, such
-# as `Et0/1(P)        Et0/2(P)`; the normalizer splits it.
+# `show etherchannel summary`: one row per channel group, with
+# ntc-templates' value names. MEMBER_INTERFACE and MEMBER_INTERFACE_STATUS
+# list each `port(flags)` token of the group line and of its wrapped
+# continuation lines, up to eight per line: the Continue rules capture the
+# tokens by position, and the full-line rule after them must match, or the
+# line is an error. GROUPS_IN_USE is the count the reply gives of its own
+# groups.
+Value Filldown GROUPS_IN_USE (\d+)
 Value Required GROUP (\d+)
-Value BUNDLE (\S+?)
-Value BUNDLE_FLAGS (\w+)
-Value PROTOCOL (LACP|PAgP|-)
-Value List PORTS (\S.*?)
+Value BUNDLE_NAME (\S+?)
+Value BUNDLE_STATUS (\w+)
+Value BUNDLE_PROTOCOL (LACP|PAgP|-)
+Value List MEMBER_INTERFACE ([^\s(]+)
+Value List MEMBER_INTERFACE_STATUS (\w+)
 
 Start
-  ^Flags:\s+D - down\s+P - bundled in port-channel\s*$$
-  ^\s+I - stand-alone s - suspended\s*$$
-  ^\s+H - Hot-standby \(LACP only\)\s*$$
-  ^\s+R - Layer3\s+S - Layer2\s*$$
-  ^\s+U - in use\s+f - failed to allocate aggregator\s*$$
-  ^\s+M - not in use, minimum links not met\s*$$
-  ^\s+u - unsuitable for bundling\s*$$
-  ^\s+w - waiting to be aggregated\s*$$
-  ^\s+d - default port\s*$$
-  ^\s+A - formed by Auto LAG\s*$$
-  ^Number of channel-groups in use:\s+\d+\s*$$
-  ^Number of aggregators:\s+\d+\s*$$
+  ^Flags:\s+D\s+-\s+down\s+P\s+-\s+bundled\s+in\s+port-channel\s*$$
+  ^\s+I\s+-\s+stand-alone\s+s\s+-\s+suspended\s*$$
+  ^\s+H\s+-\s+Hot-standby\s+\(LACP\s+only\)\s*$$
+  ^\s+R\s+-\s+Layer3\s+S\s+-\s+Layer2\s*$$
+  ^\s+U\s+-\s+in\s+use\s+f\s+-\s+failed\s+to\s+allocate\s+aggregator\s*$$
+  ^\s+M\s+-\s+not\s+in\s+use,\s+minimum\s+links\s+not\s+met\s*$$
+  ^\s+u\s+-\s+unsuitable\s+for\s+bundling\s*$$
+  ^\s+w\s+-\s+waiting\s+to\s+be\s+aggregated\s*$$
+  ^\s+d\s+-\s+default\s+port\s*$$
+  ^\s+A\s+-\s+formed\s+by\s+Auto\s+LAG\s*$$
+  ^Number\s+of\s+channel-groups\s+in\s+use:\s+${GROUPS_IN_USE}\s*$$
+  ^Number\s+of\s+aggregators:\s+\d+\s*$$
   ^Group\s+Port-channel\s+Protocol\s+Ports\s*$$ -> Groups
   ^\s*$$
   ^. -> Error
 
 Groups
   ^-+\+-+\+-+\+-+\s*$$
+  # A group line.
   ^\d+\s -> Continue.Record
-  ^${GROUP}\s+${BUNDLE}\(${BUNDLE_FLAGS}\)\s+${PROTOCOL}(\s+${PORTS})?\s*$$
-  ^\s+${PORTS}\s*$$
+  ^${GROUP}\s+${BUNDLE_NAME}\(${BUNDLE_STATUS}\)\s+${BUNDLE_PROTOCOL}(\s|$$) -> Continue
+  ^\d+\s+\S+\s+\S+\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){1}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){2}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){3}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){4}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){5}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){6}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\s+\S+(\s+\S+){7}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^\d+\s+\S+\(\w+\)\s+(LACP|PAgP|-)(\s+[^\s(]+\(\w+\)){0,8}\s*$$
+  # A continuation line of the group above.
+  ^\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){1}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){2}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){3}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){4}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){5}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){6}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+\S+){7}\s+${MEMBER_INTERFACE}\(${MEMBER_INTERFACE_STATUS}\) -> Continue
+  ^(\s+[^\s(]+\(\w+\)){1,8}\s*$$
   ^\s*$$
   ^. -> Error

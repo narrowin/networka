@@ -1452,6 +1452,7 @@ source = { editable = "." }
 dependencies = [
     { name = "deepdiff" },
     { name = "libtmux" },
+    { name = "ntc-templates" },
     { name = "paramiko" },
     { name = "platformdirs" },
     { name = "pydantic" },
@@ -1495,6 +1496,7 @@ requires-dist = [
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.5.0" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.0.0" },
     { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=0.24.0" },
+    { name = "ntc-templates", specifier = "==9.4.1" },
     { name = "paramiko", specifier = ">=5.1.0,<6" },
     { name = "platformdirs", specifier = ">=3.6.0,<5" },
     { name = "pydantic", specifier = ">=2.5.0" },
@@ -1591,6 +1593,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e6/99/d27cfc9518f49e4cbc25c683ec7cf8704a9d31311341c291c0e78ddf791b/nodeenv-1.12.0.tar.gz", hash = "sha256:4ea7f88339310afebc3253f2c7a91b94bacf97d73a36a5c108962abdfaca501e", size = 131292, upload-time = "2026-10-31T19:03:18.847Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2d/6a/8a9ac7d5e2f7cf53c459bfef90ebc17a2f8cd54b665af96799d4c534840e/nodeenv-1.12.0-py3-none-any.whl", hash = "sha256:80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d", size = 39442, upload-time = "2026-10-31T19:03:17.427Z" },
+]
+
+[[package]]
+name = "ntc-templates"
+version = "9.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "textfsm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5a/63/94d67fd2feefe215e8b5b58e4b1a9946aa3f678f8f7e27d8a917a1641810/ntc_templates-9.4.1.tar.gz", hash = "sha256:d0c9f54769f6c3bf14fcb649b05968cc2d5e254a47a7a2168bcba497ffa20b9b", size = 329117, upload-time = "2026-12-01T17:57:14.352Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0c/1f/a1faae54efee519afce1e5b4324859919c8e94991a177258df031ea15195/ntc_templates-9.4.1-py3-none-any.whl", hash = "sha256:318b48a3f5a5f1e6079209d84384669d0514ccf19761aea43aba08fc20a41d9a", size = 654156, upload-time = "2026-12-01T17:57:12.804Z" },
 ]
 
 [[package]]

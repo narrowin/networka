@@ -4,8 +4,13 @@ The replies are from IOL-L2 17.18.2 (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M) in
 the iol-probe lab, read through `intent.read` on 2026-12-11 and trimmed:
 sw1 is the spanning-tree root of VLAN 10, Port-channel1 bundles the LACP
 bond of a Linux host on Et0/1 and Et0/2, and Port-channel2 is the trunk to
-sw2 on Et0/3 and Et1/0. A reply marked "edited" was changed by hand from a
-recorded one to show a state that was not recorded.
+sw2 on Et0/3 and Et1/0. Replies marked "iol-rare" are from the same image
+in the iol-rare lab, whose startup configuration sets states the iol-probe
+lab did not have: r1 and r2 join two unbundled trunks that allow VLANs 30 (not
+created) and 40 (suspended), r3 runs no spanning tree in VLAN 10 and has a
+voice VLAN and a static MAC entry in VLAN 20, r4 runs MST, and r5 runs
+PVST. STP_ALTERNATE is from the campus lab of cisco-iol-labs, in its
+committed intent evidence (commit 81059b5).
 """
 
 from network_toolkit.platforms.cisco_iosxe.intent import (
@@ -43,6 +48,11 @@ Configuration register is 0x0"""
 INTERFACE_UP = """\
 Ethernet0/1 is up, line protocol is up (connected)
   Hardware is Ethernet, address is aabb.cc00.0310 (bia aabb.cc00.0310)
+  MTU 1500 bytes, BW 10000 Kbit/sec, DLY 1000 usec,
+     reliability 255/255, txload 1/255, rxload 1/255"""
+INTERFACE_ET02 = """\
+Ethernet0/2 is up, line protocol is up (connected)
+  Hardware is Ethernet, address is aabb.cc00.0320 (bia aabb.cc00.0320)
   MTU 1500 bytes, BW 10000 Kbit/sec, DLY 1000 usec,
      reliability 255/255, txload 1/255, rxload 1/255"""
 # The host set its end of the cable down: IOL keeps the port up.
@@ -184,6 +194,81 @@ Po2            1,10
 Port           Vlans in spanning tree forwarding state and not pruned
 Po2            1,10"""
 
+# iol-rare r1 and r2 give the same reply for Et0/2, a trunk to the other.
+SWITCHPORT_TRUNK_ET = """\
+Name: Et0/2
+Switchport: Enabled
+Administrative Mode: trunk
+Operational Mode: trunk
+Administrative Trunking Encapsulation: dot1q
+Operational Trunking Encapsulation: dot1q
+Negotiation of Trunking: On
+Access Mode VLAN: 1 (default)
+Trunking Native Mode VLAN: 1 (default)
+Administrative Native VLAN tagging: disabled
+Voice VLAN: none
+Administrative private-vlan host-association: none
+Operational private-vlan: none
+Trunking VLANs Enabled: 1,10,30,40
+Pruning VLANs Enabled: 2-1001
+
+Protected: false
+Appliance trust: none"""
+# iol-rare r1: VLAN 30 is allowed but not created, VLAN 40 is suspended.
+TRUNK_NOT_ACTIVE = """\
+Port           Mode             Encapsulation  Status        Native vlan
+Et0/1          on               802.1q         trunking      1
+Et0/2          on               802.1q         trunking      1
+
+Port           Vlans allowed on trunk
+Et0/1          1,10,30,40
+Et0/2          1,10,30,40
+
+Port           Vlans allowed and active in management domain
+Et0/1          1,10
+Et0/2          1,10
+
+Port           Vlans in spanning tree forwarding state and not pruned
+Et0/1          1,10
+Et0/2          1,10"""
+# iol-rare r2: spanning tree blocks Et0/2, its alternate port to r1.
+TRUNK_BLOCKED = """\
+Port           Mode             Encapsulation  Status        Native vlan
+Et0/1          on               802.1q         trunking      1
+Et0/2          on               802.1q         trunking      1
+
+Port           Vlans allowed on trunk
+Et0/1          1,10,30,40
+Et0/2          1,10,30,40
+
+Port           Vlans allowed and active in management domain
+Et0/1          1,10
+Et0/2          1,10
+
+Port           Vlans in spanning tree forwarding state and not pruned
+Et0/1          1,10
+Et0/2          none"""
+# iol-rare r3: an access port in VLAN 10 with voice VLAN 20.
+SWITCHPORT_VOICE = """\
+Name: Et0/3
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: static access
+Administrative Trunking Encapsulation: negotiate
+Operational Trunking Encapsulation: native
+Negotiation of Trunking: Off
+Access Mode VLAN: 10 (VLAN0010)
+Trunking Native Mode VLAN: 1 (default)
+Administrative Native VLAN tagging: disabled
+Voice VLAN: 20 (VLAN0020)
+Administrative private-vlan host-association: none
+Operational private-vlan: none
+Trunking VLANs Enabled: ALL
+Pruning VLANs Enabled: 2-1001
+
+Protected: false
+Appliance trust: none"""
+
 STP_SUMMARY_TEXT = """\
 Switch is in rapid-pvst mode
 Root bridge for: VLAN0001, VLAN0010
@@ -197,6 +282,59 @@ VLAN0001                     0         0        0          4          4
 VLAN0010                     0         0        0          2          2
 ---------------------- -------- --------- -------- ---------- ----------
 2 vlans                      0         0        0          6          6"""
+# iol-rare r3: `no spanning-tree vlan 10`; VLAN 10 has active ports.
+STP_SUMMARY_NO_VLAN10 = """\
+Switch is in rapid-pvst mode
+Root bridge for: VLAN0020
+EtherChannel misconfig guard            is enabled
+Extended system ID                      is enabled
+Portfast Default                        is disabled
+PortFast BPDU Guard Default            is disabled
+Portfast BPDU Filter Default           is disabled
+Loopguard Default                      is disabled
+UplinkFast                              is disabled
+BackboneFast                            is disabled
+Configured Pathcost method used is short
+
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+VLAN0020                     0         0        0          2          2
+---------------------- -------- --------- -------- ---------- ----------
+1 vlan                       0         0        0          2          2"""
+VLAN_10_NO_STP = """\
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+10   VLAN0010                         active    Et0/1, Et0/3
+
+VLAN Type  SAID       MTU   Parent RingNo BridgeNo Stp  BrdgMode Trans1 Trans2
+---- ----- ---------- ----- ------ ------ -------- ---- -------- ------ ------
+10   enet  100010     1500  -      -      -        -    -        0      0
+
+Remote SPAN VLAN
+----------------
+Disabled
+
+Primary Secondary Type              Ports
+------- --------- ----------------- ------------------------------------------"""
+# iol-rare r4: `spanning-tree mode mst`.
+STP_SUMMARY_MST = """\
+Switch is in mst mode (IEEE Standard)
+Root bridge for: MST0
+EtherChannel misconfig guard            is enabled
+Extended system ID                      is enabled
+Portfast Default                        is disabled
+PortFast BPDU Guard Default            is disabled
+Portfast BPDU Filter Default           is disabled
+Loopguard Default                      is disabled
+UplinkFast                              is disabled
+BackboneFast                            is disabled
+Configured Pathcost method used is short (Operational value is long)
+
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+MST0                         0         0        0          3          3
+---------------------- -------- --------- -------- ---------- ----------
+1 mst                        0         0        0          3          3"""
 VLAN_10 = """\
 VLAN Name                             Status    Ports
 ---- -------------------------------- --------- -------------------------------
@@ -262,6 +400,97 @@ STP_NOT_ROOT = """\
   Timers: hello 0, topology change 0, notification 0, aging 300
 """ + STP_PORT.format(role="root")
 
+# iol-rare r5: `spanning-tree mode pvst`, whose detail has no transmit hold-count.
+STP_PVST = """\
+ VLAN0010 is executing the ieee compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 10, address aabb.cc00.0500
+  Configured hello time 2, max age 20, forward delay 15
+  We are the root of the spanning tree
+  Topology change flag not set, detected flag not set
+  Number of topology changes 1 last change occurred 00:04:54 ago
+          from Ethernet0/1
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 2 (Ethernet0/1) of VLAN0010 is designated forwarding
+   Port path cost 100, Port priority 128, Port Identifier 128.2.
+   Designated root has priority 32778, address aabb.cc00.0500
+   Designated bridge has priority 32778, address aabb.cc00.0500
+   Designated port id is 128.2, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 161, received 0"""
+# iol-rare r5: VLAN 20 exists but runs no spanning tree.
+STP_NO_INSTANCE = "Spanning tree instance(s) for vlan 20 does not exist."
+# iol-rare r4: in MST mode IOS answers with the MST0 instance.
+STP_MST = """\
+ MST0 is executing the mstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 0, address aabb.cc00.0400
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  We are the root of the spanning tree
+  Topology change flag not set, detected flag not set
+  Number of topology changes 3 last change occurred 00:04:49 ago
+          from Ethernet0/1
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0
+
+ Port 2 (Ethernet0/1) of MST0 is designated forwarding
+   Port path cost 2000000, Port priority 128, Port Identifier 128.2.
+   Designated root has priority 32768, address aabb.cc00.0400
+   Designated bridge has priority 32768, address aabb.cc00.0400
+   Designated port id is 128.2, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default, Internal
+   BPDU: sent 163, received 0"""
+# Campus lab acc1, Networka intent evidence: Et0/2 is the alternate uplink.
+STP_ALTERNATE = """\
+ VLAN0010 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 10, address aabb.cc00.0100
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  Current root has priority 4106, address aabb.cc00.0300
+  Root port is 2 (Ethernet0/1), cost of root path is 100
+  Topology change flag not set, detected flag not set
+  Number of topology changes 9 last change occurred 00:03:14 ago
+          from Ethernet0/1
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 2 (Ethernet0/1) of VLAN0010 is root forwarding
+   Port path cost 100, Port priority 128, Port Identifier 128.2.
+   Designated root has priority 4106, address aabb.cc00.0300
+   Designated bridge has priority 4106, address aabb.cc00.0300
+   Designated port id is 128.4, designated path cost 0
+   Timers: message age 16, forward delay 0, hold 0
+   Number of transitions to forwarding state: 4
+   Link type is point-to-point by default
+   BPDU: sent 30, received 464
+
+ Port 3 (Ethernet0/2) of VLAN0010 is alternate blocking
+   Port path cost 100, Port priority 128, Port Identifier 128.3.
+   Designated root has priority 4106, address aabb.cc00.0300
+   Designated bridge has priority 8202, address aabb.cc00.0400
+   Designated port id is 128.4, designated path cost 56
+   Timers: message age 15, forward delay 0, hold 0
+   Number of transitions to forwarding state: 5
+   Link type is point-to-point by default
+   BPDU: sent 18, received 500
+
+ Port 65 (Port-channel1) of VLAN0010 is designated forwarding
+   Port path cost 56, Port priority 128, Port Identifier 128.65.
+   Designated root has priority 4106, address aabb.cc00.0300
+   Designated bridge has priority 32778, address aabb.cc00.0100
+   Designated port id is 128.65, designated path cost 100
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   The port is in the portfast mode
+   Link type is point-to-point by default
+   BPDU: sent 490, received 0"""
+
 MAC_HEADER = """\
           Mac Address Table
 -------------------------------------------
@@ -270,6 +499,11 @@ Vlan    Mac Address       Type        Ports
 ----    -----------       --------    -----"""
 MAC_FOUND = f"""{MAC_HEADER}
   10    0200.0000.0001    DYNAMIC     Po1
+Total Mac Addresses for this criterion: 1"""
+
+# iol-rare r3: `mac address-table static 0200.0000.0001 vlan 20 interface Ethernet0/2`.
+MAC_IN_VLAN_20 = f"""{MAC_HEADER}
+  20    0200.0000.0001    STATIC      Et0/2
 Total Mac Addresses for this criterion: 1"""
 
 HOST = "02:00:00:00:00:01"
