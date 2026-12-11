@@ -565,6 +565,31 @@ def _one[T](values: list[T], what: str) -> T:
     return values[0]
 
 
+# The highest count IOS prints in a 32-bit counter.
+_COUNTER = 2**32 - 1
+
+
+def _number(text: str, what: str, low: int, high: int) -> int:
+    """A decimal number of a reply, from `low` to `high`.
+
+    Only ASCII digits without a leading zero count, at most ten of them, so
+    a damaged number is an error with Networka's reason, whatever Python's
+    `int()` would make of it or say about it.
+    """
+    if not re.fullmatch(r"0|[1-9][0-9]{0,9}", text) or not low <= int(text) <= high:
+        msg = f"{what} is {text!r}, not a number from {low} to {high} as IOS writes one"
+        raise ValueError(msg)
+    return int(text)
+
+
+def _address(text: str, problem: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """`text` as an IP address; `problem` is the reason when it is none."""
+    try:
+        return ipaddress.ip_address(text)
+    except ValueError:
+        raise ValueError(problem) from None
+
+
 def _bridge_id(priority: int, address: str) -> str:
     """Priority and IOS MAC as `0xPPPP.mac` in lower case, as on other platforms."""
     return f"0x{priority:04x}.{colon_mac(address)}"
@@ -660,18 +685,15 @@ def ping(
     if not row["TOTAL"]:
         msg = "the ping reply ends before its success line"
         raise ValueError(msg)
-    destination = row["DESTINATION"]
-    if not destination or ipaddress.ip_address(destination) != ipaddress.ip_address(
-        dest
-    ):
-        msg = f"the ping reply is not for {dest}"
+    msg = f"the ping reply is not for {dest}"
+    if _address(row["DESTINATION"], msg) != ipaddress.ip_address(dest):
         raise ValueError(msg)
-    if int(row["SENT_QTY"] or -1) != count or int(row["TOTAL"]) != count:
+    if row["SENT_QTY"] != str(count) or row["TOTAL"] != str(count):
         msg = (
             f"the ping sent {row['SENT_QTY'] or '?'}/{row['TOTAL']} pings, not {count}"
         )
         raise ValueError(msg)
-    received = int(row["SUCCESS_QTY"])
+    received = _number(row["SUCCESS_QTY"], "the received count of the ping", 0, count)
     return {"sent": count, "received": received, "reachable": received == count}
 
 
@@ -787,7 +809,12 @@ def lacp_member(evidence: Mapping[str, Any], bond: str, member: str) -> dict:
     if partner["PARTNER_SYSTEM_MAC"] != NO_PARTNER and actor["STATE"] != "down":
         state["partner"] = _flags(partner["PORT_STATE"])
         state["partner_system"] = {
-            "priority": int(partner["PARTNER_SYSTEM_PRIORITY"]),
+            "priority": _number(
+                partner["PARTNER_SYSTEM_PRIORITY"],
+                f"the partner system priority of {port}",
+                0,
+                65535,
+            ),
             "mac": colon_mac(partner["PARTNER_SYSTEM_MAC"]),
         }
     return state
@@ -803,8 +830,11 @@ def _vlans(text: str) -> set[int]:
         if match is None:
             msg = f"VLAN list {text!r} is not in 1,10,20-22 form"
             raise ValueError(msg)
-        low, high = int(match.group(1)), int(match.group(2) or match.group(1))
-        found.update(range(intent.vlan_id(low), intent.vlan_id(high) + 1))
+        low, high = (
+            _number(vlan, f"a VLAN of the list {text!r}", 1, 4094)
+            for vlan in (match.group(1), match.group(2) or match.group(1))
+        )
+        found.update(range(low, high + 1))
     return found
 
 
@@ -883,7 +913,8 @@ def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
         msg = f"{name} has voice VLAN {row['VOICE_VLAN']}, which is not supported"
         raise ValueError(msg)
     if mode == "static access":
-        return "untagged" if row["ACCESS_VLAN"] == str(vlan) else "absent"
+        access = _number(row["ACCESS_VLAN"], f"the access VLAN of {name}", 1, 4094)
+        return "untagged" if access == vlan else "absent"
     if mode != "trunk":
         msg = f"{name} operational mode is {mode!r}, not static access or trunk"
         raise ValueError(msg)
@@ -902,8 +933,8 @@ def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
     )
     if vlan not in _vlans(active["VLANS"]):
         return "absent"
-    native = row["NATIVE_VLAN"] == str(vlan) and tagging == "disabled"
-    return "untagged" if native else "tagged"
+    native = _number(row["NATIVE_VLAN"], f"the native VLAN of {name}", 1, 4094)
+    return "untagged" if native == vlan and tagging == "disabled" else "tagged"
 
 
 def _bridge_ports(rows: list[StpDetailRow]) -> list[StpDetailRow]:
@@ -996,7 +1027,9 @@ def stp_bridge(evidence: Mapping[str, Any], bridge: str) -> dict:
         msg = f"the spanning-tree reply of {bridge} has no bridge identifier"
         raise ValueError(msg)
     own = _bridge_id(
-        int(row["BRIDGE_PRIORITY"]) + int(row["SYSID"]), row["BRIDGE_ADDRESS"]
+        _number(row["BRIDGE_PRIORITY"], f"the bridge priority of {bridge}", 0, 61440)
+        + _number(row["SYSID"], f"the sysid of {bridge}", 1, 4094),
+        row["BRIDGE_ADDRESS"],
     )
     root = bool(row["IS_ROOT"])
     # The root names neither a root nor a root port; any other bridge both.
@@ -1007,10 +1040,18 @@ def stp_bridge(evidence: Mapping[str, Any], bridge: str) -> dict:
         "bridge_id": own,
         "root_bridge_id": own
         if root
-        else _bridge_id(int(row["ROOT_PRIORITY"]), row["ROOT_ADDRESS"]),
+        else _bridge_id(
+            _number(row["ROOT_PRIORITY"], f"the root priority of {bridge}", 0, 65535),
+            row["ROOT_ADDRESS"],
+        ),
         "root_bridge": root,
         "root_port": None if root else interface(row["ROOT_PORT"]),
-        "topology_changes": int(row["TOPOLOGY_CHANGES"]),
+        "topology_changes": _number(
+            row["TOPOLOGY_CHANGES"],
+            f"the topology change count of {bridge}",
+            0,
+            _COUNTER,
+        ),
     }
 
 
@@ -1058,7 +1099,7 @@ def stp_mode(evidence: Mapping[str, Any], bridge: str) -> str:
     if not row["INSTANCES"]:
         msg = "the spanning-tree summary ends before its total line"
         raise ValueError(msg)
-    if row["UNIT"] == "vlan" and int(row["INSTANCES"]) != len(row["VLAN_IDS"]):
+    if row["UNIT"] == "vlan" and row["INSTANCES"] != str(len(row["VLAN_IDS"])):
         msg = (
             f"the spanning-tree summary counts {row['INSTANCES']} VLANs "
             f"but lists {len(row['VLAN_IDS'])}"
@@ -1068,7 +1109,11 @@ def stp_mode(evidence: Mapping[str, Any], bridge: str) -> str:
     if mode is None:
         msg = f"spanning-tree mode {row['MODE']!r} is not a known mode"
         raise ValueError(msg)
-    return mode if mode == "mstp" or str(vlan) in row["VLAN_IDS"] else "none"
+    listed = {
+        _number(each, "a VLAN of the spanning-tree summary", 1, 4094)
+        for each in row["VLAN_IDS"]
+    }
+    return mode if mode == "mstp" or vlan in listed else "none"
 
 
 def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None:
@@ -1083,8 +1128,8 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
     text = intent.reply_output(evidence, mac_show(mac))
     rows = MAC_ROWS.rows(text, allow_empty=True)
     entries = [r for r in rows if r["DESTINATION_ADDRESS"]]
-    totals = [int(r["TOTAL"]) for r in rows if r["TOTAL"]]
-    if (entries or totals) and totals != [len(entries)]:
+    totals = [r["TOTAL"] for r in rows if r["TOTAL"]]
+    if (entries or totals) and totals != [str(len(entries))]:
         msg = f"the MAC table reply for {mac} does not end with its total"
         raise ValueError(msg)
     if not any(r["TABLE"] for r in rows):
@@ -1093,15 +1138,21 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
     if any(r["DESTINATION_ADDRESS"] != cisco_mac(mac) for r in entries):
         msg = f"the MAC table reply is not only for {mac}"
         raise ValueError(msg)
+    vlans = [
+        _number(r["VLAN_ID"], f"a VLAN of the MAC table reply for {mac}", 1, 4094)
+        for r in entries
+    ]
     ports = {
-        interface(r["DESTINATION_PORT"]) for r in entries if r["VLAN_ID"] == str(vlan)
+        interface(r["DESTINATION_PORT"])
+        for r, listed in zip(entries, vlans, strict=True)
+        if listed == vlan
     }
     if len(ports) > 1:
         msg = f"MAC table entries for {mac} in VLAN {vlan} disagree: {sorted(ports)}"
         raise ValueError(msg)
     if ports:
         return ports.pop()
-    if others := sorted({int(r["VLAN_ID"]) for r in entries}):
+    if others := sorted(set(vlans)):
         listed = ", ".join(str(v) for v in others)
         msg = f"the MAC table entry for {mac} is in VLAN {listed}, not VLAN {vlan}"
         raise ValueError(msg)
@@ -1133,15 +1184,20 @@ def gateway_group(evidence: Mapping[str, Any], interface: str, group: int) -> di
     if state is None:
         msg = f"HSRP state {row['STATE']!r} is not a known state"
         raise ValueError(msg)
-    try:
-        address = str(ipaddress.ip_address(row["VIRTUAL_IP"]))
-    except ValueError:
-        msg = f"{name} group {group} has no virtual address: {row['VIRTUAL_IP']!r}"
-        raise ValueError(msg) from None
+    address = _address(
+        row["VIRTUAL_IP"],
+        f"{name} group {group} has no virtual address: {row['VIRTUAL_IP']!r}",
+    )
     if not row["PRIORITY"]:
         msg = f"the show standby reply of {name} group {group} has no priority"
         raise ValueError(msg)
-    return {"state": state, "address": address, "priority": int(row["PRIORITY"])}
+    priority = _number(row["PRIORITY"], f"the priority of {name} group {group}", 0, 255)
+    return {"state": state, "address": str(address), "priority": priority}
+
+
+def _router_id(row: OspfNeighborRow) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    problem = f"OSPF neighbour ID {row['NEIGHBOR_ID']!r} is not an IP address"
+    return _address(row["NEIGHBOR_ID"], problem)
 
 
 def routing_neighbour(
@@ -1169,7 +1225,7 @@ def routing_neighbour(
         msg = "the show ip ospf neighbor reply has lines that are not neighbour rows"
         raise ValueError(msg)
     wanted = ipaddress.IPv4Address(intent.router_id(neighbour))
-    found = [r for r in rows if ipaddress.IPv4Address(r["NEIGHBOR_ID"]) == wanted]
+    found = [r for r in rows if _router_id(r) == wanted]
     if not found:
         return None
     row = _one(found, f"OSPF neighbour row of {neighbour}")

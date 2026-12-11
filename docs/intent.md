@@ -15,7 +15,7 @@ evidence the same way live and on replay.
 | Decision | Alternative considered | Why |
 | --- | --- | --- |
 | Reading and judging are separate. Readers only read and save replies; checks only compare saved evidence. | Check while reading, as a script does. | Saved evidence replays to the same verdict without devices, and a check can be tested without a lab. JSNAPy (save, then check) and SuzieQ (poll, then assert) split the work the same way. |
-| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through TextFSM templates picked by file name, from ntc-templates where its template is good and from Networka otherwise ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines, or a guard on each field read through an ntc template, turns unexpected text into `error`. |
+| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through TextFSM templates picked by file name, from ntc-templates where its template is good and from Networka otherwise ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines, or a reply rule on each value read through an ntc template, turns unexpected text into `error`. |
 | A neutral model with one folder per platform. `network_toolkit/intent.py` holds the checks; `platforms/<platform>/intent.py` holds readers and normalizers. | One check per vendor and command. | A check written once applies to every platform that can normalize the fields. NAPALM getters and Genie models put vendor output behind common fields in the same way. |
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
 | Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. ANTA (success, failure, error), pyATS (passed, failed, errored) and nornir-salt (PASS, FAIL, ERROR) use the same three outcomes. |
@@ -383,12 +383,16 @@ template or one that reads wrong values on IOL replies. Networka's
 templates only name the lines of a reply and capture their values, and
 every state ends in an error. The normalizers decide the rest: they join
 wrapped lines to their row, check that each row and the reply are whole,
-compare the counts IOS prints, and guard each field they read through an
-ntc template, so an empty reply, `%` error text, another command's reply
-or a line the template does not know gives `error`. A reply cut short
-gives `error`, unless the cut leaves text a whole reply could also have: a
-MAC table cut right after its header reads as no entry, and a table cut
-inside its last value can read as fewer members or other flags.
+compare the counts IOS prints, and apply a reply rule to each value they
+read through an ntc template, so an empty reply, `%` error text, another
+command's reply or a line the template does not know gives `error`. They
+read every number through one reader with a range, and every address
+through another, so a number IOS would not write there, such as an HSRP
+priority of 300, VLAN 5000 or `010`, gives `error` with the value and its
+range. A reply cut short gives `error`, unless the cut leaves text a whole
+reply could also have: a MAC table cut right after its header reads as no
+entry, and a table cut inside its last value can read as fewer members or
+other flags.
 
 IOS runs spanning tree and the MAC table per VLAN, so `bridge` names one
 VLAN as `vlan<N>`, such as `vlan10`; any other `bridge` is refused before a
