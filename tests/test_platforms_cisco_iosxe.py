@@ -13,6 +13,8 @@ from ios_replies import (
     INTERFACE_NO_CARRIER,
     INTERFACE_SHUTDOWN,
     INTERFACE_SUSPENDED,
+    INTERFACE_SVI,
+    INTERFACE_SVI_DOWN,
     INTERFACE_UP,
     LACP_INTERNAL_SHUT,
     LACP_NEIGHBOR_SHUT,
@@ -103,6 +105,15 @@ def test_interface_up(reply: str, carrier: bool) -> None:
     state = evidence(**{interface_show("Ethernet0/1"): reply})
     result = intent.check_interface_up(state, IOS, "Et0/1", expected=carrier)
     assert (result.observed, result.verdict) == (carrier, "pass")
+
+
+@pytest.mark.parametrize(
+    ("reply", "up"), [(INTERFACE_SVI, True), (INTERFACE_SVI_DOWN, False)]
+)
+def test_interface_up_of_an_svi_follows_its_line_protocol(reply: str, up: bool) -> None:
+    state = evidence(**{interface_show("Vlan10"): reply})
+    result = intent.check_interface_up(state, IOS, "Vlan10", expected=up)
+    assert (result.observed, result.verdict) == (up, "pass")
 
 
 def test_interface_up_of_another_interface_is_error() -> None:

@@ -68,6 +68,17 @@ Ethernet0/1 is up, line protocol is down (notconnect)
 INTERFACE_SHUTDOWN = """\
 Ethernet0/1 is administratively down, line protocol is down (disabled)
   Hardware is Ethernet, address is aabb.cc00.0310 (bia aabb.cc00.0310)"""
+# An SVI from the cvd lab (dist1, Vlan10, HSRP active): no carrier line,
+# its line protocol follows autostate.
+INTERFACE_SVI = """\
+Vlan10 is up, line protocol is up , Autostate Enabled
+  Hardware is Ethernet SVI, address is aabb.cc80.0400 (bia aabb.cc80.0400)
+  Description: USERS-GATEWAY
+  Internet address is 10.77.10.2/24"""
+# Edited from INTERFACE_SVI: the VLAN has no forwarding port.
+INTERFACE_SVI_DOWN = INTERFACE_SVI.replace(
+    "line protocol is up ,", "line protocol is down ,"
+)
 # LACP suspended the member; it keeps its carrier.
 INTERFACE_SUSPENDED = """\
 Ethernet0/1 is up, line protocol is down (suspended)

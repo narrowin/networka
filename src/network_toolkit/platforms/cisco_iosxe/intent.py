@@ -432,9 +432,11 @@ def interface_up(evidence: Mapping[str, Any], interface: str) -> bool:
 
     `administratively down` and `down` have none. IOL reports a lost carrier
     as `is up, line protocol is down (notconnect)`; a suspended LACP member,
-    `line protocol is down (suspended)`, keeps its carrier. Another reason
-    for a down line protocol, and a status the ntc template reads but
-    Networka does not know, such as `reset`, cannot decide.
+    `line protocol is down (suspended)`, keeps its carrier. An SVI has no
+    carrier of its own: its line protocol, followed by `, Autostate Enabled`,
+    is up while a port of its VLAN forwards. Another reason for a down line
+    protocol, and a status the ntc template reads but Networka does not
+    know, such as `reset`, cannot decide.
     """
     name = interface_show(interface).removeprefix("show interfaces ")
     rows = _rows(evidence, interface_show(interface), "cisco_ios_show_interfaces")
@@ -443,7 +445,9 @@ def interface_up(evidence: Mapping[str, Any], interface: str) -> bool:
         msg = f"the show interfaces reply is for {row['INTERFACE']}, not {name}"
         raise ValueError(msg)
     link, line = row["LINK_STATUS"], row["PROTOCOL_STATUS"]
-    protocol = re.fullmatch(r"(up|down)(?: \(([^)]*)\))?", line)
+    protocol = re.fullmatch(
+        r"(up|down)(?: \(([^)]*)\))?(\s*,\s*Autostate\s+(?:Enabled|Disabled))?", line
+    )
     if link not in ("up", "down", "administratively down") or protocol is None:
         msg = f"{name} is {link}, line protocol is {line}, which does not tell carrier"
         raise ValueError(msg)
@@ -451,6 +455,8 @@ def interface_up(evidence: Mapping[str, Any], interface: str) -> bool:
         return False
     if protocol.group(1) == "up":
         return True
+    if protocol.group(3) is not None:
+        return False
     detail = protocol.group(2)
     if detail not in CARRIER_DOWN:
         msg = f"{name} line protocol is down ({detail}), which does not tell carrier"
