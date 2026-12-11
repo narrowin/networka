@@ -592,9 +592,9 @@ def stp_mode(evidence: Mapping[str, Any], bridge: str) -> str:
 def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None:
     """The port the VLAN's MAC table entry for `mac` points to, `None` without one.
 
-    `None` needs the VLAN to exist. An entry for another MAC, or entries
-    that disagree, cannot decide; a reply with entries must end with their
-    total.
+    `None` needs the VLAN to exist. An entry for another MAC, entries for
+    `mac` only in other VLANs, or entries that disagree, cannot decide; a
+    reply with entries must end with their total.
     """
     vlan = bridge_vlan(bridge)
     rows = _rows(evidence, mac_show(mac), "show_mac_address-table_address")
@@ -612,6 +612,10 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
         raise ValueError(msg)
     if ports:
         return ports.pop()
+    if others := sorted({int(r["VLAN"]) for r in entries}):
+        listed = ", ".join(str(v) for v in others)
+        msg = f"the MAC table entry for {mac} is in VLAN {listed}, not VLAN {vlan}"
+        raise ValueError(msg)
     _vlan_exists(evidence, vlan)
     return None
 

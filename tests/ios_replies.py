@@ -1,0 +1,295 @@
+"""Recorded Cisco IOS XE replies shared by the IOS intent tests.
+
+The replies are from IOL-L2 17.18.2 (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M) in
+the iol-probe lab, read through `intent.read` on 2026-12-11 and trimmed:
+sw1 is the spanning-tree root of VLAN 10, Port-channel1 bundles the LACP
+bond of a Linux host on Et0/1 and Et0/2, and Port-channel2 is the trunk to
+sw2 on Et0/3 and Et1/0. A reply marked "edited" was changed by hand from a
+recorded one to show a state that was not recorded.
+"""
+
+from network_toolkit.platforms.cisco_iosxe.intent import (
+    ETHERCHANNEL,
+    LACP_INTERNAL,
+    LACP_NEIGHBOR,
+    STP_SUMMARY,
+    TRUNK,
+    VERSION,
+    interface_show,
+    mac_show,
+    ping_command,
+    stp_detail,
+    switchport_show,
+    vlan_show,
+)
+
+VERSION_TEXT = """\
+Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.18.2, RELEASE SOFTWARE (fc3)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2025 by Cisco Systems, Inc.
+Compiled Fri 19-Dec-25 03:28 by mcpre
+
+ROM: Bootstrap program is Linux
+
+sw1 uptime is 2 minutes
+System image file is "unix:/iol/iol.bin"
+
+Linux Unix (i686) processor with 530216K bytes of memory.
+8 Ethernet interfaces
+1024K bytes of NVRAM.
+
+Configuration register is 0x0"""
+
+INTERFACE_UP = """\
+Ethernet0/1 is up, line protocol is up (connected)
+  Hardware is Ethernet, address is aabb.cc00.0310 (bia aabb.cc00.0310)
+  MTU 1500 bytes, BW 10000 Kbit/sec, DLY 1000 usec,
+     reliability 255/255, txload 1/255, rxload 1/255"""
+# The host set its end of the cable down: IOL keeps the port up.
+INTERFACE_NO_CARRIER = """\
+Ethernet0/1 is up, line protocol is down (notconnect)
+  Hardware is Ethernet, address is aabb.cc00.0310 (bia aabb.cc00.0310)"""
+INTERFACE_SHUTDOWN = """\
+Ethernet0/1 is administratively down, line protocol is down (disabled)
+  Hardware is Ethernet, address is aabb.cc00.0310 (bia aabb.cc00.0310)"""
+# LACP suspended the member; it keeps its carrier.
+INTERFACE_SUSPENDED = """\
+Ethernet0/1 is up, line protocol is down (suspended)
+  Hardware is Ethernet, address is aabb.cc00.0310 (bia aabb.cc00.0310)"""
+
+PING_VRF = """\
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 172.30.160.1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/1 ms"""
+PING_PARTIAL = """\
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 10.0.10.1, timeout is 2 seconds:
+.!!
+Success rate is 66 percent (2/3), round-trip min/avg/max = 1/1/1 ms"""
+PING_SOURCE = """\
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 10.0.10.1, timeout is 2 seconds:
+Packet sent with a source address of 10.0.10.11
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/1 ms"""
+
+ETHERCHANNEL_TEXT = """\
+Flags:  D - down        P - bundled in port-channel
+        I - stand-alone s - suspended
+        H - Hot-standby (LACP only)
+        R - Layer3      S - Layer2
+        U - in use      f - failed to allocate aggregator
+
+        M - not in use, minimum links not met
+        u - unsuitable for bundling
+        w - waiting to be aggregated
+        d - default port
+
+        A - formed by Auto LAG
+
+
+Number of channel-groups in use: 2
+Number of aggregators:           2
+
+Group  Port-channel  Protocol    Ports
+------+-------------+-----------+-----------------------------------------------
+1      Po1(SU)         LACP        Et0/1(w)        Et0/2(P)
+2      Po2(SU)         LACP        Et0/3(P)        Et1/0(P)"""
+
+LACP_HEADER = """\
+Flags:  S - Device is requesting Slow LACPDUs
+        F - Device is requesting Fast LACPDUs
+        A - Device is in Active mode       P - Device is in Passive mode
+"""
+# The host set Et0/1's cable down: the actor waits and the partner is the zero row.
+LACP_INTERNAL_TEXT = (
+    LACP_HEADER
+    + """
+Channel group 1
+                                LACP port    Admin     Oper    Port        Port
+Port          Flags   State     Priority     Key       Key     Number      State
+Et0/1         FA        -       32768        0x1       0x1     0x2         0x4F
+Et0/2         FA      bndl      32768        0x1       0x1     0x3         0x3F"""
+)
+LACP_NEIGHBOR_TEXT = (
+    LACP_HEADER
+    + """
+Channel group 1 neighbors
+
+                     LACP port                      Admin  Oper   Port    Port
+Port          Flags  Priority  Dev ID          Age  key    Key    Number  State
+Et0/1         SP     0         0000.0000.0000  10s  0x0    0x0    0x0     0x0
+Et0/2         FA     255       0200.0000.0001   1s  0x0    0xF    0x2     0x3F"""
+)
+
+# sw1 shut Et0/1: the actor is down, and the neighbor table keeps the
+# partner's last row.
+LACP_INTERNAL_SHUT = LACP_INTERNAL_TEXT.replace(
+    "Et0/1         FA        -       32768        0x1       0x1     0x2         0x4F",
+    "Et0/1         FA      down      32768        0x1       0x1     0x2         0xF",
+)
+LACP_NEIGHBOR_SHUT = LACP_NEIGHBOR_TEXT.replace(
+    "Et0/1         SP     0         0000.0000.0000  10s  0x0    0x0    0x0     0x0",
+    "Et0/1         FP     255       0200.0000.0001  10s  0x0    0xF    0x1     0x36",
+)
+
+SWITCHPORT_TAIL = """\
+Administrative Native VLAN tagging: disabled
+Voice VLAN: none
+Administrative private-vlan host-association: none
+Operational private-vlan: none
+Trunking VLANs Enabled: ALL
+Pruning VLANs Enabled: 2-1001
+
+Protected: false
+Appliance trust: none"""
+SWITCHPORT_ACCESS = f"""\
+Name: Po1
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: static access
+Access Mode VLAN: 10 (VLAN0010)
+Trunking Native Mode VLAN: 1 (default)
+{SWITCHPORT_TAIL}"""
+SWITCHPORT_TRUNK = f"""\
+Name: Po2
+Switchport: Enabled
+Administrative Mode: trunk
+Operational Mode: trunk
+Administrative Trunking Encapsulation: dot1q
+Operational Trunking Encapsulation: dot1q
+Negotiation of Trunking: On
+Access Mode VLAN: 1 (default)
+Trunking Native Mode VLAN: 1 (default)
+{SWITCHPORT_TAIL}"""
+SWITCHPORT_MEMBER = f"""\
+Name: Et0/1
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: down (suspended member of bundle Po1)
+Access Mode VLAN: 10 (VLAN0010)
+Trunking Native Mode VLAN: 1 (default)
+{SWITCHPORT_TAIL}"""
+TRUNK_TEXT = """\
+Port           Mode             Encapsulation  Status        Native vlan
+Po2            on               802.1q         trunking      1
+
+Port           Vlans allowed on trunk
+Po2            1-4094
+
+Port           Vlans allowed and active in management domain
+Po2            1,10
+
+Port           Vlans in spanning tree forwarding state and not pruned
+Po2            1,10"""
+
+STP_SUMMARY_TEXT = """\
+Switch is in rapid-pvst mode
+Root bridge for: VLAN0001, VLAN0010
+EtherChannel misconfig guard            is enabled
+Extended system ID                      is enabled
+Configured Pathcost method used is short
+
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+VLAN0001                     0         0        0          4          4
+VLAN0010                     0         0        0          2          2
+---------------------- -------- --------- -------- ---------- ----------
+2 vlans                      0         0        0          6          6"""
+VLAN_10 = """\
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+10   VLAN0010                         active    Po1, Po2
+
+VLAN Type  SAID       MTU   Parent RingNo BridgeNo Stp  BrdgMode Trans1 Trans2
+---- ----- ---------- ----- ------ ------ -------- ---- -------- ------ ------
+10   enet  100010     1500  -      -      -        -    -        0      0
+
+Remote SPAN VLAN
+----------------
+Disabled
+
+Primary Secondary Type              Ports
+------- --------- ----------------- ------------------------------------------"""
+VLAN_99 = "VLAN id 99 not found in current VLAN database"
+
+STP_PORT = """
+ Port 66 (Port-channel2) of VLAN0010 is {role} forwarding
+   Port path cost 56, Port priority 128, Port Identifier 128.66.
+   Designated root has priority 32778, address aabb.cc00.0300
+   Designated bridge has priority 32778, address aabb.cc00.0300
+   Designated port id is 128.66, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 1348, received 4"""
+STP_ROOT = """\
+ VLAN0010 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 10, address aabb.cc00.0300
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  We are the root of the spanning tree
+  Topology change flag not set, detected flag not set
+  Number of topology changes 2 last change occurred 00:44:54 ago
+          from Port-channel2
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 65 (Port-channel1) of VLAN0010 is designated forwarding
+   Port path cost 56, Port priority 128, Port Identifier 128.65.
+   Designated root has priority 32778, address aabb.cc00.0300
+   Designated bridge has priority 32778, address aabb.cc00.0300
+   Designated port id is 128.65, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   The port is in the portfast mode
+   Link type is point-to-point by default
+   BPDU: sent 1348, received 0
+""" + STP_PORT.format(role="designated")
+# sw2 of the same lab.
+STP_NOT_ROOT = """\
+ VLAN0010 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 10, address aabb.cc00.0400
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  Current root has priority 32778, address aabb.cc00.0300
+  Root port is 66 (Port-channel2), cost of root path is 56
+  Topology change flag not set, detected flag not set
+  Number of topology changes 1 last change occurred 00:02:45 ago
+          from Port-channel2
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+""" + STP_PORT.format(role="root")
+
+MAC_HEADER = """\
+          Mac Address Table
+-------------------------------------------
+
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----"""
+MAC_FOUND = f"""{MAC_HEADER}
+  10    0200.0000.0001    DYNAMIC     Po1
+Total Mac Addresses for this criterion: 1"""
+
+HOST = "02:00:00:00:00:01"
+REPLIES = {
+    VERSION: VERSION_TEXT,
+    interface_show("Ethernet0/1"): INTERFACE_UP,
+    ping_command("172.30.160.1", 3, vrf="clab-mgmt"): PING_VRF,
+    ping_command("10.0.10.1", 3): PING_PARTIAL,
+    ping_command("10.0.10.1", 3, "Vlan10"): PING_SOURCE,
+    ETHERCHANNEL: ETHERCHANNEL_TEXT,
+    LACP_INTERNAL: LACP_INTERNAL_TEXT,
+    LACP_NEIGHBOR: LACP_NEIGHBOR_TEXT,
+    switchport_show("Port-channel1"): SWITCHPORT_ACCESS,
+    switchport_show("Port-channel2"): SWITCHPORT_TRUNK,
+    switchport_show("Ethernet0/1"): SWITCHPORT_MEMBER,
+    TRUNK: TRUNK_TEXT,
+    STP_SUMMARY: STP_SUMMARY_TEXT,
+    vlan_show(10): VLAN_10,
+    vlan_show(99): VLAN_99,
+    stp_detail("vlan10"): STP_ROOT,
+    mac_show(HOST): MAC_FOUND,
+    mac_show("02:00:00:00:00:ff"): MAC_HEADER,
+}

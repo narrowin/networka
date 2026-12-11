@@ -206,10 +206,10 @@ Neutral checks compare only the fields named in `expected`.
 
 | `check` | `params` | Fields | RouterOS | Linux | IOS XE |
 | --- | --- | --- | --- | --- | --- |
-| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge` | Yes | No | Yes |
+| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge` | Yes | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
 | `bridge_ports` | `bridge` | Ports of the bridge, as a sorted list | Yes | No | No |
 | `vlan_membership` | `port`, `vlan` (1 to 4094) | Effective egress membership: `tagged`, `untagged`, or `absent`. A port without usable VLAN entries produces `error`. | Yes | Yes | Yes |
-| `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No | Yes |
+| `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
 | `stp_mode` | `bridge` | Spanning-tree protocol, `none` when off | Yes | No | Yes |
 | `mlag` | `bridge` | `connected`, `role` (`primary`, `secondary`), `state` (the platform's own word) | Yes | No | No |
 | `lacp_member` | `bond`, `member` | LACP flags of actor and partner: `activity`, `timeout`, `aggregation`, `synchronization`, `collecting`, `distributing`, `defaulted`, `expired` | Yes | Yes | Yes |
@@ -371,6 +371,12 @@ reported in the full names, such as `Ethernet0/1` and `Port-channel1`, so
 write full names in `expected`. `mlag` and `bridge_ports` are not supported
 on IOS XE.
 
+`stp_bridge` and `bridge_port` read the per-VLAN spanning-tree output of
+`rapid-pvst` and `pvst` mode. In `mst` mode IOS reports MST instances
+instead of VLANs; no MST reply has been recorded, and the template does not
+know those lines, so both checks give `error` on a switch in `mst` mode.
+`stp_mode` reports `mstp` there.
+
 | Reader | Command | Checked live |
 | --- | --- | --- |
 | `read_version` | `show version` | Yes, IOL-L2 17.18.2 |
@@ -418,7 +424,8 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
   no row for a VLAN without an active port. A VLAN that does not exist gives
   `error`.
 - `host_entry`: `null` needs `show vlan id <N>` to show the VLAN exists. A
-  reply with entries must end with its total.
+  reply with entries must end with its total. Entries for the MAC only in
+  other VLANs give `error`, as an entry on another bridge does on RouterOS.
 
 Lab tests write the start and end markers with `send log <text>`, which IOS
 logs as `%SYS-7-USERLOG_DEBUG`; the switches need `logging trap debugging`

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from test_platforms_cisco_iosxe import REPLIES as IOS_REPLIES
+from ios_replies import REPLIES as IOS_REPLIES
 from typer.testing import CliRunner
 
 from network_toolkit import intent

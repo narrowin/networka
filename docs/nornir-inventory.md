@@ -82,7 +82,7 @@ With Scrapli’s default `system` transport, Networka will use your local OpenSS
 - `inventory.discover_local`: `true` (default) also loads `nornir-simple-inventory.yml` from the current directory and from each `clab-*` directory in it; `false` turns this off.
 - `inventory.credentials_mode`: `env` or `inventory`. Default: `inventory` for a Containerlab inventory, `env` otherwise.
 - `inventory.group_membership`: `extended` (default) or `direct` (nested group inheritance only applies when `groups.(yml|yaml)` exists)
-- `inventory.platform_mapping`: `none` or `netmiko_to_networka`. Default: `netmiko_to_networka` for a Containerlab inventory, `none` otherwise. `netmiko_to_networka` maps Containerlab's `mikrotik_ros` and `mikrotik_chr` to `mikrotik_routeros`, `nokia_srl` to `nokia_srlinux`, `cisco_xe` to `cisco_iosxe` and `cisco_xr` to `cisco_iosxr`.
+- `inventory.platform_mapping`: `none` or `netmiko_to_networka`. Default: `netmiko_to_networka` for a Containerlab inventory, `none` otherwise. `netmiko_to_networka` maps Containerlab's `mikrotik_ros` and `mikrotik_chr` to `mikrotik_routeros`, `nokia_srl` to `nokia_srlinux`, `cisco_xe` and `cisco_iol` to `cisco_iosxe`, and `cisco_xr` to `cisco_iosxr`.
 - `inventory.connect_host`: `inventory_hostname`, `host_key`, or `containerlab_longname`. Default: `containerlab_longname` for a Containerlab lab directory named `clab-*`, `inventory_hostname` otherwise.
 
 A Containerlab inventory is a file named `nornir-simple-inventory.yml` or a
