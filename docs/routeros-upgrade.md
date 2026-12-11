@@ -5,13 +5,16 @@ device of an inventory group to one exact release. Networka uploads and
 verifies the packages, reboots the group at a common instant, and checks that
 each device returned with the planned release and the same port state.
 
-## Two switches, one reboot time { #watch }
+## Upgrade MikroTik switches in batches — RouterOS and RouterBOOT firmware { #watch }
 
-You reach the second switch through the first. What happens when the first
-one reboots? Watch Networka confirm a reboot time on both switches while
-they’re reachable, then check which ports came back.
+Plan a fleet rollout in batches. The recording walks through a 46-switch
+inventory and upgrades the two CHR devices in the pilot batch. Each gets
+its reboot schedule while its management interface is reachable. Networka
+then checks the running release and compares port state before and after.
+On physical MikroTik switches, the same plan can also update RouterBOOT,
+the switch’s boot firmware, and verify its version after a second reboot.
 
-<video controls playsinline preload="none" width="1806" height="722" style="max-width:100%;height:auto" poster="/networka/assets/video/routeros-upgrade.png" aria-label="Two switches, one reboot time. Narrated terminal demo, 1 minute 19 seconds.">
+<video controls playsinline preload="none" width="1806" height="722" style="max-width:100%;height:auto" poster="/networka/assets/video/routeros-upgrade.png" aria-label="MikroTik batch upgrades with RouterOS and RouterBOOT firmware. Narrated terminal demo, 1 minute 19 seconds.">
   <source src="/networka/assets/video/routeros-upgrade.mp4" type="video/mp4">
   <track kind="captions" srclang="en" label="English" src="/networka/assets/video/routeros-upgrade.vtt">
 </video>

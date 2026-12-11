@@ -14,7 +14,7 @@
     reboot. One CLI, over SSH.
   </p>
   <p>
-    <strong><a href="https://narrowin.github.io/networka/routeros-upgrade/#watch">▶ Watch the demo: upgrade two MikroTik switches (1:19)</a></strong>
+    <strong><a href="https://narrowin.github.io/networka/routeros-upgrade/#watch">▶ Upgrade MikroTik switches in batches — RouterOS and RouterBOOT firmware (1:19)</a></strong>
   </p>
   <p>
     <a href="https://narrowin.github.io/networka/getting-started/">Get started</a> ·
@@ -148,7 +148,7 @@ nw firmware apply upgrade.json --intent recovery.yml \
   verifies the running RouterBOOT version after a second reboot where needed.
 - **A record** keeps the plan, every reading and every verdict.
 
-[Watch two MikroTik switches reboot on one schedule (1:19, captioned)](https://narrowin.github.io/networka/routeros-upgrade/#watch).
+[Watch the MikroTik batch upgrade demo — RouterOS and RouterBOOT firmware (1:19, captioned)](https://narrowin.github.io/networka/routeros-upgrade/#watch).
 
 For [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/) and
 [Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/).
