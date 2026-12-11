@@ -74,6 +74,7 @@ LACP_FLAGS = (
 LACP_SYSTEM = ("priority", "mac")
 PING = ("sent", "received", "reachable")
 GATEWAY_GROUP = ("state", "address", "priority")
+VLAN_MEMBERSHIP = ("tagged", "untagged", "absent")
 GATEWAY_STATES = ("active", "standby", "other")
 ROUTING_NEIGHBOUR = ("up", "state", "interface")
 ROUTING_STATES = (
@@ -343,6 +344,7 @@ def check_vlan_membership(
     evidence: Mapping[str, Any], device_type: str, port: str, vlan: int, expected: str
 ) -> IntentResult:
     """Compare the effective egress tagging of a VLAN on a bridge port."""
+    expect(CHECKS["vlan_membership"].expected, expected, "vlan_membership")
     normalize = _normalizer(device_type, "vlan_membership")
     return compare(expected, lambda: normalize(evidence, port, vlan))
 
@@ -722,10 +724,46 @@ def _expected(spec: Any, value: Any) -> None:
                 raise ValueError(msg)
 
 
+# The words a check's `expected` may hold, beyond its shape: the field that
+# holds the word (`None` for the whole value), the allowed words and the
+# refusal. Intent files and direct check calls both go through `_words`.
+_WORDS: dict[str, tuple[str | None, tuple[str, ...], str]] = {
+    "vlan_membership": (
+        None,
+        VLAN_MEMBERSHIP,
+        "expected VLAN membership must be tagged, untagged or absent",
+    ),
+    "gateway_group": (
+        "state",
+        GATEWAY_STATES,
+        "expected gateway group state must be active, standby or other",
+    ),
+    "routing_neighbour": (
+        "state",
+        ROUTING_STATES,
+        f"expected routing neighbour state must be one of {', '.join(ROUTING_STATES)}",
+    ),
+}
+
+
+def _words(check: str, value: Any) -> None:
+    """Refuse an `expected` word the check does not know; `value` has its shape."""
+    if check not in _WORDS:
+        return
+    field, allowed, refusal = _WORDS[check]
+    if field is not None:
+        if field not in value:
+            return
+        value = value[field]
+    if value not in allowed:
+        raise ValueError(refusal)
+
+
 def expect(spec: Any, value: Any, check: str) -> None:
     """Validate `expected` of a direct check call as an intent file item is."""
     try:
         _expected(spec, value)
+        _words(check, value)
     except IntentError:
         raise
     except Exception as error:  # malformed input is the caller's error, named
@@ -1031,28 +1069,7 @@ def validate(item: IntentItem) -> Check:
         for key, value in item.params.items():
             PARAMS[key](value)
         _expected(check.expected, item.expected)
-        if item.check == "vlan_membership" and item.expected not in (
-            "tagged",
-            "untagged",
-            "absent",
-        ):
-            msg = "expected VLAN membership must be tagged, untagged or absent"
-            raise ValueError(msg)
-        if (
-            item.check == "gateway_group"
-            and item.expected.get("state", "active") not in GATEWAY_STATES
-        ):
-            msg = "expected gateway group state must be active, standby or other"
-            raise ValueError(msg)
-        if (
-            item.check == "routing_neighbour"
-            and item.expected.get("state", "full") not in ROUTING_STATES
-        ):
-            msg = (
-                "expected routing neighbour state must be one of "
-                f"{', '.join(ROUTING_STATES)}"
-            )
-            raise ValueError(msg)
+        _words(item.check, item.expected)
     except ValueError as error:
         msg = f"{item.where}: {error}"
         raise IntentError(msg) from None

@@ -3,6 +3,7 @@
 The replies are in `ios_replies`, each recorded on IOL-L2 17.18.2.
 """
 
+from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
@@ -366,6 +367,36 @@ def test_a_gateway_group_on_a_switch_without_the_interface_is_error() -> None:
     state = {command: {"command": command, "output": None, "error": refused}}
     result = intent.check_gateway_group(state, IOS, "Vlan10", 10, {"state": "active"})
     assert (result.verdict, result.reason) == ("error", refused)
+
+
+@pytest.mark.parametrize(
+    ("call", "message"),
+    [
+        (
+            lambda: intent.check_gateway_group(
+                STATE, IOS, "Vlan10", 10, {"state": "master"}
+            ),
+            "gateway_group: expected gateway group state must be active, standby or other",
+        ),
+        (
+            lambda: intent.check_routing_neighbour(
+                STATE, IOS, "ospf", "10.77.254.1", {"state": "up"}
+            ),
+            "routing_neighbour: expected routing neighbour state must be one of",
+        ),
+        (
+            lambda: intent.check_vlan_membership(
+                STATE, IOS, "Ethernet0/1", 10, "trunk"
+            ),
+            "vlan_membership: expected VLAN membership must be tagged, untagged or absent",
+        ),
+    ],
+)
+def test_a_direct_check_call_refuses_an_expected_value_an_intent_file_refuses(
+    call: Callable[[], object], message: str
+) -> None:
+    with pytest.raises(intent.IntentError, match=message):
+        call()
 
 
 def test_routing_neighbour() -> None:
