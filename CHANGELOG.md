@@ -16,6 +16,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 - A containerlab node of kind `cisco_iol` gets `device_type: cisco_iosxe` when Networka reads the lab's inventory; before, it kept `cisco_iol`, for which Networka has no platform. Lab tests write their start and end markers on such switches with `send log`, and a marker logged as `%SYS-7-USERLOG_DEBUG` counts. The switches need `logging trap debugging` for the line to reach the collector.
 - A lab test's power loss can stop a Cisco IOL switch (`cisco_iol` with a `cisco_iosxe` inventory entry), and a `cisco_iol` switch can be the neighbour of a powered node; before, both were refused. Networka proves the fresh boot from the `show version` uptime, which IOS gives in whole minutes: the uptime rounded up to the next minute must fit within the time since `power_on` started, so the proof comes about 60 s after `power_on` at the earliest. Give `recovery_deadline_s` room for it; on IOL-L2 17.18.2 the proof and the state checks passed 64 s after `power_on`. A reboot of `cisco_iol` is still refused.
 
+### Changed
+
+- Networka requires Pydantic 2.14.4 or later. Before, it accepted any Pydantic 2 release from 2.5.0. Installing or upgrading Networka upgrades an older Pydantic; a project that pins Pydantic below 2.14.4 must raise that pin.
+
 ### Fixed
 
 - `nw backup config` and `nw run --store-results` create a private directory for each device backup or saved run. When `general.backup_dir` or `general.results_dir` is omitted, Networka saves to its per-user `networka-output` data directory. Earlier versions defaulted to shared temporary storage. On Linux and macOS, choose an output location that other users cannot modify.

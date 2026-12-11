@@ -1499,7 +1499,7 @@ requires-dist = [
     { name = "ntc-templates", specifier = "==9.4.1" },
     { name = "paramiko", specifier = ">=5.1.0,<6" },
     { name = "platformdirs", specifier = ">=3.6.0,<5" },
-    { name = "pydantic", specifier = ">=2.5.0" },
+    { name = "pydantic", specifier = ">=2.14.4" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", specifier = ">=13.0.0" },
