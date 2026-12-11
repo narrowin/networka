@@ -21,3 +21,25 @@ def test_replay_gives_the_saved_result_and_report(tmp_path: Path) -> None:
 
     assert differs == []
     assert result["verdict"] == "pass"
+
+
+def test_a_marker_matches_in_the_routeros_and_ios_log_forms() -> None:
+    marker = "networka baseline start"
+    ios = "%SYS-7-USERLOG_DEBUG: Message from tty2(user id: admin): "
+    lines = labtest.parse_log(
+        "2026-12-11T10:00:00+00:00 switch1 script,info networka baseline start\n"
+        # The collector's line form, as recorded from IOL-L2 17.18.2.
+        f"2026-12-11T10:00:01.494784+00:00 dist1 132: dist1: *Dec 11 10:00:01.488: "
+        f"{ios}{marker}\n"
+        f"2026-12-11T10:00:02+00:00 dist2 {ios}{marker}\n"
+        f"2026-12-11T10:00:03+00:00 dist1 {ios}{marker} again\n"
+        f"2026-12-11T10:00:04+00:00 dist1 %SYS-5-CONFIG_I: {marker}\n"
+    )
+
+    assert [line.is_marker(marker) for line in lines] == [
+        True,
+        True,
+        True,
+        False,
+        False,
+    ]

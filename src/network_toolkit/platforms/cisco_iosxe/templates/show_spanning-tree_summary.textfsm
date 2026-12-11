@@ -1,0 +1,18 @@
+# `show spanning-tree summary`: the mode and every VLAN with a spanning-tree
+# instance. A VLAN without a row runs no spanning tree.
+Value Required MODE (\S+)
+Value List VLANS (\d+)
+
+Start
+  ^Switch is in ${MODE} mode( \(IEEE Standard\))?\s*$$
+  ^Root bridge for:\s+\S.*$$
+  ^\s+VLAN\d+(,\s*VLAN\d+)*,?\s*$$
+  ^[A-Za-z][A-Za-z ]*\s+is\s+(enabled|disabled)(\s.*)?$$
+  ^Configured Pathcost method used is \w+\s*$$
+  ^Name\s+Blocking\s+Listening\s+Learning\s+Forwarding\s+STP Active\s*$$
+  ^-+(\s+-+)+\s*$$
+  ^VLAN0*${VLANS}(\s+\d+){5}\s*$$
+  ^MST\d+(\s+\d+){5}\s*$$
+  ^\d+ (vlan|msti)s?(\s+\d+){5}\s*$$
+  ^\s*$$
+  ^. -> Error

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 Verdict = Literal["pass", "fail", "error"]
 
 PLATFORMS = {
+    "cisco_iosxe": "network_toolkit.platforms.cisco_iosxe.intent",
     "mikrotik_routeros": "network_toolkit.platforms.mikrotik_routeros.intent",
     "linux": "network_toolkit.platforms.linux.intent",
 }

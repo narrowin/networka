@@ -228,7 +228,27 @@ class LogLine:
     raw: str
 
     def is_marker(self, text: str) -> bool:
-        return self.text in (text, f"script,info {text}")
+        return is_marker_text(self.text, text)
+
+
+# The line IOS logs for `send log <text>`, after any sequence number and time.
+IOS_USER_LOG = re.compile(
+    r"(?:.*\s)?%SYS-7-USERLOG_DEBUG: Message from \S+\(user id: [^)]*\): (?P<text>.*)"
+)
+
+
+def is_marker_text(message: str, text: str) -> bool:
+    """Whether a switch log message is the marker `text`.
+
+    RouterOS logs the marker as the text or as `script,info <text>`. IOS logs
+    `send log <text>` as `%SYS-7-USERLOG_DEBUG: Message from tty2(user id:
+    admin): <text>`, after its sequence number, hostname and time, as in
+    `132: dist1: *Dec 11 10:10:50.488: %SYS-7-...`.
+    """
+    if message in (text, f"script,info {text}"):
+        return True
+    ios = IOS_USER_LOG.fullmatch(message)
+    return ios is not None and ios["text"] == text
 
 
 def _fail(where: str, text: str) -> NoReturn:

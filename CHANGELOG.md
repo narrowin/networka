@@ -8,6 +8,11 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Added
+
+- `nw intent` checks Cisco IOS XE switches (`device_type: cisco_iosxe`): `version`, `interface_up`, `ping` with optional `vrf` and `interface`, `bond_members`, `lacp_member`, `lacp_actor`, `lacp_partner_system`, `vlan_membership`, `stp_mode`, `stp_bridge`, `bridge_port` and `host_entry`. IOS gives text only, so each reply is read through a TextFSM template that ships with Networka, and a reply the template does not know gives `error`. `bridge` names one VLAN as `vlan<N>`, and `bond` names a port-channel. Replies are compared in full interface names, such as `Ethernet0/1` and `Port-channel1`, so write those in `expected`. Before, an intent item on a `cisco_iosxe` device was refused. `mlag` and `bridge_ports` are not supported on IOS XE.
+- A containerlab node of kind `cisco_iol` gets `device_type: cisco_iosxe` when Networka reads the lab's inventory; before, it kept `cisco_iol`, for which Networka has no platform. Lab tests write their start and end markers on such switches with `send log`, and a marker logged as `%SYS-7-USERLOG_DEBUG` counts. The switches need `logging trap debugging` for the line to reach the collector.
+
 ### Fixed
 
 - `nw backup config` and `nw run --store-results` create a private directory for each device backup or saved run. When `general.backup_dir` or `general.results_dir` is omitted, Networka saves to its per-user `networka-output` data directory. Earlier versions defaulted to shared temporary storage. On Linux and macOS, choose an output location that other users cannot modify.

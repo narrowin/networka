@@ -569,6 +569,8 @@ def _map_platform(platform: str) -> str:
     mapping = {
         # Common Netmiko-ish/other naming to Networka device_type keys
         "cisco_xe": "cisco_iosxe",
+        # Containerlab's IOL kind runs IOS XE.
+        "cisco_iol": "cisco_iosxe",
         "cisco_xr": "cisco_iosxr",
         # Containerlab often uses Netmiko-ish schema names; map to Networka keys
         "mikrotik_ros": "mikrotik_routeros",

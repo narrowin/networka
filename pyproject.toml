@@ -52,6 +52,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "platformdirs>=3.6.0,<5",
     "deepdiff==9.2.1",
+    "textfsm==2.1.2",
 ]
 
 [project.optional-dependencies]
@@ -104,6 +105,8 @@ include = [
     "src/network_toolkit/py.typed",
     # Built-in sequence YAMLs needed at runtime
     "src/network_toolkit/builtin_sequences/**/*.yml",
+    # TextFSM templates the intent platforms read CLI text with
+    "src/network_toolkit/platforms/**/*.textfsm",
 ]
 
 [tool.hatch.build.targets.sdist]

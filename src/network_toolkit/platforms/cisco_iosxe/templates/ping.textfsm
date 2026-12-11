@@ -1,0 +1,20 @@
+# `ping [vrf <vrf>] <dest> repeat <count> [source <interface>]`. The success
+# line is required, so a reply without it gives no row.
+Value SENT (\d+)
+Value DEST (\S+)
+Value PERCENT (\d+)
+Value RECEIVED (\d+)
+Value Required TOTAL (\d+)
+
+Start
+  ^Type escape sequence to abort\.\s*$$
+  ^Sending ${SENT}, \d+-byte ICMP Echos to ${DEST}, timeout is \d+ seconds:\s*$$
+  ^Packet sent with a source address of \S+.*$$
+  ^[.!UQM?&]+\s*$$
+  ^Success rate is ${PERCENT} percent \(${RECEIVED}/${TOTAL}\)(, round-trip min/avg/max = \d+/\d+/\d+ ms)?\s*$$ -> Done
+  ^\s*$$
+  ^. -> Error
+
+Done
+  ^\s*$$
+  ^. -> Error

@@ -42,12 +42,14 @@ verify_install() (
     fi
     uv run --no-project --active --python "$VIRTUAL_ENV/bin/python" python -I - "$artifact" "$version" <<'PY'
 import hashlib
+import io
 import os
 import sys
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
 
+import textfsm
 import yaml
 from scrapli import Cli
 
@@ -67,11 +69,24 @@ for platform in platforms:
     resource = package.joinpath("builtin_sequences", platform, "common.yml")
     assert yaml.safe_load(resource.read_text(encoding="utf-8"))["sequences"], platform
 
+from network_toolkit.platforms.cisco_iosxe import intent as ios
+
+# Every packaged Cisco template compiles, and one reads a reply.
+templates = package.joinpath("platforms", "cisco_iosxe", "templates")
+names = [t.name.removesuffix(".textfsm") for t in templates.iterdir()]
+assert "show_version" in names and "ping" in names, names
+for name in names:
+    textfsm.TextFSM(io.StringIO(ios.template(name)))
+version = ios.template_rows("show_version", "Cisco IOS Software [IOSXE], Linux Software "
+    "(X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.18.2, RELEASE SOFTWARE (fc3)\n"
+    "sw1 uptime is 2 minutes\nConfiguration register is 0x0\n")
+assert version[0]["VERSION"] == "17.18.2", version
+
 print(f"{artifact.name} sha256={hashlib.sha256(artifact.read_bytes()).hexdigest()}")
 print(f"Python {sys.version.split()[0]}: {sys.argv[2]}")
 print(
     f"CLI help, {NetworkaClient.__name__} and Scrapli {Cli.__name__} imports, "
-    "py.typed, and built-in YAML passed."
+    "py.typed, built-in YAML and the Cisco TextFSM templates passed."
 )
 PY
 )

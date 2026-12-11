@@ -1,0 +1,49 @@
+# `show spanning-tree vlan <n> detail`. The bridge fields fill down; the row
+# before the first port, or the only row without ports, holds them without
+# PORT. Each port gives one row. A second VLAN section starts clean, so its
+# fields never come from the first.
+Value Filldown,Required VLAN (\d+)
+Value Filldown PROTOCOL (\S+)
+Value Filldown BRIDGE_PRIORITY (\d+)
+Value Filldown SYSID (\d+)
+Value Filldown BRIDGE_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
+Value Filldown IS_ROOT (We are the root)
+Value Filldown ROOT_PRIORITY (\d+)
+Value Filldown ROOT_ADDRESS ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
+Value Filldown ROOT_PORT (\S+)
+Value Filldown TOPOLOGY_CHANGES (\d+)
+Value PORT (\S+)
+Value PORT_VLAN (\d+)
+Value PORT_ROLE (\w+)
+Value PORT_STATE (\w+)
+Value EDGE (portfast)
+
+Start
+  ^\s*VLAN\d+ is executing -> Continue.Record
+  ^\s*VLAN\d+ is executing -> Continue.Clearall
+  ^\s*VLAN0*${VLAN} is executing the ${PROTOCOL} compatible Spanning Tree protocol\s*$$
+  ^\s+Bridge Identifier has priority ${BRIDGE_PRIORITY}, sysid ${SYSID}, address ${BRIDGE_ADDRESS}\s*$$
+  ^\s+Configured hello time \d+, max age \d+, forward delay \d+, transmit hold-count \d+\s*$$
+  ^\s+${IS_ROOT} of the spanning tree\s*$$
+  ^\s+Current root has priority ${ROOT_PRIORITY}, address ${ROOT_ADDRESS}\s*$$
+  ^\s+Root port is \d+ \(${ROOT_PORT}\), cost of root path is \d+\s*$$
+  ^\s+Topology change flag (not )?set, detected flag (not )?set\s*$$
+  ^\s+Number of topology changes ${TOPOLOGY_CHANGES} last change occurred \S+( ago)?\s*$$
+  ^\s+from \S+\s*$$
+  ^\s+Times:\s+hold \d+, topology change \d+, notification \d+\s*$$
+  ^\s+hello \d+, max age \d+, forward delay \d+\s*$$
+  ^\s+Timers: hello \d+, topology change \d+, notification \d+, aging \d+\s*$$
+  ^\s*Port \d+ \( -> Continue.Record
+  ^\s*Port \d+ \(${PORT}\) of VLAN0*${PORT_VLAN} is ${PORT_ROLE} ${PORT_STATE}\s*$$
+  ^\s+Port path cost \d+, Port priority \d+, Port Identifier \d+\.\d+\.\s*$$
+  ^\s+Designated (root|bridge) has priority \d+, address [0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\s*$$
+  ^\s+Designated port id is \d+\.\d+, designated path cost \d+\s*$$
+  ^\s+Timers: message age \d+, forward delay \d+, hold \d+\s*$$
+  ^\s+Number of transitions to forwarding state: \d+\s*$$
+  ^\s+The port is in the ${EDGE}( edge)?( trunk)? mode( by default)?\s*$$
+  ^\s+Link type is [\w-]+( by default)?\s*$$
+  ^\s+(Bpdu guard|Bpdu filter) is enabled( by default)?\s*$$
+  ^\s+(Loop guard|Root guard) is enabled( by default)? on the port\s*$$
+  ^\s+BPDU: sent \d+, received \d+\s*$$
+  ^\s*$$
+  ^. -> Error

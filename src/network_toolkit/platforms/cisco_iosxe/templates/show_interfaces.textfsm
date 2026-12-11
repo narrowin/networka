@@ -1,0 +1,16 @@
+# `show interfaces <one interface>`. INTERFACE is the identity field and
+# LINK_STATUS the carrier: `up` is carrier, `down` and `administratively down`
+# are none. Indented detail lines are skipped; any other line is an error.
+Value Required INTERFACE (\S+)
+Value LINK_STATUS (up|down|administratively down)
+Value PROTOCOL_STATUS (up|down)
+Value PROTOCOL_DETAIL ([^)]*)
+
+Start
+  ^${INTERFACE} is ${LINK_STATUS}, line protocol is ${PROTOCOL_STATUS}( \(${PROTOCOL_DETAIL}\))?\s*$$ -> Detail
+  ^. -> Error
+
+Detail
+  ^\s+\S
+  ^\s*$$
+  ^. -> Error

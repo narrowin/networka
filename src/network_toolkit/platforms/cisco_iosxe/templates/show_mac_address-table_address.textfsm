@@ -1,0 +1,29 @@
+# `show mac address-table address <mac>`. TABLE fills down from the header,
+# so a reply with the header and no entry still gives one row: proof that
+# the lookup ran and found nothing. TOTAL closes a reply with entries.
+Value Filldown,Required TABLE (Mac Address Table)
+Value VLAN (\d+)
+Value MAC ([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})
+Value TYPE (\S+)
+Value PORT (\S+)
+Value TOTAL (\d+)
+
+Start
+  ^\s+${TABLE}\s*$$ -> Header
+  ^. -> Error
+
+Header
+  ^-+\s*$$
+  ^\s*$$
+  ^Vlan\s+Mac Address\s+Type\s+Ports\s*$$
+  ^-+\s+-+\s+-+\s+-+\s*$$ -> Entries
+  ^. -> Error
+
+Entries
+  ^\s*${VLAN}\s+${MAC}\s+${TYPE}\s+${PORT}\s*$$ -> Record
+  ^Total Mac Addresses for this criterion:\s+${TOTAL}\s*$$ -> Done
+  ^. -> Error
+
+Done
+  ^\s*$$
+  ^. -> Error

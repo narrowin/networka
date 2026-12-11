@@ -15,7 +15,7 @@ evidence the same way live and on replay.
 | Decision | Alternative considered | Why |
 | --- | --- | --- |
 | Reading and judging are separate. Readers only read and save replies; checks only compare saved evidence. | Check while reading, as a script does. | Saved evidence replays to the same verdict without devices, and a check can be tested without a lab. JSNAPy (save, then check) and SuzieQ (poll, then assert) split the work the same way. |
-| Device output is read as JSON only. | Parse CLI text with regular expressions or TextFSM templates. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. |
+| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through Networka's own strict TextFSM templates ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines turns unexpected text into `error`. |
 | A neutral model with one folder per platform. `network_toolkit/intent.py` holds the checks; `platforms/<platform>/intent.py` holds readers and normalizers. | One check per vendor and command. | A check written once applies to every platform that can normalize the fields. NAPALM getters and Genie models put vendor output behind common fields in the same way. |
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
 | Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. ANTA (success, failure, error), pyATS (passed, failed, errored) and nornir-salt (PASS, FAIL, ERROR) use the same three outcomes. |
@@ -204,21 +204,21 @@ knows nothing about namespaces.
 
 Neutral checks compare only the fields named in `expected`.
 
-| `check` | `params` | Fields | RouterOS | Linux |
-| --- | --- | --- | --- | --- |
-| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge` | Yes | No |
-| `bridge_ports` | `bridge` | Ports of the bridge, as a sorted list | Yes | No |
-| `vlan_membership` | `port`, `vlan` (1 to 4094) | Effective egress membership: `tagged`, `untagged`, or `absent`. A port without usable VLAN entries produces `error`. | Yes | Yes |
-| `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No |
-| `stp_mode` | `bridge` | Spanning-tree protocol, `none` when off | Yes | No |
-| `mlag` | `bridge` | `connected`, `role` (`primary`, `secondary`), `state` (the platform's own word) | Yes | No |
-| `lacp_member` | `bond`, `member` | LACP flags of actor and partner: `activity`, `timeout`, `aggregation`, `synchronization`, `collecting`, `distributing`, `defaulted`, `expired` | Yes | Yes |
-| `lacp_actor` | `bond`, `member` | The named flags of the member’s local LACP actor | Yes | Yes |
-| `lacp_partner_system` | `bond`, `member` | LACP system `priority` and `mac` the partner sends | Yes | Yes |
-| `bond_members` | `bond` | Member ports of the bond, as a sorted list (like ANTA's VerifyPortChannels); every member row must name its port | Yes | Yes |
-| `host_entry` | `bridge`, `mac` | Port of the bridge host entry, `null` without one; an entry for the MAC on another bridge is `error` | Yes | No |
-| `interface_up` | `interface` | Carrier | Yes | Yes |
-| `ping` | `dest`, `count` (1 to 100), optional `interface` and `vrf` (on Linux one of the two) | `sent`, `received`, `reachable` (every echo request answered) | Yes | Yes |
+| `check` | `params` | Fields | RouterOS | Linux | IOS XE |
+| --- | --- | --- | --- | --- | --- |
+| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge` | Yes | No | Yes |
+| `bridge_ports` | `bridge` | Ports of the bridge, as a sorted list | Yes | No | No |
+| `vlan_membership` | `port`, `vlan` (1 to 4094) | Effective egress membership: `tagged`, `untagged`, or `absent`. A port without usable VLAN entries produces `error`. | Yes | Yes | Yes |
+| `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No | Yes |
+| `stp_mode` | `bridge` | Spanning-tree protocol, `none` when off | Yes | No | Yes |
+| `mlag` | `bridge` | `connected`, `role` (`primary`, `secondary`), `state` (the platform's own word) | Yes | No | No |
+| `lacp_member` | `bond`, `member` | LACP flags of actor and partner: `activity`, `timeout`, `aggregation`, `synchronization`, `collecting`, `distributing`, `defaulted`, `expired` | Yes | Yes | Yes |
+| `lacp_actor` | `bond`, `member` | The named flags of the member’s local LACP actor | Yes | Yes | Yes |
+| `lacp_partner_system` | `bond`, `member` | LACP system `priority` and `mac` the partner sends | Yes | Yes | Yes |
+| `bond_members` | `bond` | Member ports of the bond, as a sorted list (like ANTA's VerifyPortChannels); every member row must name its port | Yes | Yes | Yes |
+| `host_entry` | `bridge`, `mac` | Port of the bridge host entry, `null` without one; an entry for the MAC on another bridge is `error` | Yes | No | Yes |
+| `interface_up` | `interface` | Carrier | Yes | Yes | Yes |
+| `ping` | `dest`, `count` (1 to 100), optional `interface` and `vrf` (on Linux one of the two) | `sent`, `received`, `reachable` (every echo request answered) | Yes | Yes | Yes |
 
 `ping` is the production counterpart of the pings of a lab stream. Streams
 of pings every 100 ms with captures at both ends belong to
@@ -250,6 +250,7 @@ member's partner is.
 | RouterOS | `property` | `menu` in slash form, `where`, `name` | Compares one property of a menu entry; an absent property is `error`, not `null`. For example `pvid`, `edge`, `bpdu-guard`, `loop-protect`, `lacp-strict` or `mlag-priority`. These are RouterOS configuration names. |
 | RouterOS | `version` | none | Compares the version without the channel. The expected value comes from a RouterOS image name. |
 | Linux | `bond_member` | `bond`, `member` | Compares the bonding driver's `carrier` (`mii_status`) and `eligible`: in the active aggregator, and both port states synchronized, collecting and distributing. Aggregator selection is a Linux bonding concept. |
+| IOS XE | `version` | none | Compares the version on the `Cisco IOS Software` line of `show version`, such as `17.18.2`. |
 
 ## RouterOS commands
 
@@ -351,6 +352,77 @@ name the bond and have `info_kind` `bond`, and each member row must name
 the bond as its `master`. A bond whose `mode` is not `802.3ad` gives `error`
 on the LACP checks. A member whose partner is gone keeps a partner port
 state of 0, so `lacp_member` fails.
+
+## Cisco IOS XE commands
+
+IOS XE on IOL returns CLI text only, so each reply is read through the
+TextFSM template of its command, packaged in
+`src/network_toolkit/platforms/cisco_iosxe/templates/` and picked by the
+reader ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md)).
+Every template state ends in an error, so an empty reply, `%` error text,
+a reply cut short, another command's reply or a line the template does not
+know gives `error`, never `pass` or `fail`.
+
+IOS runs spanning tree and the MAC table per VLAN, so `bridge` names one
+VLAN as `vlan<N>`, such as `vlan10`; any other `bridge` is refused before a
+device is read, as is a `bond` that is not a port-channel. Params may use
+the short IOS names, such as `Et0/1` and `Po1`; replies are compared and
+reported in the full names, such as `Ethernet0/1` and `Port-channel1`, so
+write full names in `expected`. `mlag` and `bridge_ports` are not supported
+on IOS XE.
+
+| Reader | Command | Checked live |
+| --- | --- | --- |
+| `read_version` | `show version` | Yes, IOL-L2 17.18.2 |
+| `read_interface` | `show interfaces <interface>` | Yes, IOL-L2 17.18.2 |
+| `read_ping` | `ping [vrf <vrf>] <dest> repeat <count> [source <interface>]` | Yes, IOL-L2 17.18.2 |
+| `read_bond` | `show etherchannel summary`, `show lacp internal` and `show lacp neighbor`, as three reads | Yes, IOL-L2 17.18.2 |
+| `read_vlan_membership` | `show interfaces <port> switchport` and `show interfaces trunk` | Yes, IOL-L2 17.18.2 |
+| `read_bridge`, `read_bridge_port` | `show spanning-tree vlan <N> detail` | Yes, IOL-L2 17.18.2 |
+| `read_stp_mode` | `show spanning-tree summary` and `show vlan id <N>` | Yes, IOL-L2 17.18.2 |
+| `read_host_entry` | `show mac address-table address <mac>` and `show vlan id <N>` | Yes, IOL-L2 17.18.2 |
+
+What the normalizers read, as seen on IOL-L2 17.18.2:
+
+- `interface_up`: `administratively down` and `down` have no carrier. IOL
+  shows a lost carrier as `is up, line protocol is down (notconnect)`, and
+  a member suspended by LACP as `line protocol is down (suspended)` with
+  its carrier. Another reason for a down line protocol gives `error`. A
+  port without a cable shows `up` on IOL.
+- `ping`: the `Sending` line must name `dest` and `count`, and the success
+  line, such as `Success rate is 66 percent (2/3)`, must count `count`
+  pings. The containerlab management port is in VRF `clab-mgmt`, so a ping
+  to the management network needs `vrf: clab-mgmt`.
+- `bond_members`: every port of the channel group in `show etherchannel
+  summary`, whatever its flag.
+- `lacp_member`, `lacp_actor`: the eight flags are the bits of the
+  `Port State` byte, as on Linux. The actor side is reported as the device
+  shows it, also for a suspended member. A member whose `show lacp
+  neighbor` row is `0000.0000.0000`, or that has no row, has no partner.
+  A member whose `show lacp internal` state is `down`, such as a shut port,
+  has no partner either, as IOS keeps the last partner row of a port it
+  shut. Without a partner, `lacp_member` fails and `lacp_partner_system`
+  gives `error`. The partner
+  MAC is given in lower-case colon form.
+- `vlan_membership`: an access port carries its access VLAN untagged. A
+  trunk carries a VLAN in its "allowed and active in management domain"
+  list, untagged when it is the native VLAN and native VLAN tagging is
+  disabled, else tagged. A bundle member gives `error`: check the
+  port-channel. A port with a voice VLAN, and an operational mode other
+  than `static access` or `trunk`, give `error`.
+- `stp_bridge`: a per-VLAN bridge ID carries the VLAN in its priority, as
+  IOS sends it: priority 32768 in VLAN 10 is `0x800a`.
+- `bridge_port`: `edge` is true for a port in portfast mode.
+- `stp_mode`: `rapid-pvst` is `rstp`, `mst` is `mstp` and `pvst` is `stp`.
+  A VLAN that exists but has no row in the summary is `none`; IOS also shows
+  no row for a VLAN without an active port. A VLAN that does not exist gives
+  `error`.
+- `host_entry`: `null` needs `show vlan id <N>` to show the VLAN exists. A
+  reply with entries must end with its total.
+
+Lab tests write the start and end markers with `send log <text>`, which IOS
+logs as `%SYS-7-USERLOG_DEBUG`; the switches need `logging trap debugging`
+for the line to reach the collector.
 
 ## Add a platform
 

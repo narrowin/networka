@@ -161,6 +161,29 @@ def test_nornir_simple_inventory_maps_containerlab_chr_platform(
     assert cfg.devices["chr1"].device_type == expected
 
 
+def test_nornir_simple_inventory_maps_containerlab_iol_to_iosxe(tmp_path: Path) -> None:
+    inv_dir = tmp_path / "clab-campus"
+    inv_dir.mkdir()
+    _write_yaml(
+        inv_dir / "nornir-simple-inventory.yml",
+        {"dist1": {"hostname": "172.30.160.11", "platform": "cisco_iol"}},
+    )
+    _write_yaml(
+        tmp_path / "config.yml",
+        {
+            "inventory": {
+                "source": "nornir_simple",
+                "nornir_inventory_dir": "clab-campus",
+                "platform_mapping": "netmiko_to_networka",
+            }
+        },
+    )
+
+    cfg = load_modular_config(tmp_path)
+    assert cfg.devices is not None
+    assert cfg.devices["dist1"].device_type == "cisco_iosxe"
+
+
 def test_nornir_simple_inventory_missing_platform_is_error(tmp_path: Path) -> None:
     inventory_file = tmp_path / "hosts.yml"
     _write_yaml(

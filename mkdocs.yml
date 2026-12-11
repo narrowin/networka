@@ -91,6 +91,7 @@ nav:
     - adr/0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md
     - adr/0029-inventory-keeps-the-address-and-the-ssh-config-host-beside-it.md
     - adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md
+    - adr/0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md
 
 theme:
   name: material

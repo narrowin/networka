@@ -1,0 +1,17 @@
+# `show lacp internal`: the actor side of every member, by channel group.
+Value Filldown GROUP (\d+)
+Value Required PORT (\S+)
+Value FLAGS ([SF][AP])
+Value STATE (\S+)
+Value PORT_STATE (0x[0-9A-Fa-f]{1,2})
+
+Start
+  ^Flags:\s+S - Device is requesting Slow LACPDUs\s*$$
+  ^\s+F - Device is requesting Fast LACPDUs\s*$$
+  ^\s+A - Device is in Active mode\s+P - Device is in Passive mode\s*$$
+  ^Channel group ${GROUP}\s*$$
+  ^\s+LACP port\s+Admin\s+Oper\s+Port\s+Port\s*$$
+  ^Port\s+Flags\s+State\s+Priority\s+Key\s+Key\s+Number\s+State\s*$$
+  ^${PORT}\s+${FLAGS}\s+${STATE}\s+\d+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+0x[0-9A-Fa-f]+\s+${PORT_STATE}\s*$$ -> Record
+  ^\s*$$
+  ^. -> Error

@@ -1,0 +1,33 @@
+# `show etherchannel summary`: one row per channel group. PORTS holds the
+# member text of the group line and of its wrapped continuation lines, such
+# as `Et0/1(P)        Et0/2(P)`; the normalizer splits it.
+Value Required GROUP (\d+)
+Value BUNDLE (\S+?)
+Value BUNDLE_FLAGS (\w+)
+Value PROTOCOL (LACP|PAgP|-)
+Value List PORTS (\S.*?)
+
+Start
+  ^Flags:\s+D - down\s+P - bundled in port-channel\s*$$
+  ^\s+I - stand-alone s - suspended\s*$$
+  ^\s+H - Hot-standby \(LACP only\)\s*$$
+  ^\s+R - Layer3\s+S - Layer2\s*$$
+  ^\s+U - in use\s+f - failed to allocate aggregator\s*$$
+  ^\s+M - not in use, minimum links not met\s*$$
+  ^\s+u - unsuitable for bundling\s*$$
+  ^\s+w - waiting to be aggregated\s*$$
+  ^\s+d - default port\s*$$
+  ^\s+A - formed by Auto LAG\s*$$
+  ^Number of channel-groups in use:\s+\d+\s*$$
+  ^Number of aggregators:\s+\d+\s*$$
+  ^Group\s+Port-channel\s+Protocol\s+Ports\s*$$ -> Groups
+  ^\s*$$
+  ^. -> Error
+
+Groups
+  ^-+\+-+\+-+\+-+\s*$$
+  ^\d+\s -> Continue.Record
+  ^${GROUP}\s+${BUNDLE}\(${BUNDLE_FLAGS}\)\s+${PROTOCOL}(\s+${PORTS})?\s*$$
+  ^\s+${PORTS}\s*$$
+  ^\s*$$
+  ^. -> Error

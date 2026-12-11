@@ -1,0 +1,32 @@
+# `show vlan id <n>`: proves the VLAN exists (VLAN) or does not (MISSING).
+Value VLAN (\d+)
+Value MISSING (\d+)
+
+Start
+  ^VLAN Name\s+Status\s+Ports\s*$$ -> Names
+  ^VLAN id ${MISSING} not found in current VLAN database\s*$$ -> Record Missing
+  ^\s*$$
+  ^. -> Error
+
+Names
+  ^-+(\s+-+)+\s*$$
+  ^${VLAN}\s+\S.*$$ -> Record
+  ^\s+\S.*$$
+  ^\s*$$ -> Types
+  ^. -> Error
+
+Types
+  ^VLAN Type\s+SAID\s+MTU\s+Parent\s+RingNo\s+BridgeNo\s+Stp\s+BrdgMode\s+Trans1\s+Trans2\s*$$
+  ^-+(\s+-+)+\s*$$
+  ^\d+\s+\S+\s+\d+\s+\d+(\s+\S+){7}\s*$$
+  ^Remote SPAN VLAN\s*$$
+  ^-+\s*$$
+  ^(Enabled|Disabled)\s*$$
+  ^Primary\s+Secondary\s+Type\s+Ports\s*$$
+  ^\d+\s+\d+\s+\S+.*$$
+  ^\s*$$
+  ^. -> Error
+
+Missing
+  ^\s*$$
+  ^. -> Error

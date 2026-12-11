@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from test_platforms_cisco_iosxe import REPLIES as IOS_REPLIES
 from typer.testing import CliRunner
 
 from network_toolkit import intent
@@ -65,7 +66,7 @@ EVIDENCE = _bond_evidence(
 
 def test_platform_lookup_names_supported_platforms() -> None:
     with pytest.raises(
-        NetworkToolkitError, match="supported: linux, mikrotik_routeros"
+        NetworkToolkitError, match="supported: cisco_iosxe, linux, mikrotik_routeros"
     ):
         intent.platform("cisco_ios")
 
@@ -290,3 +291,86 @@ def test_linux_partner_gone_and_not_lacp() -> None:
     assert intent.check_bond_members(backup, "linux", "bond0", ["eth1"]).verdict == (
         "pass"
     )
+
+
+IOS_INTENT = """
+- name: dist1 runs 17.18.2
+  device: sw1
+  check: version
+  expected: 17.18.2
+- device: sw1
+  check: bond_members
+  params: {bond: Port-channel1}
+  expected: [Ethernet0/1, Ethernet0/2]
+- device: sw1
+  check: lacp_member
+  params: {bond: Po1, member: Et0/2}
+  expected: {synchronization: true, collecting: true, distributing: true}
+- device: sw1
+  check: lacp_partner_system
+  params: {bond: Port-channel1, member: Ethernet0/2}
+  expected: {mac: "02:00:00:00:00:01"}
+- device: sw1
+  check: stp_bridge
+  params: {bridge: vlan10}
+  expected: {root_bridge: true}
+"""
+
+
+def _ios_client() -> MagicMock:
+    """A client that answers with replies of IOL-L2 17.18.2, as the platform tests do."""
+    client = MagicMock()
+    client.config = NetworkConfig(
+        devices={"sw1": DeviceConfig(host="192.0.2.11", device_type="cisco_iosxe")}
+    )
+    client.run.side_effect = lambda device, command, **_: MagicMock(
+        command_results=[DeviceCommandResult(device, command, IOS_REPLIES[command])]
+    )
+    return client
+
+
+def test_ios_run_replays_to_the_same_results(tmp_path: Path) -> None:
+    source = tmp_path / "intent.yaml"
+    source.write_text(IOS_INTENT)
+    live = intent.run_intent(
+        _ios_client(), intent.load_intent(source), tmp_path / "out"
+    )
+    replayed = intent.replay_directory(tmp_path / "out")
+
+    assert live.verdict == "pass"
+    assert [r for _, r in live.results] == [r for _, r in replayed.results]
+    evidence = json.loads((tmp_path / "out" / "evidence.json").read_text())
+    readings = evidence["devices"]["sw1"]["readings"]
+    assert [r["reader"] for r in readings] == [
+        "read_version",
+        "read_bond",
+        "read_bond",
+        "read_bond",
+        "read_bridge",
+    ]
+    result = CliRunner().invoke(app, ["intent", "replay", str(tmp_path / "out")])
+    assert result.exit_code == 0
+    assert "Intent verdict: pass" in result.output
+
+
+def test_ios_params_are_checked_before_a_device_is_read(tmp_path: Path) -> None:
+    source = tmp_path / "intent.yaml"
+    for line, message in (
+        (
+            "check: stp_mode, params: {bridge: bridge}, expected: rstp",
+            "bridge must name one VLAN as vlan<N> on IOS",
+        ),
+        (
+            "check: bond_members, params: {bond: Ethernet0/1}, expected: []",
+            "bond must name a port-channel",
+        ),
+        (
+            "check: mlag, params: {bridge: vlan10}, expected: {connected: true}",
+            "cisco_iosxe does not support mlag",
+        ),
+    ):
+        source.write_text(f"- {{device: sw1, {line}}}\n")
+        client = _ios_client()
+        with pytest.raises(intent.IntentError, match=message):
+            intent.run_intent(client, intent.load_intent(source))
+        client.run.assert_not_called()

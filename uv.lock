@@ -1459,6 +1459,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "scrapli" },
+    { name = "textfsm" },
     { name = "typer" },
 ]
 
@@ -1501,6 +1502,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", specifier = ">=13.0.0" },
     { name = "scrapli", specifier = "==2026.11.12" },
+    { name = "textfsm", specifier = "==2.1.2" },
     { name = "typer", specifier = ">=0.12.0" },
 ]
 provides-extras = ["docs"]
@@ -2234,6 +2236,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/ec/b628c3b1613fe9340de1c5daba957f5b152159ac350b6ce4ad3d2469f822/stevedore-5.10.0.tar.gz", hash = "sha256:6005f32c09dc3159802a61c04862770e439e32db22f6da78ba56e8a735466882", size = 520466, upload-time = "2026-11-12T11:47:05.38Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/10/78/918aaff2864a8829d061db40acb9da04c89e5c3a01d65932b34432ebd78b/stevedore-5.10.0-py3-none-any.whl", hash = "sha256:47c48dc09e75933106c1bba0a7690eef3b5acecdb807df6d47cc40b2532fa927", size = 56789, upload-time = "2026-11-12T11:47:04.273Z" },
+]
+
+[[package]]
+name = "textfsm"
+version = "2.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/10/328ac10f6ebb42c30daacd827d3f0e4f996f72c45e847e97b109b2a0225e/textfsm-2.1.2.tar.gz", hash = "sha256:7389383db9d85d05790fc0cc6a9cb925cd56b866776ff3d3db3e781247cf85fe", size = 58909, upload-time = "2026-12-10T23:47:32.919Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/41/a4/064536862b9228f034991648b1d92309cda21a973af260c3b0ef9367ecde/textfsm-2.1.2-py2.py3-none-any.whl", hash = "sha256:0039e9a831691d1606270eca25648b9f7f803e65f4efdd7b08e7c5632a940481", size = 44578, upload-time = "2026-12-10T23:47:31.747Z" },
 ]
 
 [[package]]

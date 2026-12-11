@@ -83,6 +83,10 @@ _Avoid_: snapshot, sample
 The part of a **platform** that turns **replies** into the fields a **check** compares.
 _Avoid_: parser, translator, mapper
 
+**TextFSM template**:
+The file through which a **normalizer** reads the text **reply** of one command on a **platform** without structured output; it ships with Networka and refuses any line it does not know.
+_Avoid_: parser
+
 ### State comparison
 
 **State record**:

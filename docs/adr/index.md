@@ -32,3 +32,4 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0028: A missed start deadline fails when the devices showed a wrong state](0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md)
 - [0029: Inventory keeps the address and the SSH config host beside it](0029-inventory-keeps-the-address-and-the-ssh-config-host-beside-it.md)
 - [0030: The operator decides when to release, and the changelog decides the version](0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md)
+- [0031: A platform without structured output is read through Networka's own strict TextFSM templates](0031-a-platform-without-structured-output-is-read-through-networka-s-own-strict-textfsm-templates.md)
