@@ -19,7 +19,7 @@ State on 2026-12-09, evening:
 | 3 | Record a new demo GIF | Done: `docs/assets/gifs/networka-demo.gif`, from the tape beside it, on the lab's MLAG pair. |
 | 4 | Set the GitHub topics and description | Done. |
 | 5 | Upload a social preview image | Yours: upload `docs/assets/images/social-preview.png` under Repository Settings → General → Social preview. GitHub offers no command for it. |
-| 6 | Open issues labelled `good first issue` | Done: narrowin/networka#59 to #63. |
+| 6 | Open issues labelled `good first issue` | Dropped 2026-12-11: #59 fixed in 741bf60; #60 to #63 closed as not planned, because no user asked for them. |
 | 7 | The "Production ready" card of the docs home | Done: it now says what is checked. |
 
 ### 1.1 What the done steps left behind

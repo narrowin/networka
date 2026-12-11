@@ -93,6 +93,16 @@ def ssh_command(
         )
     elif auth == AuthMode.KEY_FIRST:
         command.extend(["-o", "PreferredAuthentications=publickey,password"])
+    elif auth is None and password:
+        # A device that caps login attempts (IOS allows 3, sshd 6) closes the
+        # session while OpenSSH still offers agent keys, so the configured
+        # password goes first; keys remain the fallback.
+        command.extend(
+            [
+                "-o",
+                "PreferredAuthentications=password,keyboard-interactive,publickey",
+            ]
+        )
 
     if key_only or auth == AuthMode.PASSWORD or strict is True or subsystem:
         command.extend(["-S", "none"])

@@ -22,6 +22,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Fixed
 
+- `nw run`, `nw backup` and the other unattended sessions on the `system` transport try the configured password before public keys. Before, OpenSSH offered every key in the SSH agent first, and a device that caps login attempts, three on Cisco IOS by default and six on OpenSSH servers, closed the session with "too many authentication failures" before the password was tried. Devices without a configured password still log in with keys alone. A device that accepts a key but has a wrong password configured now spends two attempts on the password before the keys; remove the password for such a device.
 - `nw run` on an IP address with `--platform` runs on `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` when no configuration directory exists. Before, it stopped with "Configuration directory not found" unless you also passed `--interactive-auth`. When a configuration directory exists, `nw run` still reads it.
 - `nw backup config` and `nw run --store-results` create a private directory for each device backup or saved run. When `general.backup_dir` or `general.results_dir` is omitted, Networka saves to its per-user `networka-output` data directory. Earlier versions defaulted to shared temporary storage. On Linux and macOS, choose an output location that other users cannot modify.
 

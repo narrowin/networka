@@ -165,6 +165,21 @@ class TestScrapliSyncTransport:
         argv = ssh_command({"host": "10.9.9.9", "auth_username": "admin"})
         assert argv[-1] == "admin@10.9.9.9"
 
+    def test_configured_password_is_tried_before_agent_keys(self) -> None:
+        argv = ssh_command(
+            {"host": "10.9.9.9", "auth_username": "admin", "auth_password": "pw"},
+            unattended=True,
+        )
+        assert "PreferredAuthentications=password,keyboard-interactive,publickey" in (
+            argv
+        )
+
+    def test_without_a_password_keys_alone_are_offered(self) -> None:
+        argv = ssh_command(
+            {"host": "10.9.9.9", "auth_username": "admin"}, unattended=True
+        )
+        assert "PreferredAuthentications=publickey" in argv
+
     @patch.dict(
         os.environ, {"NW_USER_DEFAULT": "admin", "NW_PASSWORD_DEFAULT": "test_password"}
     )

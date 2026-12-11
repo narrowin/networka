@@ -26,6 +26,10 @@ OpenSSH-backed command sessions and SFTP transfers use the inventory's
 configured username or port to SSH. Omit them to use the OpenSSH configuration.
 With no configured password, unattended sessions use public-key authentication
 without prompting. Load encrypted keys into an agent for unattended use.
+With a configured password, unattended sessions try the password first and
+public keys after it. A device closes the session after a few failed attempts,
+three on Cisco IOS by default and six on OpenSSH servers, so keys first would
+use up those attempts when the agent holds several keys.
 
 OpenSSH applies its configured host-key policy when
 `general.ssh_strict_host_key_checking` is omitted. Set it to `true` to require
