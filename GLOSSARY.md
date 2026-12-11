@@ -84,8 +84,12 @@ The part of a **platform** that turns **replies** into the fields a **check** co
 _Avoid_: parser, translator, mapper
 
 **TextFSM template**:
-The file through which a **normalizer** reads the text **reply** of one command on a **platform** without structured output, picked by file name; it ships with Networka and refuses any line it does not know, or comes from the pinned ntc-templates package with a guard in the normalizer on each field it reads.
+The file through which a **normalizer** reads the text **reply** of one command on a **platform** without structured output, picked by file name; it ships with Networka and refuses any line it does not know, or comes from the pinned ntc-templates package with a **reply rule** in the normalizer on each value it reads.
 _Avoid_: parser
+
+**Reply rule**:
+A condition a **normalizer** places on a **reply** before it gives a field, such as that the reply names the object asked for, reaches its last line, agrees with the counts it prints, and holds each number in its range; a reply that breaks one gives `error` with Networka's reason.
+_Avoid_: guard (for a reply rule)
 
 **Guard** (proposed, not yet agreed by the operator):
 A spanning-tree protection on one bridge port that a **check** reports as on or off: BPDU guard, root guard and loop guard, the `bpdu_guard`, `root_guard` and `loop_guard` fields of `bridge_port`.
@@ -324,3 +328,4 @@ _Avoid_: runner, Containerlab tests, toolkit
 - Fault: "fault" was used for every injected event, including reboot and power loss, and also for loss, delay and filters alone ("a traffic fault or power restoration"). Resolved: **fault** is every injected event; loss, delay and filters are **traffic faults**.
 - Collector: "collector" was used for the syslog node of a lab and for the platform code that reads and saves device replies. Resolved: **collector** is the syslog node; the platform code is a **reader**.
 - Check: "check" was used for one intent comparison, for the device state a test checks before and after, for the soundness of a measurement and for log rules. Resolved: a **check** is one comparison; a **state check** is a set of them named by the lab file or a step; a **validity check** judges the measurement; a **log rule** judges the switch log.
+- Guard: "guard" was used for a spanning-tree protection of a port and for a condition a normalizer places on a reply. Resolved: the normalizer's condition is a **reply rule**; "guard" is kept for the spanning-tree protection.
