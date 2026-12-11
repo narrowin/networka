@@ -274,8 +274,9 @@ reads the host print and the bridge print in one read; and
 selected port. `read_replies` can join several commands with `;` into one read
 and splits the output into one reply per command, because each prints one
 JSON line. One read of all state and configuration commands together
-exceeded the default 5 s command timeout, so the items of a device are close
-in time but not one instant.
+exceeded a 5 s command timeout when it was measured (the default
+`command_timeout` is 60 s), so the items of a device are close in time but
+not one instant.
 
 | Reader | Command | Checked live |
 | --- | --- | --- |

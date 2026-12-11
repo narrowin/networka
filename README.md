@@ -118,8 +118,9 @@ returned. `replay` judges that saved evidence again, without the devices.
 - Every item is `pass`, `fail` or `error`. A check that could not read the
   state is `error`, never `pass`.
 - There are checks for MLAG, LACP, bonds, bridge ports, VLANs, spanning tree
-  and ping, on MikroTik RouterOS and Linux. Networka reads the device's own
-  JSON, not CLI text.
+  and ping, on MikroTik RouterOS, Linux and Cisco IOS XE. Networka reads the
+  device's own JSON on RouterOS and Linux, and reads the CLI text of Cisco
+  IOS XE through TextFSM templates.
 
 [All checks](https://narrowin.github.io/networka/intent/)
 
