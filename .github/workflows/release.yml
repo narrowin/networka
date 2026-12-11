@@ -144,7 +144,7 @@ jobs:
         for artifact in "$PWD"/dist/*.whl "$PWD"/dist/*.tar.gz; do
           envdir="$tempdir/$(basename "$artifact")-env"
           uv venv --python "${{ matrix.python }}" "$envdir"
-          uv pip install --python "$envdir/bin/python" "$artifact"
+          uv pip install --exclude-newer "3 days" --python "$envdir/bin/python" "$artifact"
           uv pip check --python "$envdir/bin/python"
           (
             cd "$tempdir"
