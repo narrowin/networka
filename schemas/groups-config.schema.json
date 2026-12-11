@@ -340,12 +340,10 @@
       "description": "General configuration settings.",
       "properties": {
         "backup_dir": {
-          "default": "/tmp/backups",
           "title": "Backup Dir",
           "type": "string"
         },
         "results_dir": {
-          "default": "/tmp/results",
           "title": "Results Dir",
           "type": "string"
         },

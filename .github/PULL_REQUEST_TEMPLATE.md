@@ -1,6 +1,9 @@
 ## Description
 Brief description of the changes in this PR.
 
+<!-- If the operator needs to recover, link the recovery steps and how to
+confirm they worked. See docs/development.md#rollback-and-recovery-before-a-push. -->
+
 ## Type of Change
 - [ ] Bug fix (non-breaking change which fixes an issue)
 - [ ] New feature (non-breaking change which adds functionality)
@@ -16,5 +19,5 @@ Brief description of the changes in this PR.
 - [ ] Code follows the project's style guidelines
 - [ ] Self-review of code completed
 - [ ] Code is commented, particularly in hard-to-understand areas
-- [ ] Corresponding changes to documentation made
+- [ ] For changed behavior, identify the updated guide and any regenerated CLI reference, platform tables or schemas. For changed demos, identify the run shown.
 - [ ] Changes generate no new warnings

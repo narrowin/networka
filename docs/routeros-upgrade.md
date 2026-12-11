@@ -2,19 +2,22 @@
 
 Use `nw firmware stage` and `nw firmware apply` to upgrade every RouterOS
 device of an inventory group to one exact release. Networka uploads and
-verifies the packages, reboots the group at a common instant, and checks that
+verifies the packages, schedules a common reboot time, and checks that
 each device returned with the planned release and the same port state.
 
-## Upgrade MikroTik switches in batches — RouterOS and RouterBOOT firmware { #watch }
+## Watch the RouterOS pilot upgrade { #watch }
 
-Plan a fleet rollout in batches. The recording walks through a 46-switch
-inventory and upgrades the two CHR devices in the pilot batch. Each gets
-its reboot schedule while its management interface is reachable. Networka
-then checks the running release and compares port state before and after.
-On physical MikroTik switches, the same plan can also update RouterBOOT,
-the switch’s boot firmware, and verify its version after a second reboot.
+The inventory groups contain 2, 5 and 39 devices. Watch the two CHR devices
+in the pilot upgrade from RouterOS 7.24.7 to 7.25.2. Networka confirms both
+reboot schedules while the downstream device is reachable through the
+upstream one. Both devices pass recovery and report the target version.
 
-<video controls playsinline preload="none" width="1806" height="722" style="max-width:100%;height:auto" poster="/networka/assets/video/routeros-upgrade.png" aria-label="MikroTik batch upgrades with RouterOS and RouterBOOT firmware. Narrated terminal demo, 1 minute 19 seconds.">
+The `ether3` failure and the intent example come from separate runs. The
+pilot ran without an intent file. CHR has no RouterBOOT. On physical MikroTik
+devices the plan can also request a [RouterBOOT upgrade](#keep-or-upgrade-routerboot).
+A hardware run of that second reboot remains to be verified.
+
+<video controls playsinline preload="none" width="1806" height="722" style="max-width:100%;height:auto" poster="/networka/assets/video/routeros-upgrade.png" aria-label="Two CHR devices upgrade to RouterOS 7.25.2. Narrated terminal demo, 1 minute 19 seconds.">
   <source src="/networka/assets/video/routeros-upgrade.mp4" type="video/mp4">
   <track kind="captions" srclang="en" label="English" src="/networka/assets/video/routeros-upgrade.vtt">
 </video>
@@ -49,8 +52,9 @@ installed release; remove or downgrade them yourself.
 - Optional: an [intent file](intent.md) with the management and forwarding
   checks for every member.
 - An account that may use RouterOS Scheduler and reboot the device.
-- Off-device backups and a confirmed recovery path, following your approved
-  maintenance procedure.
+- Off-device backups and a confirmed
+  [configuration restore procedure](backups.md#restore-a-routeros-configuration),
+  following your approved maintenance procedure.
 
 ## Write the package plan
 
@@ -224,7 +228,7 @@ recovery deadline. A port that still differs, or is no longer reported, gives
 the device the verdict FAIL, and the output names the port and the field:
 
 ```text
-RouterOS  switch2  192.0.2.12  FAIL  Port state differs from before the reboot: ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
+RouterOS  switch2  172.30.142.3  FAIL  Port state differs from before the reboot: ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported; ether3 full-duplex true -> not reported.
 ```
 
 `sfp-rx-power` and `sfp-tx-power` are saved in the record with the reading

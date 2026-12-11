@@ -30,17 +30,27 @@ We design every page around one goal: help a new user succeed quickly. If a step
 
 ## Verification
 
-- Run every documented command before publishing it, and paste its real
-  output, trimmed to essentials. Never write output by hand.
+- Run new or changed examples that can be exercised locally, including
+  development commands, and use their real output, trimmed to essentials.
+  For device procedures, identify who ran the procedure, on which device
+  and release, and which steps the available evidence covers.
 - The docs workflow (`.github/workflows/docs.yml`) regenerates
   `docs/reference/cli.md` and the platform pages and runs
-  `mkdocs build --strict`. That fails on a link to a missing page, but it
-  only logs a missing anchor and does not check external links.
-- Pre-commit fails when `docs/reference/cli.md` differs from the help text
-  and when a page uses an avoided word from `GLOSSARY.md`.
+  `mkdocs build --strict`. Missing Markdown page and heading targets fail the
+  build. To check the committed CLI reference, platform tables or config
+  schemas, [regenerate and compare them](development.md#documentation).
+- When a README link or recording changes, follow the link from the rendered
+  README. For a link to the docs, open its destination under the site's
+  `/networka/` path. For a recording, check the poster, playback and captions
+  against the recorded device and version. Identify examples from separate
+  runs.
+- The local pre-commit hooks regenerate the CLI reference for matching source
+  changes and the platform tables for registry changes. A separate hook
+  checks selected avoided words from `GLOSSARY.md`.
 - Check external links locally with `task docs:test`, which builds the
   docs, serves them and runs lychee in Docker through
-  `task docs:check-links`.
+  `task docs:check-links`. The lychee configuration excludes the project's
+  Pages URLs, so open those targets directly.
 
 ## Templates
 

@@ -65,9 +65,9 @@ Sequence completed successfully
 ## Firmware management
 
 Upgrade RouterOS with `nw firmware stage` and `nw firmware apply`, the only
-upgrade path. They verify the packages against their SHA-256, reboot the group
-at one instant, and check each device's release, packages and port state after
-each reboot. [RouterOS upgrade](../../routeros-upgrade.md) describes them,
+upgrade path. They verify the packages against their SHA-256, schedule the
+same reboot time on each device and check each device's release, packages
+and port state after each reboot. [RouterOS upgrade](../../routeros-upgrade.md) describes them,
 their RouterBOOT handling and
 [which command fits which task](../../routeros-upgrade.md#choose-the-firmware-command).
 
@@ -130,7 +130,6 @@ nw backup config router1 --download --delete-remote
 
 ## Notes and tips
 
-- Set `general.backup_dir` in `config/config.yml`.
 - Transport: SSH is recommended; interactive confirmations are handled by Networka.
 - Results and logs can be stored under `results/` and `logs/` if enabled.
 - To check which platforms support an operation, run:

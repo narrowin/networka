@@ -12,7 +12,9 @@ staging, preflight, a common scheduled reboot, and recovery. Explain chained
 management access in the voiceover: every switch receives and confirms its
 schedule beforehand, so it needs no management access to trigger its reboot.
 Avoid a product introduction or Explorer tour. Keep the separate port failure
-and intent examples brief.
+and intent examples brief. The recorded pilot uses two CHR devices, runs
+without an intent file and ends with both devices on RouterOS 7.25.2.
+The other inventory groups and physical RouterBOOT are rollout guidance.
 
 Use **management path** for the operator’s route to a device and **management
 interface** for the device interface. Explain the outcome first. The evidence
@@ -38,7 +40,9 @@ Later renders can reuse those files. Review every scene's `file`, `start`, and
 `duration` against the media. The renderer stops if the narration exceeds the
 scene's available time.
 
-From the Networka checkout, with the archived source media extracted into
+The checkout contains the finished MP4, poster, captions and capture tapes.
+Rebuilding the cut also requires the original capture files named in
+`upgrade.toml`. From the Networka checkout, with those files in
 `./footage`:
 
 ```sh

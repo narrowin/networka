@@ -32,14 +32,17 @@ uv run --locked mypy src/
 uv run --locked pytest
 ```
 
-For help changes, regenerate `docs/reference/cli.md` with
-`uv run --locked python scripts/generate_cli_docs.py`. For doc changes, use
-`uv run --locked --extra docs mkdocs build --strict`. A change users can
-see (a command, option, file key, check, step or output) updates its docs
-page and adds its [changelog](#changelog) entry in the same commit. Paste
-output from a real run; never write output by hand. See the
-[development guide](docs/development.md) for the offline CLI and clean
-artifact installation procedures.
+For a change users can see, update the affected guide and its applicable
+[changelog](#changelog) entry in the same commit. Check README examples
+when the change affects what they promise. Regenerate the CLI reference
+for help changes, the platform tables for registry changes, and the schemas
+for config model changes. Review the generated diff with the source change.
+Use output from real runs and identify the device and version behind a
+verification claim. For documentation changes, run
+`uv run --locked --extra docs mkdocs build --strict`.
+See the [development guide](docs/development.md#documentation) for the
+generators and the [documentation guidelines](docs/documentation-guidelines.md#verification)
+for checking links and recordings.
 
 ## Code boundaries and tests
 

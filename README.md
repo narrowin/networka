@@ -14,7 +14,7 @@
     reboot. One CLI, over SSH.
   </p>
   <p>
-    <strong><a href="https://narrowin.github.io/networka/routeros-upgrade/#watch">▶ Upgrade MikroTik switches in batches — RouterOS and RouterBOOT firmware (1:19)</a></strong>
+    <strong><a href="https://narrowin.github.io/networka/routeros-upgrade/#watch">▶ Watch the two-device RouterOS pilot in a 46-device rollout (1:19)</a></strong>
   </p>
   <p>
     <a href="https://narrowin.github.io/networka/getting-started/">Get started</a> ·
@@ -31,20 +31,15 @@
   </p>
 </div>
 
-You upgraded twelve switches in one maintenance window. Did every port come
-back? Networka answers, and names the port:
-
-```text
-RouterOS  switch2  192.0.2.12  FAIL
-  Port state differs from before the reboot:
-  ether3 status "link-ok" -> "no-link"; ether3 rate "10Gbps" -> not reported.
-```
+Did every port come back after the reboot? In a separate RouterOS lab run,
+Networka reported FAIL on `switch2` and named `ether3`. Its status had changed
+from `link-ok` to `no-link`.
 
 Networka at work on a MikroTik MLAG pair in a containerlab lab: one command
-on both switches, eight state checks, and the same verdict again from the saved
+on both switches, eight intent items, and the same verdict again from the saved
 evidence, without the switches.
 
-<img src="https://narrowin.github.io/networka/assets/gifs/networka-demo.gif" alt="Terminal recording: nw run on a group of two switches, nw intent run with eight passing state checks, and nw intent replay of the saved evidence" width="880"/>
+<img src="https://narrowin.github.io/networka/assets/gifs/networka-demo.gif" alt="Terminal recording: nw run on a group of two switches, nw intent run with eight passing intent items, and nw intent replay of the saved evidence" width="880"/>
 
 ## _The Networka Monologue_
 
@@ -148,7 +143,7 @@ nw firmware apply upgrade.json --intent recovery.yml \
   verifies the running RouterBOOT version after a second reboot where needed.
 - **A record** keeps the plan, every reading and every verdict.
 
-[Watch the MikroTik batch upgrade demo — RouterOS and RouterBOOT firmware (1:19, captioned)](https://narrowin.github.io/networka/routeros-upgrade/#watch).
+[Watch two CHR devices upgrade from RouterOS 7.24.7 to 7.25.2 (1:19, captioned)](https://narrowin.github.io/networka/routeros-upgrade/#watch).
 
 For [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/) and
 [Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/).

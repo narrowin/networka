@@ -7,11 +7,19 @@ nw run router1 system_info --store-results
 nw run router1 "/system/identity/print" --store-results --results-dir ./captures
 ```
 
-The command reports the results directory. Networka creates a new timestamped
+The default terminal summary reports the directory where Networka wrote the
+files. JSON output omits the directory from its summary. Raw output omits
+the summary entirely. Networka creates a new timestamped
 directory for each run that only your account can access on Linux and macOS.
 If `general.results_dir` is omitted, Networka uses `results` under its per-user
 `networka-output` data directory. Use `general.results_dir` or `--results-dir`
 to choose a different location that other users cannot modify.
+
+If you see `Unsafe output directory`, check the directory named in the
+error and retry with `--results-dir` under a private directory you own.
+The [output directory rules](backups.md#output-directories) also apply to
+saved results. Earlier results remain in the directory used for that run
+(`/tmp/results` with the previous default).
 
 Set the file format in `config.yml`. The accepted formats are `txt`, `json`,
 and `yaml`.
@@ -47,8 +55,8 @@ uv run nw run switch1 \
   --store-results
 ```
 
-Each invocation prints its saved results directory. Compare those directories
-using their actual paths:
+With the default terminal output, each invocation prints its saved results
+directory. Use those paths when comparing the runs:
 
 ```bash
 uv run nw diff ./results/run-001 ./results/run-002 --structured --key name

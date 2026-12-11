@@ -46,6 +46,10 @@ uv run --locked python scripts/generate_cli_docs.py
 uv run --locked --extra docs mkdocs build --clean --strict
 ```
 
+After a change to the platform registry, regenerate the platform tables and
+guide links in `docs/.generated/` with
+`uv run --locked python scripts/generate_platform_docs.py`.
+
 With go-task, use `task docs` to regenerate the references and build the
 site, or `task docs:serve` to preview it.
 
@@ -54,6 +58,14 @@ repository's `schemas/` directory:
 
 ```bash
 uv run --locked python -c "from pathlib import Path; from network_toolkit.config import write_json_schemas; write_json_schemas(Path('schemas'))"
+```
+
+Review the generated diff alongside the change that explains it. To verify
+a candidate commit from a clean checkout, run the applicable generators
+above, then check that the tracked outputs still match the commit:
+
+```bash
+git diff --exit-code HEAD -- docs/reference/cli.md docs/.generated/ schemas/
 ```
 
 ## Functional verification
@@ -171,6 +183,24 @@ backward compatibility requirements only when explicitly requested. See
 [CONTRIBUTING.md](https://github.com/narrowin/networka/blob/main/CONTRIBUTING.md)
 for contribution and commit conventions.
 
+## Rollback and recovery before a push
+
+When a change needs a recovery step, give the operator the trigger, the
+steps to recover, and the check that confirms recovery. Include them in the
+affected guide and summarize them in the pull request or commit body.
+
+- For a code regression on `main`, identify the commit to revert. Start with
+  a clean `main` that matches `origin/main`, run `git revert <commit>`, and
+  repeat the checks for the affected behavior before pushing the revert.
+- For an installed release, record the exact version and installation command
+  for recovery. If an older version brings back a security issue, prefer a
+  workaround that keeps the fix. For example, if Networka refuses a storage
+  location, set `general.backup_dir` or `--results-dir` to a private directory
+  and verify that the run reports the expected path and creates an owner-only
+  directory. See [Backups](backups.md) and [Results](results.md).
+- For a change on a device, record the off-device backup and the platform's
+  restore procedure. See [RouterOS configuration restore](backups.md#restore-a-routeros-configuration).
+
 ## Building and releasing
 
 For local distribution checks, use `uv build --no-sources` followed by
@@ -214,9 +244,18 @@ no lower than the one it prints. The dry run checks all of these too.
 `--force` skips the branch and marker checks, not the changelog check. A real
 release updates the version in `src/network_toolkit/__about__.py`,
 `CHANGELOG.md`, `CITATION.cff` and `uv.lock`, commits them, and pushes the
-branch and the `v` tag in one atomic push. GitHub Actions checks the release artifacts on Python 3.12 and 3.15 on
-Ubuntu and macOS and routes stable and prerelease
-publication to their respective indexes. It stops before publishing when the
+branch and the `v` tag in one atomic push.
+
+Before publication, GitHub Actions installs each freshly built wheel and
+source archive in its own environment on Ubuntu and macOS with Python 3.12
+and 3.15. Its `uv pip install --exclude-newer "3 days"` limits dependency
+files from PyPI to uploads at least three days old. The local distribution
+under test is installed directly. Each installation must pass `uv pip check`,
+`nw --version` and `nw --help`. The local clean installation script above
+checks additional package contents and uses normal index resolution.
+
+The workflow routes stable and prerelease publication to their respective
+indexes. It stops before publishing when the
 version's `CHANGELOG.md` section has no entries, and otherwise creates the
 GitHub release with that section as its text. For previous release evidence, see
 [Networka release qualification](development/networka-release-qualification.md).
