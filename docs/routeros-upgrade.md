@@ -257,7 +257,10 @@ schedule replies, the package state, the excluded ports and the RouterBOOT
 results. A record without `boot_firmware`, written before plans had it, is
 applied as `"upgrade"`. Intent results are
 saved as `os_checks` and `boot_checks`, or as `status: not_configured`
-without an intent file. A rerun keeps each result it replaces under
+without an intent file. Each holds the results of the accepted readings
+under `items` and, under `evidence`, each device's readings with the
+replies, as under `devices` in the `evidence.json` of `nw intent run
+--save`. A rerun keeps each result it replaces under
 `superseded`. When a rerun prepares another RouterBOOT reboot for newly
 eligible devices, the preceding round and its checks are saved under
 `previous_routerboot_reboots`. Older records keep their original

@@ -271,6 +271,10 @@ _Avoid_: stop (as a noun), gap, convergence time, withdrawal bound, restoration 
 The longest **outage** a **stream** may have in a **step**, written with its reason and source; 0 means no **lost ping**.
 _Avoid_: loss limit, timer, threshold, target, SLA
 
+**Duplicate limit**:
+The most duplicated **pings** a **stream** may have in a **step**, written with its reason; a stream the step does not name allows none.
+_Avoid_: duplicate allowance, tolerance
+
 **Quiet window**:
 The stretch of clean traffic on every **stream** that must come before the first **action** of a **test**.
 _Avoid_: baseline (for this window), pre-fault window, settle time

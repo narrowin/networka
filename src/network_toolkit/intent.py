@@ -591,24 +591,27 @@ def check_routing_neighbour(
     device_type: str,
     protocol: str,
     neighbour: str,
-    expected: Mapping[str, Any],
+    expected: Mapping[str, Any] | None,
 ) -> IntentResult:
     """Compare a routing protocol neighbour, named by its router ID: `up`, `state`, `interface`.
 
     `up` is true for `FULL`, and for `2WAY` between two routers that are
     neither DR nor BDR; `state` is the protocol state in lower case, one of
     `ROUTING_STATES`. A neighbour the device does not list is observed as
-    `null`, which fails, but only where the evidence shows that the protocol
-    runs. Only the fields named in `expected` are compared.
+    `null`, but only where the evidence shows that the protocol runs, so
+    `expected=None` states that the neighbour is gone. Only the fields named
+    in `expected` are compared; a listed neighbour against `None` shows all.
     """
     expect(CHECKS["routing_neighbour"].expected, expected, "routing_neighbour")
-    wanted = _known(expected, ROUTING_NEIGHBOUR)
+    wanted = None if expected is None else _known(expected, ROUTING_NEIGHBOUR)
     normalize = _normalizer(device_type, "routing_neighbour")
     what = f"{protocol} neighbour {neighbour}"
 
     def observe() -> dict[str, Any] | None:
         state = normalize(evidence, protocol, neighbour)
-        return None if state is None else _pick(state, wanted, what)
+        if state is None:
+            return None
+        return _pick(state, ROUTING_NEIGHBOUR if wanted is None else wanted, what)
 
     return compare(wanted, observe)
 
@@ -619,6 +622,9 @@ ITEM_KEYS = {"name", "device", "check", "params", "expected", "source"}
 INTENT_FILE = "intent.yaml"
 EVIDENCE_FILE = "evidence.json"
 RESULTS_FILE = "results.json"
+# The layout of evidence.json that replay reads. Raise it when older evidence
+# would be judged differently. Evidence saved without it is 1.
+EVIDENCE_FORMAT = 1
 SCALARS = (str, int, bool, type(None))
 
 
@@ -696,9 +702,14 @@ def _expected(spec: Any, value: Any) -> None:
 
     `spec` is a tuple of allowed types (a list among them allows a list of
     the other types), a mapping of field to allowed types (some fields, each
-    of its type), or a one-element list for a list of such values.
+    of its type), a one-element list for a list of such values, or a tuple of
+    such a mapping and `type(None)` for that mapping or null.
     """
     _json_native(value)
+    if isinstance(spec, tuple) and any(isinstance(s, dict) for s in spec):
+        if value is None and type(None) in spec:
+            return
+        spec = next(s for s in spec if isinstance(s, dict))
     if isinstance(spec, tuple):
         if isinstance(value, list) and list in spec:
             items, allowed = value, tuple(t for t in spec if t is not list)
@@ -751,6 +762,8 @@ def _words(check: str, value: Any) -> None:
     if check not in _WORDS:
         return
     field, allowed, refusal = _WORDS[check]
+    if value is None:
+        return
     if field is not None:
         if field not in value:
             return
@@ -917,7 +930,7 @@ CHECKS: dict[str, Check] = {
             ev, dt, p["protocol"], p["neighbour"], e
         ),
         "routing_neighbour",
-        {"up": _BOOL, "state": _STR, "interface": _STR},
+        ({"up": _BOOL, "state": _STR, "interface": _STR}, type(None)),
     ),
 }
 
@@ -1250,14 +1263,19 @@ def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
 
 
 def _connection_failure(device: str, replies: Mapping[str, Any]) -> str | None:
-    """The error of a reading whose device did not accept a connection, else `None`.
+    """The error of a reading whose device refused the connection or login, else `None`.
 
-    `DeviceSession` reports that as "Connection failed for <device>: ...".
+    `DeviceSession` reports those as "Connection failed for <device>: ..." and
+    "Authentication failed for <device>: ...". Another try would cost the same
+    wait, and on a device that caps login attempts it adds a failed login.
     """
-    prefix = f"Connection failed for {device}:"
+    prefixes = (
+        f"Connection failed for {device}:",
+        f"Authentication failed for {device}:",
+    )
     for reply in replies.values():
         error = reply.get("error") if isinstance(reply, dict) else None
-        if isinstance(error, str) and error.startswith(prefix):
+        if isinstance(error, str) and error.startswith(prefixes):
             return error
     return None
 
@@ -1358,7 +1376,7 @@ def run_intent(
             if cancel is not None and cancel.cancelled:
                 break
             if unreachable is not None:
-                # The device did not accept a connection: do not wait for it again.
+                # The device refused the connection or login: do not try it again.
                 reading["replies"], reading["error"] = {}, unreachable
                 continue
             read_with = getattr(module, reading["reader"])
@@ -1395,7 +1413,11 @@ def run_intent(
     else:
         for device_name, device in plan.items():
             collect(device_name, device)
-    evidence = {"networka_version": __version__, "devices": plan}
+    evidence = {
+        "format": EVIDENCE_FORMAT,
+        "networka_version": __version__,
+        "devices": plan,
+    }
     report = replay_intent(intent, evidence)
     if folder is not None:
         (folder / EVIDENCE_FILE).write_text(json.dumps(evidence, indent=2) + "\n")
@@ -1416,6 +1438,14 @@ def replay_directory(folder: str | Path) -> tuple[IntentReport, list[str]]:
     except (OSError, ValueError) as error:
         msg = f"{folder / EVIDENCE_FILE}: cannot read the evidence: {error}"
         raise IntentError(msg) from None
+    recorded = evidence.get("format", 1) if isinstance(evidence, dict) else 1
+    if type(recorded) is not int or recorded != EVIDENCE_FORMAT:
+        msg = (
+            f"{folder / EVIDENCE_FILE}: the evidence has format {recorded!r}, and "
+            f"this nw judges format {EVIDENCE_FORMAT}. Replay it with the nw that "
+            "recorded it."
+        )
+        raise IntentError(msg)
     report = replay_intent(intent, evidence)
     try:
         saved = (folder / RESULTS_FILE).read_bytes()

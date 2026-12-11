@@ -407,6 +407,11 @@ def test_routing_neighbour() -> None:
         STATE, IOS, "ospf", "10.77.254.9", {"up": True}
     )
     assert (absent.observed, absent.verdict) == (None, "fail")
+    # expected null states that the neighbour is gone.
+    gone = intent.check_routing_neighbour(STATE, IOS, "ospf", "10.77.254.9", None)
+    assert (gone.observed, gone.verdict) == (None, "pass")
+    listed = intent.check_routing_neighbour(STATE, IOS, "ospf", "10.77.254.1", None)
+    assert (listed.observed, listed.verdict) == (full, "fail")
     # 2WAY between two routers that are neither DR nor BDR is as far as they go.
     drother = OSPF_NEIGHBOR_TEXT.replace("FULL/  -       ", "2WAY/DROTHER    ", 1)
     two_way = intent.check_routing_neighbour(
@@ -995,8 +1000,8 @@ def test_log_marker_sends_the_text_to_the_log() -> None:
         (
             "routing_neighbour",
             {"protocol": "ospf", "neighbour": "10.0.0.1"},
-            None,
-            "expected must be a mapping",
+            {},
+            "expected must be a mapping of some of",
         ),
     ],
 )

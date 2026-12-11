@@ -12,4 +12,5 @@ Checks of the run's own captures, senders and clock cover the same ground in eve
 
 ## Consequences
 
+A frame missing from a capture looks like a lost ping, never like a delivered one. So lost pings on a stream whose own capture failed such a check give ERROR, not FAIL; otherwise the fail-first rollup would let a FAIL that the drops may have made win over the ERROR. A duplicated ping still fails, as a dropped frame cannot make one.
 A test that wants to show a known outage is measured correctly uses a traffic fault, such as dropping the pings of one stream, whose replay checks that the capture brackets the cut as one continuous outage.

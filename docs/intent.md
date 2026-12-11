@@ -15,13 +15,13 @@ evidence the same way live and on replay.
 | Decision | Alternative considered | Why |
 | --- | --- | --- |
 | Reading and judging are separate. Readers only read and save replies; checks only compare saved evidence. | Check while reading, as a script does. | Saved evidence replays to the same verdict without devices, and a check can be tested without a lab. JSNAPy (save, then check) and SuzieQ (poll, then assert) split the work the same way. |
-| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through TextFSM templates picked by file name, from ntc-templates where its template is good and from Networka otherwise ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON, and pyATS/Genie and NAPALM prefer structured output where the platform has it. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines, or a reply rule on each value read through an ntc template, turns unexpected text into `error`. |
+| Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through TextFSM templates picked by file name, from ntc-templates where its template is good and from Networka otherwise ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines, or a reply rule on each value read through an ntc template, turns unexpected text into `error`. |
 | A neutral model with one folder per platform. `network_toolkit/intent.py` holds the checks; `platforms/<platform>/intent.py` holds readers and normalizers. | One check per vendor and command. | A check written once applies to every platform that can normalize the fields. NAPALM getters and Genie models put vendor output behind common fields in the same way. |
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
-| Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. ANTA (success, failure, error), pyATS (passed, failed, errored) and nornir-salt (PASS, FAIL, ERROR) use the same three outcomes. |
+| Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. nornir-salt has the same three outcomes (PASS, FAIL, ERROR); ANTA (success, failure, error, unset, skipped) and pyATS (passed, failed, errored and four more) also keep an error apart from a failure. |
 | Absence needs positive evidence, and every reply must identify its object. | Read an empty reply as "not there", and trust a reply to be about what was asked. | Before reading a value, a normalizer checks that the reply names the requested object by its key: the bridge print row `name` and the bridge monitor `.id` that matches it, the Ethernet monitor `name`, the bond row `port`, the host row `mac-address` and `bridge`, the port monitor `interface`. It reports `null` or an empty list only from such a reply that shows the object exists, for example a bridge print that contains the bridge. A missing or mismatched key, `{}`, or a failed or missing reply is `error`. |
 | Items on one device share a reading when they use the same reader with identical params. | Read once per item. | Those items then see the same moment, as JSNAPy's saved files and the ANTA per-device cache do. Items whose params differ read separately, even on the same command: two `property` items on the same menu read it twice. |
-| The overall verdict is fail-first: any `fail` makes the run `fail` (exit 1), even when other items are `error`. | Error-first, where one unverifiable item hides a confirmed failure. | A confirmed wrong state is the more urgent result; the `error` items stay listed with their reasons. ANTA and pyATS report a failed run the same way. |
+| The overall verdict is fail-first: any `fail` makes the run `fail` (exit 1), even when other items are `error`. | Error-first, where one unverifiable item hides a confirmed failure. | A confirmed wrong state is the more urgent result; the `error` items stay listed with their reasons. ANTA and pyATS rank an error above a failure instead. |
 | The intent file states exact expected values. No operators, tags, skip rules or OpenConfig paths. | Expressions such as `is-gt`, tag filtering, or an OpenConfig model. | The checks compare normalized fields for equality, which covers device-state intent and keeps the file readable. Selection and arithmetic belong to the caller. NUTS uses the same plain expected-value form. |
 
 Evidence trust: replay trusts that `evidence.json` was written by Networka
@@ -99,7 +99,8 @@ on stderr and exits 1, or exits 0 when the file is valid.
 
 - `intent.yaml`, the validated items, written before any device is read.
   Replay uses exactly these items.
-- `evidence.json` with the Networka version and, per device, its
+- `evidence.json` with its `format`, the layout replay reads, the
+  Networka version and, per device, its
   `device_type`, the `started` and `finished` times of its reads, and the
   readings. Each reading names its `reader` and `args` and holds the replies as `command`, `output` and `error`.
 - `results.json` with the overall verdict and, per item, its name, source,
@@ -170,8 +171,9 @@ reading only when it has no `error` key; any other value, including `""`
 or `false`, is an error. Malformed evidence, such as a device without a
 list of readings, a reading or a used reply with an error, and any failure
 inside a check give that item `error`, in a run and in a replay alike.
-When a read finds that a device does not accept a connection, its remaining
-readings in that run are not tried and carry the same error.
+When a read finds that a device does not accept a connection or refuses
+the login, its remaining readings in that run are not tried and carry the
+same error.
 
 `nw intent run` reads the devices in parallel, up to 32 at a time; the
 readings of one device run in order on its own session. A run therefore
@@ -184,7 +186,9 @@ evidence again, it compares the new results with the saved `results.json`
 byte for byte, as `nw test replay` does with `result.json` and `report.md`.
 A difference prints `error: the replay differs from <file>` and exits 2, as
 a missing `results.json` does, so a change to a check cannot change a past
-verdict without notice.
+verdict without notice. Evidence of another `format` than the replaying nw
+reads also exits 2; replay it with the nw that recorded it. Evidence saved
+without `format`, such as the example above, is format 1.
 
 In Python, `run_intent` reads the devices and then judges the evidence through
 `replay_intent`. `replay_directory` judges a saved directory again and also
@@ -233,18 +237,20 @@ Neutral checks compare only the fields named in `expected`.
 | `lacp_member` | `bond`, `member` | LACP flags of actor and partner: `activity`, `timeout`, `aggregation`, `synchronization`, `collecting`, `distributing`, `defaulted`, `expired` | Yes | Yes | Yes |
 | `lacp_actor` | `bond`, `member` | The named flags of the member’s local LACP actor | Yes | Yes | Yes |
 | `lacp_partner_system` | `bond`, `member` | LACP system `priority` and `mac` the partner sends | Yes | Yes | Yes |
-| `bond_members` | `bond` | Member ports of the bond, as a sorted list (like ANTA's VerifyPortChannels); every member row must name its port | Yes | Yes | Yes |
+| `bond_members` | `bond` | Member ports of the bond, as a sorted list; every member row must name its port | Yes | Yes | Yes |
 | `host_entry` | `bridge`, `mac` | Port of the bridge host entry, `null` without one; an entry for the MAC on another bridge is `error` | Yes | No | Yes |
 | `interface_up` | `interface` | Carrier | Yes | Yes | Yes |
 | `ping` | `dest`, `count` (1 to 100), optional `interface` and `vrf` (on Linux one of the two) | `sent`, `received`, `reachable` (every echo request answered) | Yes | Yes | Yes |
 | `gateway_group` | `interface`, `group` (0 to 4095) | First-hop gateway group: `state` (`active`, `standby`, `other`), `address` (the virtual address), `priority` | No | No | Yes, HSRP |
-| `routing_neighbour` | `protocol` (`ospf`), `neighbour` (router ID) | `up` (true for `FULL`, and for `2WAY` between two routers that are neither DR nor BDR), `state` (`down`, `attempt`, `init`, `2way`, `exstart`, `exchange`, `loading`, `full`), `interface`; `null` when the device does not list the neighbour | No | No | Yes |
+| `routing_neighbour` | `protocol` (`ospf`), `neighbour` (router ID) | `up` (true for `FULL`, and for `2WAY` between two routers that are neither DR nor BDR), `state` (`down`, `attempt`, `init`, `2way`, `exstart`, `exchange`, `loading`, `full`), `interface`; `null` when the device does not list the neighbour, and `expected: null` states that it is gone | No | No | Yes |
 
 `gateway_group` and `routing_neighbour` are provisional names: GLOSSARY.md
 marks them as proposed until the operator settles them. `routing_neighbour`
-observes `null` for a neighbour the device does not list, which fails, as
-`expected` is always a mapping of fields; it does so only where the
-evidence shows that the protocol runs, and gives `error` otherwise.
+observes `null` for a neighbour the device does not list, only where the
+evidence shows that the protocol runs, and gives `error` otherwise. Such
+an item fails when `expected` is a mapping of fields and passes when it
+is `null`, which states that the neighbour is gone, such as after its
+cable is taken down.
 
 `ping` is the production counterpart of the pings of a lab stream. Streams
 of pings every 100 ms with captures at both ends belong to
@@ -252,7 +258,8 @@ of pings every 100 ms with captures at both ends belong to
 `ping: connect: Network is unreachable` or "Destination Host Unreachable",
 or a RouterOS reply row with a `status` such as `timeout` or
 `no route to host`, counts as a lost echo request and fails; only an unparseable reply or one for another
-address is `error`, as in ANTA's VerifyReachability. A tolerance for
+address is `error`. ANTA's VerifyReachability gives `failure` for output
+it cannot parse; here such a reply has not shown a loss. A tolerance for
 partial loss is out of scope, as there are no
 operators: expect `reachable: true`, or the exact `received` count. On
 Linux the `count` echo requests must finish within the device's `command_timeout`.
@@ -521,6 +528,8 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
   table gives `error`, as it cannot be told from a lost reply, and so does
   a router ID listed twice, as over two links. A table cut right after a
   whole row reads as fewer neighbours, which gives `fail` with `null`.
+  `expected: null` therefore passes only while the switch lists another
+  neighbour.
 
 Lab tests write the start and end markers with `send log <text>`, which IOS
 logs as `%SYS-7-USERLOG_DEBUG`; the switches need `logging trap debugging`

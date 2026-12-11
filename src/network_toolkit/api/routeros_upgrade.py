@@ -1247,6 +1247,8 @@ def apply(
     ) -> dict[str, Any]:
         saved = container.get(key, {})
         items = saved.get("items", [])
+        # Each device's readings and replies, as under `devices` in evidence.json.
+        evidence = dict(saved.get("evidence", {}))
         phase = reboot_phase(round_)
         # Before intent membership was recorded, RouterBOOT checked the full group.
         scope = set(round_.get("intent_members", names))
@@ -1332,6 +1334,7 @@ def apply(
                 "finished": max(device_finished.values(), default=now),
                 "device_started": device_started,
                 "device_finished": device_finished,
+                "evidence": evidence,
             }
             if container.get(key) is saved:
                 replace(record, container, key, checked, key)
@@ -1374,6 +1377,9 @@ def apply(
                 if name in finished and finished[name] <= device_started[name] + timeout
             }
             device_finished.update((name, finished[name]) for name in accepted)
+            evidence.update(
+                (name, result.evidence["devices"][name]) for name in accepted
+            )
             items = [item for item in items if item["device"] not in accepted] + [
                 item for item in result.to_json()["items"] if item["device"] in accepted
             ]

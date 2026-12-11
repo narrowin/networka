@@ -33,3 +33,4 @@ These records say why Networka is shaped as it is. Each one states the decision,
 - [0029: Inventory keeps the address and the SSH config host beside it](0029-inventory-keeps-the-address-and-the-ssh-config-host-beside-it.md)
 - [0030: The operator decides when to release, and the changelog decides the version](0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md)
 - [0031: A platform without structured output is read through TextFSM templates picked by file name](0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)
+- [0032: A step may state a duplicate limit, and without one a duplicated ping fails](0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)

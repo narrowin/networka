@@ -9,7 +9,7 @@ Across the items of a completed run the overall verdict is fail-first: any FAIL 
 
 Archived MLAG runs showed a reply lost to an SSH timeout reported like a real `no-link`, and an interrupted run reported zero lost pings.
 A check that could not see the state has not verified it.
-ANTA, pyATS and nornir-salt use the same three outcomes.
+nornir-salt has the same three outcomes, and ANTA and pyATS also keep an error apart from a failure; both rank an error above a failure, which Networka does not.
 Fail-first keeps a confirmed failure from being hidden by an item that could not be checked.
 
 ## Considered options

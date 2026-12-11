@@ -102,6 +102,7 @@ STEP_FIELDS = (
         "check_state",
         "distribution",
         "path",
+        "max_duplicates",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -173,6 +174,8 @@ class Step:
     state_checks: tuple[StateCheck, ...] = ()
     distribution: lab_distribution.Distribution | None = None
     path: tuple[lab_paths.StreamPath, ...] = ()
+    # The duplicate limits the step names; a stream it does not name allows none.
+    duplicate_limits: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -289,6 +292,12 @@ def _seconds(value: Any, where: str) -> float:
     ):
         _fail(where, "must be a number of seconds, 0 or more")
     return float(value)
+
+
+def _pings(value: Any, where: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        _fail(where, "must be a whole number of pings, 0 or more")
+    return value
 
 
 def _point(value: Any, where: str) -> str:
@@ -682,6 +691,13 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
                 f"{where}: max_outage_s",
                 f"must give a limit for each stream of {lab_path}: {', '.join(names)}",
             )
+        duplicates = entry.get("max_duplicates", {})
+        if not isinstance(duplicates, dict) or not set(duplicates) <= set(names):
+            _fail(
+                f"{where}: max_duplicates",
+                f"must map streams of {lab_path} to a number of pings: "
+                f"{', '.join(names)}",
+            )
         deadline = _seconds(
             entry.get("recovery_deadline_s", 0), f"{where}: recovery_deadline_s"
         )
@@ -728,6 +744,11 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
                 else (),
                 distribution,
                 crossed,
+                tuple(
+                    (s, _pings(duplicates[s], f"{where}: max_duplicates: {s}"))
+                    for s in names
+                    if s in duplicates
+                ),
             )
         )
     _fault_pairs(steps)
@@ -1925,16 +1946,27 @@ def _traffic(
     pcaps = {
         e["point"]: folder / e["pcap"] for e in events if e["name"] == "capture_started"
     }
+    # Why a stream's own captures cannot show that its pings were lost.
+    unsound: dict[str, str] = {}
     for where in sorted(test.ends()):
         pcap = pcaps.get(where)
         if pcap is None:
             check(False, f"capture at {where} started")
-            continue
-        found = traffic.check_capture(pcap, pcap.with_suffix(".log"))
-        detail = f"capture at {where} is complete and dropped no packet"
-        if not found["valid"]:
-            detail += f" (file present: {found['present']}, kernel drops: {found['kernel_dropped']})"
-        check(found["valid"], detail)
+            doubt = f"the capture at {where} did not start"
+        else:
+            found = traffic.check_capture(pcap, pcap.with_suffix(".log"))
+            detail = f"capture at {where} is complete and dropped no packet"
+            if not found["valid"]:
+                detail += f" (file present: {found['present']}, kernel drops: {found['kernel_dropped']})"
+            check(found["valid"], detail)
+            if found["valid"]:
+                continue
+            doubt = f"the capture at {where} is incomplete or dropped packets"
+        for stream in test.streams:
+            if where == stream.source or (
+                stream.address is None and where == stream.destination
+            ):
+                unsound.setdefault(stream.name, doubt)
     stopped = marks.get("stopped", {})
     judged = test.ends() | {s.name for s in test.streams}
     early = [name for name in stopped.get("early_exits", []) if name in judged]
@@ -2017,10 +2049,14 @@ def _traffic(
         else:
             check(not unjudged, f"{name} sent a ping at least every {limit_ms} ms")
         if name not in fixed:
+            mismatches = measured_stream["capture_mismatches"]
             check(
-                not measured_stream["capture_mismatches"],
-                f"{name} shows the same replies at both capture points",
+                not mismatches, f"{name} shows the same replies at both capture points"
             )
+            if mismatches:
+                unsound.setdefault(
+                    name, f"its two captures disagree on {len(mismatches)} pings"
+                )
     if test.flood:
         flood = lab_flood.proof(
             test.flood,
@@ -2047,11 +2083,18 @@ def _traffic(
         for name, counts in closing["streams"].items():
             if counts["ok"]:
                 continue
-            if counts["lost"] or counts["duplicates"]:
+            if counts["duplicates"] or (counts["lost"] and name not in unsound):
                 verdicts.append("fail")
                 part(
                     "fail",
                     f"After the steps, {name}: {counts['summary']}, {counts['duplicates']} duplicated.",
+                )
+            elif counts["lost"]:
+                verdicts.append("error")
+                part(
+                    "error",
+                    f"After the steps, {name}: {counts['summary']}; not judged, "
+                    f"as {unsound[name]}.",
                 )
             else:
                 verdicts.append("error")
@@ -2186,8 +2229,18 @@ def _traffic(
                     limit,
                     summary=summary if outage is None or cutoff or hidden else None,
                 )
-                if counts["duplicates"] and verdict != "fail":
-                    verdict, reason = "fail", f"{counts['duplicates']} duplicated pings"
+            if verdict == "fail" and name in unsound:
+                # Lost frames in a capture look like lost pings, never like delivered ones.
+                verdict, reason = "error", f"{reason}; not judged, as {unsound[name]}"
+            allowed = dict(step.duplicate_limits).get(name)
+            if (
+                not diagnostic_reason
+                and counts["duplicates"] > (allowed or 0)
+                and verdict != "fail"
+            ):
+                verdict, reason = "fail", f"{counts['duplicates']} duplicated pings"
+                if allowed:
+                    reason += f", more than the {allowed} allowed"
             empty_stop = None if diagnostic_reason else 0.0
             streams[name] = {
                 "interval_s": measured["interval_s"],
@@ -2202,6 +2255,8 @@ def _traffic(
                 "verdict": verdict,
                 "reason": reason,
             }
+            if allowed is not None:
+                streams[name]["duplicate_limit"] = allowed
             if diagnostic_reason:
                 streams[name]["diagnostic_only"] = True
         span = (edges[n], edges[n + 1] - 1)
@@ -2735,6 +2790,16 @@ def intentional_outages(
     return interruptions
 
 
+def _stream_verdict(counts: Mapping[str, Any]) -> str:
+    """A stream's verdict for the report, with its duplicated pings when it has any."""
+    verdict = str(counts["verdict"])
+    if duplicates := counts.get("duplicates"):
+        verdict += f". {duplicates} duplicated {'ping' if duplicates == 1 else 'pings'}"
+        if allowed := counts.get("duplicate_limit"):
+            verdict += f", {allowed} allowed"
+    return verdict
+
+
 def _report_power_survivors(
     test: LabTest, measured_steps: Mapping[str, Any]
 ) -> list[str]:
@@ -2779,7 +2844,7 @@ def _report_power_survivors(
                 lower, upper = counts["lower_s"], counts["upper_s"]
                 outage = "error" if lower is None else _outage_text(lower, upper)
                 lost = str(counts["lost"])
-                verdict = counts["verdict"]
+                verdict = _stream_verdict(counts)
                 if counts.get("diagnostic_only"):
                     outage += " (diagnostic)"
                     verdict = f"error. {counts['reason']}"
@@ -2827,7 +2892,7 @@ def _report_traffic(
                     verdict = f"error. {counts['reason']}"
                 else:
                     loss = f"{counts['lost']} at one ping every {traffic.INTERVAL_NS // 1_000_000} ms"
-                    verdict = counts["verdict"]
+                    verdict = _stream_verdict(counts)
             if cause := intentional.get((step.name, name)):
                 intentional_rows.append(
                     _row(
