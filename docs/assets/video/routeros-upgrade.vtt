@@ -1,0 +1,54 @@
+WEBVTT
+
+00:00.150 --> 00:06.450
+Forty-six MikroTik switches to upgrade. Start with
+two, then five, leaving thirty-nine for later
+batches.
+
+00:06.610 --> 00:08.510
+Here are the groups in Networka.
+
+00:10.350 --> 00:17.125
+These two switches are connected in a chain.
+Rebooting the first interrupts access to the second
+switch's management interface.
+
+00:18.350 --> 00:25.900
+Stage uploads and verifies the packages while both
+stay online. The output shows the current and target
+RouterOS versions.
+
+00:26.350 --> 00:33.775
+Approve the pilot. Preflight verifies staged files
+and device clocks, and saves port readings for
+comparison after reboot.
+
+00:34.350 --> 00:39.175
+Networka registers and confirms the same reboot time
+on both switches beforehand.
+
+00:39.335 --> 00:44.485
+Each switch then reboots on its own schedule,
+without needing management access at that moment.
+
+00:46.350 --> 00:55.200
+After recovery, Networka verifies the release and
+packages, then compares port link status, speed,
+duplex, and reported SFP identity.
+
+00:55.360 --> 00:56.710
+Both pass.
+
+00:57.350 --> 01:02.400
+In this separate run, a port stayed down. Networka
+names the difference and reports fail.
+
+01:03.350 --> 01:10.575
+For expected network state, run intent before and
+after. Supply the intent file to apply for checks
+after each reboot.
+
+01:11.350 --> 01:18.325
+Review the pilot before the next batch. Physical
+MikroTik devices can also upgrade RouterBOOT with a
+second reboot.

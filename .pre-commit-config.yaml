@@ -6,6 +6,8 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
+        # The captioned demo is served by the documentation site.
+        exclude: ^docs/assets/video/routeros-upgrade\.mp4$
 
   # Validate CITATION.cff using official tool
   - repo: https://github.com/citation-file-format/cffconvert

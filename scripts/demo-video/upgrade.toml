@@ -1,0 +1,93 @@
+# Phrasing and claim boundaries for this cut live here. See README.md.
+size = [1806, 722]
+avoid_terms = ["lose ssh", "ssh access", "ssh path", "networker", "post-flight"]
+
+[voice]
+language = "a"
+name = "af_heart"
+speed = 1.2
+
+[pronunciation]
+"MikroTik" = "Microtick"
+"RouterOS" = "Router O S"
+"RouterBOOT" = "Router Boot"
+"CHR" = "C H R"
+"LACP" = "L A C P"
+"RSTP" = "R S T P"
+"MLAG" = "M lag"
+"SHA-256" = "S H A two fifty-six"
+"7.24.7" = "seven dot twenty-four dot seven"
+"7.25.2" = "seven dot twenty-five dot two"
+"SFP" = "S F P"
+
+[[scene]]
+name = "Rollout groups"
+narration = [
+  "Forty-six MikroTik switches to upgrade. Start with two, then five, leaving thirty-nine for later batches.",
+  "Here are the groups in Networka.",
+]
+clips = [{ file = "live-pilot.mp4", start = 2.0, duration = 10.2 }]
+
+[[scene]]
+name = "Management path"
+narration = [
+  "These two switches are connected in a chain. Rebooting the first interrupts access to the second switch's management interface.",
+]
+clips = [{ file = "live-pilot.mp4", start = 12.2, duration = 8.0 }]
+
+[[scene]]
+name = "Stage the release"
+narration = [
+  "Stage uploads and verifies the packages while both stay online. The output shows the current and target RouterOS versions.",
+]
+clips = [{ file = "live-pilot.mp4", start = 255.0, duration = 8.0 }]
+
+[[scene]]
+name = "Preflight"
+narration = [
+  "Approve the pilot. Preflight verifies staged files and device clocks, and saves port readings for comparison after reboot.",
+]
+clips = [
+  { file = "live-pilot.mp4", start = 263.1, duration = 4.0 },
+  { file = "live-pilot.mp4", start = 310.0, duration = 4.0 },
+]
+
+[[scene]]
+name = "Scheduled reboot"
+narration = [
+  "Networka registers and confirms the same reboot time on both switches beforehand.",
+  "Each switch then reboots on its own schedule, without needing management access at that moment.",
+]
+clips = [{ file = "live-pilot.mp4", start = 498.1, duration = 12.0 }]
+
+[[scene]]
+name = "Recovery"
+narration = [
+  "After recovery, Networka verifies the release and packages, then compares port link status, speed, duplex, and reported SFP identity.",
+  "Both pass.",
+]
+clips = [
+  { file = "live-pilot.mp4", start = 550.7, duration = 2.0 },
+  { file = "live-pilot.mp4", start = 590.0, duration = 9.0 },
+]
+
+[[scene]]
+name = "Port difference"
+narration = [
+  "In this separate run, a port stayed down. Networka names the difference and reports fail.",
+]
+clips = [{ file = "evidence-terminal.mp4", start = 3.0, duration = 6.0 }]
+
+[[scene]]
+name = "Intent before and after"
+narration = [
+  "For expected network state, run intent before and after. Supply the intent file to apply for checks after each reboot.",
+]
+clips = [{ file = "intent-live.mp4", start = 5.2, duration = 8.0 }]
+
+[[scene]]
+name = "Confirm the running version"
+narration = [
+  "Review the pilot before the next batch. Physical MikroTik devices can also upgrade RouterBOOT with a second reboot.",
+]
+clips = [{ file = "verified-versions.mp4", start = 0.4, duration = 8.0 }]

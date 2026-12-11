@@ -5,6 +5,20 @@ device of an inventory group to one exact release. Networka uploads and
 verifies the packages, reboots the group at a common instant, and checks that
 each device returned with the planned release and the same port state.
 
+## Two switches, one reboot time { #watch }
+
+You reach the second switch through the first. What happens when the first
+one reboots? Watch Networka confirm a reboot time on both switches while
+they’re reachable, then check which ports came back.
+
+<video controls playsinline preload="none" width="1806" height="722" style="max-width:100%;height:auto" poster="/networka/assets/video/routeros-upgrade.png" aria-label="Two switches, one reboot time. Narrated terminal demo, 1 minute 19 seconds.">
+  <source src="/networka/assets/video/routeros-upgrade.mp4" type="video/mp4">
+  <track kind="captions" srclang="en" label="English" src="/networka/assets/video/routeros-upgrade.vtt">
+</video>
+
+[Open the MP4 (1:19)](assets/video/routeros-upgrade.mp4) ·
+[Prepare your own upgrade](#prerequisites)
+
 ## Choose the firmware command
 
 On RouterOS, every firmware command checks the device after its reboot, at

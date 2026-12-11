@@ -135,12 +135,17 @@ nw firmware apply upgrade.json --intent recovery.yml \
 
 - **Before the reboot** it verifies every staged file against its SHA-256,
   compares the device clocks and reads the state of every port.
-- **One reboot** of the whole group at the same instant. If one device
-  cannot be scheduled, no device reboots.
+- **Scheduled reboot** on every switch at the same target time. Each switch
+  triggers its own reboot, even if its management path goes through another
+  switch in the group.
 - **After the reboot** every device must run the planned release, and every
   port must be as it was: status, rate, duplex, SFP module. Then your own
   intent file runs.
+- **RouterBOOT** can also be upgraded on physical MikroTik devices. Networka
+  verifies the running RouterBOOT version after a second reboot where needed.
 - **A record** keeps the plan, every reading and every verdict.
+
+[Watch two MikroTik switches reboot on one schedule (1:19, captioned)](https://narrowin.github.io/networka/routeros-upgrade/#watch).
 
 For [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/) and
 [Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/).
