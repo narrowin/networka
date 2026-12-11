@@ -7,6 +7,7 @@ The fix adds create_minimal_config() which creates a minimal NetworkConfig witho
 config files on the filesystem.
 """
 
+from network_toolkit.common.paths import default_output_root
 from network_toolkit.config import NetworkConfig, create_minimal_config
 
 
@@ -27,8 +28,8 @@ class TestMinimalConfig:
         config = create_minimal_config()
 
         # Should have default directories
-        assert config.general.results_dir == "/tmp/results"
-        assert config.general.backup_dir == "/tmp/backups"
+        assert config.general.results_dir == str(default_output_root() / "results")
+        assert config.general.backup_dir == str(default_output_root() / "backups")
 
         # Should have reasonable timeouts
         assert config.general.timeout == 30

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 import yaml
 
 from network_toolkit.common.filename_utils import normalize_filename
+from network_toolkit.common.output_storage import create_private_output_directory
 
 if TYPE_CHECKING:
     from network_toolkit.config import NetworkConfig
@@ -56,12 +57,9 @@ class ResultsManager:
         # Cached session directory for this run
         self.session_dir: Path | None = None
 
-        # Create results directory if it doesn't exist and initialize session folder
         if self.store_results:
-            self.results_dir.mkdir(parents=True, exist_ok=True)
+            self._create_session_directory()
             logger.info(f"Results will be stored in: {self.results_dir}")
-            # Create a single session directory at the start of the run
-            self.session_dir = self._create_session_directory()
 
     def _sanitize_filename(self, text: str) -> str:
         """Sanitize text for use in filenames.
@@ -71,7 +69,10 @@ class ResultsManager:
         return normalize_filename(text, max_length=MAX_FILENAME_LEN)
 
     def _create_session_directory(self) -> Path:
-        """Create a directory for this execution session."""
+        """Create and keep one private directory for this run."""
+        if self.session_dir is not None:
+            return self.session_dir
+
         timestamp = datetime.now(tz=dt.UTC).strftime("%Y%m%d_%H%M%S")
 
         # Create session folder name with command context
@@ -81,11 +82,10 @@ class ResultsManager:
             sanitized_cmd = self._sanitize_filename(self.command_context)
             session_name_parts.append(sanitized_cmd)
 
-        session_dir_name = "_".join(session_name_parts)
-        session_dir = self.results_dir / session_dir_name
-        session_dir.mkdir(parents=True, exist_ok=True)
-
-        return session_dir
+        self.session_dir = create_private_output_directory(
+            self.results_dir, "_".join(session_name_parts)
+        )
+        return self.session_dir
 
     def store_command_result(
         self,

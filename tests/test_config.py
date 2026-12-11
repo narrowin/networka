@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from network_toolkit.common.paths import default_output_root
 from network_toolkit.config import (
     DeviceConfig,
     DeviceGroup,
@@ -38,7 +39,7 @@ class TestGeneralConfig:
 
         try:
             config = GeneralConfig()
-            assert config.backup_dir == "/tmp/backups"
+            assert config.backup_dir == str(default_output_root() / "backups")
             assert config.default_user == "admin"
             assert config.default_password == "admin"
             assert config.transport == "system"

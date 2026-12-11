@@ -102,12 +102,11 @@ class TestResultsManager:
 
         manager = ResultsManager(mock_config, store_results=False, results_dir=tmp_path)
 
-        with patch.object(Path, "mkdir") as mock_mkdir:
-            session_dir = manager._create_session_directory()
+        session_dir = manager._create_session_directory()
 
-            expected_path = tmp_path / "20250811_143000"
-            assert session_dir == expected_path
-            mock_mkdir.assert_called_once_with(parents=True, exist_ok=True)
+        expected_path = tmp_path / "20250811_143000"
+        assert session_dir == expected_path
+        assert session_dir.is_dir()
 
     @patch("network_toolkit.results_enhanced.datetime")
     def test_create_session_directory_with_context(
@@ -123,13 +122,12 @@ class TestResultsManager:
             command_context="run sw-acc1 /system/identity/print",
         )
 
-        with patch.object(Path, "mkdir") as mock_mkdir:
-            session_dir = manager._create_session_directory()
+        session_dir = manager._create_session_directory()
 
-            expected_name = "20250811_143000_run_sw-acc1_system_identity_print"
-            expected_path = tmp_path / expected_name
-            assert session_dir == expected_path
-            mock_mkdir.assert_called_once_with(parents=True, exist_ok=True)
+        expected_name = "20250811_143000_run_sw-acc1_system_identity_print"
+        expected_path = tmp_path / expected_name
+        assert session_dir == expected_path
+        assert session_dir.is_dir()
 
     def test_store_command_result_disabled(self, mock_config: MagicMock) -> None:
         """Test command result storage when disabled."""

@@ -26,7 +26,6 @@ from network_toolkit.common.defaults import (
 from network_toolkit.common.output import OutputManager, OutputMode
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.ip_device import is_ip_list
-from network_toolkit.results_enhanced import ResultsManager
 
 
 def register(app: typer.Typer) -> None:
@@ -143,14 +142,9 @@ def register(app: typer.Typer) -> None:
             if output_mode != OutputMode.RAW:
                 ctx.print_success(f"Will use username: {interactive_creds.username}")
 
-        def _print_results_dir_once(results_mgr: ResultsManager | None) -> None:
-            if (
-                results_mgr
-                and results_mgr.store_results
-                and results_mgr.session_dir
-                and output_mode != OutputMode.RAW
-            ):
-                output_mgr.print_results_directory(str(results_mgr.session_dir))
+        def _print_results_directory() -> None:
+            if saved_results_dir and output_mode != OutputMode.RAW:
+                output_mgr.print_results_directory(saved_results_dir)
 
         def _print_run_summary(
             *,
@@ -158,16 +152,9 @@ def register(app: typer.Typer) -> None:
             op_type: str,
             name: str,
             duration: float,
-            results_mgr: ResultsManager | None,
             is_group: bool = False,
             totals: tuple[int, int, int] | None = None,
         ) -> None:
-            results_dir = (
-                str(results_mgr.session_dir)
-                if results_mgr and results_mgr.store_results and results_mgr.session_dir
-                else None
-            )
-
             output_mgr.print_summary(
                 target=target_label,
                 operation_type=op_type,
@@ -175,7 +162,7 @@ def register(app: typer.Typer) -> None:
                 duration=duration,
                 is_group=is_group,
                 totals=totals,
-                results_dir=results_dir,
+                results_dir=saved_results_dir,
             )
 
         def _print_unknown_targets(unknown: list[str]) -> None:
@@ -235,23 +222,11 @@ def register(app: typer.Typer) -> None:
         _print_unknown_targets(run_result.resolution.unknown)
         _print_notices(run_result.notices)
 
-        def _results_manager_for_printing() -> ResultsManager | None:
-            if not store_results:
-                return None
-            # Mirror results manager used by API for consistent directory handling
-            return ResultsManager(
-                config,
-                store_results=store_results,
-                results_dir=results_dir,
-                command_context=f"run_{target}_{command_or_sequence}",
-            )
-
-        # Shared ResultsManager instance for summary printing
-        printing_results_mgr = (
-            _results_manager_for_printing() if run_result.results_dir else None
+        saved_results_dir = (
+            str(run_result.results_dir)
+            if store_results and run_result.results_dir
+            else None
         )
-        if printing_results_mgr and run_result.results_dir:
-            printing_results_mgr.session_dir = Path(run_result.results_dir)
 
         def _print_sequence_result(device_result: DeviceSequenceResult) -> None:
             if output_mode == OutputMode.RAW:
@@ -348,14 +323,13 @@ def register(app: typer.Typer) -> None:
                     output_mgr.print_info(
                         f"Results stored: {device_result.stored_paths[-1]}"
                     )
-                    _print_results_dir_once(printing_results_mgr)
+                    _print_results_directory()
 
                 _print_run_summary(
                     target_label=device_result.device,
                     op_type="Sequence",
                     name=command_or_sequence,
                     duration=run_result.duration,
-                    results_mgr=printing_results_mgr,
                     is_group=False,
                 )
 
@@ -386,14 +360,13 @@ def register(app: typer.Typer) -> None:
                 _print_sequence_result(device_result)
 
             if store_results and output_mode != OutputMode.RAW:
-                _print_results_dir_once(printing_results_mgr)
+                _print_results_directory()
 
             _print_run_summary(
                 target_label=target,
                 op_type="Sequence",
                 name=command_or_sequence,
                 duration=run_result.duration,
-                results_mgr=printing_results_mgr,
                 is_group=True,
                 totals=(
                     run_result.totals.total,
@@ -442,14 +415,13 @@ def register(app: typer.Typer) -> None:
             ):
                 output_mgr.print_blank_line()
                 output_mgr.print_info(f"Results stored: {command_result.stored_path}")
-                _print_results_dir_once(printing_results_mgr)
+                _print_results_directory()
 
             _print_run_summary(
                 target_label=command_result.device,
                 op_type="Command",
                 name=command_or_sequence,
                 duration=run_result.duration,
-                results_mgr=printing_results_mgr,
                 is_group=False,
             )
 
@@ -480,14 +452,13 @@ def register(app: typer.Typer) -> None:
             _print_command_result(command_result)
 
         if store_results and output_mode != OutputMode.RAW:
-            _print_results_dir_once(printing_results_mgr)
+            _print_results_directory()
 
         _print_run_summary(
             target_label=target,
             op_type="Command",
             name=command_or_sequence,
             duration=run_result.duration,
-            results_mgr=printing_results_mgr,
             is_group=True,
             totals=(
                 run_result.totals.total,

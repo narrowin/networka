@@ -7,9 +7,11 @@ nw run router1 system_info --store-results
 nw run router1 "/system/identity/print" --store-results --results-dir ./captures
 ```
 
-The command reports the results directory. Networka writes a timestamped
-subdirectory under `general.results_dir`, or under the directory supplied
-with `--results-dir`.
+The command reports the results directory. Networka creates a new timestamped
+directory for each run that only your account can access on Linux and macOS.
+If `general.results_dir` is omitted, Networka uses `results` under its per-user
+`networka-output` data directory. Use `general.results_dir` or `--results-dir`
+to choose a different location that other users cannot modify.
 
 Set the file format in `config.yml`. The accepted formats are `txt`, `json`,
 and `yaml`.

@@ -260,6 +260,7 @@ class TestRunCommand:
                     "run",
                     "test_device1",
                     "/system/identity/print",
+                    "--store-results",
                     "--results-dir",
                     str(results_dir),
                     "--config",
@@ -268,6 +269,9 @@ class TestRunCommand:
             )
 
         assert result.exit_code == 0
+        (saved_run,) = results_dir.iterdir()
+        assert saved_run.is_dir()
+        assert str(saved_run) in result.output
 
     def test_run_command_execution_error(self, config_file: Path) -> None:
         """Test run command with command execution error."""

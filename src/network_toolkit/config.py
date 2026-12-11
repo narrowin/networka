@@ -28,6 +28,7 @@ from network_toolkit.common.defaults import (
     SSH_PORT_MAX,
     SSH_PORT_MIN,
 )
+from network_toolkit.common.paths import default_output_root
 from network_toolkit.common.versions import version_key
 
 # from network_toolkit.common.paths import default_modular_config_dir
@@ -184,8 +185,12 @@ class GeneralConfig(ConfigHistoryMixin, BaseModel):
     _history: ConfigHistory = PrivateAttr(default_factory=ConfigHistory)
 
     # Directory paths
-    backup_dir: str = "/tmp/backups"
-    results_dir: str = "/tmp/results"
+    backup_dir: str = Field(
+        default_factory=lambda: str(default_output_root() / "backups")
+    )
+    results_dir: str = Field(
+        default_factory=lambda: str(default_output_root() / "results")
+    )
 
     # Default connection settings (credentials now come from environment variables)
     transport: str = "system"

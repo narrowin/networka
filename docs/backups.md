@@ -7,6 +7,12 @@ nw backup config router1
 nw backup config office_switches
 ```
 
+Networka writes each device backup to a new timestamped directory accessible
+only to your account on Linux and macOS. If `general.backup_dir` is omitted,
+Networka uses `backups` under its per-user `networka-output` data directory.
+You can set `general.backup_dir` to a different location that other users
+cannot modify. The command prints the directory where it saved the backup.
+
 Backup downloads are enabled by default. Use `--no-download` to leave files
 on the device, or `--delete-remote` to remove generated files after successful
 download.

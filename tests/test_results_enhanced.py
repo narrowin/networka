@@ -56,11 +56,8 @@ class TestResultsManager:
         assert manager.results_dir == Path("/tmp/custom")
         assert manager.command_context == "run device1 command"
 
-    @patch("network_toolkit.results_enhanced.Path.mkdir")
     @patch("network_toolkit.results_enhanced.logger")
-    def test_init_creates_results_dir(
-        self, mock_logger: MagicMock, mock_mkdir: MagicMock
-    ) -> None:
+    def test_init_creates_results_dir(self, mock_logger: MagicMock) -> None:
         """Test that initialization creates results directory."""
         config = MagicMock()
         config.general.store_results = True
@@ -69,9 +66,9 @@ class TestResultsManager:
         config.general.results_include_timestamp = True
         config.general.results_include_command = True
 
-        ResultsManager(config)
+        manager = ResultsManager(config)
 
-        mock_mkdir.assert_called_with(parents=True, exist_ok=True)
+        assert manager.results_dir.is_dir()
         mock_logger.info.assert_called()
 
     def test_sanitize_filename_basic(self) -> None:
@@ -128,10 +125,7 @@ class TestResultsManager:
         assert len(result) == 100
 
     @patch("network_toolkit.results_enhanced.datetime")
-    @patch("network_toolkit.results_enhanced.Path.mkdir")
-    def test_create_session_directory(
-        self, mock_mkdir: MagicMock, mock_datetime: MagicMock
-    ) -> None:
+    def test_create_session_directory(self, mock_datetime: MagicMock) -> None:
         """Test session directory creation."""
         # Mock datetime
         mock_now = MagicMock()
@@ -152,7 +146,7 @@ class TestResultsManager:
         result = manager._create_session_directory()
 
         assert "20250811_143000_run_device1" in str(result)
-        mock_mkdir.assert_called_with(parents=True, exist_ok=True)
+        assert result.is_dir()
 
     def test_store_command_result_disabled(self) -> None:
         """Test store_command_result when storage is disabled."""
@@ -190,7 +184,8 @@ class TestResultsManager:
         config.general.results_include_timestamp = True
         config.general.results_include_command = True
 
-        manager = ResultsManager(config, store_results=True, results_dir="/tmp/test")
+        manager = ResultsManager(config, store_results=False, results_dir="/tmp/test")
+        manager.store_results = True
         manager.session_dir = Path("/tmp/test/session")
 
         result = manager.store_command_result(
@@ -238,7 +233,8 @@ class TestResultsManager:
         config.general.results_include_timestamp = True
         config.general.results_include_command = True
 
-        manager = ResultsManager(config, store_results=True, results_dir="/tmp/test")
+        manager = ResultsManager(config, store_results=False, results_dir="/tmp/test")
+        manager.store_results = True
         manager.session_dir = Path("/tmp/test/session")
 
         results = {"cmd1": "output1", "cmd2": "output2"}
@@ -378,8 +374,7 @@ class TestResultsManager:
         # Multiple consecutive underscores
         assert manager._sanitize_filename("test___file") == "test_file"
 
-    @patch("network_toolkit.results_enhanced.Path.mkdir")
-    def test_session_dir_creation_only_once(self, mock_mkdir: MagicMock) -> None:
+    def test_session_dir_creation_only_once(self) -> None:
         """Test that session directory is only created once."""
         config = MagicMock()
         config.general.store_results = True
@@ -395,13 +390,10 @@ class TestResultsManager:
 
             manager = ResultsManager(config)
 
-            # First call should create directory
             dir1 = manager._create_session_directory()
-
-            # Second call should return same directory
             dir2 = manager._create_session_directory()
 
-            assert dir1 == dir2
+            assert dir1 == dir2 == manager.session_dir
 
     def test_init_without_store_results_doesnt_create_dir(self) -> None:
         """Test that initialization without store_results doesn't create directories."""

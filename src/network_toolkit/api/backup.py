@@ -12,6 +12,7 @@ from pathlib import Path
 from time import perf_counter
 
 from network_toolkit.api.run import RunTotals, TargetResolution, resolve_targets
+from network_toolkit.common.output_storage import create_private_output_directory
 from network_toolkit.config import NetworkConfig
 from network_toolkit.device import DeviceSession
 from network_toolkit.exceptions import NetworkToolkitError
@@ -118,12 +119,10 @@ def _perform_device_backup(
                     error=f"Backup creation failed: {errors}",
                 )
 
-            # Create backup directory
-            backup_dir = (
-                Path(options.config.general.backup_dir)
-                / f"{device_name}_{run_timestamp}"
+            backup_dir = create_private_output_directory(
+                Path(options.config.general.backup_dir),
+                f"{device_name}_{run_timestamp}",
             )
-            backup_dir.mkdir(parents=True, exist_ok=True)
 
             # Save text outputs
             for filename, content in backup_op_result.text_outputs.items():

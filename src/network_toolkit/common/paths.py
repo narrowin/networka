@@ -19,6 +19,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from platformdirs import user_data_path
+
 try:  # Prefer platformdirs if available
     from platformdirs import PlatformDirs as _PlatformDirs  # type: ignore
 
@@ -75,3 +77,8 @@ def user_sequences_dir() -> Path:
     This is the sequences/ directory within the app root.
     """
     return default_modular_config_dir() / "sequences"
+
+
+def default_output_root() -> Path:
+    """Return the user data directory for output, separate from config discovery."""
+    return user_data_path(f"{APP_NAME}-output", appauthor=APP_AUTHOR)
