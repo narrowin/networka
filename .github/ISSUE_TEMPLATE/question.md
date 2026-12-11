@@ -9,7 +9,6 @@ labels: question
 **Before asking:**
 - [ ] I have checked the [documentation](https://narrowin.github.io/networka/)
 - [ ] I have searched existing [issues](https://github.com/narrowin/networka/issues)
-- [ ] I have searched [discussions](https://github.com/narrowin/networka/discussions)
 
 ## What are you trying to do?
 

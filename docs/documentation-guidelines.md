@@ -47,10 +47,10 @@ We design every page around one goal: help a new user succeed quickly. If a step
 - The local pre-commit hooks regenerate the CLI reference for matching source
   changes and the platform tables for registry changes. A separate hook
   checks selected avoided words from `GLOSSARY.md`.
-- Check external links locally with `task docs:test`, which builds the
-  docs, serves them and runs lychee in Docker through
-  `task docs:check-links`. The lychee configuration excludes the project's
-  Pages URLs, so open those targets directly.
+- Run the [offline and HTTP link checks](development.md#link-checks) for
+  the rendered site and README. The existing `task docs:test` scans Markdown
+  source with a configuration that skips the project's Pages URLs and accepts
+  rate-limited requests. Use the rendered checks for release verification.
 
 ## Templates
 

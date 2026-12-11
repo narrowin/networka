@@ -68,6 +68,44 @@ above, then check that the tracked outputs still match the commit:
 git diff --exit-code HEAD -- docs/reference/cli.md docs/.generated/ schemas/
 ```
 
+### Link checks
+
+Use Lychee 0.24.2 from the Networka checkout. Build into a temporary
+`networka/` directory so root-relative media paths resolve as they do on
+GitHub Pages. Check the rendered pages and stylesheets, plus the README.
+The copied files under `overrides/` are Jinja source templates. Their links
+are checked through the pages that render them.
+
+```bash
+link_check=$(mktemp -d)
+uv run --locked --extra docs mkdocs build --clean --strict \
+  --site-dir "$link_check/networka"
+find "$link_check/networka" -type f \
+  \( -name '*.html' -o -name '*.css' \) \
+  ! -path "$link_check/networka/overrides/*" > "$link_check/inputs"
+printf '%s\n' README.md >> "$link_check/inputs"
+
+lychee --offline --root-dir "$link_check" --index-files index.html \
+  --include-fragments=anchor-only \
+  --remap "^https://narrowin\.github\.io/networka file://$link_check/networka" \
+  --format json --output "$link_check/internal.json" \
+  --files-from "$link_check/inputs"
+
+lychee --root-dir "$link_check" --scheme https --scheme http \
+  --exclude-all-private --include-fragments=anchor-only \
+  --max-concurrency 24 --host-concurrency 2 --max-retries 0 --timeout 10 \
+  --format json --output "$link_check/external.json" \
+  --files-from "$link_check/inputs"
+```
+
+The offline check resolves Pages URLs against the candidate build. The
+HTTP check contacts the deployed Pages site and third-party destinations.
+Run the HTTP check again after deployment to verify newly published URLs.
+For a persistent 404 or missing heading, confirm the destination and update
+the link. Retry rate limits, server errors and timeouts separately, at lower
+concurrency. Review access blocks and JavaScript-generated headings in the
+browser. For video, also play and seek the recording and enable captions.
+
 ## Functional verification
 
 ### Offline CLI walkthrough
