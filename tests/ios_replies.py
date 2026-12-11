@@ -10,19 +10,25 @@ lab did not have: r1 and r2 join two unbundled trunks that allow VLANs 30 (not
 created) and 40 (suspended), r3 runs no spanning tree in VLAN 10 and has a
 voice VLAN and a static MAC entry in VLAN 20, r4 runs MST, and r5 runs
 PVST. STP_ALTERNATE is from the campus lab of cisco-iol-labs, in its
-committed intent evidence (commit 81059b5).
+committed intent evidence (commit 81059b5). Replies marked CVD are from the
+same image in the cvd lab of cisco-iol-labs (tests/cvd), read the same way
+on 2026-12-11: core1 is the routed core, dist1 and dist2 the HSRP and OSPF
+distribution pair, and acc1 and acc2 the access switches.
 """
 
 from network_toolkit.platforms.cisco_iosxe.intent import (
     ETHERCHANNEL,
     LACP_INTERNAL,
     LACP_NEIGHBOR,
+    OSPF_NEIGHBOR,
+    OSPF_PROCESS,
     STP_SUMMARY,
     TRUNK,
     VERSION,
     interface_show,
     mac_show,
     ping_command,
+    standby_show,
     stp_detail,
     switchport_show,
     vlan_show,
@@ -506,6 +512,132 @@ MAC_IN_VLAN_20 = f"""{MAC_HEADER}
   20    0200.0000.0001    STATIC      Et0/2
 Total Mac Addresses for this criterion: 1"""
 
+# CVD acc1, settled: Et1/1 is the PortFast host port with BPDU guard, and
+# Po1 and Po2 are the uplinks to dist1 and dist2 with loop guard.
+STP_GUARDS = """\
+ VLAN0010 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 61440, sysid 10, address aabb.cc00.0100
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  Current root has priority 4106, address aabb.cc00.0400
+  Root port is 65 (Port-channel1), cost of root path is 56
+  Topology change flag not set, detected flag not set
+  Number of topology changes 2 last change occurred 00:00:53 ago
+          from Port-channel2
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 6 (Ethernet1/1) of VLAN0010 is designated forwarding
+   Port path cost 100, Port priority 128, Port Identifier 128.6.
+   Designated root has priority 4106, address aabb.cc00.0400
+   Designated bridge has priority 61450, address aabb.cc00.0100
+   Designated port id is 128.6, designated path cost 56
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   The port is in the portfast mode
+   Link type is point-to-point by default
+   Bpdu guard is enabled
+   BPDU: sent 30, received 0
+
+ Port 65 (Port-channel1) of VLAN0010 is root forwarding
+   Port path cost 56, Port priority 128, Port Identifier 128.65.
+   Designated root has priority 4106, address aabb.cc00.0400
+   Designated bridge has priority 4106, address aabb.cc00.0400
+   Designated port id is 128.65, designated path cost 0
+   Timers: message age 15, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   Loop guard is enabled on the port
+   BPDU: sent 6, received 29
+
+ Port 66 (Port-channel2) of VLAN0010 is designated forwarding
+   Port path cost 56, Port priority 128, Port Identifier 128.66.
+   Designated root has priority 4106, address aabb.cc00.0400
+   Designated bridge has priority 61450, address aabb.cc00.0100
+   Designated port id is 128.66, designated path cost 56
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   Loop guard is enabled on the port
+   BPDU: sent 31, received 3"""
+# CVD dist1, root guard on the downlink Po1 to acc1.
+STP_ROOT_GUARD = """\
+ VLAN0010 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 4096, sysid 10, address aabb.cc00.0400
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  We are the root of the spanning tree
+  Topology change flag not set, detected flag not set
+  Number of topology changes 2 last change occurred 00:01:40 ago
+          from Port-channel1
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 65 (Port-channel1) of VLAN0010 is designated forwarding
+   Port path cost 56, Port priority 128, Port Identifier 128.65.
+   Designated root has priority 4106, address aabb.cc00.0400
+   Designated bridge has priority 4106, address aabb.cc00.0400
+   Designated port id is 128.65, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   Root guard is enabled on the port
+   BPDU: sent 52, received 7"""
+# CVD dist1, settled: HSRP active for VLAN 10 and standby for VLAN 20.
+STANDBY_ACTIVE = """\
+Vlan10 - Group 10 (version 2)
+  State is Active
+    2 state changes, last state change 00:00:30
+  Virtual IP address is 10.77.10.1
+  Active virtual MAC address is 0000.0c9f.f00a (MAC In Use)
+    Local virtual MAC address is 0000.0c9f.f00a (v2 default)
+  Hello time 250 msec, hold time 800 msec
+    Next hello sent in 0.160 secs
+  Preemption enabled, delay min 60 secs
+  Active router is local
+  Standby router is 10.77.10.3, priority 100 (expires in 0.640 sec)
+  Priority 150 (configured 150)
+  Group name is "hsrp-Vl10-10" (default)
+  FLAGS: 0/1"""
+STANDBY_STANDBY = """\
+Vlan20 - Group 20 (version 2)
+  State is Standby
+    1 state change, last state change 00:00:28
+  Virtual IP address is 10.77.20.1
+  Active virtual MAC address is 0000.0c9f.f014 (MAC Not In Use)
+    Local virtual MAC address is 0000.0c9f.f014 (v2 default)
+  Hello time 250 msec, hold time 800 msec
+    Next hello sent in 0.192 secs
+  Preemption enabled, delay min 60 secs
+  Active router is 10.77.20.3, priority 150 (expires in 0.672 sec)
+    MAC address is aabb.cc80.0500
+  Standby router is local
+  Priority 100 (default 100)
+  Group name is "hsrp-Vl20-20" (default)
+  FLAGS: 0/1"""
+# CVD dist1 right after boot, with its SVI still down.
+STANDBY_INIT = """\
+Vlan10 - Group 10 (version 2)
+  State is Init (interface down)
+  Virtual IP address is 10.77.10.1
+  Active virtual MAC address is unknown (MAC Not In Use)
+    Local virtual MAC address is 0000.0c9f.f00a (v2 default)
+  Hello time 250 msec, hold time 800 msec
+  Preemption enabled, delay min 60 secs
+  Active router is unknown
+  Standby router is unknown
+  Priority 150 (configured 150)
+  Group name is "hsrp-Vl10-10" (default)
+  FLAGS: 0/1"""
+# CVD dist1, settled: the OSPF process line and the neighbour table. A switch
+# without OSPF, such as acc1, answers both commands with an empty reply.
+OSPF_PROCESS_TEXT = """\
+ Routing Process "ospf 1" with ID 10.77.254.2"""
+OSPF_NEIGHBOR_TEXT = """\
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.77.254.3       0   FULL/  -        00:00:02    10.77.255.5     Ethernet1/2
+10.77.254.1       0   FULL/  -        00:00:02    10.77.255.0     Ethernet1/1"""
+
 HOST = "02:00:00:00:00:01"
 REPLIES = {
     VERSION: VERSION_TEXT,
@@ -526,4 +658,8 @@ REPLIES = {
     stp_detail("vlan10"): STP_ROOT,
     mac_show(HOST): MAC_FOUND,
     mac_show("02:00:00:00:00:ff"): MAC_HEADER,
+    standby_show("Vlan10", 10): STANDBY_ACTIVE,
+    standby_show("Vlan20", 20): STANDBY_STANDBY,
+    OSPF_PROCESS: OSPF_PROCESS_TEXT,
+    OSPF_NEIGHBOR: OSPF_NEIGHBOR_TEXT,
 }

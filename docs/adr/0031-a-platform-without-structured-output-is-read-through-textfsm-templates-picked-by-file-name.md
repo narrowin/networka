@@ -45,3 +45,11 @@ Networka's own template accepts only the lines its author has seen or written do
 An ntc template accepts lines it does not know; the guards, not the template, keep a new image from giving a pass from text Networka does not know for the fields the normalizers read.
 Upgrading ntc-templates means rerunning the saved evidence and the tests of every guarded command.
 ADR 0013 still governs every platform that returns structured state.
+
+## Amendment of 2026-12-11
+
+The `gateway_group` and `routing_neighbour` checks add three reader commands, so ntc-templates is now used for six commands and Networka's own template for nine.
+
+- `show standby <interface> <group>` uses ntc's `cisco_ios_show_standby.textfsm`. Its guard requires one row, for the interface and group asked for, with the `Group name` line, a known state, a virtual IP and a priority.
+- `show ip ospf neighbor` uses ntc's `cisco_ios_show_ip_ospf_neighbor.textfsm`. Its guard requires the column header first, one row per remaining line, and an interface that looks like a whole name.
+- `show ip ospf | include Routing Process` uses Networka's own template, as ntc has none.

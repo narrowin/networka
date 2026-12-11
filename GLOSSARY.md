@@ -87,6 +87,15 @@ _Avoid_: parser, translator, mapper
 The file through which a **normalizer** reads the text **reply** of one command on a **platform** without structured output, picked by file name; it ships with Networka and refuses any line it does not know, or comes from the pinned ntc-templates package with a guard in the normalizer on each field it reads.
 _Avoid_: parser
 
+**Guard** (proposed, not yet agreed by the operator):
+A spanning-tree protection on one bridge port that a **check** reports as on or off: BPDU guard, root guard and loop guard, the `bpdu_guard`, `root_guard` and `loop_guard` fields of `bridge_port`.
+
+**Gateway group** (proposed, not yet agreed by the operator):
+A first-hop redundancy group on one interface, such as an HSRP group on a VLAN interface: a virtual address that the active **device** answers for and the standby device takes over; the `gateway_group` **check**.
+
+**Routing neighbour** (proposed, not yet agreed by the operator):
+Another router with which a **device** runs a routing protocol, named by its router ID, such as an OSPF neighbour; the `routing_neighbour` **check**.
+
 ### State comparison
 
 **State record**:

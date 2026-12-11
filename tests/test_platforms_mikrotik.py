@@ -387,6 +387,17 @@ def test_bridge_port() -> None:
         {"role": "root", "edge": False},
         "pass",
     )
+    # The statistics row carries `bpdu-guard`; RouterOS has no root or loop guard.
+    stats = PORTS.replace('"interface"', '"bpdu-guard":true,"interface"')
+    evidence["stats"]["output"] = stats
+    guard = intent.check_bridge_port(
+        evidence, ROS, "bridge", "ether1", {"bpdu_guard": True}
+    )
+    assert (guard.observed, guard.verdict) == ({"bpdu_guard": True}, "pass")
+    loop = intent.check_bridge_port(
+        evidence, ROS, "bridge", "ether1", {"loop_guard": False}
+    )
+    assert loop.reason == "bridge port bridge/ether1 has no loop_guard"
 
 
 def test_bridge_ports() -> None:

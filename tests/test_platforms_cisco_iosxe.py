@@ -20,14 +20,19 @@ from ios_replies import (
     MAC_FOUND,
     MAC_HEADER,
     MAC_IN_VLAN_20,
+    OSPF_NEIGHBOR_TEXT,
     PING_VRF,
     REPLIES,
+    STANDBY_ACTIVE,
+    STANDBY_INIT,
     STP_ALTERNATE,
+    STP_GUARDS,
     STP_MST,
     STP_NO_INSTANCE,
     STP_NOT_ROOT,
     STP_PVST,
     STP_ROOT,
+    STP_ROOT_GUARD,
     STP_SUMMARY_MST,
     STP_SUMMARY_NO_VLAN10,
     STP_SUMMARY_TEXT,
@@ -49,6 +54,8 @@ from network_toolkit.platforms.cisco_iosxe.intent import (
     LACP_INTERNAL,
     LACP_NEIGHBOR,
     NTC_TEMPLATES,
+    OSPF_NEIGHBOR,
+    OSPF_PROCESS,
     STP_SUMMARY,
     TRUNK,
     VERSION,
@@ -58,6 +65,7 @@ from network_toolkit.platforms.cisco_iosxe.intent import (
     log_marker,
     mac_show,
     ping_command,
+    standby_show,
     stp_detail,
     switchport_show,
     template,
@@ -250,6 +258,171 @@ def test_bridge_port() -> None:
     )
 
 
+NO_GUARD = {"bpdu_guard": False, "root_guard": False, "loop_guard": False}
+
+
+@pytest.mark.parametrize(
+    ("reply", "port", "expected"),
+    [
+        # CVD acc1: the host port has PortFast and BPDU guard.
+        (STP_GUARDS, "Et1/1", NO_GUARD | {"edge": True, "bpdu_guard": True}),
+        # CVD acc1: the uplinks have loop guard.
+        (STP_GUARDS, "Po1", NO_GUARD | {"role": "root", "loop_guard": True}),
+        (STP_GUARDS, "Po2", NO_GUARD | {"loop_guard": True}),
+        # CVD dist1: the downlink has root guard.
+        (STP_ROOT_GUARD, "Po1", NO_GUARD | {"root_guard": True}),
+        # iol-probe sw1: a PortFast port without a guard prints no guard line.
+        (STP_ROOT, "Po1", NO_GUARD | {"edge": True}),
+    ],
+)
+def test_bridge_port_guards(reply: str, port: str, expected: dict) -> None:
+    state = evidence(**{stp_detail("vlan10"): reply})
+    result = intent.check_bridge_port(state, IOS, "vlan10", port, expected)
+    assert (result.observed, result.verdict) == (expected, "pass")
+
+
+def test_a_guard_line_without_its_port_end_is_error() -> None:
+    # Cut after the guard line, before the port's `BPDU: sent` line.
+    reply = (
+        STP_GUARDS.partition("   Bpdu guard is enabled")[0] + "   Bpdu guard is enabled"
+    )
+    state = evidence(**{stp_detail("vlan10"): reply})
+    result = intent.check_bridge_port(
+        state, IOS, "vlan10", "Et1/1", {"bpdu_guard": True}
+    )
+    assert (
+        result.reason
+        == "expected one spanning-tree port Ethernet1/1 in vlan10, found 0"
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "reply", "expected"),
+    [
+        (
+            standby_show("Vlan10", 10),
+            STANDBY_ACTIVE,
+            {"state": "active", "address": "10.77.10.1", "priority": 150},
+        ),
+        (
+            standby_show("Vlan20", 20),
+            None,
+            {"state": "standby", "address": "10.77.20.1", "priority": 100},
+        ),
+        # `Init (interface down)` right after boot.
+        (standby_show("Vlan10", 10), STANDBY_INIT, {"state": "other", "priority": 150}),
+    ],
+)
+def test_gateway_group(command: str, reply: str | None, expected: dict) -> None:
+    state = STATE if reply is None else evidence(**{command: reply})
+    interface, group = command.split()[2:]
+    result = intent.check_gateway_group(state, IOS, interface, int(group), expected)
+    assert (result.observed, result.verdict) == (expected, "pass")
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        # IOS answers a group the SVI does not have with nothing.
+        ("", "the show_standby reply is empty"),
+        (
+            STANDBY_ACTIVE.replace("Group 10", "Group 11"),
+            "the show standby reply is for Vlan10 group 11, not Vlan10 group 10",
+        ),
+        # Cut before the group name line, which follows the priority.
+        (
+            STANDBY_ACTIVE.partition("  Group name")[0],
+            "the show standby reply of Vlan10 group 10 ends before its group name",
+        ),
+        (
+            STANDBY_ACTIVE + "\n" + STANDBY_ACTIVE,
+            "expected one HSRP group 10 on Vlan10, found 2",
+        ),
+    ],
+)
+def test_a_gateway_group_reply_that_does_not_decide_is_error(
+    reply: str, reason: str
+) -> None:
+    state = evidence(**{standby_show("Vlan10", 10): reply})
+    result = intent.check_gateway_group(state, IOS, "Vlan10", 10, {"state": "active"})
+    assert (result.verdict, result.reason) == ("error", reason)
+
+
+def test_a_gateway_group_on_a_switch_without_the_interface_is_error() -> None:
+    # CVD core1 has no Vlan10: IOS refuses the command.
+    command = standby_show("Vlan10", 10)
+    refused = f"Command failed on core1: {command}: ^\n% Invalid input detected at '^' marker."
+    state = {command: {"command": command, "output": None, "error": refused}}
+    result = intent.check_gateway_group(state, IOS, "Vlan10", 10, {"state": "active"})
+    assert (result.verdict, result.reason) == ("error", refused)
+
+
+def test_routing_neighbour() -> None:
+    full = {"up": True, "state": "full", "interface": "Ethernet1/1"}
+    result = intent.check_routing_neighbour(STATE, IOS, "ospf", "10.77.254.1", full)
+    assert (result.observed, result.verdict) == (full, "pass")
+    # The process line proves OSPF runs, so an unlisted neighbour is null.
+    absent = intent.check_routing_neighbour(
+        STATE, IOS, "ospf", "10.77.254.9", {"up": True}
+    )
+    assert (absent.observed, absent.verdict) == (None, "fail")
+    # 2WAY between two routers that are neither DR nor BDR is as far as they go.
+    drother = OSPF_NEIGHBOR_TEXT.replace("FULL/  -       ", "2WAY/DROTHER    ", 1)
+    two_way = intent.check_routing_neighbour(
+        evidence(**{OSPF_NEIGHBOR: drother}),
+        IOS,
+        "ospf",
+        "10.77.254.3",
+        {"up": True, "state": "2way"},
+    )
+    assert two_way.verdict == "pass"
+
+
+@pytest.mark.parametrize(
+    ("changed", "reason"),
+    [
+        # CVD acc1 runs no OSPF: IOS answers both commands with nothing.
+        (
+            {OSPF_PROCESS: "", OSPF_NEIGHBOR: ""},
+            "the show ip ospf reply names no OSPF process",
+        ),
+        # OSPF runs, but the table is empty, as a lost reply would be.
+        ({OSPF_NEIGHBOR: ""}, "the show_ip_ospf_neighbor reply is empty"),
+        # The ntc template skips a line it does not know; the guard does not.
+        (
+            {
+                OSPF_NEIGHBOR: OSPF_NEIGHBOR_TEXT
+                + "\n*Dec 11 14:00:00.000: %OSPF-5-ADJCHG"
+            },
+            "the show ip ospf neighbor reply has lines that are not neighbour rows",
+        ),
+        (
+            {
+                OSPF_NEIGHBOR: OSPF_NEIGHBOR_TEXT.replace(
+                    "00:00:02    10.77.255.5", "00:00:0"
+                )
+            },
+            "the show ip ospf neighbor reply has lines that are not neighbour rows",
+        ),
+        (
+            {OSPF_NEIGHBOR: OSPF_NEIGHBOR_TEXT.partition("\n")[2]},
+            "the show ip ospf neighbor reply has lines that are not neighbour rows",
+        ),
+        (
+            {OSPF_NEIGHBOR: OSPF_NEIGHBOR_TEXT.replace("10.77.254.1 ", "10.77.254.3 ")},
+            "expected one OSPF neighbour row of 10.77.254.3, found 2",
+        ),
+    ],
+)
+def test_a_routing_neighbour_reply_that_does_not_decide_is_error(
+    changed: dict, reason: str
+) -> None:
+    result = intent.check_routing_neighbour(
+        evidence(**changed), IOS, "ospf", "10.77.254.3", {"up": True}
+    )
+    assert (result.verdict, result.reason) == ("error", reason)
+
+
 def test_stp_mode() -> None:
     assert intent.check_stp_mode(STATE, IOS, "vlan10", "rstp").verdict == "pass"
     # iol-rare r3: `no spanning-tree vlan 10`, and VLAN 10 exists.
@@ -352,6 +525,32 @@ CHECKS = [
         "host_entry",
         lambda ev: intent.check_host_entry(ev, IOS, "vlan10", HOST, "Port-channel1"),
         mac_show(HOST),
+    ),
+    (
+        "bridge_port guards",
+        lambda ev: intent.check_bridge_port(ev, IOS, "vlan10", "Po1", NO_GUARD),
+        stp_detail("vlan10"),
+    ),
+    (
+        "gateway_group",
+        lambda ev: intent.check_gateway_group(
+            ev, IOS, "Vlan10", 10, {"state": "active", "address": "10.77.10.1"}
+        ),
+        standby_show("Vlan10", 10),
+    ),
+    (
+        "routing_neighbour",
+        lambda ev: intent.check_routing_neighbour(
+            ev, IOS, "ospf", "10.77.254.1", {"up": True}
+        ),
+        OSPF_NEIGHBOR,
+    ),
+    (
+        "routing_neighbour process",
+        lambda ev: intent.check_routing_neighbour(
+            ev, IOS, "ospf", "10.77.254.1", {"up": True}
+        ),
+        OSPF_PROCESS,
     ),
 ]
 
@@ -644,3 +843,52 @@ def test_log_marker_sends_the_text_to_the_log() -> None:
     for text in ("why?", "7 levels", "line\nbreak"):
         with pytest.raises(ValueError, match="printable ASCII"):
             log_command(text)
+
+
+@pytest.mark.parametrize(
+    ("check", "params", "expected", "problem"),
+    [
+        (
+            "gateway_group",
+            {"interface": "Vlan10", "group": 4096},
+            {"state": "active"},
+            "group must be",
+        ),
+        (
+            "gateway_group",
+            {"interface": "Vlan10", "group": 10},
+            {"state": "master"},
+            "state must be active, standby or other",
+        ),
+        (
+            "routing_neighbour",
+            {"protocol": "bgp", "neighbour": "10.0.0.1"},
+            {"up": True},
+            "protocol must be one of ospf",
+        ),
+        (
+            "routing_neighbour",
+            {"protocol": "ospf", "neighbour": "dist1"},
+            {"up": True},
+            "neighbour must be a router ID",
+        ),
+        (
+            "routing_neighbour",
+            {"protocol": "ospf", "neighbour": "10.0.0.1"},
+            {"state": "FULL"},
+            "state must be one of down, attempt",
+        ),
+        (
+            "routing_neighbour",
+            {"protocol": "ospf", "neighbour": "10.0.0.1"},
+            None,
+            "expected must be a mapping",
+        ),
+    ],
+)
+def test_gateway_and_routing_items_are_validated(
+    check: str, params: dict, expected: object, problem: str
+) -> None:
+    item = intent.IntentItem("dist1", check, expected, params, where="item 1")
+    with pytest.raises(intent.IntentError, match=problem):
+        intent.validate(item)

@@ -52,7 +52,7 @@ PLATFORMS = {
 CUMULUS = frozenset({"cumulus_linux", "linux"})
 
 # Field names of the normalized state each check compares.
-BRIDGE_PORT = ("forwarding", "role", "edge")
+BRIDGE_PORT = ("forwarding", "role", "edge", "bpdu_guard", "root_guard", "loop_guard")
 STP_BRIDGE = (
     "bridge_id",
     "root_bridge_id",
@@ -73,6 +73,20 @@ LACP_FLAGS = (
 )
 LACP_SYSTEM = ("priority", "mac")
 PING = ("sent", "received", "reachable")
+GATEWAY_GROUP = ("state", "address", "priority")
+GATEWAY_STATES = ("active", "standby", "other")
+ROUTING_NEIGHBOUR = ("up", "state", "interface")
+ROUTING_STATES = (
+    "down",
+    "attempt",
+    "init",
+    "2way",
+    "exstart",
+    "exchange",
+    "loading",
+    "full",
+)
+ROUTING_PROTOCOLS = ("ospf",)
 
 
 class Reply(TypedDict):
@@ -275,6 +289,32 @@ def vlan_id(value: Any) -> int:
     return value
 
 
+def gateway_group(value: Any) -> int:
+    """`value` if it is a gateway group number from 0 to 4095, as HSRP version 2 allows."""
+    if type(value) is not int or not 0 <= value <= 4095:
+        msg = f"group must be a whole number from 0 to 4095, not {value!r}"
+        raise ValueError(msg)
+    return int(value)
+
+
+def routing_protocol(value: Any) -> str:
+    """`value` if it is a routing protocol the `routing_neighbour` check reads."""
+    if value not in ROUTING_PROTOCOLS:
+        msg = f"protocol must be one of {', '.join(ROUTING_PROTOCOLS)}, not {value!r}"
+        raise ValueError(msg)
+    return str(value)
+
+
+def router_id(value: Any) -> str:
+    """`value` if it is a router ID: an IPv4 address such as `10.0.0.1`."""
+    try:
+        ipaddress.IPv4Address(value if isinstance(value, str) else "")
+    except ValueError:
+        msg = f"neighbour must be a router ID such as 10.0.0.1, not {value!r}"
+        raise ValueError(msg) from None
+    return str(value)
+
+
 def _normalizer(device_type: str, name: str) -> Callable[..., Any]:
     function = getattr(platform(device_type), name, None)
     if function is None:
@@ -314,10 +354,12 @@ def check_bridge_port(
     port: str,
     expected: Mapping[str, Any],
 ) -> IntentResult:
-    """Compare `forwarding`, STP `role` and `edge` of one bridge port.
+    """Compare `forwarding`, STP `role`, `edge` and the guards of one bridge port.
 
     `role` is `root`, `designated`, `alternate`, `backup` or `disabled`.
-    Only the fields named in `expected` are compared.
+    `bpdu_guard`, `root_guard` and `loop_guard` are true when the guard is
+    on. Only the fields named in `expected` are compared; a field the
+    platform does not report gives `error`.
     """
     expect(CHECKS["bridge_port"].expected, expected, "bridge_port")
     wanted = _known(expected, BRIDGE_PORT)
@@ -519,6 +561,56 @@ def check_ping(
     )
 
 
+def check_gateway_group(
+    evidence: Mapping[str, Any],
+    device_type: str,
+    interface: str,
+    group: int,
+    expected: Mapping[str, Any],
+) -> IntentResult:
+    """Compare a first-hop gateway group on an interface: `state`, `address`, `priority`.
+
+    `state` is `active` for the device that answers for the virtual
+    address, `standby` for the one that takes over, and `other` for any
+    other state. `address` is the virtual address. Only the fields named in
+    `expected` are compared.
+    """
+    expect(CHECKS["gateway_group"].expected, expected, "gateway_group")
+    wanted = _known(expected, GATEWAY_GROUP)
+    normalize = _normalizer(device_type, "gateway_group")
+    what = f"gateway group {group} on {interface}"
+    return compare(
+        wanted, lambda: _pick(normalize(evidence, interface, group), wanted, what)
+    )
+
+
+def check_routing_neighbour(
+    evidence: Mapping[str, Any],
+    device_type: str,
+    protocol: str,
+    neighbour: str,
+    expected: Mapping[str, Any],
+) -> IntentResult:
+    """Compare a routing protocol neighbour, named by its router ID: `up`, `state`, `interface`.
+
+    `up` is true for `FULL`, and for `2WAY` between two routers that are
+    neither DR nor BDR; `state` is the protocol state in lower case, one of
+    `ROUTING_STATES`. A neighbour the device does not list is observed as
+    `null`, which fails, but only where the evidence shows that the protocol
+    runs. Only the fields named in `expected` are compared.
+    """
+    expect(CHECKS["routing_neighbour"].expected, expected, "routing_neighbour")
+    wanted = _known(expected, ROUTING_NEIGHBOUR)
+    normalize = _normalizer(device_type, "routing_neighbour")
+    what = f"{protocol} neighbour {neighbour}"
+
+    def observe() -> dict[str, Any] | None:
+        state = normalize(evidence, protocol, neighbour)
+        return None if state is None else _pick(state, wanted, what)
+
+    return compare(wanted, observe)
+
+
 # Intent files: run every item against the devices, save the evidence, replay it.
 
 ITEM_KEYS = {"name", "device", "check", "params", "expected", "source"}
@@ -565,6 +657,9 @@ PARAMS: dict[str, Callable[[Any], Any]] = {
     "dest": address,
     "count": ping_count,
     "mac": mac,
+    "group": gateway_group,
+    "protocol": routing_protocol,
+    "neighbour": router_id,
     "menu": _menu,
     "where": _where,
     "name": _property,
@@ -673,7 +768,14 @@ CHECKS: dict[str, Check] = {
         "read_bridge_port",
         lambda ev, dt, p, e: check_bridge_port(ev, dt, p["bridge"], p["port"], e),
         "bridge_port",
-        {"forwarding": _BOOL, "role": _STR, "edge": _BOOL},
+        {
+            "forwarding": _BOOL,
+            "role": _STR,
+            "edge": _BOOL,
+            "bpdu_guard": _BOOL,
+            "root_guard": _BOOL,
+            "loop_guard": _BOOL,
+        },
     ),
     "bridge_ports": Check(
         ("bridge",),
@@ -762,6 +864,22 @@ CHECKS: dict[str, Check] = {
         "ping",
         {"reachable": _BOOL, "received": (int,)},
         ("interface", "vrf"),
+    ),
+    "gateway_group": Check(
+        ("interface", "group"),
+        "read_gateway_group",
+        lambda ev, dt, p, e: check_gateway_group(ev, dt, p["interface"], p["group"], e),
+        "gateway_group",
+        {"state": _STR, "address": _STR, "priority": (int,)},
+    ),
+    "routing_neighbour": Check(
+        ("protocol", "neighbour"),
+        "read_routing_neighbour",
+        lambda ev, dt, p, e: check_routing_neighbour(
+            ev, dt, p["protocol"], p["neighbour"], e
+        ),
+        "routing_neighbour",
+        {"up": _BOOL, "state": _STR, "interface": _STR},
     ),
 }
 
@@ -919,6 +1037,21 @@ def validate(item: IntentItem) -> Check:
             "absent",
         ):
             msg = "expected VLAN membership must be tagged, untagged or absent"
+            raise ValueError(msg)
+        if (
+            item.check == "gateway_group"
+            and item.expected.get("state", "active") not in GATEWAY_STATES
+        ):
+            msg = "expected gateway group state must be active, standby or other"
+            raise ValueError(msg)
+        if (
+            item.check == "routing_neighbour"
+            and item.expected.get("state", "full") not in ROUTING_STATES
+        ):
+            msg = (
+                "expected routing neighbour state must be one of "
+                f"{', '.join(ROUTING_STATES)}"
+            )
             raise ValueError(msg)
     except ValueError as error:
         msg = f"{item.where}: {error}"

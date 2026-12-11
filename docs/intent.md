@@ -49,8 +49,9 @@ built in Python, and an error names the file or `where` label and the item:
 an unknown key or check, missing or extra params, a param value that is not
 a plain name (`bridge`, `bond`, `member`, `port`, `interface`: letters,
 digits, `_`, `.`, `/` and `-`, so `ether1/1` works), a MAC address, a menu
-path such as `/interface/bridge/port`, or a `where` mapping of property
-names to scalars, and an `expected` that is not JSON-native (strings,
+path such as `/interface/bridge/port`, a `where` mapping of property
+names to scalars, a gateway `group` from 0 to 4095, a routing `protocol`
+other than `ospf`, or a `neighbour` that is not an IPv4 router ID, and an `expected` that is not JSON-native (strings,
 integers, Booleans, null, lists and mappings; YAML dates and floats are
 rejected) or does not fit the check's shape and types (`true` is not `1`).
 A MAC address must be quoted, or YAML may read it as a number. Before any device is read, each device is resolved in the inventory
@@ -206,7 +207,7 @@ Neutral checks compare only the fields named in `expected`.
 
 | `check` | `params` | Fields | RouterOS | Linux | IOS XE |
 | --- | --- | --- | --- | --- | --- |
-| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge` | Yes | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
+| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge`, `bpdu_guard`, `root_guard`, `loop_guard` (each true when the guard is on) | Yes; `root_guard` and `loop_guard` give `error`, as RouterOS has no such guard | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
 | `bridge_ports` | `bridge` | Ports of the bridge, as a sorted list | Yes | No | No |
 | `vlan_membership` | `port`, `vlan` (1 to 4094) | Effective egress membership: `tagged`, `untagged`, or `absent`. A port without usable VLAN entries produces `error`. | Yes | Yes | Yes |
 | `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
@@ -219,6 +220,14 @@ Neutral checks compare only the fields named in `expected`.
 | `host_entry` | `bridge`, `mac` | Port of the bridge host entry, `null` without one; an entry for the MAC on another bridge is `error` | Yes | No | Yes |
 | `interface_up` | `interface` | Carrier | Yes | Yes | Yes |
 | `ping` | `dest`, `count` (1 to 100), optional `interface` and `vrf` (on Linux one of the two) | `sent`, `received`, `reachable` (every echo request answered) | Yes | Yes | Yes |
+| `gateway_group` | `interface`, `group` (0 to 4095) | First-hop gateway group: `state` (`active`, `standby`, `other`), `address` (the virtual address), `priority` | No | No | Yes, HSRP |
+| `routing_neighbour` | `protocol` (`ospf`), `neighbour` (router ID) | `up` (true for `FULL`, and for `2WAY` between two routers that are neither DR nor BDR), `state` (`down`, `attempt`, `init`, `2way`, `exstart`, `exchange`, `loading`, `full`), `interface`; `null` when the device does not list the neighbour | No | No | Yes |
+
+`gateway_group` and `routing_neighbour` are provisional names: GLOSSARY.md
+marks them as proposed until the operator settles them. `routing_neighbour`
+observes `null` for a neighbour the device does not list, which fails, as
+`expected` is always a mapping of fields; it does so only where the
+evidence shows that the protocol runs, and gives `error` otherwise.
 
 `ping` is the production counterpart of the pings of a lab stream. Streams
 of pings every 100 ms with captures at both ends belong to
@@ -282,6 +291,11 @@ in time but not one instant.
 | `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] as-value` | Yes, 7.26beta7, without `vrf` |
 | `read_vlan_membership` | `/interface/bridge/vlan/print detail as-value` | Yes, 7.26beta7 |
 | `read_print` (params `menu`, `where`, `name`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
+
+`bridge_port` reads `bpdu_guard` from the port's `bpdu-guard` in the port
+statistics. RouterOS has no root guard or loop guard, so `root_guard` and
+`loop_guard` give `error`; `restricted-role` and `loop-protect` are other
+mechanisms and are not mapped to them.
 
 RouterOS returns one row per echo request and no totals row: an answered request
 has `host`, `seq`, `size`, `time` and `ttl`; a lost one has a `status`
@@ -358,9 +372,10 @@ state of 0, so `lacp_member` fails.
 IOS XE on IOL returns CLI text only, so each reply is read through the
 TextFSM template of its command, picked by the reader by file name
 ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)).
-Four templates come from ntc-templates, which Networka installs pinned to
+Six templates come from ntc-templates, which Networka installs pinned to
 9.4.1: `cisco_ios_show_version`, `cisco_ios_show_interfaces`,
-`cisco_ios_show_interfaces_switchport` and `cisco_ios_show_vlan`. The
+`cisco_ios_show_interfaces_switchport`, `cisco_ios_show_vlan`,
+`cisco_ios_show_standby` and `cisco_ios_show_ip_ospf_neighbor`. The
 others are Networka's own, packaged in
 `src/network_toolkit/platforms/cisco_iosxe/templates/`, where ntc has no
 template or one that reads wrong values on IOL replies. Every state of
@@ -398,6 +413,8 @@ it.
 | `read_bridge`, `read_bridge_port` | `show spanning-tree vlan <N> detail` | Yes, IOL-L2 17.18.2 |
 | `read_stp_mode` | `show spanning-tree summary` and `show vlan id <N>` | Yes, IOL-L2 17.18.2 |
 | `read_host_entry` | `show mac address-table address <mac>` and `show vlan id <N>` | Yes, IOL-L2 17.18.2 |
+| `read_gateway_group` | `show standby <interface> <group>` | Yes, IOL-L2 17.18.2 |
+| `read_routing_neighbour` | `show ip ospf \| include Routing Process` and `show ip ospf neighbor` | Yes, IOL-L2 17.18.2 |
 
 What the normalizers read, as seen on IOL-L2 17.18.2:
 
@@ -443,7 +460,14 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
 - `stp_bridge`: a per-VLAN bridge ID carries the VLAN in its priority, as
   IOS sends it: priority 32768 in VLAN 10 is `0x800a`. A bridge that is
   not the root must name the root and its root port.
-- `bridge_port`: `edge` is true for a port in portfast mode.
+- `bridge_port`: `edge` is true for a port in portfast mode. IOS prints
+  `Bpdu guard is enabled`, `Root guard is enabled on the port` or `Loop
+  guard is enabled on the port`, also with `by default`, only for a guard
+  that is on, so a port without the line has that guard off. The guard
+  lines come before the port's `BPDU: sent` line, which ends its row, so a
+  reply cut inside the port's block gives `error`; a reply that lost only a
+  guard line, which a cut cannot do, reads as that guard off. A port that
+  root guard has blocked, `is broken (Root Inconsistent)`, gives `error`.
 - `stp_mode`: `rapid-pvst` is `rstp`, `mst` is `mstp` and `pvst` is `stp`.
   A VLAN that exists but has no row in the summary is `none`; IOS also shows
   no row for a VLAN without an active port. A VLAN that does not exist gives
@@ -452,6 +476,24 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
 - `host_entry`: `null` needs `show vlan id <N>` to show the VLAN exists. A
   reply with entries must end with its total. Entries for the MAC only in
   other VLANs give `error`, as an entry on another bridge does on RouterOS.
+- `gateway_group`: `Active` is `active`, `Standby` is `standby`, and
+  `Init`, `Learn`, `Listen` and `Speak` are `other`, such as `Init
+  (interface down)` right after boot. The reply must be the one group
+  asked for and reach its `Group name` line, which IOS prints after the
+  priority, so a reply cut short gives `error`. IOS answers a group the
+  interface does not have with an empty reply and an interface the switch
+  does not have with `% Invalid input`; both give `error`. Only HSRP is
+  read.
+- `routing_neighbour`: reads OSPF only. The row whose `Neighbor ID` is the
+  router ID gives the state before the `/` in lower case, such as
+  `full`; `up` is true for `FULL`, and for `2WAY/DROTHER`, the state two routers that are
+  neither designated nor backup router keep. `null` needs a `Routing
+  Process "ospf N"` line, as IOS prints neither that line nor a neighbour
+  table without OSPF, and that case gives `error`. The table must start
+  with its column header and have a row for every other line. An empty
+  table gives `error`, as it cannot be told from a lost reply, and so does
+  a router ID listed twice, as over two links. A table cut right after a
+  whole row reads as fewer neighbours, which gives `fail` with `null`.
 
 Lab tests write the start and end markers with `send log <text>`, which IOS
 logs as `%SYS-7-USERLOG_DEBUG`; the switches need `logging trap debugging`

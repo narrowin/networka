@@ -356,12 +356,15 @@ def read_bridge_port(
 
 
 def bridge_port(evidence: Mapping[str, Any], bridge: str, interface: str) -> dict:
-    """`forwarding`, `role` and `edge` from the evidence of `read_bridge_port`.
+    """`forwarding`, `role`, `edge` and `bpdu_guard` from the evidence of `read_bridge_port`.
 
     The port is selected by bridge and interface name in the statistics, and
-    the monitor reply must carry the same `.id`.
+    the monitor reply must carry the same `.id`. `bpdu_guard` is the port's
+    `bpdu-guard` in the statistics. RouterOS has no root guard or loop
+    guard, so those fields are left out.
     """
-    port_id = _port_id(_statistics(evidence), bridge, interface)
+    rows = _statistics(evidence)
+    port_id = _port_id(rows, bridge, interface)
     command = PORT_MONITOR.format(port_id=port_id)
     port = intent.load_json(intent.reply_output(evidence, "monitor", command))
     if (
@@ -384,6 +387,9 @@ def bridge_port(evidence: Mapping[str, Any], bridge: str, interface: str) -> dic
         state["role"] = role.removesuffix("-port")
     if isinstance(port.get("edge-port"), bool):
         state["edge"] = port["edge-port"]
+    stats = next(row for row in rows if row.get(".id") == port_id)
+    if isinstance(stats.get("bpdu-guard"), bool):
+        state["bpdu_guard"] = stats["bpdu-guard"]
     return state
 
 

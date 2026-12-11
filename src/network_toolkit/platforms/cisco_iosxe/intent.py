@@ -44,6 +44,8 @@ LACP_INTERNAL = "show lacp internal"
 LACP_NEIGHBOR = "show lacp neighbor"
 TRUNK = "show interfaces trunk"
 STP_SUMMARY = "show spanning-tree summary"
+OSPF_PROCESS = "show ip ospf | include Routing Process"
+OSPF_NEIGHBOR = "show ip ospf neighbor"
 
 # IOS short interface names and the full names they stand for.
 SHORT_NAMES = {
@@ -64,6 +66,26 @@ _FULL_NAMES = {full.lower(): full for full in SHORT_NAMES.values()}
 STP_MODES = {"rapid-pvst": "rstp", "mst": "mstp", "pvst": "stp"}
 STP_ROLES = {"root", "designated", "alternate", "backup", "disabled"}
 STP_STATES = {"forwarding", "blocking", "learning", "listening", "discarding"}
+# HSRP states and the neutral gateway group states.
+HSRP_STATES = {
+    "Active": "active",
+    "Standby": "standby",
+    "Init": "other",
+    "Learn": "other",
+    "Listen": "other",
+    "Speak": "other",
+}
+# OSPF neighbour states as IOS writes them.
+OSPF_STATES = {
+    "DOWN",
+    "ATTEMPT",
+    "INIT",
+    "2WAY",
+    "EXSTART",
+    "EXCHANGE",
+    "LOADING",
+    "FULL",
+}
 # The `line protocol is down (<detail>)` words that keep carrier.
 CARRIER_DOWN = {"notconnect": False, "suspended": True}
 NO_PARTNER = "0000.0000.0000"
@@ -78,6 +100,9 @@ _ADMIN_TAGGING = re.compile(
     r"(?m)^\s*Administrative Native VLAN tagging:\s+(enabled|disabled)\s*$"
 )
 _OPER_TAGGING = re.compile(r"(?m)^\s*Operational Native VLAN tagging:\s+(\S+)\s*$")
+_OSPF_HEADER = re.compile(
+    r"Neighbor\s+ID\s+Pri\s+State\s+Dead\s+Time\s+Address\s+Interface\s*"
+)
 # The `show interfaces trunk` sections the trunk check reads.
 _ACTIVE = "Vlans allowed and active in management domain"
 _FORWARDING = "Vlans in spanning tree forwarding state and not pruned"
@@ -149,6 +174,10 @@ def vlan_show(vlan: int) -> str:
 
 def stp_detail(bridge: str) -> str:
     return f"show spanning-tree vlan {bridge_vlan(bridge)} detail"
+
+
+def standby_show(interface: str, group: int) -> str:
+    return f"show standby {_interface(interface, 'interface')} {intent.gateway_group(group)}"
 
 
 def mac_show(mac: str) -> str:
@@ -271,6 +300,25 @@ def read_host_entry(
     return _replies(client, device, commands, run_options)
 
 
+def read_gateway_group(
+    client: NetworkaClient, device: str, interface: str, group: int, **run_options: Any
+) -> dict[str, Reply]:
+    """The HSRP group on the interface."""
+    return _replies(client, device, (standby_show(interface, group),), run_options)
+
+
+def read_routing_neighbour(
+    client: NetworkaClient,
+    device: str,
+    protocol: str,
+    neighbour: str,
+    **run_options: Any,
+) -> dict[str, Reply]:
+    """The OSPF process lines, which prove OSPF runs, and the neighbour table."""
+    intent.routing_protocol(protocol)
+    return _replies(client, device, (OSPF_PROCESS, OSPF_NEIGHBOR), run_options)
+
+
 # TextFSM templates: one per command, picked by file name.
 
 # The ntc-templates files the readers use, read from the installed, exactly
@@ -280,6 +328,8 @@ NTC_TEMPLATES = (
     "cisco_ios_show_interfaces",
     "cisco_ios_show_interfaces_switchport",
     "cisco_ios_show_vlan",
+    "cisco_ios_show_standby",
+    "cisco_ios_show_ip_ospf_neighbor",
 )
 
 
@@ -676,9 +726,11 @@ def stp_bridge(evidence: Mapping[str, Any], bridge: str) -> dict:
 
 
 def bridge_port(evidence: Mapping[str, Any], bridge: str, port: str) -> dict:
-    """`forwarding`, `role` and `edge` of the port in the VLAN's spanning tree.
+    """`forwarding`, `role`, `edge` and the guards of the port in the VLAN's spanning tree.
 
-    `edge` is true for a port in portfast mode.
+    `edge` is true for a port in portfast mode. IOS prints a guard line,
+    such as `Bpdu guard is enabled`, only for a guard that is on, so a port
+    without the line has that guard off.
     """
     name = _interface(port, "port")
     row = _one(
@@ -697,6 +749,9 @@ def bridge_port(evidence: Mapping[str, Any], bridge: str, port: str) -> dict:
         "forwarding": state == "forwarding",
         "role": role,
         "edge": bool(row["EDGE"]),
+        "bpdu_guard": bool(row["BPDU_GUARD"]),
+        "root_guard": bool(row["ROOT_GUARD"]),
+        "loop_guard": bool(row["LOOP_GUARD"]),
     }
 
 
@@ -756,6 +811,89 @@ def host_entry(evidence: Mapping[str, Any], bridge: str, mac: str) -> str | None
         raise ValueError(msg)
     _vlan_exists(evidence, vlan)
     return None
+
+
+def gateway_group(evidence: Mapping[str, Any], interface: str, group: int) -> dict:
+    """`state`, `address` and `priority` of the interface's HSRP group.
+
+    The ntc template requires no field and reads each line by its start, so
+    the reply must be one group, the one requested, and must reach its
+    group name line, which IOS prints after the priority, so a reply cut
+    short gives no value. A group the interface does not have gives an
+    empty reply, which cannot be told from a lost one.
+    """
+    name = _interface(interface, "interface")
+    command = standby_show(interface, group)
+    row = _one(
+        _rows(evidence, command, "cisco_ios_show_standby"),
+        f"HSRP group {group} on {name}",
+    )
+    if row["INTERFACE"] != name or row["GROUP"] != str(group):
+        msg = f"the show standby reply is for {row['INTERFACE']} group {row['GROUP']}, not {name} group {group}"
+        raise ValueError(msg)
+    if not row["GROUP_NAME"]:
+        msg = (
+            f"the show standby reply of {name} group {group} ends before its group name"
+        )
+        raise ValueError(msg)
+    state = HSRP_STATES.get(row["STATE"])
+    if state is None:
+        msg = f"HSRP state {row['STATE']!r} is not a known state"
+        raise ValueError(msg)
+    try:
+        address = str(ipaddress.ip_address(row["VIRTUAL_IP"]))
+    except ValueError:
+        msg = f"{name} group {group} has no virtual address: {row['VIRTUAL_IP']!r}"
+        raise ValueError(msg) from None
+    if not row["PRIORITY"]:
+        msg = f"the show standby reply of {name} group {group} has no priority"
+        raise ValueError(msg)
+    return {"state": state, "address": address, "priority": int(row["PRIORITY"])}
+
+
+def routing_neighbour(
+    evidence: Mapping[str, Any], protocol: str, neighbour: str
+) -> dict | None:
+    """`up`, `state` and `interface` of the OSPF neighbour, `None` when it is not listed.
+
+    `None` needs an OSPF process line, as IOS prints neither process lines
+    nor a neighbour table without OSPF. The ntc template skips lines it does
+    not know, so the table must start with its column header and every
+    other line must be a neighbour row. `up` is true for `FULL`, and for
+    `2WAY` with a `DROTHER`, which is as far as two routers that are neither
+    the designated nor the backup router go. A router ID listed twice, as
+    over two links, cannot decide.
+    """
+    intent.routing_protocol(protocol)
+    if not intent.reply_output(evidence, OSPF_PROCESS).strip():
+        msg = "the show ip ospf reply names no OSPF process"
+        raise ValueError(msg)
+    template_rows(
+        "show_ip_ospf_routing_process", intent.reply_output(evidence, OSPF_PROCESS)
+    )
+    text = intent.reply_output(evidence, OSPF_NEIGHBOR)
+    rows = template_rows("cisco_ios_show_ip_ospf_neighbor", text)
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not _OSPF_HEADER.fullmatch(lines[0]) or len(rows) != len(lines) - 1:
+        msg = "the show ip ospf neighbor reply has lines that are not neighbour rows"
+        raise ValueError(msg)
+    wanted = ipaddress.IPv4Address(intent.router_id(neighbour))
+    found = [r for r in rows if ipaddress.IPv4Address(r["NEIGHBOR_ID"]) == wanted]
+    if not found:
+        return None
+    row = _one(found, f"OSPF neighbour row of {neighbour}")
+    word, _, role = row["STATE"].partition("/")
+    if word not in OSPF_STATES:
+        msg = f"OSPF state {row['STATE']!r} is not a known state"
+        raise ValueError(msg)
+    if not re.fullmatch(r"[A-Za-z-]+\d+(/\d+)*(\.\d+)?", row["INTERFACE"]):
+        msg = f"OSPF neighbour {neighbour} has interface {row['INTERFACE']!r}"
+        raise ValueError(msg)
+    return {
+        "up": word == "FULL" or (word == "2WAY" and role.strip() == "DROTHER"),
+        "state": word.lower(),
+        "interface": interface(row["INTERFACE"]),
+    }
 
 
 def check_version(evidence: Mapping[str, Any], expected: str) -> IntentResult:

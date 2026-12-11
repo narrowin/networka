@@ -4,7 +4,9 @@
 # (`BPDU: sent`). Each port header clears the port fields, and the empty EOF
 # state stops the implicit last record, so a reply cut short gives no row
 # for the part it lost. A second VLAN section starts clean, so its fields
-# never come from the first. PVST omits the transmit hold-count.
+# never come from the first. PVST omits the transmit hold-count. IOS prints
+# a guard line only for a guard that is on, before the port's `BPDU: sent`
+# line, so a port row without one has that guard off.
 Value Filldown,Required VLAN_ID (\d+)
 Value Filldown PROTOCOL (\S+)
 Value Filldown BRIDGE_PRIORITY (\d+)
@@ -20,6 +22,9 @@ Value PORT_VLAN (\d+)
 Value PORT_ROLE (\w+)
 Value PORT_STATE (\w+)
 Value EDGE (portfast)
+Value BPDU_GUARD (Bpdu\s+guard)
+Value ROOT_GUARD (Root\s+guard)
+Value LOOP_GUARD (Loop\s+guard)
 
 Start
   ^\s*VLAN\d+\s+is\s+executing -> Continue.Clearall
@@ -44,8 +49,10 @@ Start
   ^\s+Number\s+of\s+transitions\s+to\s+forwarding\s+state:\s+\d+\s*$$
   ^\s+The\s+port\s+is\s+in\s+the\s+${EDGE}(\s+edge)?(\s+trunk)?\s+mode(\s+by\s+default)?\s*$$
   ^\s+Link\s+type\s+is\s+[\w-]+(\s+by\s+default)?\s*$$
-  ^\s+(Bpdu\s+guard|Bpdu\s+filter)\s+is\s+enabled(\s+by\s+default)?\s*$$
-  ^\s+(Loop\s+guard|Root\s+guard)\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$
+  ^\s+${BPDU_GUARD}\s+is\s+enabled(\s+by\s+default)?\s*$$
+  ^\s+Bpdu\s+filter\s+is\s+enabled(\s+by\s+default)?\s*$$
+  ^\s+${LOOP_GUARD}\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$
+  ^\s+${ROOT_GUARD}\s+is\s+enabled(\s+by\s+default)?\s+on\s+the\s+port\s*$$
   ^\s+BPDU:\s+sent\s+\d+,\s+received\s+\d+\s*$$ -> Record
   ^\s*$$
   ^. -> Error
