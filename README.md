@@ -14,6 +14,9 @@
     reboot. One CLI, over SSH.
   </p>
   <p>
+    <strong><a href="https://narrowin.github.io/networka/routeros-upgrade/#watch">▶ Watch the demo: upgrade two MikroTik switches (1:19)</a></strong>
+  </p>
+  <p>
     <a href="https://narrowin.github.io/networka/getting-started/">Get started</a> ·
     <a href="https://narrowin.github.io/networka/">Documentation</a> ·
     <a href="https://narrowin.github.io/networka/reference/cli/">CLI reference</a> ·
