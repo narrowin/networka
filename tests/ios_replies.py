@@ -9,9 +9,10 @@ in the iol-rare lab, whose startup configuration sets states the iol-probe
 lab did not have: r1 and r2 join two unbundled trunks that allow VLANs 30 (not
 created) and 40 (suspended), r3 runs no spanning tree in VLAN 10 and has a
 voice VLAN and a static MAC entry in VLAN 20, r4 runs MST, and r5 runs
-PVST. STP_ALTERNATE is from the campus lab of cisco-iol-labs, in its
-committed intent evidence (commit 81059b5). Replies marked CVD are from the
-same image in the cvd lab of cisco-iol-labs (tests/cvd), read the same way
+PVST. STP_ALTERNATE is from the campus lab, now lab/networka/tests/campus
+of the cisco-ios-intent collection, in its committed intent evidence (lab
+commit 81059b5). Replies marked CVD are from the same image in its cvd lab
+(lab/networka/tests/cvd), read the same way
 on 2026-12-11: core1 is the routed core, dist1 and dist2 the HSRP and OSPF
 distribution pair, and acc1 and acc2 the access switches.
 """
