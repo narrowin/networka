@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from network_toolkit import labtest
+from network_toolkit import intent, labtest
 
 # A cable-delay run of the Small MLAG lab, saved on 2026-11-27 and kept unchanged.
 RUN = Path(__file__).parent / "fixtures" / "lab-runs" / "cable-delay"
@@ -27,6 +27,14 @@ def test_replay_gives_the_saved_result_and_report(tmp_path: Path) -> None:
     started = json.loads(first)
     started["format"] = labtest.EVIDENCE_FORMAT
     events.write_text(f"{json.dumps(started)}\n{rest}")
+
+    with pytest.raises(labtest.LabTestError, match="the evidence has format 1"):
+        labtest.replay(folder)
+
+    for path in folder.rglob(intent.EVIDENCE_FILE):
+        evidence = json.loads(path.read_text())
+        evidence["format"] = intent.EVIDENCE_FORMAT
+        path.write_text(json.dumps(evidence))
 
     result, differs = labtest.replay(folder)
 

@@ -1016,10 +1016,18 @@ def _evaluate(item: IntentItem, saved: Any) -> IntentResult:
 def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
     """Evaluate every item from saved evidence, without devices.
 
-    `evidence` is the content of `evidence.json` written by `run_intent`. An
-    item whose device or reading is missing or malformed gives `error`.
+    `evidence` is the content of `evidence.json` written by `run_intent`.
+    An unsupported format raises `IntentError`. An item whose device or
+    reading is missing or malformed gives `error`.
     """
     _require_items(intent)
+    recorded = evidence.get("format", 1) if isinstance(evidence, Mapping) else 1
+    if type(recorded) is not int or recorded != EVIDENCE_FORMAT:
+        msg = (
+            f"the evidence has format {recorded!r}, and this nw judges format "
+            f"{EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
+        )
+        raise IntentError(msg)
     devices = evidence.get("devices") if isinstance(evidence, Mapping) else None
     if not isinstance(devices, dict):
         msg = "the evidence has no devices"
@@ -1219,15 +1227,11 @@ def replay_directory(folder: str | Path) -> tuple[IntentReport, list[str]]:
     except (OSError, ValueError) as error:
         msg = f"{folder / EVIDENCE_FILE}: cannot read the evidence: {error}"
         raise IntentError(msg) from None
-    recorded = evidence.get("format", 1) if isinstance(evidence, dict) else 1
-    if type(recorded) is not int or recorded != EVIDENCE_FORMAT:
-        msg = (
-            f"{folder / EVIDENCE_FILE}: the evidence has format {recorded!r}, and "
-            f"this nw judges format {EVIDENCE_FORMAT}. Replay it with the nw that "
-            "recorded it."
-        )
-        raise IntentError(msg)
-    report = replay_intent(intent, evidence)
+    try:
+        report = replay_intent(intent, evidence)
+    except IntentError as error:
+        msg = f"{folder / EVIDENCE_FILE}: {error.message}"
+        raise IntentError(msg) from None
     try:
         saved = (folder / RESULTS_FILE).read_bytes()
     except OSError as error:

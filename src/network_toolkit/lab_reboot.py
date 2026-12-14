@@ -444,7 +444,11 @@ def recovery_proof(
     checked = checks[-1]
     try_number = int(checked["try_number"])
     path = folder / "recovery" / str(number) / str(try_number) / intent.EVIDENCE_FILE
-    recovered = intent.replay_intent(items, intent.load_json(path.read_text()))
+    try:
+        recovered = intent.replay_intent(items, intent.load_json(path.read_text()))
+    except intent.IntentError as error:
+        msg = f"{path}: {error.message}"
+        raise intent.IntentError(msg) from None
     return {**checked, "verdict": recovered.verdict}
 
 

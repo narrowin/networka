@@ -104,7 +104,9 @@ def _folder(
         }
         folder = tmp_path / "recovery" / "0" / str(number)
         folder.mkdir(parents=True)
-        (folder / intent.EVIDENCE_FILE).write_text(json.dumps({"devices": devices}))
+        (folder / intent.EVIDENCE_FILE).write_text(
+            json.dumps({"format": intent.EVIDENCE_FORMAT, "devices": devices})
+        )
         events.append(
             {
                 "name": "start_state_checked",

@@ -6,10 +6,13 @@ Use the installed `nw` to find which checks can answer two questions about
 MikroTik RouterOS `switch1`. Does `ether2` have carrier? Has LACP enabled that
 port to receive and send traffic for `peer-bond`?
 
+Use a Networka installation that provides `nw intent checks`. If the lab's
+pin predates discovery, [install Networka from a checkout](getting-started.md)
+that provides the command. Run the following steps from
+`tests/small-bonded-peer-link/lab` in the lab repository.
+
 1. List the installed intent platforms, list the checks on `switch1`, then
-   get the inputs and copyable example for `lacp_member`. Run the commands
-   next to the Small lab's `devices.yml`. In a lab repository, use its pinned
-   Networka installation.
+   get the inputs and copyable example for `lacp_member`.
 
     ```sh
     nw intent checks
@@ -80,7 +83,7 @@ structured output. See how this example applies to a [failover test](intent-and-
 A network test needs to know whether each switch is in the state it should
 be in: MLAG peers connected with the right roles, LACP members in use, bridge
 ports forwarding, spanning tree rooted where planned. Each project used to
-read and parse device output itself, per vendor, and kept no evidence that a
+read and parse device output for each platform and kept no evidence that a
 later run could check again. Networka now describes the intended state in one
 file, reads the devices once, saves what they returned, and checks the saved
 evidence the same way live and on replay.
@@ -167,6 +170,8 @@ Schema also accepts `1.0`. Enable `format` checks in your schema validator
 to validate IPv4 and IPv6 addresses. The test schema allows loss in increments
 of 0.01 percent. If a validator flags `0.29`, use decimal arithmetic for the
 schema and file values or confirm the value with `nw test check`.
+`nw test check` also checks host-entry watches for duplicate MAC addresses
+regardless of letter case.
 
 The lab and test schemas describe YAML after
 [environment variables](lab-tests.md#variables) are expanded. `nw test check`
@@ -308,7 +313,8 @@ example above. Replay exits 2 and names both formats when they differ.
 Use the Networka version that recorded an older run to replay it.
 
 In Python, `run_intent` reads the devices and then judges the evidence through
-`replay_intent`. `replay_directory` judges a saved directory again and also
+`replay_intent`, which raises `IntentError` for unsupported evidence formats.
+`replay_directory` judges a saved directory again and also
 returns the saved files it does not reproduce, an empty list when
 `results.json` matches. Pass `parallel=False` to `run_intent` to read one
 device after another:
@@ -341,7 +347,8 @@ knows nothing about namespaces.
 
 ## Checks
 
-Look up the parameters and expected fields for your inventory’s device type in [Intent checks by platform](intent-checks.md). The following notes cover how individual checks reach their verdict.
+Look up the parameters and expected fields for the platform in your
+inventory. [Intent checks by platform](intent-checks.md)
 
 `gateway_group` and `routing_neighbour` are provisional names: GLOSSARY.md
 marks them as proposed until the operator settles them. `routing_neighbour`
@@ -369,13 +376,11 @@ down, gives `fail` with the partner side observed as `null`. Use `lacp_actor` to
 `lacp_partner_system` gives the same value for each member of an MLAG bond
 when read on the partner.
 
-On Linux, `lacp_partner_system` compares only `mac`. The iproute2 JSON
-carries the partner MAC of the bond's active aggregator and no partner
-system priority. An expected `priority` therefore gives `error` with reason
-"<bond> member <member> partner has no priority". A member outside the
-active aggregator gives `error` with reason "<bond> member <member>
-partner has no mac", because the JSON does not say which system that
-member's partner is.
+On Linux and Cumulus Linux, `lacp_partner_system` accepts only `mac` in
+`expected`. Validation rejects `priority` before a device is read. The
+iproute2 JSON gives the partner MAC of the bond's active aggregator. A
+member outside that aggregator gives `error` with reason
+"<bond> member <member> partner has no mac".
 
 ## RouterOS commands
 
@@ -410,9 +415,8 @@ not one instant.
 | `read_print` (params `menu`, `where`, `name`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
 
 `bridge_port` reads `bpdu_guard` from the port's `bpdu-guard` in the port
-statistics. RouterOS has no root guard or loop guard, so `root_guard` and
-`loop_guard` give `error`; `restricted-role` and `loop-protect` are other
-mechanisms and are not mapped to them.
+statistics. On RouterOS, validation rejects `root_guard` and `loop_guard`
+before reading the device.
 
 RouterOS returns one row per echo request and no totals row: an answered request
 has `host`, `seq`, `size`, `time` and `ttl`; a lost one has a `status`
@@ -632,6 +636,8 @@ for the line to reach the collector.
 Read `src/network_toolkit/platforms/linux/intent.py` for examples of readers,
 normalizers, check input types and declarations.
 
+<a id="reuse-the-linux-module"></a>
+
 ### Dispatch and registry
 
 `intent.platform()` maps the inventory's `device_type` to an intent module.
@@ -747,6 +753,8 @@ a bridge that does not exist, so those readers also read the bridge
 itself, for example `ip -j link show dev <bridge>`, and the normalizers find
 it there before returning `[]` or `None`. Each normalizer also checks the
 reply's key fields, `ifname` and `master` for ports and `mac` for FDB rows.
+
+<a id="platform-specific-checks"></a>
 
 ### Declare a check
 

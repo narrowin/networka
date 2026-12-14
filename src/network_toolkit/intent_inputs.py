@@ -2,6 +2,7 @@
 """Shared input types selected by the platform's intent checks."""
 
 import ipaddress
+import re
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import (
@@ -14,8 +15,17 @@ from pydantic import (
     WithJsonSchema,
 )
 
+
+def full_match_pattern(pattern: str) -> re.Pattern[str]:
+    """Anchor a pattern at the absolute end in Python and JSON Schema."""
+    # Unlike $, this cannot match before a final newline in Python.
+    return re.compile(rf"^(?:{pattern})(?![\s\S])")
+
+
 NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_./-]{0,63}"
-type ObjectName = Annotated[str, StringConstraints(pattern=f"^{NAME_PATTERN}$")]
+type ObjectName = Annotated[
+    str, StringConstraints(pattern=full_match_pattern(NAME_PATTERN))
+]
 MAC_PATTERN = r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"
 PING_COUNT_MIN, PING_COUNT_MAX = 1, 100
 VLAN_ID_MIN, VLAN_ID_MAX = 1, 4094
@@ -78,7 +88,7 @@ def _quote_mac(value: Any) -> Any:
 
 type MacAddress = Annotated[
     str,
-    StringConstraints(pattern=f"^{MAC_PATTERN}$"),
+    StringConstraints(pattern=full_match_pattern(MAC_PATTERN)),
     BeforeValidator(_quote_mac),
     Field(description="Six colon-separated byte pairs, such as 02:00:00:11:00:12"),
 ]
@@ -120,7 +130,6 @@ class StpBridgeExpected(TypedDict, total=False):
     root_port: Annotated[
         str | None, Field(description="The root port, or null on the root bridge")
     ]
-    topology_changes: Annotated[int, Field(description="Number of topology changes")]
 
 
 class LacpExpected(TypedDict, total=False):
@@ -144,10 +153,6 @@ class LacpPartnerMacExpected(TypedDict, total=False):
     mac: Annotated[
         MacAddress, Field(description="Partner MAC in lower case, with colons")
     ]
-
-
-class LacpPartnerSystemExpected(LacpPartnerMacExpected, total=False):
-    priority: Annotated[int, Field(description="The LACP partner's system priority")]
 
 
 class EmptyParams(TypedDict):

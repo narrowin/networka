@@ -25,6 +25,7 @@ from network_toolkit.intent_inputs import (
     PingTargetParams,
     VlanId,
     VlanMembership,
+    full_match_pattern,
 )
 
 if TYPE_CHECKING:
@@ -40,7 +41,7 @@ _MII = {"UP": True, "DOWN": False}
 LINUX_NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
 type LinuxName = Annotated[
     str,
-    StringConstraints(pattern=f"^{LINUX_NAME}$"),
+    StringConstraints(pattern=full_match_pattern(LINUX_NAME)),
     Field(description="Linux interface name without '/'"),
 ]
 

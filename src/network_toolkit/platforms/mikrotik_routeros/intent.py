@@ -26,13 +26,14 @@ from network_toolkit.intent_inputs import (
     InterfaceUpInputs,
     JsonScalar,
     LacpExpected,
-    LacpPartnerSystemExpected,
+    LacpPartnerMacExpected,
     MacAddress,
     ObjectName,
     PingInputs,
     StpBridgeExpected,
     VersionInputs,
     VlanMembershipInputs,
+    full_match_pattern,
 )
 
 if TYPE_CHECKING:
@@ -745,9 +746,13 @@ class BridgePortsInputs(CheckInputs):
     expected: list[str]
 
 
+class RouterOsStpBridgeExpected(StpBridgeExpected, total=False):
+    topology_changes: Annotated[int, Field(description="Number of topology changes")]
+
+
 class StpBridgeInputs(CheckInputs):
     params: BridgeParams
-    expected: ExpectedFields[StpBridgeExpected]
+    expected: ExpectedFields[RouterOsStpBridgeExpected]
 
 
 class StpModeInputs(CheckInputs):
@@ -790,6 +795,10 @@ class LacpInputs(CheckInputs):
     expected: ExpectedFields[LacpExpected]
 
 
+class LacpPartnerSystemExpected(LacpPartnerMacExpected, total=False):
+    priority: Annotated[int, Field(description="The LACP partner's system priority")]
+
+
 class LacpPartnerSystemInputs(CheckInputs):
     params: BondMemberParams
     expected: ExpectedFields[LacpPartnerSystemExpected]
@@ -806,13 +815,15 @@ class HostEntryInputs(CheckInputs):
     ]
 
 
-type PropertyName = Annotated[str, StringConstraints(pattern=f"^{PROPERTY_NAME}$")]
+type PropertyName = Annotated[
+    str, StringConstraints(pattern=full_match_pattern(PROPERTY_NAME))
+]
 
 
 class PropertyParams(TypedDict):
     menu: Annotated[
         str,
-        StringConstraints(pattern=f"^{MENU_PATH}$"),
+        StringConstraints(pattern=full_match_pattern(MENU_PATH)),
         Field(description="A menu path such as /interface/bridge/port"),
     ]
     where: Annotated[

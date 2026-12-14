@@ -48,7 +48,7 @@ from network_toolkit.intent_inputs import (
     InterfaceUpInputs,
     IPAddress,
     LacpExpected,
-    LacpPartnerSystemExpected,
+    LacpPartnerMacExpected,
     MacAddress,
     ObjectName,
     PingInputs,
@@ -57,6 +57,7 @@ from network_toolkit.intent_inputs import (
     StpBridgeExpected,
     VersionInputs,
     VlanMembershipInputs,
+    full_match_pattern,
 )
 
 if TYPE_CHECKING:
@@ -97,6 +98,7 @@ STP_STATES = {"forwarding", "blocking", "learning", "listening", "discarding"}
 # The spanning-tree detail values a port's edge and guard lines give.
 PortFlag = Literal["EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD"]
 _PORT_FLAGS: tuple[PortFlag, ...] = ("EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD")
+LACP_PRIORITY_MIN, LACP_PRIORITY_MAX = 0, 65535
 # HSRP states and the neutral gateway group states.
 GatewayState = Literal["active", "standby", "other"]
 HSRP_PRIORITY_MIN, HSRP_PRIORITY_MAX = 0, 255
@@ -156,7 +158,7 @@ def _interface(value: Any, what: str) -> str:
 PORT_CHANNEL = r"(?:Po|[Pp][Oo][Rr][Tt]-[Cc][Hh][Aa][Nn][Nn][Ee][Ll])([0-9]+)"
 type PortChannel = Annotated[
     str,
-    StringConstraints(pattern=f"^{PORT_CHANNEL}$", max_length=64),
+    StringConstraints(pattern=full_match_pattern(PORT_CHANNEL), max_length=64),
     Field(description="A port-channel such as Port-channel1 or Po1"),
 ]
 
@@ -173,7 +175,7 @@ def channel_group(bond: Any) -> int:
 BRIDGE_VLAN = r"vlan([1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-4])"
 type VlanBridge = Annotated[
     str,
-    StringConstraints(pattern=f"^{BRIDGE_VLAN}$"),
+    StringConstraints(pattern=full_match_pattern(BRIDGE_VLAN)),
     Field(description="One VLAN written as vlan<N>, with N from 1 to 4094"),
 ]
 
@@ -846,8 +848,8 @@ def lacp_member(evidence: Mapping[str, Any], bond: str, member: str) -> dict:
             "priority": _number(
                 partner["PARTNER_SYSTEM_PRIORITY"],
                 f"the partner system priority of {port}",
-                0,
-                65535,
+                LACP_PRIORITY_MIN,
+                LACP_PRIORITY_MAX,
             ),
             "mac": colon_mac(partner["PARTNER_SYSTEM_MAC"]),
         }
@@ -1327,14 +1329,31 @@ class LacpInputs(CheckInputs):
     expected: ExpectedFields[LacpExpected]
 
 
+class LacpPartnerSystemExpected(LacpPartnerMacExpected, total=False):
+    priority: Annotated[
+        int,
+        Field(
+            ge=LACP_PRIORITY_MIN,
+            le=LACP_PRIORITY_MAX,
+            description="The LACP partner's system priority",
+        ),
+    ]
+
+
 class LacpPartnerSystemInputs(CheckInputs):
     params: BondMemberParams
     expected: ExpectedFields[LacpPartnerSystemExpected]
 
 
+class IosXeStpBridgeExpected(StpBridgeExpected, total=False):
+    topology_changes: Annotated[
+        int, Field(ge=0, le=_COUNTER, description="Number of topology changes")
+    ]
+
+
 class StpBridgeInputs(CheckInputs):
     params: BridgeParams
-    expected: ExpectedFields[StpBridgeExpected]
+    expected: ExpectedFields[IosXeStpBridgeExpected]
 
 
 class StpModeInputs(CheckInputs):

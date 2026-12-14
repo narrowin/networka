@@ -1734,9 +1734,9 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     for event in events:
         marks.setdefault(event["name"], event)
     recorded = marks.get("test_started", {}).get("format", 1)
-    if recorded != EVIDENCE_FORMAT:
+    if type(recorded) is not int or recorded != EVIDENCE_FORMAT:
         msg = (
-            f"{folder / EVENTS_FILE}: the evidence has format {recorded}, and this nw "
+            f"{folder / EVENTS_FILE}: the evidence has format {recorded!r}, and this nw "
             f"judges format {EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
         )
         raise LabTestError(msg)

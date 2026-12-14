@@ -12,7 +12,7 @@ from network_toolkit import (
     lab_watch,
     labtest,
 )
-from network_toolkit.intent_inputs import MAC_PATTERN, NAME_PATTERN
+from network_toolkit.intent_inputs import MAC_PATTERN, NAME_PATTERN, full_match_pattern
 from network_toolkit.intent_schema import (
     INTENT_ITEM_REF,
     JSON_SCHEMA_DRAFT,
@@ -27,8 +27,8 @@ type Fields = tuple[tuple[str, ...], tuple[str, ...]]
 TEXT = {"type": "string", "pattern": r"\S"}
 OPTIONAL_TEXT = {"anyOf": [TEXT, {"type": "null"}]}
 POINT = {"type": "string", "pattern": r"^[^:]+:[\s\S]+$", "title": "node:interface"}
-NAME = {"type": "string", "pattern": f"^{labtest.NAME.pattern}$"}
-MAC = {"type": "string", "pattern": f"^{MAC_PATTERN}$"}
+NAME = {"type": "string", "pattern": full_match_pattern(labtest.NAME.pattern).pattern}
+MAC = {"type": "string", "pattern": full_match_pattern(MAC_PATTERN).pattern}
 SECONDS = {"type": "number", "minimum": 0}
 POSITIVE_SECONDS = {"type": "number", "exclusiveMinimum": 0}
 WHOLE = {"type": "integer", "minimum": 0}
@@ -38,7 +38,7 @@ _OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
 IPV4 = {
     "type": "string",
     "format": "ipv4",
-    "pattern": rf"^(?:{_OCTET}\.){{3}}{_OCTET}$",
+    "pattern": full_match_pattern(rf"(?:{_OCTET}\.){{3}}{_OCTET}").pattern,
 }
 
 
@@ -138,7 +138,10 @@ def lab_file_schema() -> Schema:
 
 
 def _watch_schemas() -> dict[str, Schema]:
-    object_name = {"type": "string", "pattern": f"^{NAME_PATTERN}$"}
+    object_name = {
+        "type": "string",
+        "pattern": full_match_pattern(NAME_PATTERN).pattern,
+    }
     properties = {
         "interval_s": POSITIVE_SECONDS,
         "devices": _list(
@@ -146,8 +149,12 @@ def _watch_schemas() -> dict[str, Schema]:
             uniqueItems=True,
         ),
         "bridge": object_name,
-        "bond": {"type": "string", "pattern": f"^{LINUX_NAME}$"},
-        "macs": _list(MAC, uniqueItems=True),
+        "bond": {"type": "string", "pattern": full_match_pattern(LINUX_NAME).pattern},
+        "macs": _list(
+            MAC,
+            uniqueItems=True,
+            description="Addresses must be distinct regardless of letter case.",
+        ),
     }
     return {
         watch: _object((fields, ()), properties)
@@ -282,6 +289,7 @@ def _step() -> Schema:
     ]
     observe = actions.pop("observe")
     recovery = [actions.pop(kind) for kind in labtest.RECOVERY_ACTION_FIELDS]
+    power_off = actions.pop("power_off")
     no_cable = {"cable": False, "state": False}
     observe_only = {"distribution": False, "path": False}
     return _object(
@@ -340,7 +348,18 @@ def _step() -> Schema:
                 },
             },
             {
-                "title": "Start a traffic fault, power off or move or silence a host",
+                "title": "Power off",
+                "required": ["action"],
+                "properties": {
+                    "action": power_off,
+                    "hold_s": POSITIVE_SECONDS,
+                    "recovery_deadline_s": False,
+                    **no_cable,
+                    **observe_only,
+                },
+            },
+            {
+                "title": "Start a traffic fault or move or silence a host",
                 "required": ["action"],
                 "properties": {
                     "action": {"oneOf": list(actions.values())},

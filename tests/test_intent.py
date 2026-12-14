@@ -218,7 +218,8 @@ def test_load_intent_names_file_and_item(tmp_path: Path) -> None:
 def test_replay_of_malformed_evidence_is_error_and_exit_2(tmp_path: Path) -> None:
     (tmp_path / "intent.yaml").write_text(INTENT)
     evidence = {
-        "devices": {"r1": {"device_type": "mikrotik_routeros", "readings": None}}
+        "format": intent.EVIDENCE_FORMAT,
+        "devices": {"r1": {"device_type": "mikrotik_routeros", "readings": None}},
     }
     (tmp_path / "evidence.json").write_text(json.dumps(evidence))
     report = intent.replay_intent(
@@ -367,7 +368,7 @@ def test_ios_params_are_checked_before_a_device_is_read(tmp_path: Path) -> None:
     for line, message in (
         (
             "check: stp_mode, params: {bridge: bridge}, expected: rstp",
-            r"stp_mode: params\.bridge: String should match pattern '\^vlan",
+            r"stp_mode: params\.bridge: String should match pattern .*vlan",
         ),
         (
             "check: bond_members, params: {bond: Ethernet0/1}, expected: []",
