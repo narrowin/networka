@@ -32,6 +32,11 @@ UNREACHABLE = "unreachable"
 # The name labtest gives the quiet window.
 QUIET = "quiet window"
 COUNTERS = ("tx_packets", "rx_packets")
+WATCH_FIELDS = {
+    "watch_host_entries": ("interval_s", "devices", "bridge", "macs"),
+    "watch_mlag_state": ("interval_s", "devices", "bridge"),
+    "watch_host_bonds": ("interval_s", "devices", "bond"),
+}
 # The member fields whose change the timeline shows, with their words.
 MEMBER_FIELDS = {
     "carrier": "carrier",
@@ -115,9 +120,10 @@ class BondSpec(_Watch):
         return {command: intent.read(client, device, command, options)}
 
 
-def _common(raw: Any, where: str, keys: set[str]) -> tuple[float, tuple[str, ...]]:
+def _common(raw: Any, where: str, watch: str) -> tuple[float, tuple[str, ...]]:
     """Check the keys, `interval_s` and `devices` that every watch has."""
-    if not isinstance(raw, dict) or set(raw) != keys:
+    keys = WATCH_FIELDS[watch]
+    if not isinstance(raw, dict) or set(raw) != set(keys):
         msg = f"{where}: requires {', '.join(sorted(keys))}"
         raise lab.LabError(msg)
     period = raw["interval_s"]
@@ -168,21 +174,21 @@ def _macs(raw: Any) -> tuple[str, ...]:
 
 def parse(raw: Any, where: str) -> Spec:
     """Read the interval, bridge, devices and MACs, once for live and replay."""
-    period, devices = _common(raw, where, {"interval_s", "bridge", "devices", "macs"})
+    period, devices = _common(raw, where, "watch_host_entries")
     bridge = _checked(where, lambda: intent.name(raw["bridge"], "bridge"))
     return Spec(period, devices, bridge, _checked(where, lambda: _macs(raw["macs"])))
 
 
 def parse_mlag(raw: Any, where: str) -> MlagSpec:
     """Read the interval, bridge and RouterOS devices of the MLAG-state watch."""
-    period, devices = _common(raw, where, {"interval_s", "bridge", "devices"})
+    period, devices = _common(raw, where, "watch_mlag_state")
     bridge = _checked(where, lambda: intent.name(raw["bridge"], "bridge"))
     return MlagSpec(period, devices, bridge)
 
 
 def parse_bonds(raw: Any, where: str) -> BondSpec:
     """Read the interval, bond and Linux hosts of the host-bond watch."""
-    period, devices = _common(raw, where, {"interval_s", "bond", "devices"})
+    period, devices = _common(raw, where, "watch_host_bonds")
     spec = BondSpec(period, devices, raw["bond"])
     _checked(where, spec.commands)
     return spec

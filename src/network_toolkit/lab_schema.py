@@ -1,0 +1,403 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Editor schemas for expanded lab and test files."""
+
+from copy import deepcopy
+from typing import Any
+
+from network_toolkit import (
+    lab_distribution,
+    lab_flood,
+    lab_mobile,
+    lab_paths,
+    lab_watch,
+    labtest,
+)
+from network_toolkit.intent_inputs import MAC_PATTERN, NAME_PATTERN
+from network_toolkit.intent_schema import (
+    INTENT_ITEM_REF,
+    JSON_SCHEMA_DRAFT,
+    YAML_SCHEMA_LIMITS,
+    intent_item_definitions,
+)
+from network_toolkit.platforms.linux.intent import LINUX_NAME
+
+type Schema = dict[str, Any]
+type Fields = tuple[tuple[str, ...], tuple[str, ...]]
+
+TEXT = {"type": "string", "pattern": r"\S"}
+OPTIONAL_TEXT = {"anyOf": [TEXT, {"type": "null"}]}
+POINT = {"type": "string", "pattern": r"^[^:]+:[\s\S]+$", "title": "node:interface"}
+NAME = {"type": "string", "pattern": f"^{labtest.NAME.pattern}$"}
+MAC = {"type": "string", "pattern": f"^{MAC_PATTERN}$"}
+SECONDS = {"type": "number", "minimum": 0}
+POSITIVE_SECONDS = {"type": "number", "exclusiveMinimum": 0}
+WHOLE = {"type": "integer", "minimum": 0}
+TRUE = {"const": True}
+
+_OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+IPV4 = {
+    "type": "string",
+    "format": "ipv4",
+    "pattern": rf"^(?:{_OCTET}\.){{3}}{_OCTET}$",
+}
+
+
+def _object(fields: Fields, properties: dict[str, Schema], **rules: Any) -> Schema:
+    required, optional = fields
+    return {
+        "type": "object",
+        "properties": {key: properties[key] for key in (*required, *optional)},
+        "required": list(required),
+        "additionalProperties": False,
+        **rules,
+    }
+
+
+def _list(items: Schema, **rules: Any) -> Schema:
+    return {"type": "array", "items": items, "minItems": 1, **rules}
+
+
+def _ref(name: str) -> Schema:
+    return {"$ref": f"#/$defs/{name}"}
+
+
+def _state_check() -> Schema:
+    return _object(
+        labtest.STATE_CHECK_FIELDS,
+        {
+            "name": TEXT,
+            "source": OPTIONAL_TEXT,
+            "checks": _list({"$ref": INTENT_ITEM_REF}),
+        },
+    )
+
+
+def _file_schema(
+    kind: str, description: str, fields: Schema, definitions: dict[str, Schema]
+) -> Schema:
+    return deepcopy(
+        {
+            "$schema": JSON_SCHEMA_DRAFT,
+            "title": f"Networka {kind} file",
+            "description": (
+                f"{description} The schema describes YAML after environment expansion. "
+                f"{YAML_SCHEMA_LIMITS}"
+            ),
+            **fields,
+            "$defs": {
+                "state_check": _state_check(),
+                **definitions,
+                **intent_item_definitions(),
+            },
+        }
+    )
+
+
+def lab_file_schema() -> Schema:
+    """Export the structure of a lab file."""
+    stream = _object(
+        labtest.STREAM_FIELDS,
+        {
+            "name": NAME,
+            "from": POINT,
+            "to": {
+                "oneOf": [
+                    POINT,
+                    {
+                        **IPV4,
+                        "title": "Unicast IPv4 address",
+                        "not": {"pattern": r"^(127\.|22[4-9]\.|23[0-9]\.|0\.0\.0\.0$)"},
+                    },
+                ]
+            },
+        },
+    )
+    return _file_schema(
+        "lab",
+        "State checks, streams and switch log shared by a lab's tests.",
+        _object(
+            labtest.LAB_FIELDS,
+            {
+                "state": _list(_ref("state_check")),
+                "streams": _list(_ref("stream")),
+                "start_deadline_s": {**SECONDS, "default": 0},
+                "switch_log": {
+                    "anyOf": [
+                        {
+                            **TEXT,
+                            "pattern": r"^(?!/)(?!([\s\S]*/)?\.\.(?:/|$))[\s\S]*\S",
+                            "description": "A path inside the containerlab lab folder.",
+                        },
+                        {"type": "null"},
+                    ],
+                },
+            },
+        ),
+        {"stream": stream},
+    )
+
+
+def _watch_schemas() -> dict[str, Schema]:
+    object_name = {"type": "string", "pattern": f"^{NAME_PATTERN}$"}
+    properties = {
+        "interval_s": POSITIVE_SECONDS,
+        "devices": _list(
+            {**object_name, "not": {"pattern": "/"}},
+            uniqueItems=True,
+        ),
+        "bridge": object_name,
+        "bond": {"type": "string", "pattern": f"^{LINUX_NAME}$"},
+        "macs": _list(MAC, uniqueItems=True),
+    }
+    return {
+        watch: _object((fields, ()), properties)
+        for watch, fields in lab_watch.WATCH_FIELDS.items()
+    }
+
+
+def _stream_map(values: Schema, **rules: Any) -> Schema:
+    return {
+        "type": "object",
+        "propertyNames": NAME,
+        "additionalProperties": values,
+        **rules,
+    }
+
+
+def _path() -> Schema:
+    kinds = lab_paths.KINDS
+    entry = _object(
+        ((), (*kinds, lab_paths.LOCATE)),
+        {key: _list(POINT, uniqueItems=True) for key in (*kinds, lab_paths.LOCATE)},
+        anyOf=[{"required": [kind]} for kind in kinds],
+    )
+    return _stream_map(entry, minProperties=1)
+
+
+def _distribution() -> Schema:
+    max_flows = lab_distribution.MAX_FLOWS
+    group_size = lab_distribution.MEMBER_GROUP_SIZE
+    return _object(
+        (lab_distribution.FIELDS, ()),
+        {
+            "from": _list(POINT, uniqueItems=True, maxItems=max_flows),
+            "to": POINT,
+            "member_groups": _list(
+                _list(
+                    POINT, minItems=group_size, maxItems=group_size, uniqueItems=True
+                ),
+                uniqueItems=True,
+            ),
+            "ports": {"type": "integer", "minimum": 1, "maximum": max_flows},
+            "min_percent": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": lab_distribution.MAX_MIN_PERCENT,
+            },
+        },
+        description=(
+            f"Sources must share a node, the destination uses another node, "
+            f"and all capture points are distinct. Sources times ports cannot exceed "
+            f"{max_flows} flows."
+        ),
+    )
+
+
+def _actions() -> dict[str, Schema]:
+    power_nodes = {"oneOf": [TEXT, _list(TEXT, uniqueItems=True)]}
+    properties: dict[str, Schema] = {
+        "reboot": TEXT,
+        "cables": {"const": labtest.REBOOT_CABLES},
+        "observe": TRUE,
+        "power_off": power_nodes,
+        "power_on": power_nodes,
+        "impair": POINT,
+        "direction": {"enum": list(labtest.IMPAIR_DIRECTIONS), "default": "out"},
+        "loss_percent": {
+            **SECONDS,
+            "maximum": labtest.IMPAIR_MAX_LOSS,
+            "multipleOf": 10**-labtest.IMPAIR_LOSS_DECIMALS,
+        },
+        "delay_ms": WHOLE,
+        "jitter_ms": {**WHOLE, "description": "At most the value of delay_ms."},
+        "delay_stream": OPTIONAL_TEXT,
+        "cut_ping": NAME,
+        "at": POINT,
+        "silence_lacp": POINT,
+        "bond": NAME,
+        "active_member": POINT,
+        "member": {"type": "string", "minLength": 1},
+        "silence_host": POINT,
+        "relearn_s": POSITIVE_SECONDS,
+        "clear": TRUE,
+    }
+    actions = {
+        kind: _object(fields, properties)
+        for kind, fields in labtest.ACTION_FIELDS.items()
+    }
+    for kind, variants in lab_mobile.ACTION_FIELDS.items():
+        actions[kind] = {
+            "oneOf": [_object((required, ()), properties) for required in variants]
+        }
+
+    positive_delay = {
+        "required": ["delay_ms"],
+        "properties": {"delay_ms": {"exclusiveMinimum": 0}},
+    }
+    actions["impair"].update(
+        anyOf=[
+            {
+                "required": ["loss_percent"],
+                "properties": {"loss_percent": {"exclusiveMinimum": 0}},
+            },
+            positive_delay,
+        ],
+        **{
+            "if": {
+                "anyOf": [
+                    {
+                        "required": ["delay_stream"],
+                        "properties": {"delay_stream": {"type": "string"}},
+                    },
+                    {
+                        "required": ["jitter_ms"],
+                        "properties": {"jitter_ms": {"exclusiveMinimum": 0}},
+                    },
+                ],
+            },
+            "then": positive_delay,
+        },
+    )
+    return actions
+
+
+def _step() -> Schema:
+    actions = _actions()
+    clear_actions = [
+        _object(
+            fields,
+            {kind: actions[kind]["properties"][kind], "clear": TRUE},
+        )
+        for kind, fields in labtest.CLEAR_ACTION_FIELDS.items()
+    ]
+    observe = actions.pop("observe")
+    recovery = [actions.pop(kind) for kind in labtest.RECOVERY_ACTION_FIELDS]
+    no_cable = {"cable": False, "state": False}
+    observe_only = {"distribution": False, "path": False}
+    return _object(
+        labtest.STEP_FIELDS,
+        {
+            "name": {**TEXT, "not": {"enum": [labtest.QUIET, labtest.CLOSING]}},
+            "hold_s": SECONDS,
+            "max_outage_s": _stream_map(SECONDS, minProperties=1),
+            "max_duplicates": _stream_map(WHOLE),
+            "expected": TEXT,
+            "cable": POINT,
+            "state": {"enum": list(labtest.CABLE_STATES)},
+            "action": {"type": "object"},
+            "recovery_deadline_s": SECONDS,
+            "log": _ref("log"),
+            "check_state": _list(_ref("state_check")),
+            "distribution": _ref("distribution"),
+            "path": _ref("path"),
+        },
+        oneOf=[
+            {
+                "title": "Cable",
+                "required": ["cable", "state"],
+                "properties": {
+                    "action": False,
+                    "recovery_deadline_s": False,
+                    **observe_only,
+                },
+            },
+            {
+                "title": "Observe",
+                "required": ["action"],
+                "properties": {
+                    "action": observe,
+                    "recovery_deadline_s": False,
+                    **no_cable,
+                },
+            },
+            {
+                "title": "Reboot or power on",
+                "required": ["action", "recovery_deadline_s"],
+                "properties": {
+                    "action": {"oneOf": recovery},
+                    "recovery_deadline_s": POSITIVE_SECONDS,
+                    **no_cable,
+                    **observe_only,
+                },
+            },
+            {
+                "title": "Clear a traffic fault",
+                "required": ["action"],
+                "properties": {
+                    "action": {"oneOf": clear_actions},
+                    **no_cable,
+                    **observe_only,
+                },
+            },
+            {
+                "title": "Start a traffic fault, power off or move or silence a host",
+                "required": ["action"],
+                "properties": {
+                    "action": {"oneOf": list(actions.values())},
+                    "recovery_deadline_s": False,
+                    **no_cable,
+                    **observe_only,
+                },
+            },
+        ],
+    )
+
+
+def test_file_schema() -> Schema:
+    """Export the structure of a test file."""
+    rule = _object(labtest.RULE_FIELDS, {"switch": TEXT, "text": TEXT})
+    log = _object(
+        labtest.LOG_FIELDS,
+        {kind: _list(_ref("log_rule")) for kind in labtest.LOG_FIELDS[1]},
+        minProperties=1,
+    )
+    flood = _object(
+        (lab_flood.FIELDS, ()),
+        {
+            "from": POINT,
+            "to": POINT,
+            "broadcast": IPV4,
+            "unicast": IPV4,
+            "unicast_mac": {
+                "allOf": [MAC, {"pattern": r"^[0-9A-Fa-f][26AaEe]:"}],
+                "description": "A locally administered unicast MAC address.",
+            },
+        },
+    )
+    return _file_schema(
+        "test",
+        "Ordered steps for a lab test. Use nw test check to resolve the lab file, "
+        "stream names and action ordering.",
+        _object(
+            labtest.TEST_FIELDS,
+            {
+                "name": TEXT,
+                "purpose": TEXT,
+                "lab": TEXT,
+                "steps": _list(_ref("step")),
+                "source": OPTIONAL_TEXT,
+                "log": _ref("log"),
+                "flood": _ref("flood"),
+                **{watch: _ref(watch) for watch in lab_watch.WATCH_FIELDS},
+            },
+        ),
+        {
+            "step": _step(),
+            "log": log,
+            "log_rule": rule,
+            "flood": flood,
+            "path": _path(),
+            "distribution": _distribution(),
+            **_watch_schemas(),
+        },
+    )

@@ -46,8 +46,9 @@ uv run --locked python scripts/generate_cli_docs.py
 uv run --locked --extra docs mkdocs build --clean --strict
 ```
 
-After a change to the platform registry, regenerate the platform tables and
-guide links in `docs/.generated/` with
+After a change to the platform registry or an intent check declaration,
+regenerate the platform tables, intent check tables and guide links in
+`docs/.generated/` with
 `uv run --locked python scripts/generate_platform_docs.py`.
 
 With go-task, use `task docs` to regenerate the references and build the

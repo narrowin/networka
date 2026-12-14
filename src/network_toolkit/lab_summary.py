@@ -108,7 +108,9 @@ def _test(folder: Path) -> tuple[str, float | None, Outage | None]:
         interval = None if traffic is None else float(traffic["interval_s"])
         if verdict == "error":
             return verdict, interval, None
-        test = labtest.load_test(folder / labtest.TEST_FILE, folder / labtest.LAB_FILE)
+        test = labtest.load_test(
+            folder / labtest.TEST_FILE, folder / labtest.LAB_FILE, validate_inputs=False
+        )
         ends = {s.name: (s.source, s.destination) for s in test.streams}
         intentional = labtest.intentional_outages(
             test, {s["name"]: s for s in result["steps"]}

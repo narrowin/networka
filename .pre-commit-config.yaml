@@ -58,9 +58,9 @@ repos:
 
       - id: generate-platform-docs
         name: Generate platform documentation
-        entry: uv run python scripts/generate_platform_docs.py
+        entry: uv run --locked python scripts/generate_platform_docs.py
         language: system
-        files: ^src/network_toolkit/platforms/registry\.py$
+        files: ^(src/network_toolkit/(intent[^/]*|platforms/registry|platforms/[^/]+/intent)\.py|scripts/generate_platform_docs\.py|docs/\.generated/.*\.md)$
         pass_filenames: false
 
   - repo: https://github.com/Yelp/detect-secrets

@@ -369,7 +369,11 @@ def _local_image(stage: Stage, image: Path) -> dict[str, Any]:
 
 
 def _stage_items(
-    directory: Path, stage: Stage, path: Path | None = None
+    directory: Path,
+    stage: Stage,
+    path: Path | None = None,
+    *,
+    client: NetworkaClient | None = None,
 ) -> tuple[list[intent.IntentItem], str | None]:
     if stage.method == "vx":
         if path is not None:
@@ -378,7 +382,9 @@ def _stage_items(
         return [], None
     path = path or directory / "intent.yaml"
     content = path.read_text(encoding="utf-8")
-    items = intent.load_intent(path)
+    items = intent.load_intent(path, contents=content, validate_inputs=client is None)
+    if client is not None:
+        intent.resolve_intent(client, items)
     switches = {item.device for item in items if item.check != "ping"}
     forwarding = [
         item
@@ -433,7 +439,9 @@ def stage_group(
     intent_file: Path | None,
 ) -> str:
     artifact = _local_image(stage, image)
-    items, intent_digest = _stage_items(report.directory, stage, intent_file)
+    items, intent_digest = _stage_items(
+        report.directory, stage, intent_file, client=client
+    )
     targets = _targets(client, stage)
     request = {
         "stage": stage.model_dump(mode="json"),
@@ -571,7 +579,11 @@ def check_dispatch_evidence(
 
 
 def activation_plan(
-    report: Report, path: Path, plan: DispatchPlan
+    report: Report,
+    path: Path,
+    plan: DispatchPlan,
+    *,
+    client: NetworkaClient | None = None,
 ) -> tuple[str, dict[str, Any]]:
     data = report.data
     stage = _stage_record(report)
@@ -598,7 +610,7 @@ def activation_plan(
     check_dispatch_evidence(
         path, plan, {name: entry["after"] for name, entry in entries.items()}
     )
-    _, intent_digest = _stage_items(report.directory, stage)
+    _, intent_digest = _stage_items(report.directory, stage, client=client)
     if intent_digest != data["request"]["intent_sha256"]:
         msg = "The staged intent file changed"
         raise ValueError(msg)
@@ -621,7 +633,7 @@ def approve(
     if data.get("approval"):
         msg = "This activation already has an approval. Verify its outcome before any new change."
         raise ValueError(msg)
-    expected, binding = activation_plan(report, path, plan)
+    expected, binding = activation_plan(report, path, plan, client=client)
     if approval != expected:
         msg = "Approval SHA-256 does not match the exact activation plan"
         raise ValueError(msg)
@@ -772,7 +784,7 @@ def _check_inventory(
 ) -> list[intent.IntentItem]:
     request = report.data["request"]
     targets = _targets(client, stage)
-    items, intent_digest = _stage_items(report.directory, stage)
+    items, intent_digest = _stage_items(report.directory, stage, client=client)
     if intent_digest != request["intent_sha256"]:
         msg = "The approved intent file changed"
         raise ValueError(msg)

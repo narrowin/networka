@@ -32,15 +32,35 @@ import re
 from functools import cache
 from importlib.resources import files
 from io import StringIO
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict, cast, get_args
 
 import textfsm
+from pydantic import Field, StringConstraints
 
 from network_toolkit import intent
 from network_toolkit.intent import Check, IntentResult, Reply
+from network_toolkit.intent_inputs import (
+    LACP_FLAGS,
+    BridgePortExpected,
+    CheckInputs,
+    ExpectedFields,
+    GatewayGroupId,
+    InterfaceUpInputs,
+    IPAddress,
+    LacpExpected,
+    LacpPartnerSystemExpected,
+    MacAddress,
+    ObjectName,
+    PingInputs,
+    RouterId,
+    RoutingProtocol,
+    StpBridgeExpected,
+    VersionInputs,
+    VlanMembershipInputs,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from network_toolkit.client import NetworkaClient
 
@@ -69,14 +89,16 @@ SHORT_NAMES = {
 }
 _FULL_NAMES = {full.lower(): full for full in SHORT_NAMES.values()}
 # IOS spanning-tree modes and the neutral protocol words.
-STP_MODES = {"rapid-pvst": "rstp", "mst": "mstp", "pvst": "stp"}
+StpMode = Literal["rstp", "mstp", "stp", "none"]
+STP_MODES: dict[str, StpMode] = {"rapid-pvst": "rstp", "mst": "mstp", "pvst": "stp"}
 STP_ROLES = {"root", "designated", "alternate", "backup", "disabled"}
 STP_STATES = {"forwarding", "blocking", "learning", "listening", "discarding"}
 # The spanning-tree detail values a port's edge and guard lines give.
 PortFlag = Literal["EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD"]
 _PORT_FLAGS: tuple[PortFlag, ...] = ("EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD")
 # HSRP states and the neutral gateway group states.
-HSRP_STATES = {
+GatewayState = Literal["active", "standby", "other"]
+HSRP_STATES: dict[str, GatewayState] = {
     "Active": "active",
     "Standby": "standby",
     "Init": "other",
@@ -85,16 +107,10 @@ HSRP_STATES = {
     "Speak": "other",
 }
 # OSPF neighbour states as IOS writes them.
-OSPF_STATES = {
-    "DOWN",
-    "ATTEMPT",
-    "INIT",
-    "2WAY",
-    "EXSTART",
-    "EXCHANGE",
-    "LOADING",
-    "FULL",
-}
+OspfState = Literal[
+    "down", "attempt", "init", "2way", "exstart", "exchange", "loading", "full"
+]
+OSPF_STATES = frozenset(state.upper() for state in get_args(OspfState))
 # The `line protocol is down (<detail>)` words that keep carrier.
 CARRIER_DOWN = {"notconnect": False, "suspended": True}
 NO_PARTNER = "0000.0000.0000"
@@ -135,22 +151,38 @@ def _interface(value: Any, what: str) -> str:
     return interface(intent.name(value, what))
 
 
+PORT_CHANNEL = r"(?:Po|[Pp][Oo][Rr][Tt]-[Cc][Hh][Aa][Nn][Nn][Ee][Ll])([0-9]+)"
+type PortChannel = Annotated[
+    str,
+    StringConstraints(pattern=f"^{PORT_CHANNEL}$", max_length=64),
+    Field(description="A port-channel such as Port-channel1 or Po1"),
+]
+
+
 def channel_group(bond: Any) -> int:
     """The channel-group number of a port-channel such as `Port-channel1` or `Po1`."""
-    match = re.fullmatch(r"Port-channel(\d+)", _interface(bond, "bond"))
+    match = re.fullmatch(PORT_CHANNEL, intent.name(bond, "bond"))
     if match is None:
         msg = f"bond must name a port-channel such as Port-channel1, not {bond!r}"
         raise ValueError(msg)
     return int(match.group(1))
 
 
+BRIDGE_VLAN = r"vlan([1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-4])"
+type VlanBridge = Annotated[
+    str,
+    StringConstraints(pattern=f"^{BRIDGE_VLAN}$"),
+    Field(description="One VLAN written as vlan<N>, with N from 1 to 4094"),
+]
+
+
 def bridge_vlan(bridge: Any) -> int:
     """The VLAN a `bridge` param names as `vlan<N>`, as IOS runs STP per VLAN."""
-    match = re.fullmatch(r"vlan([1-9]\d{0,3})", intent.name(bridge, "bridge"))
+    match = re.fullmatch(BRIDGE_VLAN, intent.name(bridge, "bridge"))
     if match is None:
         msg = f"bridge must name one VLAN as vlan<N> on IOS, such as vlan10, not {bridge!r}"
         raise ValueError(msg)
-    return intent.vlan_id(int(match.group(1)))
+    return int(match.group(1))
 
 
 def cisco_mac(mac: str) -> str:
@@ -765,7 +797,7 @@ def _channel_groups(rows: list[EtherchannelRow]) -> list[ChannelGroup]:
 def _flags(port_state: str) -> dict[str, bool]:
     """The eight LACP port-state bits, as the Linux normalizer reads them."""
     bits = int(port_state, 16)
-    return {name: bool(bits >> i & 1) for i, name in enumerate(intent.LACP_FLAGS)}
+    return {name: bool(bits >> i & 1) for i, name in enumerate(LACP_FLAGS)}
 
 
 def _member_rows[R: LacpRow](rows: list[R], group: str) -> list[R]:
@@ -1245,36 +1277,342 @@ def routing_neighbour(
 
 def check_version(evidence: Mapping[str, Any], expected: str) -> IntentResult:
     """Compare the IOS version, such as `17.18.2`."""
-    intent.expect(CHECKS["version"].expected, expected, "version")
+    intent.validate_check("cisco_iosxe", "version", {}, expected)
     return intent.compare(expected, lambda: version(evidence))
 
 
-def _rule(check: Callable[[Any], Any], key: str) -> Callable[[Mapping], None]:
-    def rule(params: Mapping[str, Any]) -> None:
-        check(params[key])
-
-    return rule
+class BridgeParams(TypedDict):
+    bridge: VlanBridge
 
 
-# Param rules IOS checks before any device is read, keyed by check name.
-PARAM_RULES = {
-    "stp_bridge": _rule(bridge_vlan, "bridge"),
-    "stp_mode": _rule(bridge_vlan, "bridge"),
-    "bridge_port": _rule(bridge_vlan, "bridge"),
-    "host_entry": _rule(bridge_vlan, "bridge"),
-    "bond_members": _rule(channel_group, "bond"),
-    "lacp_member": _rule(channel_group, "bond"),
-    "lacp_actor": _rule(channel_group, "bond"),
-    "lacp_partner_system": _rule(channel_group, "bond"),
-}
+class BridgePortParams(BridgeParams):
+    port: ObjectName
 
-# IOS XE checks an intent file can name.
+
+class IosXeBridgePortExpected(BridgePortExpected, total=False):
+    root_guard: Annotated[bool, Field(description="Whether root guard is on")]
+    loop_guard: Annotated[bool, Field(description="Whether loop guard is on")]
+
+
+class BridgePortInputs(CheckInputs):
+    params: BridgePortParams
+    expected: ExpectedFields[IosXeBridgePortExpected]
+
+
+class BondParams(TypedDict):
+    bond: PortChannel
+
+
+class BondMemberParams(BondParams):
+    member: ObjectName
+
+
+class BondMembersInputs(CheckInputs):
+    params: BondParams
+    expected: Annotated[
+        list[str], Field(description="Full interface names, in any order")
+    ]
+
+
+class LacpInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[LacpExpected]
+
+
+class LacpPartnerSystemInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[LacpPartnerSystemExpected]
+
+
+class StpBridgeInputs(CheckInputs):
+    params: BridgeParams
+    expected: ExpectedFields[StpBridgeExpected]
+
+
+class StpModeInputs(CheckInputs):
+    params: BridgeParams
+    expected: StpMode
+
+
+class HostEntryParams(BridgeParams):
+    mac: MacAddress
+
+
+class HostEntryInputs(CheckInputs):
+    params: HostEntryParams
+    expected: Annotated[
+        str | None,
+        Field(description="The full output interface name, or null for no entry"),
+    ]
+
+
+class GatewayGroupParams(TypedDict):
+    interface: ObjectName
+    group: GatewayGroupId
+
+
+class GatewayGroupExpected(TypedDict, total=False):
+    state: GatewayState
+    address: Annotated[IPAddress, Field(description="The group's virtual address")]
+    priority: Annotated[int, Field(description="HSRP priority")]
+
+
+class GatewayGroupInputs(CheckInputs):
+    params: GatewayGroupParams
+    expected: ExpectedFields[GatewayGroupExpected]
+
+
+class RoutingNeighbourParams(TypedDict):
+    protocol: RoutingProtocol
+    neighbour: RouterId
+
+
+class RoutingNeighbourExpected(TypedDict, total=False):
+    up: Annotated[
+        bool, Field(description="Whether the adjacency has reached its steady state")
+    ]
+    state: OspfState
+    interface: Annotated[
+        str, Field(description="Full name of the interface to the neighbour")
+    ]
+
+
+class RoutingNeighbourInputs(CheckInputs):
+    params: RoutingNeighbourParams
+    expected: ExpectedFields[RoutingNeighbourExpected] | None
+
+
 CHECKS = {
+    "bond_members": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_bond_members(ev, dt, p["bond"], e),
+        normalizer="bond_members",
+        inputs=BondMembersInputs,
+        description="Member interfaces of an EtherChannel group, in any order",
+        example={
+            "device": "switch1",
+            "check": "bond_members",
+            "params": {"bond": "Port-channel1"},
+            "expected": ["Ethernet0/1", "Ethernet0/2"],
+        },
+        conditions=("The EtherChannel summary must list the named port-channel.",),
+    ),
+    "bridge_port": Check(
+        reader="read_bridge_port",
+        evaluate=lambda ev, dt, p, e: intent.check_bridge_port(
+            ev, dt, p["bridge"], p["port"], e
+        ),
+        normalizer="bridge_port",
+        inputs=BridgePortInputs,
+        description="Spanning-tree state and guards on a port for one VLAN",
+        example={
+            "device": "switch1",
+            "check": "bridge_port",
+            "params": {"bridge": "vlan10", "port": "Ethernet0/1"},
+            "expected": {"forwarding": True},
+        },
+        conditions=(
+            "The port must have readable per-VLAN spanning-tree state.",
+            "This check reads PVST or Rapid PVST, whose state is per VLAN.",
+        ),
+    ),
+    "gateway_group": Check(
+        reader="read_gateway_group",
+        evaluate=lambda ev, dt, p, e: intent.check_gateway_group(
+            ev, dt, p["interface"], p["group"], e
+        ),
+        normalizer="gateway_group",
+        inputs=GatewayGroupInputs,
+        description="State, virtual address and priority of an HSRP group on an interface",
+        example={
+            "device": "switch1",
+            "check": "gateway_group",
+            "params": {"interface": "Vlan10", "group": 10},
+            "expected": {"state": "active", "address": "192.0.2.1", "priority": 150},
+        },
+        conditions=("The interface must report the specified HSRP group.",),
+    ),
+    "host_entry": Check(
+        reader="read_host_entry",
+        evaluate=lambda ev, dt, p, e: intent.check_host_entry(
+            ev, dt, p["bridge"], p["mac"], e
+        ),
+        normalizer="host_entry",
+        inputs=HostEntryInputs,
+        description="Interface for a MAC address in the VLAN's MAC table",
+        example={
+            "device": "switch1",
+            "check": "host_entry",
+            "params": {"bridge": "vlan10", "mac": "02:00:00:11:00:12"},
+            "expected": "Ethernet0/1",
+        },
+        conditions=(
+            "The VLAN must exist to verify absence. Entries found only in other VLANs cannot decide.",
+        ),
+    ),
+    "interface_up": Check(
+        reader="read_interface",
+        evaluate=lambda ev, dt, p, e: intent.check_interface_up(
+            ev, dt, p["interface"], expected=e
+        ),
+        normalizer="interface_up",
+        inputs=InterfaceUpInputs,
+        description="Carrier on an interface, or line protocol state on a VLAN interface",
+        example={
+            "device": "switch1",
+            "check": "interface_up",
+            "params": {"interface": "Ethernet0/1"},
+            "expected": True,
+        },
+        conditions=(
+            "The interface must report a recognized link and line protocol state.",
+        ),
+    ),
+    "lacp_actor": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_actor(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpInputs,
+        description="Local LACP flags of a port-channel member",
+        example={
+            "device": "switch1",
+            "check": "lacp_actor",
+            "params": {"bond": "Port-channel1", "member": "Ethernet0/1"},
+            "expected": {"activity": True},
+        },
+        conditions=(
+            "Both LACP tables must list the member. Local flags can be read for a suspended member.",
+        ),
+    ),
+    "lacp_member": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_member(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpInputs,
+        description="LACP flags on the local and partner sides of a port-channel member",
+        example={
+            "device": "switch1",
+            "check": "lacp_member",
+            "params": {"bond": "Port-channel1", "member": "Ethernet0/1"},
+            "expected": {
+                "synchronization": True,
+                "collecting": True,
+                "distributing": True,
+            },
+        },
+        conditions=(
+            "The member must have a current LACP partner and report flags for both sides.",
+        ),
+    ),
+    "lacp_partner_system": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_partner_system(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpPartnerSystemInputs,
+        description="System priority and MAC address of the LACP partner of a port-channel member",
+        example={
+            "device": "switch1",
+            "check": "lacp_partner_system",
+            "params": {"bond": "Port-channel1", "member": "Ethernet0/1"},
+            "expected": {"priority": 255, "mac": "02:00:00:11:00:12"},
+        },
+        conditions=(
+            "The member must have a current LACP partner. A shut member's saved partner row cannot decide.",
+        ),
+    ),
+    "ping": Check(
+        reader="read_ping",
+        evaluate=lambda ev, dt, p, e: intent.check_ping(
+            ev, dt, p["dest"], p["count"], p.get("interface"), e, vrf=p.get("vrf")
+        ),
+        normalizer="ping",
+        inputs=PingInputs,
+        description="Replies to a fixed number of pings from the device",
+        example={
+            "device": "switch1",
+            "check": "ping",
+            "params": {"dest": "192.0.2.1", "count": 3},
+            "expected": {"received": 3, "reachable": True},
+        },
+        conditions=("A source interface and a VRF may be given together.",),
+    ),
+    "routing_neighbour": Check(
+        reader="read_routing_neighbour",
+        evaluate=lambda ev, dt, p, e: intent.check_routing_neighbour(
+            ev, dt, p["protocol"], p["neighbour"], e
+        ),
+        normalizer="routing_neighbour",
+        inputs=RoutingNeighbourInputs,
+        description="Adjacency state and interface of an OSPF neighbour by router ID, or null for absence",
+        example={
+            "device": "switch1",
+            "check": "routing_neighbour",
+            "params": {"protocol": "ospf", "neighbour": "10.0.0.1"},
+            "expected": {"up": True, "state": "full"},
+        },
+        conditions=(
+            "OSPF must be running. The router ID must be absent or appear on exactly one interface.",
+            "The adjacency is up at FULL or when two routers in DROTHER roles reach 2-Way.",
+        ),
+    ),
+    "stp_bridge": Check(
+        reader="read_bridge",
+        evaluate=lambda ev, dt, p, e: intent.check_stp_bridge(ev, dt, p["bridge"], e),
+        normalizer="stp_bridge",
+        inputs=StpBridgeInputs,
+        description="Spanning-tree root, bridge identifiers and topology changes for one VLAN",
+        example={
+            "device": "switch1",
+            "check": "stp_bridge",
+            "params": {"bridge": "vlan10"},
+            "expected": {"root_bridge": True, "root_port": None},
+        },
+        conditions=("The VLAN must have an active PVST or Rapid PVST instance.",),
+    ),
+    "stp_mode": Check(
+        reader="read_stp_mode",
+        evaluate=lambda ev, dt, p, e: intent.check_stp_mode(ev, dt, p["bridge"], e),
+        normalizer="stp_mode",
+        inputs=StpModeInputs,
+        description="Spanning-tree protocol mode for one VLAN",
+        example={
+            "device": "switch1",
+            "check": "stp_mode",
+            "params": {"bridge": "vlan10"},
+            "expected": "rstp",
+        },
+        conditions=("The VLAN must exist. A VLAN with no PVST instance reports none.",),
+    ),
     "version": Check(
-        (),
-        "read_version",
-        lambda ev, _dt, _p, e: check_version(ev, e),
-        expected=(str,),
+        reader="read_version",
+        evaluate=lambda ev, _dt, _p, e: check_version(ev, e),
+        inputs=VersionInputs,
+        description="Cisco IOS XE release as reported by show version",
+        example={"device": "switch1", "check": "version", "expected": "17.18.2"},
+    ),
+    "vlan_membership": Check(
+        reader="read_vlan_membership",
+        evaluate=lambda ev, dt, p, e: intent.check_vlan_membership(
+            ev, dt, p["port"], p["vlan"], e
+        ),
+        normalizer="vlan_membership",
+        inputs=VlanMembershipInputs,
+        description="Effective tagged, untagged or absent membership of a switchport in one VLAN",
+        example={
+            "device": "switch1",
+            "check": "vlan_membership",
+            "params": {"port": "Port-channel1", "vlan": 10},
+            "expected": "tagged",
+        },
+        conditions=(
+            "For an EtherChannel, check the port-channel rather than a member.",
+        ),
     ),
 }
 intent.claim("cisco_iosxe", CHECKS)

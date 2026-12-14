@@ -9,10 +9,23 @@ a Linux-only check of the driver's own view of a member.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, NotRequired, TypedDict
+
+from pydantic import AfterValidator, Field, StringConstraints
 
 from network_toolkit import intent
 from network_toolkit.intent import Check, IntentResult, Reply
+from network_toolkit.intent_inputs import (
+    LACP_FLAGS,
+    CheckInputs,
+    ExpectedFields,
+    LacpExpected,
+    LacpPartnerMacExpected,
+    PingExpected,
+    PingTargetParams,
+    VlanId,
+    VlanMembership,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -24,23 +37,29 @@ MEMBER_FIELDS = ("carrier", "eligible")
 _IN_USE = 0x38
 _MII = {"UP": True, "DOWN": False}
 
+LINUX_NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+type LinuxName = Annotated[
+    str,
+    StringConstraints(pattern=f"^{LINUX_NAME}$"),
+    Field(description="Linux interface name without '/'"),
+]
 
-def _bond_name(bond: str) -> str:
-    bond = intent.name(bond, "bond")
-    if "/" in bond:
-        msg = f"bond must be an interface name without '/', not {bond!r}"
+
+def _linux_name(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(LINUX_NAME, value):
+        msg = f"{what} must be a Linux interface name without '/', not {value!r}"
         raise ValueError(msg)
-    return bond
+    return value
 
 
 def bond_link(bond: str) -> str:
     """The read of the bond itself; `bond` must be a plain interface name."""
-    return f"ip -j -d link show dev {_bond_name(bond)}"
+    return f"ip -j -d link show dev {_linux_name(bond, 'bond')}"
 
 
 def bond_slaves(bond: str) -> str:
     """The read of every member of the bond, with its bonding details."""
-    return f"ip -j -d link show master {_bond_name(bond)}"
+    return f"ip -j -d link show master {_linux_name(bond, 'bond')}"
 
 
 def read_bond(
@@ -108,7 +127,7 @@ def _rows(evidence: Mapping[str, Any], command: str) -> list[dict]:
 
 
 def _interface_link(interface: str) -> str:
-    return f"ip -j link show dev {intent.name(interface, 'interface')}"
+    return f"ip -j link show dev {_linux_name(interface, 'interface')}"
 
 
 def read_interface(
@@ -205,7 +224,7 @@ def bond_files(bond: str) -> str:
     member. The per-member partner system is only in this text report, as
     the iproute2 JSON gives the partner of the active aggregator alone.
     """
-    bond = _bond_name(bond)
+    bond = _linux_name(bond, "bond")
     lower = f"/sys/class/net/{bond}/lower_*"
     return (
         f"grep -H '' /proc/net/bonding/{bond} {lower}/carrier "
@@ -293,10 +312,7 @@ def lacp_member(evidence: Mapping[str, Any], bond: str, member: str) -> dict:
     found = _member(evidence, bond, member)
     sides = dict(zip(("actor", "partner"), found["states"], strict=True))
     state: dict[str, Any] = {
-        side: {
-            name: bool(bits >> index & 1)
-            for index, name in enumerate(intent.LACP_FLAGS)
-        }
+        side: {name: bool(bits >> index & 1) for index, name in enumerate(LACP_FLAGS)}
         for side, bits in sides.items()
     }
     active = found["active"]
@@ -323,7 +339,9 @@ def check_bond_member(
     `eligible` means the member is in the active aggregator and both its actor
     and partner port state are synchronized, collecting and distributing.
     """
-    intent.expect(CHECKS["bond_member"].expected, expected, "bond_member")
+    intent.validate_check(
+        "linux", "bond_member", {"bond": bond, "member": member}, expected
+    )
 
     def observe() -> dict[str, bool]:
         found = _member(evidence, bond, member)
@@ -341,11 +359,15 @@ def check_bond_member(
     return intent.compare(dict(expected), observe)
 
 
-def _ping_device(params: Mapping[str, Any]) -> None:
+PING_BINDINGS = ("interface", "vrf")
+
+
+def _ping_device[P: Mapping[str, Any]](params: P) -> P:
     """iputils binds to one device: an interface or a VRF, not both."""
-    if params.get("interface") is not None and params.get("vrf") is not None:
+    if all(params.get(field) is not None for field in PING_BINDINGS):
         msg = "ping takes interface or vrf on Linux, not both"
         raise ValueError(msg)
+    return params
 
 
 def ping_command(
@@ -359,11 +381,7 @@ def ping_command(
     parts = ["ping", "-n", "-c", str(intent.ping_count(count)), "-W", "1"]
     for value, what in ((interface, "interface"), (vrf, "vrf")):
         if value is not None:
-            device = intent.name(value, what)
-            if "/" in device:
-                msg = f"{what} must be a name without '/', not {device!r}"
-                raise ValueError(msg)
-            parts += ["-I", device]
+            parts += ["-I", _linux_name(value, what)]
     return " ".join([*parts, intent.address(dest)])
 
 
@@ -425,17 +443,217 @@ def ping(
     }
 
 
-# Param combinations Linux cannot run, keyed by check name. `intent._resolve`
-# calls each rule with the item's params before any device is read.
-PARAM_RULES = {"ping": _ping_device}
+class BondParams(TypedDict):
+    bond: LinuxName
 
-# Linux-only checks an intent file can name.
+
+class BondMemberParams(BondParams):
+    member: LinuxName
+
+
+class BondMemberExpected(TypedDict, total=False):
+    carrier: Annotated[
+        bool, Field(description="Whether the bonding driver sees carrier")
+    ]
+    eligible: Annotated[
+        bool,
+        Field(
+            description="Whether the member can carry traffic in the active aggregator"
+        ),
+    ]
+
+
+class BondMemberInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[BondMemberExpected]
+
+
+class BondMembersInputs(CheckInputs):
+    params: BondParams
+    expected: list[str]
+
+
+class LacpInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[LacpExpected]
+
+
+class LacpPartnerSystemInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[LacpPartnerMacExpected]
+
+
+class InterfaceParams(TypedDict):
+    interface: LinuxName
+
+
+class InterfaceUpInputs(CheckInputs):
+    params: InterfaceParams
+    expected: bool
+
+
+class PingParams(PingTargetParams):
+    interface: NotRequired[LinuxName]
+    vrf: NotRequired[LinuxName]
+
+
+class PingInputs(CheckInputs):
+    params: Annotated[
+        PingParams,
+        AfterValidator(_ping_device),
+        Field(json_schema_extra={"not": {"required": list(PING_BINDINGS)}}),
+    ]
+    expected: ExpectedFields[PingExpected]
+
+
+class VlanMembershipParams(TypedDict):
+    port: LinuxName
+    vlan: VlanId
+
+
+class VlanMembershipInputs(CheckInputs):
+    params: VlanMembershipParams
+    expected: VlanMembership
+
+
 CHECKS = {
     "bond_member": Check(
-        ("bond", "member"),
-        "read_bond",
-        lambda ev, _dt, p, e: check_bond_member(ev, p["bond"], p["member"], e),
-        expected={"carrier": (bool,), "eligible": (bool,)},
+        reader="read_bond",
+        evaluate=lambda ev, _dt, p, e: check_bond_member(ev, p["bond"], p["member"], e),
+        inputs=BondMemberInputs,
+        description="Carrier and traffic eligibility of a member as seen by the bonding driver",
+        example={
+            "device": "server1",
+            "check": "bond_member",
+            "params": {"bond": "bond0", "member": "eth2"},
+            "expected": {"carrier": True, "eligible": True},
+        },
+        conditions=(
+            "The member must belong to an 802.3ad bond.",
+            "Checking eligibility requires the active aggregator and LACP flags on both sides.",
+        ),
+    ),
+    "bond_members": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_bond_members(ev, dt, p["bond"], e),
+        normalizer="bond_members",
+        inputs=BondMembersInputs,
+        description="All member interfaces of a bond, in any order",
+        example={
+            "device": "server1",
+            "check": "bond_members",
+            "params": {"bond": "bond0"},
+            "expected": ["eth1", "eth2"],
+        },
+        conditions=(
+            "The bond must exist. An empty list asserts that it has no members.",
+        ),
+    ),
+    "interface_up": Check(
+        reader="read_interface",
+        evaluate=lambda ev, dt, p, e: intent.check_interface_up(
+            ev, dt, p["interface"], expected=e
+        ),
+        normalizer="interface_up",
+        inputs=InterfaceUpInputs,
+        description="Carrier on an interface, using its LOWER_UP flag",
+        example={
+            "device": "server1",
+            "check": "interface_up",
+            "params": {"interface": "eth2"},
+            "expected": True,
+        },
+        conditions=("The interface must exist and report link flags.",),
+    ),
+    "lacp_actor": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_actor(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpInputs,
+        description="Local LACP flags of a bond member",
+        example={
+            "device": "server1",
+            "check": "lacp_actor",
+            "params": {"bond": "bond0", "member": "eth2"},
+            "expected": {"activity": True},
+        },
+        conditions=(
+            "The member must belong to an 802.3ad bond and report LACP flags.",
+        ),
+    ),
+    "lacp_member": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_member(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpInputs,
+        description="LACP flags on the local and partner sides of a bond member",
+        example={
+            "device": "server1",
+            "check": "lacp_member",
+            "params": {"bond": "bond0", "member": "eth2"},
+            "expected": {
+                "synchronization": True,
+                "collecting": True,
+                "distributing": True,
+            },
+        },
+        conditions=(
+            "The member must belong to an 802.3ad bond and report LACP flags for both sides.",
+        ),
+    ),
+    "lacp_partner_system": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_partner_system(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpPartnerSystemInputs,
+        description="MAC address of the LACP partner of a bond member",
+        example={
+            "device": "server1",
+            "check": "lacp_partner_system",
+            "params": {"bond": "bond0", "member": "eth2"},
+            "expected": {"mac": "02:00:00:11:00:12"},
+        },
+        conditions=(
+            "The member must be in the active aggregator, which reports the partner MAC.",
+        ),
+    ),
+    "ping": Check(
+        reader="read_ping",
+        evaluate=lambda ev, dt, p, e: intent.check_ping(
+            ev, dt, p["dest"], p["count"], p.get("interface"), e, vrf=p.get("vrf")
+        ),
+        normalizer="ping",
+        inputs=PingInputs,
+        description="Replies to a fixed number of pings from the device",
+        example={
+            "device": "server1",
+            "check": "ping",
+            "params": {"dest": "192.0.2.1", "count": 3},
+            "expected": {"received": 3, "reachable": True},
+        },
+        conditions=("An interface or a VRF can bind the ping. Choose at most one.",),
+    ),
+    "vlan_membership": Check(
+        reader="read_vlan_membership",
+        evaluate=lambda ev, dt, p, e: intent.check_vlan_membership(
+            ev, dt, p["port"], p["vlan"], e
+        ),
+        normalizer="vlan_membership",
+        inputs=VlanMembershipInputs,
+        description="Effective tagged, untagged or absent membership of a port in one VLAN",
+        example={
+            "device": "server1",
+            "check": "vlan_membership",
+            "params": {"port": "eth2", "vlan": 10},
+            "expected": "tagged",
+        },
+        conditions=("The port must have readable effective VLAN entries.",),
     ),
 }
 intent.claim("linux", CHECKS)

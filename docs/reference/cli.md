@@ -47,7 +47,7 @@ $ nw [OPTIONS] COMMAND [ARGS]...
 * `report`: Generate reports from saved evidence.
 * `sync`: Sync inventory from external sources
 * `platforms`: Inspect Scrapli definitions and registered...
-* `intent`: Check device state against an intent file...
+* `intent`: Discover intent checks, check device...
 * `test`: Run lab tests in a containerlab lab and...
 
 ## `nw info`
@@ -819,7 +819,7 @@ $ nw platforms info [OPTIONS] {platform}
 
 ## `nw intent`
 
-Check device state against an intent file and replay saved evidence
+Discover intent checks, check device state, and replay saved evidence
 
 **Usage**:
 
@@ -835,6 +835,8 @@ $ nw intent [OPTIONS] COMMAND [ARGS]...
 
 * `run`: Read every item from its device, check it,...
 * `check`: Check an intent file against the inventory...
+* `checks`: List platforms or checks, or describe one...
+* `schema`: Print a JSON Schema for a whole intent file.
 * `replay`: Judge saved evidence again without devices...
 
 ### `nw intent run`
@@ -884,6 +886,43 @@ $ nw intent check [OPTIONS] {file}
 * `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
 * `--help`: Show this message and exit.
 
+### `nw intent checks`
+
+List platforms or checks, or describe one check without a device reading.
+
+**Usage**:
+
+```console
+$ nw intent checks [OPTIONS] [check]
+```
+
+**Arguments**:
+
+* `check <str>`: Check name
+
+**Options**:
+
+* `--platform <str>`: Installed intent platform
+* `--device <str>`: Device name in the inventory
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `--json`: Print discovery as JSON
+* `--help`: Show this message and exit.
+
+### `nw intent schema`
+
+Print a JSON Schema for a whole intent file.
+
+**Usage**:
+
+```console
+$ nw intent schema [OPTIONS]
+```
+
+**Options**:
+
+* `--platform <str>`: Restrict items to this platform
+* `--help`: Show this message and exit.
+
 ### `nw intent replay`
 
 Judge saved evidence again without devices and compare results.json.
@@ -925,6 +964,7 @@ $ nw test [OPTIONS] COMMAND [ARGS]...
 * `check`: Check test files and their lab file...
 * `replay`: Judge saved lab evidence again and compare...
 * `summary`: Write the results table and worst-outage...
+* `schema`: Print editor schemas for lab and test files
 
 ### `nw test run`
 
@@ -1015,6 +1055,53 @@ $ nw test summary [OPTIONS] {spec}
 **Arguments**:
 
 * `spec <path>`: Summary file (YAML) naming the saved runs  [required]
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nw test schema`
+
+Print editor schemas for lab and test files
+
+**Usage**:
+
+```console
+$ nw test schema [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `lab`: Print JSON Schema for an expanded lab file.
+* `test`: Print JSON Schema for an expanded test file.
+
+#### `nw test schema lab`
+
+Print JSON Schema for an expanded lab file.
+
+**Usage**:
+
+```console
+$ nw test schema lab [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+#### `nw test schema test`
+
+Print JSON Schema for an expanded test file.
+
+**Usage**:
+
+```console
+$ nw test schema test [OPTIONS]
+```
 
 **Options**:
 

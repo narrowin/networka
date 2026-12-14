@@ -16,6 +16,10 @@ from typing import Any
 from network_toolkit import lab, lab_faults, traffic
 
 MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
+ACTION_FIELDS = {
+    "active_member": (("active_member", "member"),),
+    "silence_host": (("silence_host", "relearn_s"), ("silence_host", "clear")),
+}
 
 
 @dataclass(frozen=True)
@@ -42,7 +46,7 @@ def _require(ok: object, text: str) -> None:
 def parse(raw: Mapping[str, Any], where: str) -> Action:
     """Read one closed-schema mobile-host action."""
     fields = set(raw)
-    if fields == {"active_member", "member"}:
+    if fields == set(ACTION_FIELDS["active_member"][0]):
         bond, member = raw["active_member"], raw["member"]
         _require(isinstance(member, str), f"{where}: member needs an interface name")
         # Validate the member using the same point parser as the bond.
@@ -51,7 +55,7 @@ def parse(raw: Mapping[str, Any], where: str) -> Action:
         assert end is not None
         lab.point(f"{end.node}:{member}")
         return ActiveMember(str(end), member)
-    if fields in ({"silence_host", "relearn_s"}, {"silence_host", "clear"}):
+    if any(fields == set(variant) for variant in ACTION_FIELDS["silence_host"]):
         bond = raw["silence_host"]
         _require(isinstance(bond, str), f"{where}: silence_host needs node:bond")
         end = lab.point(bond)

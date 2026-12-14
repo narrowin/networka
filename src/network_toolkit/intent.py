@@ -14,21 +14,34 @@ means the state could not be verified and is never a pass.
 from __future__ import annotations
 
 import importlib
-import ipaddress
 import json
 import re
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import copy_context
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
 
 import yaml
+from pydantic import ValidationError
 
 from network_toolkit.__about__ import __version__
 from network_toolkit.exceptions import NetworkToolkitError
+from network_toolkit.intent_inputs import (
+    GATEWAY_GROUP_MAX,
+    GATEWAY_GROUP_MIN,
+    MAC_PATTERN,
+    NAME_PATTERN,
+    PING_COUNT_MAX,
+    PING_COUNT_MIN,
+    VLAN_ID_MAX,
+    VLAN_ID_MIN,
+    RoutingProtocol,
+    ip_address,
+    ipv4_address,
+)
 from network_toolkit.inventory.resolve import select_named_target
 from network_toolkit.transport.cancellation import (
     cancellable_operation,
@@ -40,54 +53,21 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from network_toolkit.client import NetworkaClient
+    from network_toolkit.intent_inputs import CheckInputs
 
 Verdict = Literal["pass", "fail", "error"]
 
+_LINUX_INTENT = "network_toolkit.platforms.linux.intent"
 PLATFORMS = {
     "cisco_iosxe": "network_toolkit.platforms.cisco_iosxe.intent",
+    "cumulus_linux": _LINUX_INTENT,
+    "linux": _LINUX_INTENT,
     "mikrotik_routeros": "network_toolkit.platforms.mikrotik_routeros.intent",
-    "linux": "network_toolkit.platforms.linux.intent",
 }
 # Inventory device types a Cumulus Linux switch may carry.
 CUMULUS = frozenset({"cumulus_linux", "linux"})
 
-# Field names of the normalized state each check compares.
-BRIDGE_PORT = ("forwarding", "role", "edge", "bpdu_guard", "root_guard", "loop_guard")
-STP_BRIDGE = (
-    "bridge_id",
-    "root_bridge_id",
-    "root_bridge",
-    "root_port",
-    "topology_changes",
-)
-MLAG = ("connected", "role", "state")
-LACP_FLAGS = (
-    "activity",
-    "timeout",
-    "aggregation",
-    "synchronization",
-    "collecting",
-    "distributing",
-    "defaulted",
-    "expired",
-)
-LACP_SYSTEM = ("priority", "mac")
-PING = ("sent", "received", "reachable")
-GATEWAY_GROUP = ("state", "address", "priority")
-VLAN_MEMBERSHIP = ("tagged", "untagged", "absent")
-GATEWAY_STATES = ("active", "standby", "other")
-ROUTING_NEIGHBOUR = ("up", "state", "interface")
-ROUTING_STATES = (
-    "down",
-    "attempt",
-    "init",
-    "2way",
-    "exstart",
-    "exchange",
-    "loading",
-    "full",
-)
-ROUTING_PROTOCOLS = ("ospf",)
+ROUTING_PROTOCOLS = get_args(RoutingProtocol)
 
 
 class Reply(TypedDict):
@@ -122,8 +102,6 @@ def cumulus(device_type: str) -> bool:
 
 def platform(device_type: str) -> ModuleType:
     """Return the readers and normalizers for a Networka device type."""
-    if cumulus(device_type):
-        device_type = "linux"
     if device_type not in PLATFORMS:
         supported = ", ".join(sorted(PLATFORMS))
         msg = f"no intent checks for platform {device_type!r}; supported: {supported}"
@@ -240,10 +218,8 @@ def compare(expected: Any, observe: Callable[[], Any]) -> IntentResult:
 
 
 # Names and values that reach device commands.
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,63}")
-MAC = re.compile(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}")
-MENU = re.compile(r"(/[a-z0-9-]+)+")
-PROPERTY = re.compile(r"\.?[a-z][a-z0-9-]*")
+NAME = re.compile(NAME_PATTERN)
+MAC = re.compile(MAC_PATTERN)
 
 
 def name(value: Any, what: str = "name") -> str:
@@ -257,17 +233,16 @@ def name(value: Any, what: str = "name") -> str:
 def address(value: Any) -> str:
     """`value` if it is an IPv4 or IPv6 address, as written."""
     try:
-        ipaddress.ip_address(value if isinstance(value, str) else "")
+        return ip_address(value if isinstance(value, str) else "")
     except ValueError:
         msg = f"dest must be an IP address, not {value!r}"
         raise ValueError(msg) from None
-    return str(value)
 
 
 def ping_count(value: Any) -> int:
     """`value` if it is a whole number of pings from 1 to 100."""
-    if type(value) is not int or not 1 <= value <= 100:
-        msg = f"count must be a whole number from 1 to 100, not {value!r}"
+    if type(value) is not int or not PING_COUNT_MIN <= value <= PING_COUNT_MAX:
+        msg = f"count must be a whole number from {PING_COUNT_MIN} to {PING_COUNT_MAX}, not {value!r}"
         raise ValueError(msg)
     return int(value)
 
@@ -284,16 +259,16 @@ def mac(value: Any) -> str:
 
 
 def vlan_id(value: Any) -> int:
-    if type(value) is not int or not 1 <= value <= 4094:
-        msg = f"VLAN ID must be an integer from 1 to 4094, got {value!r}"
+    if type(value) is not int or not VLAN_ID_MIN <= value <= VLAN_ID_MAX:
+        msg = f"VLAN ID must be an integer from {VLAN_ID_MIN} to {VLAN_ID_MAX}, got {value!r}"
         raise ValueError(msg)
     return value
 
 
 def gateway_group(value: Any) -> int:
     """`value` if it is a gateway group number from 0 to 4095, as HSRP version 2 allows."""
-    if type(value) is not int or not 0 <= value <= 4095:
-        msg = f"group must be a whole number from 0 to 4095, not {value!r}"
+    if type(value) is not int or not GATEWAY_GROUP_MIN <= value <= GATEWAY_GROUP_MAX:
+        msg = f"group must be a whole number from {GATEWAY_GROUP_MIN} to {GATEWAY_GROUP_MAX}, not {value!r}"
         raise ValueError(msg)
     return int(value)
 
@@ -309,27 +284,21 @@ def routing_protocol(value: Any) -> str:
 def router_id(value: Any) -> str:
     """`value` if it is a router ID: an IPv4 address such as `10.0.0.1`."""
     try:
-        ipaddress.IPv4Address(value if isinstance(value, str) else "")
+        return ipv4_address(value if isinstance(value, str) else "")
     except ValueError:
         msg = f"neighbour must be a router ID such as 10.0.0.1, not {value!r}"
         raise ValueError(msg) from None
-    return str(value)
 
 
-def _normalizer(device_type: str, name: str) -> Callable[..., Any]:
-    function = getattr(platform(device_type), name, None)
-    if function is None:
-        msg = f"platform {device_type!r} has no {name} normalizer"
+def _checked_normalizer(
+    device_type: str, check_name: str, params: dict[str, Any], expected: Any
+) -> Callable[..., Any]:
+    check = validate_check(device_type, check_name, params, expected)
+    if check.normalizer is None:
+        msg = f"platform {device_type!r} has no {check_name} normalizer"
         raise IntentError(msg)
+    function = getattr(platform(device_type), check.normalizer)
     return function  # type: ignore[no-any-return]
-
-
-def _known(expected: Mapping[str, Any], fields: Collection[str]) -> dict[str, Any]:
-    unknown = set(expected) - set(fields)
-    if unknown or not expected:
-        msg = f"expected must name some of {', '.join(fields)}, not {sorted(unknown)}"
-        raise ValueError(msg)
-    return dict(expected)
 
 
 def _pick(state: Mapping[str, Any], fields: Collection[str], what: str) -> dict:
@@ -344,8 +313,9 @@ def check_vlan_membership(
     evidence: Mapping[str, Any], device_type: str, port: str, vlan: int, expected: str
 ) -> IntentResult:
     """Compare the effective egress tagging of a VLAN on a bridge port."""
-    expect(CHECKS["vlan_membership"].expected, expected, "vlan_membership")
-    normalize = _normalizer(device_type, "vlan_membership")
+    normalize = _checked_normalizer(
+        device_type, "vlan_membership", {"port": port, "vlan": vlan}, expected
+    )
     return compare(expected, lambda: normalize(evidence, port, vlan))
 
 
@@ -359,13 +329,13 @@ def check_bridge_port(
     """Compare `forwarding`, STP `role`, `edge` and the guards of one bridge port.
 
     `role` is `root`, `designated`, `alternate`, `backup` or `disabled`.
-    `bpdu_guard`, `root_guard` and `loop_guard` are true when the guard is
-    on. Only the fields named in `expected` are compared; a field the
-    platform does not report gives `error`.
+    A guard field is true when that guard is on. Each platform defines the
+    fields it supports. Missing evidence for a supported field gives `error`.
     """
-    expect(CHECKS["bridge_port"].expected, expected, "bridge_port")
-    wanted = _known(expected, BRIDGE_PORT)
-    normalize = _normalizer(device_type, "bridge_port")
+    normalize = _checked_normalizer(
+        device_type, "bridge_port", {"bridge": bridge, "port": port}, expected
+    )
+    wanted = dict(expected)
     what = f"bridge port {bridge}/{port}"
     return compare(
         wanted, lambda: _pick(normalize(evidence, bridge, port), wanted, what)
@@ -379,8 +349,9 @@ def check_bridge_ports(
     expected: list[str],
 ) -> IntentResult:
     """Compare the set of ports of a bridge. Both sides are sorted lists."""
-    expect(CHECKS["bridge_ports"].expected, expected, "bridge_ports")
-    normalize = _normalizer(device_type, "bridge_ports")
+    normalize = _checked_normalizer(
+        device_type, "bridge_ports", {"bridge": bridge}, expected
+    )
     return compare(sorted(expected), lambda: sorted(normalize(evidence, bridge)))
 
 
@@ -395,9 +366,10 @@ def check_stp_bridge(
     Bridge IDs read `0xPPPP.mac` in lower case. `root_port` is `None` on the
     root bridge. Only the fields named in `expected` are compared.
     """
-    expect(CHECKS["stp_bridge"].expected, expected, "stp_bridge")
-    wanted = _known(expected, STP_BRIDGE)
-    normalize = _normalizer(device_type, "stp_bridge")
+    normalize = _checked_normalizer(
+        device_type, "stp_bridge", {"bridge": bridge}, expected
+    )
+    wanted = dict(expected)
     what = f"bridge {bridge}"
     return compare(wanted, lambda: _pick(normalize(evidence, bridge), wanted, what))
 
@@ -406,8 +378,9 @@ def check_stp_mode(
     evidence: Mapping[str, Any], device_type: str, bridge: str, expected: str
 ) -> IntentResult:
     """Compare the spanning-tree protocol of a bridge, `none` when it is off."""
-    expect(CHECKS["stp_mode"].expected, expected, "stp_mode")
-    normalize = _normalizer(device_type, "stp_mode")
+    normalize = _checked_normalizer(
+        device_type, "stp_mode", {"bridge": bridge}, expected
+    )
     return compare(expected, lambda: normalize(evidence, bridge))
 
 
@@ -422,9 +395,8 @@ def check_mlag(
     `role` is `primary` or `secondary`. Only the fields named in `expected`
     are compared.
     """
-    expect(CHECKS["mlag"].expected, expected, "mlag")
-    wanted = _known(expected, MLAG)
-    normalize = _normalizer(device_type, "mlag")
+    normalize = _checked_normalizer(device_type, "mlag", {"bridge": bridge}, expected)
+    wanted = dict(expected)
     what = f"MLAG on {bridge}"
     return compare(wanted, lambda: _pick(normalize(evidence, bridge), wanted, what))
 
@@ -441,9 +413,10 @@ def check_lacp_member(
     For example `{"synchronization": True, "collecting": True,
     "distributing": True}`. The result holds `{"actor": ..., "partner": ...}`.
     """
-    expect(CHECKS["lacp_member"].expected, expected, "lacp_member")
-    wanted = _known(expected, LACP_FLAGS)
-    normalize = _normalizer(device_type, "lacp_member")
+    normalize = _checked_normalizer(
+        device_type, "lacp_member", {"bond": bond, "member": member}, expected
+    )
+    wanted = dict(expected)
     what = f"{bond} member {member}"
 
     def observe() -> dict[str, dict | None]:
@@ -466,9 +439,10 @@ def check_lacp_actor(
     expected: Mapping[str, bool],
 ) -> IntentResult:
     """Compare local LACP flags after the partner has timed out or while active."""
-    expect(CHECKS["lacp_actor"].expected, expected, "lacp_actor")
-    wanted = _known(expected, LACP_FLAGS)
-    normalize = _normalizer(device_type, "lacp_member")
+    normalize = _checked_normalizer(
+        device_type, "lacp_actor", {"bond": bond, "member": member}, expected
+    )
+    wanted = dict(expected)
     what = f"{bond} member {member} actor"
     return compare(
         wanted, lambda: _pick(normalize(evidence, bond, member)["actor"], wanted, what)
@@ -487,9 +461,10 @@ def check_lacp_partner_system(
     MLAG peers must present one system ID, so the partner of every member of
     an MLAG bond reports the same value.
     """
-    expect(CHECKS["lacp_partner_system"].expected, expected, "lacp_partner_system")
-    wanted = _known(expected, LACP_SYSTEM)
-    normalize = _normalizer(device_type, "lacp_member")
+    normalize = _checked_normalizer(
+        device_type, "lacp_partner_system", {"bond": bond, "member": member}, expected
+    )
+    wanted = dict(expected)
     what = f"{bond} member {member} partner"
 
     def observe() -> dict[str, Any]:
@@ -506,8 +481,9 @@ def check_bond_members(
     evidence: Mapping[str, Any], device_type: str, bond: str, expected: list[str]
 ) -> IntentResult:
     """Compare the member ports of a bond. Both sides are sorted lists."""
-    expect(CHECKS["bond_members"].expected, expected, "bond_members")
-    normalize = _normalizer(device_type, "bond_members")
+    normalize = _checked_normalizer(
+        device_type, "bond_members", {"bond": bond}, expected
+    )
     return compare(sorted(expected), lambda: sorted(normalize(evidence, bond)))
 
 
@@ -519,8 +495,9 @@ def check_host_entry(
     expected: str | None,
 ) -> IntentResult:
     """Compare the port a bridge host table entry points to, `None` for no entry."""
-    expect(CHECKS["host_entry"].expected, expected, "host_entry")
-    normalize = _normalizer(device_type, "host_entry")
+    normalize = _checked_normalizer(
+        device_type, "host_entry", {"bridge": bridge, "mac": mac}, expected
+    )
     return compare(expected, lambda: normalize(evidence, bridge, mac))
 
 
@@ -532,8 +509,9 @@ def check_interface_up(
     expected: bool = True,
 ) -> IntentResult:
     """Compare whether an interface has carrier."""
-    expect(CHECKS["interface_up"].expected, expected, "interface_up")
-    normalize = _normalizer(device_type, "interface_up")
+    normalize = _checked_normalizer(
+        device_type, "interface_up", {"interface": interface}, expected
+    )
     return compare(expected, lambda: normalize(evidence, interface))
 
 
@@ -547,15 +525,24 @@ def check_ping(
     *,
     vrf: str | None = None,
 ) -> IntentResult:
-    """Compare a ping from the device: `sent`, `received` and `reachable`.
+    """Compare a ping from the device: `received` and `reachable`.
 
     `reachable` means every ping was answered. Only the fields named in
     `expected` are compared; a loss tolerance is not a field. `interface`
     and `vrf` are optional.
     """
-    expect(CHECKS["ping"].expected, expected, "ping")
-    wanted = _known(expected, PING)
-    normalize = _normalizer(device_type, "ping")
+    params = {
+        key: value
+        for key, value in {
+            "dest": dest,
+            "count": count,
+            "interface": interface,
+            "vrf": vrf,
+        }.items()
+        if value is not None
+    }
+    normalize = _checked_normalizer(device_type, "ping", params, expected)
+    wanted = dict(expected)
     what = f"ping {dest}"
     return compare(
         wanted,
@@ -577,9 +564,10 @@ def check_gateway_group(
     other state. `address` is the virtual address. Only the fields named in
     `expected` are compared.
     """
-    expect(CHECKS["gateway_group"].expected, expected, "gateway_group")
-    wanted = _known(expected, GATEWAY_GROUP)
-    normalize = _normalizer(device_type, "gateway_group")
+    normalize = _checked_normalizer(
+        device_type, "gateway_group", {"interface": interface, "group": group}, expected
+    )
+    wanted = dict(expected)
     what = f"gateway group {group} on {interface}"
     return compare(
         wanted, lambda: _pick(normalize(evidence, interface, group), wanted, what)
@@ -596,22 +584,26 @@ def check_routing_neighbour(
     """Compare a routing protocol neighbour, named by its router ID: `up`, `state`, `interface`.
 
     `up` is true for `FULL`, and for `2WAY` between two routers that are
-    neither DR nor BDR; `state` is the protocol state in lower case, one of
-    `ROUTING_STATES`. A neighbour the device does not list is observed as
+    neither DR nor BDR; `state` is the protocol state in lower case.
+    A neighbour the device does not list is observed as
     `null`, but only where the evidence shows that the protocol runs, so
     `expected=None` states that the neighbour is gone. Only the fields named
     in `expected` are compared; a listed neighbour against `None` shows all.
     """
-    expect(CHECKS["routing_neighbour"].expected, expected, "routing_neighbour")
-    wanted = None if expected is None else _known(expected, ROUTING_NEIGHBOUR)
-    normalize = _normalizer(device_type, "routing_neighbour")
+    normalize = _checked_normalizer(
+        device_type,
+        "routing_neighbour",
+        {"protocol": protocol, "neighbour": neighbour},
+        expected,
+    )
+    wanted = None if expected is None else dict(expected)
     what = f"{protocol} neighbour {neighbour}"
 
     def observe() -> dict[str, Any] | None:
         state = normalize(evidence, protocol, neighbour)
-        if state is None:
-            return None
-        return _pick(state, ROUTING_NEIGHBOUR if wanted is None else wanted, what)
+        if state is None or wanted is None:
+            return state  # type: ignore[no-any-return]
+        return _pick(state, wanted, what)
 
     return compare(wanted, observe)
 
@@ -625,163 +617,6 @@ RESULTS_FILE = "results.json"
 # The layout of evidence.json that replay reads. Raise it when older evidence
 # would be judged differently. Evidence saved without it is 1.
 EVIDENCE_FORMAT = 1
-SCALARS = (str, int, bool, type(None))
-
-
-def _menu(value: Any) -> str:
-    if not isinstance(value, str) or not MENU.fullmatch(value):
-        msg = f"menu must be a path such as /interface/bridge/port, not {value!r}"
-        raise ValueError(msg)
-    return value
-
-
-def _property(value: Any) -> str:
-    if not isinstance(value, str) or not PROPERTY.fullmatch(value):
-        msg = f"property name must look like pvid or mlag-priority, not {value!r}"
-        raise ValueError(msg)
-    return value
-
-
-def _where(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or not value:
-        msg = "where must be a non-empty mapping of property names to values"
-        raise ValueError(msg)
-    for key, item in value.items():
-        _property(key)
-        if not isinstance(item, str | int | bool) or isinstance(item, float):
-            msg = f"where value of {key} must be a string, number or Boolean"
-            raise ValueError(msg)
-    return value
-
-
-PARAMS: dict[str, Callable[[Any], Any]] = {
-    "bridge": lambda v: name(v, "bridge"),
-    "bond": lambda v: name(v, "bond"),
-    "member": lambda v: name(v, "member"),
-    "port": lambda v: name(v, "port"),
-    "vlan": vlan_id,
-    "interface": lambda v: name(v, "interface"),
-    "vrf": lambda v: name(v, "vrf"),
-    "dest": address,
-    "count": ping_count,
-    "mac": mac,
-    "group": gateway_group,
-    "protocol": routing_protocol,
-    "neighbour": router_id,
-    "menu": _menu,
-    "where": _where,
-    "name": _property,
-}
-
-
-def _type_names(types: tuple[type, ...]) -> str:
-    names = {type(None): "null", list: "a list of those"}
-    return " or ".join(names.get(t, t.__name__) for t in types)
-
-
-def _json_native(value: Any, what: str = "expected") -> None:
-    """Raise `ValueError` unless `value` is made of JSON strings, integers,
-    Booleans, nulls, lists and string-keyed mappings; YAML dates and floats
-    are not."""
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if not isinstance(key, str):
-                msg = f"{what} has a key that is not a string: {key!r}"
-                raise ValueError(msg)
-            _json_native(item, f"{what} {key}")
-    elif isinstance(value, list):
-        for item in value:
-            _json_native(item, what)
-    elif type(value) not in SCALARS:
-        msg = f"{what} must be a JSON string, integer, Boolean or null, not {value!r}"
-        raise ValueError(msg)
-
-
-def _expected(spec: Any, value: Any) -> None:
-    """Raise `ValueError` unless `value` is JSON-native and fits the check's shape.
-
-    `spec` is a tuple of allowed types (a list among them allows a list of
-    the other types), a mapping of field to allowed types (some fields, each
-    of its type), a one-element list for a list of such values, or a tuple of
-    such a mapping and `type(None)` for that mapping or null.
-    """
-    _json_native(value)
-    if isinstance(spec, tuple) and any(isinstance(s, dict) for s in spec):
-        if value is None and type(None) in spec:
-            return
-        spec = next(s for s in spec if isinstance(s, dict))
-    if isinstance(spec, tuple):
-        if isinstance(value, list) and list in spec:
-            items, allowed = value, tuple(t for t in spec if t is not list)
-        else:
-            items, allowed = [value], spec
-        if any(type(v) not in allowed for v in items):
-            msg = f"expected must be {_type_names(spec)}, not {value!r}"
-            raise ValueError(msg)
-    elif isinstance(spec, list):
-        if not isinstance(value, list) or any(type(v) not in spec[0] for v in value):
-            msg = f"expected must be a list of {_type_names(spec[0])}"
-            raise ValueError(msg)
-    else:
-        if not isinstance(value, dict) or not value:
-            msg = f"expected must be a mapping of some of {', '.join(spec)}"
-            raise ValueError(msg)
-        for key, item in value.items():
-            if key not in spec:
-                msg = f"expected has unknown field {key!r}; known: {', '.join(spec)}"
-                raise ValueError(msg)
-            if type(item) not in spec[key]:
-                msg = f"expected {key} must be {_type_names(spec[key])}, not {item!r}"
-                raise ValueError(msg)
-
-
-# The words a check's `expected` may hold, beyond its shape: the field that
-# holds the word (`None` for the whole value), the allowed words and the
-# refusal. Intent files and direct check calls both go through `_words`.
-_WORDS: dict[str, tuple[str | None, tuple[str, ...], str]] = {
-    "vlan_membership": (
-        None,
-        VLAN_MEMBERSHIP,
-        "expected VLAN membership must be tagged, untagged or absent",
-    ),
-    "gateway_group": (
-        "state",
-        GATEWAY_STATES,
-        "expected gateway group state must be active, standby or other",
-    ),
-    "routing_neighbour": (
-        "state",
-        ROUTING_STATES,
-        f"expected routing neighbour state must be one of {', '.join(ROUTING_STATES)}",
-    ),
-}
-
-
-def _words(check: str, value: Any) -> None:
-    """Refuse an `expected` word the check does not know; `value` has its shape."""
-    if check not in _WORDS:
-        return
-    field, allowed, refusal = _WORDS[check]
-    if value is None:
-        return
-    if field is not None:
-        if field not in value:
-            return
-        value = value[field]
-    if value not in allowed:
-        raise ValueError(refusal)
-
-
-def expect(spec: Any, value: Any, check: str) -> None:
-    """Validate `expected` of a direct check call as an intent file item is."""
-    try:
-        _expected(spec, value)
-        _words(check, value)
-    except IntentError:
-        raise
-    except Exception as error:  # malformed input is the caller's error, named
-        msg = f"{check}: {error}"
-        raise IntentError(msg) from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -789,150 +624,17 @@ class Check:
     """How to read and evaluate one named check.
 
     `reader` names a function of the platform module, called with the
-    client, the device and every param in `params` order. `normalizer` names the
-    platform normalizer a neutral check needs, `None` for a platform check.
-    `expected` is the shape `expected` must have, as `_expected` reads it.
-    `optional` params may be left out and reach the reader as `None`.
+    client, the device and the parameters in the input model's declared order.
+    `normalizer` names the platform normalizer used by a shared comparison.
     """
 
-    params: tuple[str, ...]
+    inputs: type[CheckInputs]
     reader: str
     evaluate: Callable[[Mapping[str, Any], str, Mapping[str, Any], Any], IntentResult]
     normalizer: str | None = None
-    expected: Any = None
-    optional: tuple[str, ...] = ()
-
-
-_BOOL = (bool,)
-_STR = (str,)
-
-CHECKS: dict[str, Check] = {
-    "vlan_membership": Check(
-        ("port", "vlan"),
-        "read_vlan_membership",
-        lambda ev, dt, p, e: check_vlan_membership(ev, dt, p["port"], p["vlan"], e),
-        "vlan_membership",
-        _STR,
-    ),
-    "bridge_port": Check(
-        ("bridge", "port"),
-        "read_bridge_port",
-        lambda ev, dt, p, e: check_bridge_port(ev, dt, p["bridge"], p["port"], e),
-        "bridge_port",
-        {
-            "forwarding": _BOOL,
-            "role": _STR,
-            "edge": _BOOL,
-            "bpdu_guard": _BOOL,
-            "root_guard": _BOOL,
-            "loop_guard": _BOOL,
-        },
-    ),
-    "bridge_ports": Check(
-        ("bridge",),
-        "read_bridge",
-        lambda ev, dt, p, e: check_bridge_ports(ev, dt, p["bridge"], e),
-        "bridge_ports",
-        [_STR],
-    ),
-    "stp_bridge": Check(
-        ("bridge",),
-        "read_bridge",
-        lambda ev, dt, p, e: check_stp_bridge(ev, dt, p["bridge"], e),
-        "stp_bridge",
-        {
-            "bridge_id": _STR,
-            "root_bridge_id": _STR,
-            "root_bridge": _BOOL,
-            "root_port": (str, type(None)),
-            "topology_changes": (int,),
-        },
-    ),
-    "stp_mode": Check(
-        ("bridge",),
-        "read_stp_mode",
-        lambda ev, dt, p, e: check_stp_mode(ev, dt, p["bridge"], e),
-        "stp_mode",
-        _STR,
-    ),
-    "mlag": Check(
-        ("bridge",),
-        "read_bridge",
-        lambda ev, dt, p, e: check_mlag(ev, dt, p["bridge"], e),
-        "mlag",
-        {"connected": _BOOL, "role": _STR, "state": _STR},
-    ),
-    "lacp_member": Check(
-        ("bond", "member"),
-        "read_bond",
-        lambda ev, dt, p, e: check_lacp_member(ev, dt, p["bond"], p["member"], e),
-        "lacp_member",
-        dict.fromkeys(LACP_FLAGS, _BOOL),
-    ),
-    "lacp_actor": Check(
-        ("bond", "member"),
-        "read_bond",
-        lambda ev, dt, p, e: check_lacp_actor(ev, dt, p["bond"], p["member"], e),
-        "lacp_member",
-        dict.fromkeys(LACP_FLAGS, _BOOL),
-    ),
-    "lacp_partner_system": Check(
-        ("bond", "member"),
-        "read_bond",
-        lambda ev, dt, p, e: check_lacp_partner_system(
-            ev, dt, p["bond"], p["member"], e
-        ),
-        "lacp_member",
-        {"priority": (int,), "mac": _STR},
-    ),
-    "bond_members": Check(
-        ("bond",),
-        "read_bond",
-        lambda ev, dt, p, e: check_bond_members(ev, dt, p["bond"], e),
-        "bond_members",
-        [_STR],
-    ),
-    "host_entry": Check(
-        ("bridge", "mac"),
-        "read_host_entry",
-        lambda ev, dt, p, e: check_host_entry(ev, dt, p["bridge"], p["mac"], e),
-        "host_entry",
-        (str, type(None)),
-    ),
-    "interface_up": Check(
-        ("interface",),
-        "read_interface",
-        lambda ev, dt, p, e: check_interface_up(ev, dt, p["interface"], expected=e),
-        "interface_up",
-        _BOOL,
-    ),
-    "ping": Check(
-        ("dest", "count"),
-        "read_ping",
-        lambda ev, dt, p, e: check_ping(
-            ev, dt, p["dest"], p["count"], p.get("interface"), e, vrf=p.get("vrf")
-        ),
-        "ping",
-        {"reachable": _BOOL, "received": (int,)},
-        ("interface", "vrf"),
-    ),
-    "gateway_group": Check(
-        ("interface", "group"),
-        "read_gateway_group",
-        lambda ev, dt, p, e: check_gateway_group(ev, dt, p["interface"], p["group"], e),
-        "gateway_group",
-        {"state": _STR, "address": _STR, "priority": (int,)},
-    ),
-    "routing_neighbour": Check(
-        ("protocol", "neighbour"),
-        "read_routing_neighbour",
-        lambda ev, dt, p, e: check_routing_neighbour(
-            ev, dt, p["protocol"], p["neighbour"], e
-        ),
-        "routing_neighbour",
-        ({"up": _BOOL, "state": _STR, "interface": _STR}, type(None)),
-    ),
-}
+    description: str = ""
+    example: dict[str, Any] = field(default_factory=dict)
+    conditions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -989,84 +691,83 @@ class IntentReport:
         return (json.dumps(self.to_json(), indent=2) + "\n").encode("utf-8")
 
 
-_CLAIMED: dict[str, tuple[str, Check]] = {}
-
-
 def claim(platform_name: str, checks: Mapping[str, Check]) -> None:
-    """Record a platform's own checks; called at the end of each platform module.
-
-    Check names share one namespace across platforms. A name may appear on
-    several platforms only with the same params, optional params and
-    expected shape, and never as a neutral check name, so an intent file
-    means the same thing on every platform. A conflict fails at import.
-    """
+    """Verify the reader and normalizer of each platform declaration."""
+    module = platform(platform_name)
     for check_name, check in checks.items():
-        if check_name in CHECKS:
-            msg = f"{platform_name} check {check_name!r} reuses a neutral check name"
+        if missing := _missing_implementation(module, check):
+            msg = f"{platform_name} check {check_name!r} has no {missing}"
             raise IntentError(msg)
-        owner = _CLAIMED.get(check_name)
-        contract = (check.params, check.optional, check.expected)
-        if (
-            owner is not None
-            and (owner[1].params, owner[1].optional, owner[1].expected) != contract
-        ):
-            msg = (
-                f"{platform_name} check {check_name!r} differs from the "
-                f"{owner[0]} check of that name"
-            )
-            raise IntentError(msg)
-        _CLAIMED.setdefault(check_name, (platform_name, check))
 
 
-def _platform_checks() -> dict[str, dict[str, Check]]:
-    return {name: platform(name).CHECKS for name in PLATFORMS}
+def _missing_implementation(module: ModuleType, check: Check) -> str | None:
+    return next(
+        (
+            name
+            for name in (check.reader, check.normalizer)
+            if name is not None and not callable(getattr(module, name, None))
+        ),
+        None,
+    )
 
 
-def _definition(check: str) -> Check | None:
-    """The check of this name, neutral or of any platform."""
-    if check in CHECKS:
-        return CHECKS[check]
-    found = [checks[check] for checks in _platform_checks().values() if check in checks]
-    return found[0] if found else None
+def checks_for_platform(device_type: str) -> dict[str, Check]:
+    """The checks declared by this platform."""
+    return dict(platform(device_type).CHECKS)
+
+
+def check_definition(device_type: str, check: str) -> Check | None:
+    """Look up one check in the selected platform's declarations."""
+    return checks_for_platform(device_type).get(check)
 
 
 def validate_intent(intent: Any) -> list[Check]:
-    """Validate a whole intent; the one validation path for files and Python.
+    """Validate an intent file or SDK items without inventory."""
+    _require_items(intent)
+    return [
+        validate(_numbered_item(item, number)) for number, item in enumerate(intent, 1)
+    ]
 
-    `load_intent`, `run_intent` and `replay_intent` all call it. An intent
-    must be a non-empty list of items. Any failure, including one Python
-    raises on malformed input, is an `IntentError` that names the item.
-    """
+
+def _require_items(intent: Any) -> None:
     if not isinstance(intent, list) or not intent:
         msg = "an intent must be a non-empty list of items"
         raise IntentError(msg)
-    return [_validate_numbered(item, number) for number, item in enumerate(intent, 1)]
 
 
-def _validate_numbered(item: Any, number: int) -> Check:
-    """`validate`, turning any other failure into an `IntentError` that names the item."""
-    where = getattr(item, "where", "") or f"item {number}"
-    try:
-        return validate(item)
-    except IntentError:
-        raise
-    except Exception as error:  # malformed input: name the item, never a traceback
-        msg = f"{where}: invalid item: {type(error).__name__}: {error}"
-        raise IntentError(msg) from None
+def _numbered_item(item: Any, number: int) -> IntentItem:
+    if not isinstance(item, IntentItem):
+        msg = f"item {number}: an intent item must be an IntentItem, not {type(item).__name__}"
+        raise IntentError(msg)
+    return item if item.where else replace(item, where=f"item {number}")
 
 
 def validate(item: IntentItem) -> Check:
-    """Check one item's check name, params and expected.
+    """Validate an inventory-free item against one complete platform definition."""
+    _validate_common(item)
+    definitions = [checks_for_platform(device_type) for device_type in PLATFORMS]
+    variants = [checks[item.check] for checks in definitions if item.check in checks]
+    if not variants:
+        known = {name for checks in definitions for name in checks}
+        msg = f"{item.where}: unknown check {item.check!r}; known: {', '.join(sorted(known))}"
+        raise IntentError(msg)
+    problems = []
+    for check in variants:
+        try:
+            _validate_inputs(check, item)
+        except IntentError as error:
+            problems.append(error)
+        else:
+            return check
+    raise problems[0]
 
-    `params` must be a mapping; an absent `params` in a file is an empty one.
-    """
+
+def _validate_common(item: IntentItem) -> None:
     if not isinstance(item, IntentItem):
         msg = f"an intent item must be an IntentItem, not {type(item).__name__}"
         raise IntentError(msg)
-    check = _definition(item.check) if isinstance(item.check, str) else None
-    if check is None:
-        known = set(CHECKS) | {c for cs in _platform_checks().values() for c in cs}
-        msg = f"{item.where}: unknown check {item.check!r}; known: {', '.join(sorted(known))}"
+    if not isinstance(item.check, str) or not item.check:
+        msg = f"{item.where}: check must be a name"
         raise IntentError(msg)
     if not isinstance(item.device, str) or not item.device:
         msg = f"{item.where}: device must be a name"
@@ -1078,26 +779,82 @@ def validate(item: IntentItem) -> Check:
     if not isinstance(item.params, dict):
         msg = f"{item.where}: params must be a mapping, not {item.params!r}"
         raise IntentError(msg)
-    if not set(check.params) <= set(item.params) <= {*check.params, *check.optional}:
-        takes = [*check.params, *(f"{key} (optional)" for key in check.optional)]
-        msg = f"{item.where}: {item.check} takes params {takes}, not {item.params!r}"
-        raise IntentError(msg)
+
+
+def validate_check(
+    device_type: str, check: str, params: dict[str, Any], expected: Any
+) -> Check:
+    """Validate the inputs of a check called directly with already saved replies."""
+    return _resolve(IntentItem("", check, expected, params, where=check), device_type)
+
+
+def _input_problem(inputs: type[CheckInputs], error: ValidationError) -> str:
+    details = []
+    for problem in error.errors(include_url=False):
+        location = problem["loc"]
+        path = ".".join(map(str, location))
+        if problem["type"] in {"extra_forbidden", "too_short"} and location:
+            schema = inputs.model_json_schema()
+            section = str(location[0])
+            fields = _input_fields(
+                schema["properties"][section], schema.get("$defs", {})
+            )
+            if problem["type"] == "extra_forbidden" and len(location) in (2, 3):
+                key = f"{section}.{location[-1]}"
+                choices = (
+                    f"Allowed fields: {', '.join(fields)}."
+                    if fields
+                    else "No fields are accepted here."
+                )
+                details.append(f"Unknown field {key}. {choices}")
+                continue
+            if (
+                problem["type"] == "too_short"
+                and section == "expected"
+                and fields
+                and problem.get("input") == {}
+            ):
+                details.append(
+                    f"{section}: select at least one of {', '.join(fields)}."
+                )
+                continue
+        details.append(f"{path}: {problem['msg']}")
+    return " ".join(details)
+
+
+def _input_fields(schema: dict[str, Any], definitions: dict[str, Any]) -> list[str]:
+    if "$ref" in schema:
+        target = schema["$ref"].rsplit("/", 1)[-1]
+        return _input_fields(definitions[target], definitions)
+    if "anyOf" in schema:
+        return list(
+            dict.fromkeys(
+                field
+                for variant in schema["anyOf"]
+                for field in _input_fields(variant, definitions)
+            )
+        )
+    return list(schema.get("properties", {}))
+
+
+def _validate_inputs(check: Check, item: IntentItem, device_type: str = "") -> None:
     try:
-        for key, value in item.params.items():
-            PARAMS[key](value)
-        _expected(check.expected, item.expected)
-        _words(item.check, item.expected)
-    except ValueError as error:
-        msg = f"{item.where}: {error}"
+        check.inputs.model_validate({"params": item.params, "expected": item.expected})
+    except ValidationError as error:
+        location = item.where
+        if device_type and item.device:
+            location += f": {item.device} ({device_type}), {item.check}"
+        msg = f"{location}: {_input_problem(check.inputs, error)}"
         raise IntentError(msg) from None
-    return check
 
 
-def load_intent(path: str | Path, *, contents: str | None = None) -> list[IntentItem]:
+def load_intent(
+    path: str | Path, *, contents: str | None = None, validate_inputs: bool = True
+) -> list[IntentItem]:
     """Read and strictly validate an intent file: a YAML list of items.
 
-    Keys, check names, params (names, MAC addresses, menus) and the shape of
-    `expected` are all checked here, before any device is read.
+    Callers resolving inventory can defer the check's input validation to
+    that lookup by passing `validate_inputs=False`.
     When supplied, `contents` is parsed with `path` used for diagnostics.
     """
     path = Path(path)
@@ -1105,22 +862,20 @@ def load_intent(path: str | Path, *, contents: str | None = None) -> list[Intent
         if contents is None:
             contents = path.read_text(encoding="utf-8")
         data = yaml.load(contents, Loader=_UniqueKeyLoader)  # noqa: S506 - a SafeLoader subclass
-    except (OSError, yaml.YAMLError) as error:
+    except (OSError, UnicodeError, yaml.YAMLError) as error:
         msg = f"{path}: cannot read the intent file: {error}"
         raise IntentError(msg) from None
     if not isinstance(data, list) or not data:
         msg = f"{path}: the intent file must be a non-empty list of items"
         raise IntentError(msg)
     items = [parse_item(raw, f"{path} item {n}") for n, raw in enumerate(data, 1)]
-    validate_intent(items)
+    if validate_inputs:
+        validate_intent(items)
     return items
 
 
 def parse_item(raw: Any, where: str) -> IntentItem:
-    """One intent item from its YAML mapping; `where` names it in errors.
-
-    Only the keys are checked here. `validate_intent` checks the rest.
-    """
+    """Read common item keys, leaving check inputs for platform validation."""
     if not isinstance(raw, dict):
         msg = f"{where}: an item must be a mapping"
         raise IntentError(msg)
@@ -1133,10 +888,7 @@ def parse_item(raw: Any, where: str) -> IntentItem:
     if missing := {"device", "check", "expected"} - set(raw):
         msg = f"{where}: missing keys {sorted(missing)}"
         raise IntentError(msg)
-    if not isinstance(raw["device"], str) or not isinstance(raw["check"], str):
-        msg = f"{where}: device and check must be strings"
-        raise IntentError(msg)
-    return IntentItem(
+    item = IntentItem(
         raw["device"],
         raw["check"],
         raw["expected"],
@@ -1145,32 +897,26 @@ def parse_item(raw: Any, where: str) -> IntentItem:
         raw.get("source"),
         where,
     )
+    _validate_common(item)
+    return item
 
 
 def _resolve(item: IntentItem, device_type: str) -> Check:
     """The check for this item on this platform, or an error naming the item."""
     try:
-        module = platform(device_type)
+        checks = checks_for_platform(device_type)
     except IntentError as error:
-        msg = f"{item.where}: device {item.device}: {error.message}"
+        msg = f"{item.where}: device {item.device!r}: {error.message}"
         raise IntentError(msg) from None
-    check = CHECKS.get(item.check) or module.CHECKS.get(item.check)
+    check = checks.get(item.check)
     if check is None:
-        owners = [n for n, checks in _platform_checks().items() if item.check in checks]
-        msg = f"{item.where}: check {item.check!r} is only for {', '.join(owners)}, not {device_type}"
+        choices = ", ".join(sorted(checks))
+        location = (
+            f"{item.where}: {item.device}: " if item.device else f"{item.where}: "
+        )
+        msg = f"{location}{device_type} does not support {item.check!r}. Available checks: {choices}."
         raise IntentError(msg)
-    for name_ in (check.reader, check.normalizer):
-        if name_ is not None and not hasattr(module, name_):
-            msg = f"{item.where}: {device_type} does not support {item.check} (no {name_})"
-            raise IntentError(msg)
-    # A platform may restrict how params combine, for example Linux ping.
-    rule = getattr(module, "PARAM_RULES", {}).get(item.check)
-    if rule is not None:
-        try:
-            rule(item.params)
-        except ValueError as error:
-            msg = f"{item.where}: {device_type}: {error}"
-            raise IntentError(msg) from None
+    _validate_inputs(check, item, device_type)
     return check
 
 
@@ -1181,18 +927,12 @@ def _reading(check: Check, item: IntentItem) -> dict[str, Any]:
     the reader gets its defaults and adding an optional param keeps
     existing keys.
     """
-    args = [item.params.get(key) for key in (*check.params, *check.optional)]
-    return {"reader": check.reader, "args": _trim(args, check)}
-
-
-def _trim(args: Any, check: Check) -> Any:
-    """`args` without trailing `None` optional params; other values unchanged."""
-    if not isinstance(args, list):
-        return args
-    args = list(args)
-    while len(args) > len(check.params) and args[-1] is None:
-        args.pop()
-    return args
+    definition = check.inputs.model_fields["params"].annotation
+    assert definition is not None
+    names = list(definition.__annotations__)
+    while names and names[-1] not in item.params:
+        names.pop()
+    return {"reader": check.reader, "args": [item.params.get(key) for key in names]}
 
 
 def _rollup(results: list[IntentResult]) -> Verdict:
@@ -1222,7 +962,7 @@ def _evaluate(item: IntentItem, saved: Any) -> IntentResult:
         if isinstance(r, dict)
         and same(
             key,
-            {"reader": r.get("reader"), "args": _trim(r.get("args"), check)},
+            {"reader": r.get("reader"), "args": r.get("args")},
         )
     ]
     if len(matching) == 1 and "error" in matching[0]:
@@ -1253,12 +993,16 @@ def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
     `evidence` is the content of `evidence.json` written by `run_intent`. An
     item whose device or reading is missing or malformed gives `error`.
     """
-    validate_intent(intent)
+    _require_items(intent)
     devices = evidence.get("devices") if isinstance(evidence, Mapping) else None
     if not isinstance(devices, dict):
         msg = "the evidence has no devices"
         raise IntentError(msg)
-    results = [(item, _evaluate(item, devices.get(item.device))) for item in intent]
+    results = []
+    for number, entry in enumerate(intent, 1):
+        item = _numbered_item(entry, number)
+        _validate_common(item)
+        results.append((item, _evaluate(item, devices.get(item.device))))
     return IntentReport(_rollup([r for _, r in results]), results, dict(evidence))
 
 
@@ -1284,43 +1028,53 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _device_type(client: NetworkaClient, item: IntentItem) -> str:
-    """The device type from the inventory, resolved as the command API does."""
+def device_platform(client: NetworkaClient, name: str) -> str:
+    """Resolve a named inventory device to its platform without reading it."""
     config = client.config
     try:
-        kind = select_named_target(config, item.device)
+        kind = select_named_target(config, name)
     except NetworkToolkitError as failure:
-        msg = f"{item.where}: device {item.device!r}: {failure.message}"
+        msg = f"device {name!r}: {failure.message}"
         raise IntentError(msg) from None
-    device = (config.devices or {}).get(item.device) if kind == "device" else None
-    if device is None:
-        msg = f"{item.where}: device {item.device!r} is not in the inventory"
+    if kind == "group":
+        msg = f"{name!r} names an inventory group. Choose a device."
         raise IntentError(msg)
-    if not device.device_type:
-        msg = (
-            f"{item.where}: device {item.device!r} has no device_type in the inventory"
-        )
+    device = (config.devices or {}).get(name)
+    if device is None:
+        msg = f"Device {name!r} is not in the inventory."
+        raise IntentError(msg)
+    if "device_type" not in device.model_fields_set or not device.device_type.strip():
+        msg = f"Set device_type in the inventory for device {name!r}."
         raise IntentError(msg)
     return device.device_type
 
 
-def intent_problems(client: NetworkaClient, intent: list[IntentItem]) -> list[str]:
-    """Every reason the intent cannot run, one line per item; reads no device.
-
-    Each item must pass `validate`, its device must be in the inventory with a
-    device_type, and that platform must support the item's check, as
-    `run_intent` requires before it collects.
-    """
-    if not isinstance(intent, list) or not intent:
-        return ["an intent must be a non-empty list of items"]
-    problems = []
-    for number, item in enumerate(intent, 1):
+def _inventory_plan(
+    client: NetworkaClient, items: list[IntentItem]
+) -> tuple[list[tuple[IntentItem, str, Check]], list[str]]:
+    try:
+        _require_items(items)
+    except IntentError as error:
+        return [], [error.message]
+    resolved, problems = [], []
+    for number, entry in enumerate(items, 1):
         try:
-            _validate_numbered(item, number)
-            _resolve(item, _device_type(client, item))
+            item = _numbered_item(entry, number)
+            _validate_common(item)
+            try:
+                device_type = device_platform(client, item.device)
+            except IntentError as error:
+                msg = f"{item.where}: {error.message}"
+                raise IntentError(msg) from None
+            resolved.append((item, device_type, _resolve(item, device_type)))
         except IntentError as error:
             problems.append(error.message)
-    return problems
+    return resolved, problems
+
+
+def intent_problems(client: NetworkaClient, intent: list[IntentItem]) -> list[str]:
+    """Every reason the intent cannot run for this inventory, without device access."""
+    return _inventory_plan(client, intent)[1]
 
 
 def resolve_intent(client: NetworkaClient, intent: list[IntentItem]) -> None:
@@ -1351,11 +1105,12 @@ def run_intent(
     validated items before collecting, and `evidence.json` and `results.json`
     after. `run_options` are passed to `NetworkaClient.run`.
     """
+    resolved, problems = _inventory_plan(client, intent)
+    if problems:
+        raise IntentError("\n".join(problems))
     plan: dict[str, dict[str, Any]] = {}
-    validate_intent(intent)
-    for item in intent:
-        device_type = _device_type(client, item)
-        key = _reading(_resolve(item, device_type), item)
+    for item, device_type, check in resolved:
+        key = _reading(check, item)
         device = plan.setdefault(
             item.device, {"device_type": device_type, "readings": []}
         )
@@ -1432,7 +1187,7 @@ def replay_directory(folder: str | Path) -> tuple[IntentReport, list[str]]:
     `results.json`, when the new judgement does not reproduce it byte for byte.
     """
     folder = Path(folder)
-    intent = load_intent(folder / INTENT_FILE)
+    intent = load_intent(folder / INTENT_FILE, validate_inputs=False)
     try:
         evidence = load_json((folder / EVIDENCE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:

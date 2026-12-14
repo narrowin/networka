@@ -14,6 +14,8 @@ from typing import Any
 
 from network_toolkit import intent, lab, traffic
 
+FIELDS = ("from", "to", "broadcast", "unicast", "unicast_mac")
+
 
 @dataclass(frozen=True)
 class Flood:

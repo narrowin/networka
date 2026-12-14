@@ -740,17 +740,20 @@ def _load_csv_devices(csv_path: Path) -> dict[str, DeviceConfig]:
                     else None
                 )
 
-                device_type = (row.get("device_type") or "").strip() or "linux"
+                device_type = (row.get("device_type") or "").strip()
 
                 device_config = DeviceConfig(
                     host=row.get("host", "").strip(),
-                    device_type=device_type,
+                    device_type=device_type or "linux",
                     description=row.get("description", "").strip() or None,
                     platform=row.get("platform", "").strip() or None,
                     model=row.get("model", "").strip() or None,
                     location=row.get("location", "").strip() or None,
                     tags=tags,
                 )
+                if not device_type:
+                    # Preserve the CSV fallback and distinguish it from a declared platform.
+                    device_config.model_fields_set.discard("device_type")
 
                 devices[name] = device_config
 

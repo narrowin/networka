@@ -1,5 +1,74 @@
 # Intent verification
 
+## Check carrier and LACP on the same port
+
+Use the installed `nw` to find which checks can answer two questions about
+MikroTik RouterOS `switch1`. Does `ether2` have carrier? Has LACP enabled that
+port to receive and send traffic for `peer-bond`?
+
+1. List the installed intent platforms, list the checks on `switch1`, then
+   get the inputs and copyable example for `lacp_member`. Run the commands
+   next to the Small lab's `devices.yml`. In a lab repository, use its pinned
+   Networka installation.
+
+    ```sh
+    nw intent checks
+    nw intent checks --device switch1 --config devices.yml
+    nw intent checks lacp_member --platform mikrotik_routeros
+    ```
+
+    The device lookup shows `switch1 → mikrotik_routeros (inventory)` and
+    includes `interface_up` and `lacp_member`. The detail lists `bond` and
+    `member` as required parameters and the Boolean flags under `expected`.
+    Platform lookups work without inventory. Both lookups use the installed
+    check definitions without opening a device session.
+
+2. Save the following list as `intent.yaml` beside `devices.yml`. Copy the
+   first item alone to check carrier. Add the second when the same port
+   should carry traffic for the bond.
+
+    ```yaml
+    - device: switch1
+      check: interface_up
+      params: {interface: ether2}
+      expected: true
+
+    - device: switch1
+      check: lacp_member
+      params: {bond: peer-bond, member: ether2}
+      expected:
+        synchronization: true
+        collecting: true
+        distributing: true
+    ```
+
+3. Validate the items against the inventory. This works before deployment.
+
+    ```console
+    $ nw intent check intent.yaml --config devices.yml
+    intent.yaml: valid, 2 items
+    ```
+
+4. After [starting the lab](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/README.md#run-the-test),
+   copy `devices.yml` to `intent-devices.yml`. In the copy, set
+   `devices.switch1.host` to the management address in the deployed lab's
+   `topology-data.json`. Use that inventory to read the switch, save its
+   replies and replay the run.
+
+    ```sh
+    nw intent run intent.yaml --config intent-devices.yml --save saved-intent
+    nw intent replay saved-intent
+    ```
+
+    Both items pass when `ether2` has carrier and the local and partner
+    flags show the member is synchronized, collecting and distributing.
+    If carrier is up and the partner reports `distributing: false`, the
+    carrier item passes and the LACP item fails.
+
+Use [Intent checks by platform](intent-checks.md) to browse another check.
+Add `--json` to [`nw intent checks`](reference/cli.md#nw-intent-checks) for
+structured output. See how this example applies to a [failover test](intent-and-lab-tests.md#why-check-intent-before-a-failover-test).
+
 ## Problem
 
 A network test needs to know whether each switch is in the state it should
@@ -16,7 +85,7 @@ evidence the same way live and on replay.
 | --- | --- | --- |
 | Reading and judging are separate. Readers only read and save replies; checks only compare saved evidence. | Check while reading, as a script does. | Saved evidence replays to the same verdict without devices, and a check can be tested without a lab. JSNAPy (save, then check) and SuzieQ (poll, then assert) split the work the same way. |
 | Device output is read as JSON where the platform has it. A platform without structured output, Cisco IOS XE, is read through TextFSM templates picked by file name, from ntc-templates where its template is good and from Networka otherwise ([ADR 0031](adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md)). | Parse CLI text with regular expressions or TextFSM templates everywhere. | Parsing text breaks on column layout, line wrapping and blank cells. JSON keeps field names and types. ANTA reads EOS JSON. Linux bonds are read as iproute2 JSON. One Linux source of a check has no JSON form and is read as text: the Linux `ping` summary line. The diagnostic host-bond watch of a lab test also reads `/proc/net/bonding/<bond>` as text for each member's partner system. IOL gives text only, and a template that refuses unknown lines, or a reply rule on each value read through an ntc template, turns unexpected text into `error`. |
-| A neutral model with one folder per platform. `network_toolkit/intent.py` holds the checks; `platforms/<platform>/intent.py` holds readers and normalizers. | One check per vendor and command. | A check written once applies to every platform that can normalize the fields. NAPALM getters and Genie models put vendor output behind common fields in the same way. |
+| Each platform declares its checks beside its readers and normalizers under `platforms/<platform>/intent.py`. | A single catalog of fields for all platforms. | A check can keep its name and share comparisons across platforms while each declaration exposes the fields its platform can supply. |
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
 | Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. nornir-salt has the same three outcomes (PASS, FAIL, ERROR); ANTA (success, failure, error, unset, skipped) and pyATS (passed, failed, errored and four more) also keep an error apart from a failure. |
 | Absence needs positive evidence, and every reply must identify its object. | Read an empty reply as "not there", and trust a reply to be about what was asked. | Before reading a value, a normalizer checks that the reply names the requested object by its key: the bridge print row `name` and the bridge monitor `.id` that matches it, the Ethernet monitor `name`, the bond row `port`, the host row `mac-address` and `bridge`, the port monitor `interface`. It reports `null` or an empty list only from such a reply that shows the object exists, for example a bridge print that contains the bridge. A missing or mismatched key, `{}`, or a failed or missing reply is `error`. |
@@ -39,24 +108,59 @@ An intent file is a YAML list. Each item has these keys:
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `device` | Yes | Device name in the Networka inventory. Its `device_type` selects the platform. |
-| `check` | Yes | A check name from the tables below. |
+| `check` | Yes | A check name from [Intent checks by platform](intent-checks.md). |
 | `expected` | Yes | The expected value or fields. |
-| `params` | No | The check's parameters, for example `{bridge: bridge}`. |
+| `params` | Depends on the check | The check's parameters, for example `{bridge: bridge}`. |
 | `name`, `source` | No | Labels for reports. |
 
-Every item goes through one validation, whether it comes from a file or is
-built in Python, and an error names the file or `where` label and the item:
-an unknown key or check, missing or extra params, a param value that is not
-a plain name (`bridge`, `bond`, `member`, `port`, `interface`: letters,
-digits, `_`, `.`, `/` and `-`, so `ether1/1` works), a MAC address, a menu
-path such as `/interface/bridge/port`, a `where` mapping of property
-names to scalars, a gateway `group` from 0 to 4095, a routing `protocol`
-other than `ospf`, or a `neighbour` that is not an IPv4 router ID, and an `expected` that is not JSON-native (strings,
-integers, Booleans, null, lists and mappings; YAML dates and floats are
-rejected) or does not fit the check's shape and types (`true` is not `1`).
-A MAC address must be quoted, or YAML may read it as a number. Before any device is read, each device is resolved in the inventory
-the same way `nw run` resolves it, and its `device_type` must support the
-check.
+[`nw intent check`](reference/cli.md#nw-intent-check) resolves each device in
+the inventory and validates the item against that platform's definition.
+The definition determines which parameters and expected fields are accepted.
+Quote MAC addresses so YAML reads them as strings. Items built in Python use
+the same validation. Errors identify the item and its file or `where` label.
+
+### Complete YAML in an editor
+
+Export Draft 2020-12 JSON schemas from the installation that validates your
+files. From your workspace root, create a local schema for each file format
+you edit.
+
+```sh
+mkdir -p schemas
+nw intent schema --platform mikrotik_routeros > schemas/intent.schema.json
+nw test schema lab > schemas/lab.schema.json
+nw test schema test > schemas/test.schema.json
+```
+
+For an intent file that spans platforms, omit `--platform`. Each item in the
+mixed schema can match any one complete platform definition for its check.
+The lab and test schemas use the same mixed intent definition for their
+state checks. Refresh the exports after changing the Networka installation.
+[Intent schema](reference/cli.md#nw-intent-schema) · [Lab and test schemas](reference/cli.md#nw-test-schema)
+
+In VS Code with YAML Language Support by Red Hat, add associations in
+`.vscode/settings.json`. Adjust the paths on the right to match your files.
+Use separate patterns for intent, lab and test files.
+[Local schema associations](https://github.com/redhat-developer/vscode-yaml/blob/main/README.md#local-schemas)
+
+```json
+{
+  "yaml.schemas": {
+    "./schemas/intent.schema.json": "intent.yaml",
+    "./schemas/lab.schema.json": "lab/lab.yaml",
+    "./schemas/test.schema.json": "tests/*.yaml"
+  }
+}
+```
+
+Run [`nw intent check`](reference/cli.md#nw-intent-check) or
+[`nw test check`](reference/cli.md#nw-test-check) before a run. Networka
+resolves each device against the inventory, detects duplicate YAML keys an
+editor may have dropped, and requires an integer such as `1` where JSON
+Schema also accepts `1.0`. The lab and test schemas describe YAML after
+[environment variables](lab-tests.md#variables) are expanded. `nw test check`
+expands those variables and checks relationships between the files. A live
+run supplies the device readings and resolves targets in the deployed lab.
 
 ## Run, save and replay
 
@@ -224,25 +328,7 @@ knows nothing about namespaces.
 
 ## Checks
 
-Neutral checks compare only the fields named in `expected`.
-
-| `check` | `params` | Fields | RouterOS | Linux | IOS XE |
-| --- | --- | --- | --- | --- | --- |
-| `bridge_port` | `bridge`, `port` | `forwarding`, `role` (`root`, `designated`, `alternate`, `backup`, `disabled`), `edge`, `bpdu_guard`, `root_guard`, `loop_guard` (each true when the guard is on) | Yes; `root_guard` and `loop_guard` give `error`, as RouterOS has no such guard | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
-| `bridge_ports` | `bridge` | Ports of the bridge, as a sorted list | Yes | No | No |
-| `vlan_membership` | `port`, `vlan` (1 to 4094) | Effective egress membership: `tagged`, `untagged`, or `absent`. A port without usable VLAN entries produces `error`. | Yes | Yes | Yes |
-| `stp_bridge` | `bridge` | `bridge_id`, `root_bridge_id` (`0xPPPP.mac` in lower case), `root_bridge`, `root_port` (`null` on the root), `topology_changes` | Yes | No | Yes, per-VLAN spanning tree only: `error` in MST mode |
-| `stp_mode` | `bridge` | Spanning-tree protocol, `none` when off | Yes | No | Yes |
-| `mlag` | `bridge` | `connected`, `role` (`primary`, `secondary`), `state` (the platform's own word) | Yes | No | No |
-| `lacp_member` | `bond`, `member` | LACP flags of actor and partner: `activity`, `timeout`, `aggregation`, `synchronization`, `collecting`, `distributing`, `defaulted`, `expired` | Yes | Yes | Yes |
-| `lacp_actor` | `bond`, `member` | The named flags of the member’s local LACP actor | Yes | Yes | Yes |
-| `lacp_partner_system` | `bond`, `member` | LACP system `priority` and `mac` the partner sends | Yes | Yes | Yes |
-| `bond_members` | `bond` | Member ports of the bond, as a sorted list; every member row must name its port | Yes | Yes | Yes |
-| `host_entry` | `bridge`, `mac` | Port of the bridge host entry, `null` without one; an entry for the MAC on another bridge is `error` | Yes | No | Yes |
-| `interface_up` | `interface` | Carrier | Yes | Yes | Yes |
-| `ping` | `dest`, `count` (1 to 100), optional `interface` and `vrf` (on Linux one of the two) | `sent`, `received`, `reachable` (every echo request answered) | Yes | Yes | Yes |
-| `gateway_group` | `interface`, `group` (0 to 4095) | First-hop gateway group: `state` (`active`, `standby`, `other`), `address` (the virtual address), `priority` | No | No | Yes, HSRP |
-| `routing_neighbour` | `protocol` (`ospf`), `neighbour` (router ID) | `up` (true for `FULL`, and for `2WAY` between two routers that are neither DR nor BDR), `state` (`down`, `attempt`, `init`, `2way`, `exstart`, `exchange`, `loading`, `full`), `interface`; `null` when the device does not list the neighbour, and `expected: null` states that it is gone | No | No | Yes |
+Look up the parameters and expected fields for your inventory’s device type in [Intent checks by platform](intent-checks.md). The following notes cover how individual checks reach their verdict.
 
 `gateway_group` and `routing_neighbour` are provisional names: GLOSSARY.md
 marks them as proposed until the operator settles them. `routing_neighbour`
@@ -277,13 +363,6 @@ system priority. An expected `priority` therefore gives `error` with reason
 active aggregator gives `error` with reason "<bond> member <member>
 partner has no mac", because the JSON does not say which system that
 member's partner is.
-
-| Platform | `check` | `params` | Why it is platform-specific |
-| --- | --- | --- | --- |
-| RouterOS | `property` | `menu` in slash form, `where`, `name` | Compares one property of a menu entry; an absent property is `error`, not `null`. For example `pvid`, `edge`, `bpdu-guard`, `loop-protect`, `lacp-strict` or `mlag-priority`. These are RouterOS configuration names. |
-| RouterOS | `version` | none | Compares the version without the channel. The expected value comes from a RouterOS image name. |
-| Linux | `bond_member` | `bond`, `member` | Compares the bonding driver's `carrier` (`mii_status`) and `eligible`: in the active aggregator, and both port states synchronized, collecting and distributing. Aggregator selection is a Linux bonding concept. |
-| IOS XE | `version` | none | Compares the version on the `Cisco IOS Software` line of `show version`, such as `17.18.2`. |
 
 ## RouterOS commands
 
@@ -537,51 +616,26 @@ for the line to reach the collector.
 
 ## Add a platform
 
-This section outlines a future Cumulus-specific module for checks beyond the
-shared Linux readers. Read `src/network_toolkit/platforms/linux/intent.py` as the smallest
-complete platform module: readers, normalizers, one platform-specific
-check, `PARAM_RULES` and the `claim` call. The Cumulus sources below come
-from the NVIDIA guides and the provisional Cumulus checks in
-`docs/examples/intent/compare.py`, and have not been checked on a switch.
+Read `src/network_toolkit/platforms/linux/intent.py` for examples of readers,
+normalizers, check input types and declarations.
 
 ### Dispatch and registry
 
-Intent checks find a platform only through `intent.PLATFORMS`, which maps a
-`device_type` to its module, for example
-`"cumulus_linux": "network_toolkit.platforms.cumulus_linux.intent"`.
+`intent.platform()` maps the inventory's `device_type` to an intent module.
+For `cumulus_linux` it selects the `linux` module.
+The general platform registry describes connection and operation capabilities
+for `nw platforms`. [Adding platform support](adding-platforms.md)
 
-The entry in `src/network_toolkit/platforms/registry.py` is separate. It
-feeds `nw platforms`, the generated platform docs, the vendor-operations
-factory and the device types accepted for IP targets, not intent dispatch.
-Add `cumulus_linux` there with `status=PlatformStatus.EXPERIMENTAL`,
-`has_operations_class=False` and `has_builtin_sequences=False`, like the
-`linux` entry. Two existing tests then change:
-`tests/test_platforms_cli.py` uses `cumulus_linux` as an example of an
-unregistered definition, and `tests/test_intent.py`
-(`test_platform_lookup_names_supported_platforms`) lists the supported
-intent platforms.
+### Platform inputs
 
-### Reuse the Linux module
-
-Cumulus bonds use the Linux bonding driver and Cumulus runs iputils, so the
-Cumulus module imports and re-exports the Linux pieces. The same iproute2
-JSON commands read the bonds there:
-
-```python
-from network_toolkit.platforms.linux.intent import (
-    PARAM_RULES,
-    bond_members,
-    read_bond,
-    read_ping,
-    lacp_member,
-    ping,
-)
-```
-
-`PARAM_RULES` maps a check name to a function that receives the item's
-params and raises `ValueError` for a combination the platform cannot run;
-`intent._resolve` calls it before any device is read. The Linux rule
-rejects `interface` together with `vrf` for `ping`.
+Declare `params` and `expected` on a `CheckInputs` model. Reuse types from
+`intent_inputs.py` when the rules match. Keep limits and allowed values with
+the type that enforces them. Use `ExpectedFields` for a mapping in which the
+item must select at least one field. Express cross-field constraints in the
+model and its JSON Schema when possible. Linux `ping`, for example, allows
+`interface` or `vrf` and rejects supplying both. The declaration's `conditions`
+explain any constraints that need a device reading or more than the schema
+can express.
 
 On Linux, Networka runs a command in the login shell and does not see its
 exit status: stderr and a non-zero exit arrive in the reply `output` with
@@ -655,7 +709,11 @@ empty list must first show from a successful reply that the object exists.
 | `ping(evidence, dest, count, interface, vrf)` | `{"sent": int, "received": int, "reachable": bool}`; the reply must name `dest` and account for `count` echo requests |
 | `vlan_membership(evidence, port, vlan)` | `"tagged"`, `"untagged"` or `"absent"`; raises when the port has no VLAN entries |
 
-For Cumulus:
+### Proposed Cumulus command sources
+
+These command sources describe possible checks beyond the
+[shared Linux checks](#linux-commands). The proposed readers and normalizers
+still need implementation and verification on a switch.
 
 | Neutral fields | Cumulus source | Maps |
 | --- | --- | --- |
@@ -677,48 +735,41 @@ itself, for example `ip -j link show dev <bridge>`, and the normalizers find
 it there before returning `[]` or `None`. Each normalizer also checks the
 reply's key fields, `ifname` and `master` for ports and `mac` for FDB rows.
 
-### Platform-specific checks
+### Declare a check
 
-A check with no neutral field, such as a CLAG setting, goes in the
-module's `CHECKS` dictionary. Each entry is
+Add a `Check` to the platform module's `CHECKS` mapping. Give it the input
+model, reader name and `evaluate(evidence, device_type, params, expected)`
+function. Supply the normalizer name when using the shared comparison.
+Give the check a description, a complete example item and any conditions on
+the reading. The order of the fields in the parameters model is the order
+in which the reader receives them. End the module with
+`intent.claim("<device_type>", CHECKS)` to verify its reader and normalizer
+names.
 
-```python
-intent.Check(params, reader, evaluate, normalizer=None, expected=..., optional=())
-```
-
-- `params`: the required param names, each registered in `intent.PARAMS`
-  with its validator (add new ones such as `peer` there).
-- `reader`: the name of the module's reader function.
-- `evaluate(evidence, device_type, params, expected) -> IntentResult`,
-  usually built with `intent.compare(expected, observe)`.
-- `normalizer`: `None` for a platform check.
-- `expected`: the shape `expected` must have: a tuple of types, a mapping
-  of field to types, or `[types]` for a list.
-- `optional`: param names that may be left out.
-
-The `bond_member` entry at the end of `platforms/linux/intent.py` is a
-complete example. End the module with `intent.claim("<device_type>",
-CHECKS)`. Check names share one namespace across platforms: a name may
-appear on several platforms only with the same params, optional params and
-expected shape, never as a neutral check name, and `claim` fails at import
-otherwise. A Cumulus module that re-exports the Linux `bond_member` check
-keeps the same contract.
+The `bond_member` declaration in `platforms/linux/intent.py` is a complete
+example. A shared check name can have different fields on different
+platforms. For example, the IOS XE `bridge_port` declaration adds
+`loop_guard` to the shared bridge port fields. That declaration supplies the
+field to validation, discovery, the schema and the reference table.
 
 ### Checklist
 
-1. Add `cumulus_linux` to `intent.PLATFORMS`, and register it in
-   `platforms/registry.py` as experimental; update the two tests named
-   above.
-2. Create `src/network_toolkit/platforms/cumulus_linux/intent.py` with the
-   readers and normalizers, importing the Linux bonding and ping ones.
-3. Add `CHECKS` (empty when there are none), `PARAM_RULES` if needed, and
-   `intent.claim("cumulus_linux", CHECKS)`.
-4. Read each reader's commands once on a lab switch, save the replies, and add a test that feeds them to the
-   checks, as `tests/test_platforms_mikrotik.py` does with RouterOS replies.
-   Include a down port and a bond member without a partner.
-5. Run an intent file against the lab with `nw intent run FILE --save DIR`
-   and check that `nw intent replay DIR` exits with the run's verdict and
-   no difference.
+1. Confirm the inventory's `device_type` can open a session with the
+   selected Scrapli definition. For a new platform, add its
+   `src/network_toolkit/platforms/<device_type>/intent.py` module to
+   `intent.PLATFORMS`.
+2. Declare the check's inputs and example in `CHECKS`, then implement its
+   reader and normalizer. Inspect the declaration with
+   [`nw intent checks CHECK --platform PLATFORM`](reference/cli.md#nw-intent-checks).
+3. Record replies from the device and OS version you want to support.
+   Verify the expected state, a valid reply showing the wrong state, and
+   replies with missing or unusable evidence.
+4. Validate the intent file with `nw intent check FILE`. Run it against the
+   lab with `nw intent run FILE --save DIR`, then replay it and confirm it
+   reproduces `results.json`.
+5. [Regenerate the platform reference](development.md#documentation) and
+   document the device commands, verified platform and OS version, and
+   limits on coverage.
 
 The development setup needs a uv release in the range set in `pyproject.toml`. The
 [intent examples](examples/intent/README.md) replay archived MLAG lab

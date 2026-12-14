@@ -89,7 +89,7 @@ def _intent_items(report: Report) -> list[intent.IntentItem]:
     if hashlib.sha256(content.encode()).hexdigest() != expected:
         msg = "The approved intent file changed"
         raise ValueError(msg)
-    return intent.load_intent(path, contents=content)
+    return intent.load_intent(path, contents=content, validate_inputs=False)
 
 
 def _preload_request(report: Report) -> Preload:
@@ -291,6 +291,8 @@ def apply(
         raise ValueError(msg)
     _in_window(plan)
     row = _select(report, plan, name)
+    if items := _intent_items(report):
+        intent.resolve_intent(client, items)
     prepared = binding["preload"][name]
     payload = prepared["payload"]
     request = _preload_request(report)
@@ -485,6 +487,22 @@ def verify(
             msg = "Recovery deadline elapsed. Follow the approved rollback procedure."
             raise ValueError(msg)
         request = _preload_request(report)
+        items = _intent_items(report) if receipt else []
+        if items:
+            intent.resolve_intent(client, items)
+            items = [
+                item
+                for item in items
+                if item.device == name or item.device not in request.devices
+            ]
+        if items:
+            targets = data["request"]["intent_targets"]
+            if any(
+                target != targets[device]
+                for device, target in intent_targets(client, items).items()
+            ):
+                msg = "Approved intent SSH destinations changed since preload"
+                raise ValueError(msg)
         ssh_sessions(client, request)
         session = SshSession(client, name, bootstrap=receipt is None, sudo_tty=sudo_tty)
         if session.destination() != data["request"]["targets"][name]:
@@ -506,19 +524,7 @@ def verify(
                 msg = "Device rebooted since first-boot management verification"
                 raise ValueError(msg)
             evidence["receipt"] = receipt.model_dump(mode="json")
-            items = [
-                item
-                for item in _intent_items(report)
-                if item.device == name or item.device not in request.devices
-            ]
             if items:
-                targets = data["request"]["intent_targets"]
-                if any(
-                    target != targets[device]
-                    for device, target in intent_targets(client, items).items()
-                ):
-                    msg = "Approved intent SSH destinations changed since preload"
-                    raise ValueError(msg)
                 result = intent.run_intent(client, items, parallel=True)
                 evidence["intent"] = {
                     "results": result.to_json(),

@@ -22,6 +22,9 @@ Check test files before a run with `nw test check`, which needs no lab, no root 
 nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml
 ```
 
+Use [`nw test schema`](reference/cli.md#nw-test-schema) to export editor
+schemas for lab and test files. [YAML editor associations and validation limits](intent.md#complete-yaml-in-an-editor)
+
 Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` 4.4 or newer and permission to read the evidence. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
 ## Files that define a test

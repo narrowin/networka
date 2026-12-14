@@ -375,19 +375,19 @@ def test_a_gateway_group_on_a_switch_without_the_interface_is_error() -> None:
             lambda: intent.check_gateway_group(
                 STATE, IOS, "Vlan10", 10, {"state": "master"}
             ),
-            "gateway_group: expected gateway group state must be active, standby or other",
+            r"gateway_group: expected\.state: Input should be 'active', 'standby' or 'other'",
         ),
         (
             lambda: intent.check_routing_neighbour(
                 STATE, IOS, "ospf", "10.77.254.1", {"state": "up"}
             ),
-            "routing_neighbour: expected routing neighbour state must be one of",
+            r"routing_neighbour: expected\.state: Input should be 'down', 'attempt'",
         ),
         (
             lambda: intent.check_vlan_membership(
                 STATE, IOS, "Ethernet0/1", 10, "trunk"
             ),
-            "vlan_membership: expected VLAN membership must be tagged, untagged or absent",
+            "vlan_membership: expected: Input should be 'tagged', 'untagged' or 'absent'",
         ),
     ],
 )
@@ -971,37 +971,37 @@ def test_log_marker_sends_the_text_to_the_log() -> None:
             "gateway_group",
             {"interface": "Vlan10", "group": 4096},
             {"state": "active"},
-            "group must be",
+            r"params\.group: Input should be less than or equal to 4095",
         ),
         (
             "gateway_group",
             {"interface": "Vlan10", "group": 10},
             {"state": "master"},
-            "state must be active, standby or other",
+            r"expected\.state: Input should be 'active', 'standby' or 'other'",
         ),
         (
             "routing_neighbour",
             {"protocol": "bgp", "neighbour": "10.0.0.1"},
             {"up": True},
-            "protocol must be one of ospf",
+            r"params\.protocol: Input should be 'ospf'",
         ),
         (
             "routing_neighbour",
             {"protocol": "ospf", "neighbour": "dist1"},
             {"up": True},
-            "neighbour must be a router ID",
+            r"params\.neighbour: .*must be an IPv4 router ID",
         ),
         (
             "routing_neighbour",
             {"protocol": "ospf", "neighbour": "10.0.0.1"},
             {"state": "FULL"},
-            "state must be one of down, attempt",
+            r"expected\.state: Input should be 'down', 'attempt'",
         ),
         (
             "routing_neighbour",
             {"protocol": "ospf", "neighbour": "10.0.0.1"},
             {},
-            "expected must be a mapping of some of",
+            "expected: select at least one of up, state, interface",
         ),
     ],
 )

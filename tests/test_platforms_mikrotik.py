@@ -394,10 +394,13 @@ def test_bridge_port() -> None:
         evidence, ROS, "bridge", "ether1", {"bpdu_guard": True}
     )
     assert (guard.observed, guard.verdict) == ({"bpdu_guard": True}, "pass")
-    loop = intent.check_bridge_port(
-        evidence, ROS, "bridge", "ether1", {"loop_guard": False}
-    )
-    assert loop.reason == "bridge port bridge/ether1 has no loop_guard"
+    with pytest.raises(
+        intent.IntentError,
+        match=r"Unknown field expected\.loop_guard\. Allowed fields: forwarding, role, edge, bpdu_guard\.",
+    ):
+        intent.check_bridge_port(
+            evidence, ROS, "bridge", "ether1", {"loop_guard": False}
+        )
 
 
 def test_bridge_ports() -> None:

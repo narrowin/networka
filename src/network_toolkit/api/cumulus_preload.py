@@ -227,7 +227,8 @@ def ssh_sessions(
 def intent_targets(
     client: NetworkaClient, items: list[intent.IntentItem]
 ) -> dict[str, dict[str, Any]]:
-    intent.resolve_intent(client, items)
+    if items:
+        intent.resolve_intent(client, items)
     targets = {}
     for name in sorted({item.device for item in items}):
         params = client.config.get_device_connection_params(name, ssh_auth="key")
@@ -563,7 +564,7 @@ def preload(
     items = []
     if content is not None:
         assert intent_file is not None
-        items = intent.load_intent(intent_file, contents=content)
+        items = intent.load_intent(intent_file, contents=content, validate_inputs=False)
         if not request.devices.keys() <= {item.device for item in items}:
             msg = "The supplied intent file must cover every approved Cumulus device"
             raise ValueError(msg)

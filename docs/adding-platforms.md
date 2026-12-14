@@ -2,14 +2,15 @@
 
 ## Overview
 
-Networka uses a logical `device_type` to select both connection behavior and
-sequences. Check three layers when adding support.
+Networka uses a logical `device_type` to select connection behavior and
+platform capabilities. Check the layers that apply to the work.
 
 | Layer | Source |
 | --- | --- |
-| Connection definition | Packaged Scrapli YAML or the active `SCRAPLI_DEFINITIONS_PATH` directory |
+| Session definition | Packaged Scrapli YAML or the active `SCRAPLI_DEFINITIONS_PATH` directory |
 | Sequences | Networka's packaged files and the operator's sequence configuration |
-| Vendor operations | Networka's platform registry and operation handlers |
+| Platform operations | Networka's platform registry and operation handlers |
+| Intent checks | Supported checks and fields in [Intent checks by platform](intent-checks.md) |
 
 Device qualification records the platform, OS version, and operations that
 were exercised.
@@ -78,6 +79,14 @@ Regenerate the registry reference after changing it.
 ```bash
 uv run --locked python scripts/generate_platform_docs.py
 ```
+
+### Add intent checks
+
+Start with one check, such as whether an interface has carrier.
+
+If the platform already declares the check, verify it on the target model
+and OS version. For a new check, follow the [intent implementation checklist](intent.md#checklist)
+to declare and verify it, then regenerate the reference.
 
 ## Platform status progression
 

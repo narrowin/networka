@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 from rich.table import Table
 
-from network_toolkit import intent, lab, lab_summary, labtest
+from network_toolkit import intent, lab, lab_schema, lab_summary, labtest
 from network_toolkit.client import NetworkaClient
 from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.commands.intent import (
@@ -116,6 +117,24 @@ def register(app: typer.Typer) -> None:
         no_args_is_help=True,
     )
 
+    schema_app = typer.Typer(
+        name="schema",
+        help="Print editor schemas for lab and test files",
+        no_args_is_help=True,
+    )
+
+    @schema_app.command("lab")
+    def lab_schema_cmd() -> None:
+        """Print JSON Schema for an expanded lab file."""
+        typer.echo(json.dumps(lab_schema.lab_file_schema(), indent=2))
+
+    @schema_app.command("test")
+    def test_schema_cmd() -> None:
+        """Print JSON Schema for an expanded test file."""
+        typer.echo(json.dumps(lab_schema.test_file_schema(), indent=2))
+
+    test_app.add_typer(schema_app)
+
     @test_app.command("run")
     def run_cmd(
         files: Annotated[list[Path], typer.Argument(help="Test files (YAML)")],
@@ -153,13 +172,22 @@ def register(app: typer.Typer) -> None:
         verdicts = []
         try:
             ctx = CommandContext(config_file=config_file)
-            tests = [labtest.load_test(file) for file in files]
+            tests = [labtest.load_test(file, validate_inputs=False) for file in files]
             run_options: dict[str, Any] = {}
-            if interactive_auth:
-                run_options["interactive_creds"] = prompt_for_credentials(
-                    "Enter username for devices", "Enter password for devices", "admin"
-                )
             with NetworkaClient(config_file) as client:
+                problems = dict.fromkeys(
+                    problem
+                    for test in tests
+                    for problem in intent.intent_problems(client, test.all_items())
+                )
+                if problems:
+                    raise labtest.LabTestError("\n".join(problems))
+                if interactive_auth:
+                    run_options["interactive_creds"] = prompt_for_credentials(
+                        "Enter username for devices",
+                        "Enter password for devices",
+                        "admin",
+                    )
                 for test in tests:
                     result = labtest.run_test(
                         client, test, lab_dir, save, **run_options
@@ -202,17 +230,8 @@ def register(app: typer.Typer) -> None:
         with NetworkaClient(config_file) as client:
             for file in files:
                 try:
-                    test = labtest.load_test(file)
-                    items = [
-                        *test.items(),
-                        *(
-                            item
-                            for step in test.steps
-                            for state_check in step.state_checks
-                            for item in state_check.checks
-                        ),
-                    ]
-                    problems += intent.intent_problems(client, items)
+                    test = labtest.load_test(file, validate_inputs=False)
+                    problems += intent.intent_problems(client, test.all_items())
                 except Exception as error:  # no traceback for the operator
                     problems.append(_message(error))
         # Tests of one lab share its lab file: report each of its problems once.

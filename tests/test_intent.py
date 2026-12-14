@@ -66,7 +66,8 @@ EVIDENCE = _bond_evidence(
 
 def test_platform_lookup_names_supported_platforms() -> None:
     with pytest.raises(
-        NetworkToolkitError, match="supported: cisco_iosxe, linux, mikrotik_routeros"
+        NetworkToolkitError,
+        match="supported: cisco_iosxe, cumulus_linux, linux, mikrotik_routeros",
     ):
         intent.platform("cisco_ios")
 
@@ -84,10 +85,13 @@ def test_linux_lacp_member_and_partner_system() -> None:
     assert intent.check_lacp_partner_system(
         EVIDENCE, "linux", "bond0", "eth2", system
     ).verdict == ("pass")
-    priority = intent.check_lacp_partner_system(
-        EVIDENCE, "linux", "bond0", "eth2", {"priority": 65535}
-    )
-    assert priority.reason == "bond0 member eth2 partner has no priority"
+    with pytest.raises(
+        intent.IntentError,
+        match=r"Unknown field expected\.priority\. Allowed fields: mac\.",
+    ):
+        intent.check_lacp_partner_system(
+            EVIDENCE, "linux", "bond0", "eth2", {"priority": 65535}
+        )
 
 
 def test_linux_bond_member() -> None:
@@ -188,21 +192,22 @@ def test_load_intent_names_file_and_item(tmp_path: Path) -> None:
         "- {device: r1, check: bond_member, params: {bond: b, member: m}, expected: {carrier: true}}\n"
     )
     with pytest.raises(
-        intent.IntentError, match="only for linux, not mikrotik_routeros"
+        intent.IntentError,
+        match=r"bad\.yaml item 1: r1: mikrotik_routeros does not support 'bond_member'",
     ):
         intent.run_intent(_routeros_client(), intent.load_intent(source))
     for line, message in (
         (
             "check: host_entry, params: {bridge: bridge, mac: 1}, expected: x",
-            "quote it",
+            r"params\.mac: .*quote it",
         ),
         (
             "check: mlag, params: {bridge: 'br;x'}, expected: {connected: true}",
-            "bridge must",
+            r"params\.bridge: String should match pattern",
         ),
         (
             "check: mlag, params: {bridge: b}, expected: {connected: 1}",
-            "connected must",
+            r"expected\.connected: Input should be a valid boolean",
         ),
     ):
         source.write_text(f"- {{device: r1, {line}}}\n")
@@ -362,19 +367,19 @@ def test_ios_params_are_checked_before_a_device_is_read(tmp_path: Path) -> None:
     for line, message in (
         (
             "check: stp_mode, params: {bridge: bridge}, expected: rstp",
-            "bridge must name one VLAN as vlan<N> on IOS",
+            r"stp_mode: params\.bridge: String should match pattern '\^vlan",
         ),
         (
             "check: bond_members, params: {bond: Ethernet0/1}, expected: []",
-            "bond must name a port-channel",
+            r"bond_members: params\.bond: String should match pattern",
         ),
         (
             "check: mlag, params: {bridge: vlan10}, expected: {connected: true}",
-            "cisco_iosxe does not support mlag",
+            "cisco_iosxe does not support 'mlag'",
         ),
     ):
         source.write_text(f"- {{device: sw1, {line}}}\n")
         client = _ios_client()
         with pytest.raises(intent.IntentError, match=message):
-            intent.run_intent(client, intent.load_intent(source))
+            intent.run_intent(client, intent.load_intent(source, validate_inputs=False))
         client.run.assert_not_called()

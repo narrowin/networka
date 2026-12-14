@@ -21,6 +21,7 @@ nav:
     - RouterOS upgrade: routeros-upgrade.md
     - Upgrade comparison runbook: upgrade-runbook.md
     - Cumulus Linux upgrade: cumulus-upgrade.md
+    - Intent and lab tests in Networka: intent-and-lab-tests.md
     - Intent verification: intent.md
     - Lab tests: lab-tests.md
     - Using nw from another repository: other-repositories.md
@@ -53,6 +54,7 @@ nav:
   - Reference:
     - CLI: reference/cli.md
     - API: reference/api.md
+    - Intent checks by platform: intent-checks.md
     - Config Introspection: reference/introspection.md
     - Project development: development.md
     - Lab test engine: development/lab-tests-design.md

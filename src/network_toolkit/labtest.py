@@ -108,6 +108,30 @@ STEP_FIELDS = (
 LOG_FIELDS = ((), ("must", "must_not"))
 RULE_FIELDS = (("switch", "text"), ())
 STATE_CHECK_FIELDS = (("name", "checks"), ("source",))
+CABLE_STATES = ("down", "up")
+REBOOT_CABLES = "down"
+IMPAIR_DIRECTIONS = ("out", "in", "both")
+IMPAIR_MAX_LOSS = 100
+IMPAIR_LOSS_DECIMALS = 2
+RECOVERY_ACTION_FIELDS = {
+    "reboot": (("reboot",), ("cables",)),
+    "power_on": (("power_on",), ()),
+}
+TRAFFIC_ACTION_FIELDS = {
+    "impair": (
+        ("impair",),
+        ("direction", "loss_percent", "delay_ms", "jitter_ms", "delay_stream"),
+    ),
+    "cut_ping": (("cut_ping", "at"), ()),
+    "silence_lacp": (("silence_lacp", "bond"), ()),
+}
+CLEAR_ACTION_FIELDS = {kind: ((kind, "clear"), ()) for kind in TRAFFIC_ACTION_FIELDS}
+ACTION_FIELDS = {
+    "observe": (("observe",), ()),
+    "power_off": (("power_off",), ()),
+    **RECOVERY_ACTION_FIELDS,
+    **TRAFFIC_ACTION_FIELDS,
+}
 
 
 class LabTestError(NetworkToolkitError):
@@ -211,8 +235,20 @@ class LabTest:
         return [w for w in (self.mlag_watch, self.bond_watch) if w]
 
     def items(self) -> list[IntentItem]:
-        """every check of every state check, in file order."""
+        """The state items checked before and after the test, in file order."""
         return [item for s in self.state_checks for item in s.checks]
+
+    def all_items(self) -> list[IntentItem]:
+        """Every state item in the lab file and the steps, in file order."""
+        return [
+            *self.items(),
+            *(
+                item
+                for step in self.steps
+                for state_check in step.state_checks
+                for item in state_check.checks
+            ),
+        ]
 
     def ends(self) -> set[str]:
         """The capture points of every stream: both ends, or the source for a fixed address."""
@@ -439,7 +475,7 @@ def _switch_log(raw: Mapping[str, Any], where: str) -> str | None:
 
 def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
     if "action" not in entry:
-        if "recovery_deadline_s" in entry or entry.get("state") not in ("down", "up"):
+        if "recovery_deadline_s" in entry or entry.get("state") not in CABLE_STATES:
             _fail(where, "a cable action needs a state of down or up")
         return Cable(_point(entry.get("cable"), f"{where}: cable"), entry["state"])
     if "cable" in entry or "state" in entry:
@@ -448,22 +484,12 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
     action = entry["action"]
     if not isinstance(action, dict):
         _fail(at, "must be a mapping")
-    kinds = {
-        "reboot",
-        "observe",
-        "impair",
-        "cut_ping",
-        "silence_lacp",
-        "power_off",
-        "power_on",
-        "active_member",
-        "silence_host",
-    }
+    kinds = ACTION_FIELDS.keys() | lab_mobile.ACTION_FIELDS.keys()
     keys = set(action) & kinds
     if len(keys) != 1:
         _fail(at, f"choose exactly one of {', '.join(sorted(kinds))}")
     [kind] = keys
-    if kind in ("active_member", "silence_host"):
+    if kind in lab_mobile.ACTION_FIELDS:
         if "recovery_deadline_s" in entry:
             _fail(where, "a mobile action takes no recovery_deadline_s")
         try:
@@ -471,8 +497,8 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
         except lab.LabError as error:
             raise LabTestError(error.message) from None
     if kind in ("power_off", "power_on"):
-        _fields(action, at, ((kind,), ()))
-        on = kind == "power_on"
+        _fields(action, at, ACTION_FIELDS[kind])
+        on = kind in RECOVERY_ACTION_FIELDS
         if on and not deadline:
             _fail(where, "power_on needs a positive recovery_deadline_s")
         if not on and "recovery_deadline_s" in entry:
@@ -487,16 +513,16 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
             _fail(f"{at}: {kind}", "lists a node twice")
         return lab_power.Power(", ".join(nodes), on, nodes)
     if kind == "reboot":
-        _fields(action, at, (("reboot",), ("cables",)))
+        _fields(action, at, ACTION_FIELDS[kind])
         if not deadline:
             _fail(where, "a reboot needs a positive recovery_deadline_s")
-        if action.get("cables", "down") != "down":
+        if action.get("cables", REBOOT_CABLES) != REBOOT_CABLES:
             _fail(f"{at}: cables", "must be down")
         return Reboot(
             _text(action["reboot"], f"{where}: reboot"), deadline, "cables" in action
         )
     if kind == "observe":
-        _fields(action, at, (("observe",), ()))
+        _fields(action, at, ACTION_FIELDS[kind])
         if action["observe"] is not True or "recovery_deadline_s" in entry:
             _fail(at, "observe must be true and takes no recovery_deadline_s")
         return Observe()
@@ -504,32 +530,19 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
     if not isinstance(clear, bool):
         _fail(at, "clear must be true or false")
     if clear:
-        _fields(action, at, ((kind, "clear"), ()))
+        _fields(action, at, CLEAR_ACTION_FIELDS[kind])
     elif "recovery_deadline_s" in entry:
         _fail(where, "recovery_deadline_s belongs to a step that ends a fault")
     if kind == "impair":
         if not clear:
-            _fields(
-                action,
-                at,
-                (
-                    ("impair",),
-                    (
-                        "direction",
-                        "loss_percent",
-                        "delay_ms",
-                        "jitter_ms",
-                        "delay_stream",
-                    ),
-                ),
-            )
+            _fields(action, at, ACTION_FIELDS[kind])
         direction = action.get("direction", "out")
         loss = _seconds(action.get("loss_percent", 0), f"{at}: loss_percent")
         delay = _seconds(action.get("delay_ms", 0), f"{at}: delay_ms")
         jitter = _seconds(action.get("jitter_ms", 0), f"{at}: jitter_ms")
-        if direction not in ("out", "in", "both"):
+        if direction not in IMPAIR_DIRECTIONS:
             _fail(at, "direction must be out, in or both")
-        if loss > 100 or loss != round(loss, 2):
+        if loss > IMPAIR_MAX_LOSS or loss != round(loss, IMPAIR_LOSS_DECIMALS):
             _fail(at, "loss_percent must be at most 100 with up to two decimal places")
         if delay != int(delay) or jitter != int(jitter) or jitter > delay:
             _fail(
@@ -553,12 +566,12 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
     if kind == "cut_ping":
         point = ""
         if not clear:
-            _fields(action, at, ((kind, "at"), ()))
+            _fields(action, at, ACTION_FIELDS[kind])
             point = _point(action["at"], f"{at}: at")
         return lab_faults.CutPing(_text(action[kind], at), clear, point)
     bond = ""
     if not clear:
-        _fields(action, at, ((kind, "bond"), ()))
+        _fields(action, at, ACTION_FIELDS[kind])
         bond = _text(action["bond"], f"{at}: bond")
         if not NAME.fullmatch(bond):
             _fail(at, "bond must be an interface name")
@@ -632,7 +645,7 @@ def _mobile_actions(steps: Sequence[Step]) -> dict[int, lab_mobile.Action]:
 
 
 def _flood(value: Any, where: str) -> lab_flood.Flood:
-    keys = ("from", "to", "broadcast", "unicast", "unicast_mac")
+    keys = lab_flood.FIELDS
     raw = _fields(value, where, (keys, ()))
     try:
         return lab_flood.parse(
@@ -651,13 +664,16 @@ def _watch(raw: Mapping[str, Any], key: str, path: Path, parse: Any) -> Any:
         raise LabTestError(error.message) from None
 
 
-def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
+def load_test(
+    path: str | Path, lab_file: Path | None = None, *, validate_inputs: bool = True
+) -> LabTest:
     """Read and strictly validate a test file and its lab file.
 
     The lab path is relative to the test file, and both files get their
     `${NAME}` variables from the environment. With `lab_file`, as in a saved
     evidence folder, the lab file is read from there instead and neither file
     is expanded: a run saves both files expanded, so replay needs no variable.
+    With `validate_inputs=False`, callers validate against inventory or evidence.
     """
     path = Path(path)
 
@@ -759,16 +775,7 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
         raise LabTestError(error.message) from None
     if switch_log is None and (test_rules or any(s.log for s in steps)):
         _fail(f"{path}: log", f"log rules need switch_log in {lab_path}")
-    try:
-        intent.validate_intent([item for s in state_checks for item in s.checks])
-        for step in steps:
-            if step.state_checks:
-                intent.validate_intent(
-                    [item for s in step.state_checks for item in s.checks]
-                )
-    except intent.IntentError as error:
-        raise LabTestError(error.message) from None
-    return LabTest(
+    test = LabTest(
         path,
         text,
         name,
@@ -786,6 +793,12 @@ def load_test(path: str | Path, lab_file: Path | None = None) -> LabTest:
         _watch(raw, "watch_host_bonds", path, lab_watch.parse_bonds),
         _seconds(lab_raw.get("start_deadline_s", 0), f"{lab_path}: start_deadline_s"),
     )
+    if validate_inputs:
+        try:
+            intent.validate_intent(test.all_items())
+        except intent.IntentError as error:
+            raise LabTestError(error.message) from None
+    return test
 
 
 def judge(
@@ -1063,6 +1076,8 @@ def run_test(
     The evidence goes to `<save_dir>/<test file name>/`, which must not hold
     evidence yet. `run_options` are passed to the intent runs.
     """
+    if problems := intent.intent_problems(client, test.all_items()):
+        raise LabTestError("\n".join(problems))
     _require_tshark()
     folder = Path(save_dir) / test.path.stem
     if folder.exists() and any(folder.iterdir()):
@@ -1725,7 +1740,7 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
             f"judges format {EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
         )
         raise LabTestError(msg)
-    test = load_test(folder / TEST_FILE, folder / LAB_FILE)
+    test = load_test(folder / TEST_FILE, folder / LAB_FILE, validate_inputs=False)
     parts: list[Verdict] = []
     reasons: list[str] = []
     result: dict[str, Any] = {
@@ -2513,7 +2528,7 @@ def _row(*cells: object) -> str:
 
 def report(folder: Path, result: Mapping[str, Any]) -> str:
     """Render verdicts, evidence for the log rules and the sequence of events."""
-    test = load_test(folder / TEST_FILE, folder / LAB_FILE)
+    test = load_test(folder / TEST_FILE, folder / LAB_FILE, validate_inputs=False)
     events = _events(folder / EVENTS_FILE)
     zero = _zero(events)
     log_lines = (

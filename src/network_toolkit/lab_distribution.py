@@ -19,6 +19,10 @@ from network_toolkit import lab, traffic
 PORT = 47000
 ROUNDS = 8
 UDP_PAYLOAD_BYTES = 11
+FIELDS = ("from", "to", "member_groups", "ports", "min_percent")
+MEMBER_GROUP_SIZE = 2
+MAX_FLOWS = 256
+MAX_MIN_PERCENT = 50
 
 SEND = """
 import json
@@ -76,9 +80,8 @@ class Distribution:
 
 
 def parse(raw: Any) -> Distribution:
-    fields = {"from", "to", "member_groups", "ports", "min_percent"}
-    if not isinstance(raw, dict) or set(raw) != fields:
-        msg = f"distribution needs {', '.join(sorted(fields))}"
+    if not isinstance(raw, dict) or set(raw) != set(FIELDS):
+        msg = f"distribution needs {', '.join(sorted(FIELDS))}"
         raise ValueError(msg)
 
     def point(value: Any) -> str:
@@ -107,7 +110,7 @@ def parse(raw: Any) -> Distribution:
         msg = "distribution needs at least one member group"
         raise ValueError(msg)
     groups = tuple(map(points, raw_groups))
-    if any(len(group) != 2 for group in groups):
+    if any(len(group) != MEMBER_GROUP_SIZE for group in groups):
         msg = "each distribution member group needs two capture points"
         raise ValueError(msg)
     endpoints = (*sources, destination, *(p for group in groups for p in group))
@@ -115,10 +118,12 @@ def parse(raw: Any) -> Distribution:
         msg = "distribution capture points must be distinct"
         raise ValueError(msg)
     ports, minimum = raw["ports"], raw["min_percent"]
-    if type(ports) is not int or ports < 1 or ports * len(sources) > 256:
+    if type(ports) is not int or ports < 1 or ports * len(sources) > MAX_FLOWS:
         msg = "distribution needs between 1 and 256 flows"
         raise ValueError(msg)
-    if minimum is not None and (type(minimum) is not int or not 1 <= minimum <= 50):
+    if minimum is not None and (
+        type(minimum) is not int or not 1 <= minimum <= MAX_MIN_PERCENT
+    ):
         msg = "min_percent must be null or an integer from 1 to 50"
         raise ValueError(msg)
     return Distribution(sources, destination, groups, ports, minimum)

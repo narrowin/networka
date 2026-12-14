@@ -12,10 +12,28 @@ cannot decide. `check_property` and `check_version` are RouterOS-only checks.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict, get_args
+
+from pydantic import Field, StringConstraints
 
 from network_toolkit import intent
 from network_toolkit.intent import Check, IntentResult, Reply
+from network_toolkit.intent_inputs import (
+    LACP_FLAGS,
+    BridgePortExpected,
+    CheckInputs,
+    ExpectedFields,
+    InterfaceUpInputs,
+    JsonScalar,
+    LacpExpected,
+    LacpPartnerSystemExpected,
+    MacAddress,
+    ObjectName,
+    PingInputs,
+    StpBridgeExpected,
+    VersionInputs,
+    VlanMembershipInputs,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,15 +48,18 @@ INTERFACE_STATS = _JSON.format("/interface/print stats as-value")
 UPTIME = ":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]"
 REBOOT = ":execute {/system reboot}"
 # The mlag-state words RouterOS 7.26 reports.
-MLAG_STATES = {
+MlagState = Literal[
     "connected",
     "connecting",
     "disconnected",
     "disabled",
     "peer port not running",
-}
+]
+MLAG_STATES = frozenset(get_args(MlagState))
 # RouterOS prints LACP flags in this order, with `-` for a cleared flag.
 LACP_LETTERS = "ATGSCDFE"
+MENU_PATH = r"(/[a-z0-9-]+)+"
+PROPERTY_NAME = r"\.?[a-z][a-z0-9-]*"
 
 
 # The command builders accept only plain names, MAC addresses and menu paths
@@ -78,7 +99,7 @@ def menu_print(menu: str) -> str:
 
     Without `detail`, RouterOS leaves out properties that have their default value.
     """
-    if not isinstance(menu, str) or not intent.MENU.fullmatch(menu):
+    if not isinstance(menu, str) or not re.fullmatch(MENU_PATH, menu):
         msg = f"menu must be a path such as /interface/bridge/port, not {menu!r}"
         raise ValueError(msg)
     return _JSON.format(f"{menu}/print detail as-value")
@@ -545,8 +566,7 @@ def lacp_member(evidence: Mapping[str, Any], bond: str, member: str) -> dict:
             msg = f"{member} {key} {flags!r} is not in {LACP_LETTERS} form"
             raise ValueError(msg)
         state[side] = {
-            name: flag != "-"
-            for name, flag in zip(intent.LACP_FLAGS, flags, strict=True)
+            name: flag != "-" for name, flag in zip(LACP_FLAGS, flags, strict=True)
         }
     if partner:
         state["partner_system"] = {
@@ -664,7 +684,12 @@ def check_property(
     `"yes"` or `"auto"`, `bpdu-guard` a Boolean, `pvid` a number, and
     `vlan-ids` an array of strings.
     """
-    intent.expect(CHECKS["property"].expected, expected, "property")
+    intent.validate_check(
+        "mikrotik_routeros",
+        "property",
+        {"menu": menu, "where": where, "name": name},
+        expected,
+    )
 
     def observe() -> Any:
         rows = _rows(evidence, menu_print(menu), f"{menu} print")
@@ -685,7 +710,7 @@ def check_property(
 
 def check_version(evidence: Mapping[str, Any], expected: str) -> IntentResult:
     """Compare the `version` of the system resource, without the channel."""
-    intent.expect(CHECKS["version"].expected, expected, "version")
+    intent.validate_check("mikrotik_routeros", "version", {}, expected)
 
     def observe() -> str:
         row = _one(_rows(evidence, RESOURCE, "system resource"), "system resource")
@@ -698,19 +723,355 @@ def check_version(evidence: Mapping[str, Any], expected: str) -> IntentResult:
     return intent.compare(expected, observe)
 
 
-# RouterOS-only checks an intent file can name.
+class BridgeParams(TypedDict):
+    bridge: ObjectName
+
+
+class BridgePortParams(BridgeParams):
+    port: ObjectName
+
+
+class BridgePortInputs(CheckInputs):
+    params: BridgePortParams
+    expected: ExpectedFields[BridgePortExpected]
+
+
+class BridgePortsInputs(CheckInputs):
+    params: BridgeParams
+    expected: list[str]
+
+
+class StpBridgeInputs(CheckInputs):
+    params: BridgeParams
+    expected: ExpectedFields[StpBridgeExpected]
+
+
+class StpModeInputs(CheckInputs):
+    params: BridgeParams
+    expected: Annotated[
+        str, Field(description="The bridge protocol mode, such as rstp or none")
+    ]
+
+
+class MlagExpected(TypedDict, total=False):
+    connected: Annotated[
+        bool, Field(description="Whether the MLAG peers are connected")
+    ]
+    role: Annotated[
+        str, Field(description="The device's active role, such as primary or secondary")
+    ]
+    state: MlagState
+
+
+class MlagInputs(CheckInputs):
+    params: BridgeParams
+    expected: ExpectedFields[MlagExpected]
+
+
+class BondParams(TypedDict):
+    bond: ObjectName
+
+
+class BondMemberParams(BondParams):
+    member: ObjectName
+
+
+class BondMembersInputs(CheckInputs):
+    params: BondParams
+    expected: list[str]
+
+
+class LacpInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[LacpExpected]
+
+
+class LacpPartnerSystemInputs(CheckInputs):
+    params: BondMemberParams
+    expected: ExpectedFields[LacpPartnerSystemExpected]
+
+
+class HostEntryParams(BridgeParams):
+    mac: MacAddress
+
+
+class HostEntryInputs(CheckInputs):
+    params: HostEntryParams
+    expected: Annotated[
+        str | None, Field(description="The output interface, or null for no entry")
+    ]
+
+
+type PropertyName = Annotated[str, StringConstraints(pattern=f"^{PROPERTY_NAME}$")]
+
+
+class PropertyParams(TypedDict):
+    menu: Annotated[
+        str,
+        StringConstraints(pattern=f"^{MENU_PATH}$"),
+        Field(description="A menu path such as /interface/bridge/port"),
+    ]
+    where: Annotated[
+        dict[PropertyName, str | int | bool],
+        Field(min_length=1, description="Property values that select one menu entry"),
+    ]
+    name: Annotated[
+        PropertyName, Field(description="Property of the selected entry to compare")
+    ]
+
+
+class PropertyInputs(CheckInputs):
+    params: PropertyParams
+    expected: JsonScalar | list[JsonScalar]
+
+
 CHECKS = {
+    "bond_members": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_bond_members(ev, dt, p["bond"], e),
+        normalizer="bond_members",
+        inputs=BondMembersInputs,
+        description="Member interfaces listed by the bonding monitor, in any order",
+        example={
+            "device": "switch1",
+            "check": "bond_members",
+            "params": {"bond": "peer-bond"},
+            "expected": ["ether2", "ether3"],
+        },
+        conditions=("The bonding monitor must return a readable list of members.",),
+    ),
+    "bridge_port": Check(
+        reader="read_bridge_port",
+        evaluate=lambda ev, dt, p, e: intent.check_bridge_port(
+            ev, dt, p["bridge"], p["port"], e
+        ),
+        normalizer="bridge_port",
+        inputs=BridgePortInputs,
+        description="Spanning-tree state and BPDU guard on a bridge port",
+        example={
+            "device": "switch1",
+            "check": "bridge_port",
+            "params": {"bridge": "bridge", "port": "ether1"},
+            "expected": {"forwarding": True},
+        },
+        conditions=(
+            "An inactive port may omit its role and edge state.",
+            "BPDU guard depends on the bridge port statistics reply.",
+        ),
+    ),
+    "bridge_ports": Check(
+        reader="read_bridge",
+        evaluate=lambda ev, dt, p, e: intent.check_bridge_ports(ev, dt, p["bridge"], e),
+        normalizer="bridge_ports",
+        inputs=BridgePortsInputs,
+        description="All interfaces of a bridge, in any order",
+        example={
+            "device": "switch1",
+            "check": "bridge_ports",
+            "params": {"bridge": "bridge"},
+            "expected": ["ether1", "peer-bond"],
+        },
+        conditions=(
+            "The bridge must exist. An empty list asserts that it has no interfaces.",
+        ),
+    ),
+    "host_entry": Check(
+        reader="read_host_entry",
+        evaluate=lambda ev, dt, p, e: intent.check_host_entry(
+            ev, dt, p["bridge"], p["mac"], e
+        ),
+        normalizer="host_entry",
+        inputs=HostEntryInputs,
+        description="Interface for a MAC address in the bridge host table",
+        example={
+            "device": "switch1",
+            "check": "host_entry",
+            "params": {"bridge": "bridge", "mac": "02:00:00:11:00:12"},
+            "expected": "ether1",
+        },
+        conditions=(
+            "The bridge must exist. Conflicting entries for the MAC cannot decide.",
+        ),
+    ),
+    "interface_up": Check(
+        reader="read_interface",
+        evaluate=lambda ev, dt, p, e: intent.check_interface_up(
+            ev, dt, p["interface"], expected=e
+        ),
+        normalizer="interface_up",
+        inputs=InterfaceUpInputs,
+        description="Carrier on an Ethernet interface",
+        example={
+            "device": "switch1",
+            "check": "interface_up",
+            "params": {"interface": "ether2"},
+            "expected": True,
+        },
+        conditions=(
+            "The Ethernet monitor must report link-ok or no-link for the interface.",
+        ),
+    ),
+    "lacp_actor": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_actor(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpInputs,
+        description="Local LACP flags of a bond member",
+        example={
+            "device": "switch1",
+            "check": "lacp_actor",
+            "params": {"bond": "peer-bond", "member": "ether2"},
+            "expected": {"activity": True},
+        },
+        conditions=("The bonding monitor must report the member's local LACP flags.",),
+    ),
+    "lacp_member": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_member(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpInputs,
+        description="LACP flags on the local and partner sides of a bond member",
+        example={
+            "device": "switch1",
+            "check": "lacp_member",
+            "params": {"bond": "peer-bond", "member": "ether2"},
+            "expected": {
+                "synchronization": True,
+                "collecting": True,
+                "distributing": True,
+            },
+        },
+        conditions=(
+            "The bonding monitor must report an LACP partner and flags for both sides.",
+        ),
+    ),
+    "lacp_partner_system": Check(
+        reader="read_bond",
+        evaluate=lambda ev, dt, p, e: intent.check_lacp_partner_system(
+            ev, dt, p["bond"], p["member"], e
+        ),
+        normalizer="lacp_member",
+        inputs=LacpPartnerSystemInputs,
+        description="System priority and MAC address of the LACP partner of a bond member",
+        example={
+            "device": "switch1",
+            "check": "lacp_partner_system",
+            "params": {"bond": "peer-bond", "member": "ether2"},
+            "expected": {"priority": 65535, "mac": "02:00:00:11:00:12"},
+        },
+        conditions=(
+            "The bonding monitor must report an LACP partner and its system ID.",
+        ),
+    ),
+    "mlag": Check(
+        reader="read_bridge",
+        evaluate=lambda ev, dt, p, e: intent.check_mlag(ev, dt, p["bridge"], e),
+        normalizer="mlag",
+        inputs=MlagInputs,
+        description="MLAG state and active role of a bridge",
+        example={
+            "device": "switch1",
+            "check": "mlag",
+            "params": {"bridge": "bridge"},
+            "expected": {"connected": True, "role": "primary"},
+        },
+        conditions=(
+            "The bridge monitor may omit the active role when MLAG is disconnected.",
+        ),
+    ),
+    "ping": Check(
+        reader="read_ping",
+        evaluate=lambda ev, dt, p, e: intent.check_ping(
+            ev, dt, p["dest"], p["count"], p.get("interface"), e, vrf=p.get("vrf")
+        ),
+        normalizer="ping",
+        inputs=PingInputs,
+        description="Replies to a fixed number of pings from the device",
+        example={
+            "device": "switch1",
+            "check": "ping",
+            "params": {"dest": "192.0.2.1", "count": 3},
+            "expected": {"received": 3, "reachable": True},
+        },
+        conditions=("RouterOS must report one result per ping.",),
+    ),
     "property": Check(
-        ("menu", "where", "name"),
-        "read_print",
-        lambda ev, _dt, p, e: check_property(ev, p["menu"], p["where"], p["name"], e),
-        expected=(str, int, bool, type(None), list),
+        reader="read_print",
+        evaluate=lambda ev, _dt, p, e: check_property(
+            ev, p["menu"], p["where"], p["name"], e
+        ),
+        inputs=PropertyInputs,
+        description="Exact value of one property of a RouterOS menu entry",
+        example={
+            "device": "switch1",
+            "check": "property",
+            "params": {
+                "menu": "/interface/bridge/port",
+                "where": {"interface": "ether2"},
+                "name": "pvid",
+            },
+            "expected": 10,
+        },
+        conditions=(
+            "The selection must match exactly one entry and that entry must report the property.",
+        ),
+    ),
+    "stp_bridge": Check(
+        reader="read_bridge",
+        evaluate=lambda ev, dt, p, e: intent.check_stp_bridge(ev, dt, p["bridge"], e),
+        normalizer="stp_bridge",
+        inputs=StpBridgeInputs,
+        description="Spanning-tree root, bridge identifiers and topology changes",
+        example={
+            "device": "switch1",
+            "check": "stp_bridge",
+            "params": {"bridge": "bridge"},
+            "expected": {"root_bridge": True, "root_port": None},
+        },
+        conditions=(
+            "The bridge monitor may omit fields when spanning tree is disabled.",
+        ),
+    ),
+    "stp_mode": Check(
+        reader="read_stp_mode",
+        evaluate=lambda ev, dt, p, e: intent.check_stp_mode(ev, dt, p["bridge"], e),
+        normalizer="stp_mode",
+        inputs=StpModeInputs,
+        description="Configured spanning-tree protocol mode of a bridge",
+        example={
+            "device": "switch1",
+            "check": "stp_mode",
+            "params": {"bridge": "bridge"},
+            "expected": "rstp",
+        },
+        conditions=("The bridge must exist and report its protocol mode.",),
     ),
     "version": Check(
-        (),
-        "read_version",
-        lambda ev, _dt, _p, e: check_version(ev, e),
-        expected=(str,),
+        reader="read_version",
+        evaluate=lambda ev, _dt, _p, e: check_version(ev, e),
+        inputs=VersionInputs,
+        description="RouterOS release as reported by the system resource",
+        example={"device": "switch1", "check": "version", "expected": "7.26beta7"},
+    ),
+    "vlan_membership": Check(
+        reader="read_vlan_membership",
+        evaluate=lambda ev, dt, p, e: intent.check_vlan_membership(
+            ev, dt, p["port"], p["vlan"], e
+        ),
+        normalizer="vlan_membership",
+        inputs=VlanMembershipInputs,
+        description="Effective tagged, untagged or absent membership of a port in one VLAN",
+        example={
+            "device": "switch1",
+            "check": "vlan_membership",
+            "params": {"port": "peer-bond", "vlan": 10},
+            "expected": "tagged",
+        },
+        conditions=("The port must have readable effective VLAN entries.",),
     ),
 }
 intent.claim("mikrotik_routeros", CHECKS)

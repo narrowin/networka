@@ -1173,7 +1173,9 @@ def apply(
     intent_digest = None
     if intent_file is not None:
         source, contents, intent_digest = intent_file
-        checks = load_intent(source, contents=contents.decode("utf-8"))
+        checks = load_intent(
+            source, contents=contents.decode("utf-8"), validate_inputs=False
+        )
         # Reject a check the platform cannot run before any device reboots.
         resolve_intent(client, checks)
         require(
