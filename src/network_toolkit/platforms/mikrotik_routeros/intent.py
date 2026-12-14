@@ -731,9 +731,13 @@ class BridgePortParams(BridgeParams):
     port: ObjectName
 
 
+class RouterOsBridgePortExpected(BridgePortExpected, total=False):
+    role: Annotated[str, Field(description="The bridge port's spanning-tree role")]
+
+
 class BridgePortInputs(CheckInputs):
     params: BridgePortParams
-    expected: ExpectedFields[BridgePortExpected]
+    expected: ExpectedFields[RouterOsBridgePortExpected]
 
 
 class BridgePortsInputs(CheckInputs):

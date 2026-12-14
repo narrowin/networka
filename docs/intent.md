@@ -50,13 +50,19 @@ port to receive and send traffic for `peer-bond`?
     ```
 
 4. After [starting the lab](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/README.md#run-the-test),
-   copy `devices.yml` to `intent-devices.yml`. In the copy, set
-   `devices.switch1.host` to the management address in the deployed lab's
-   `topology-data.json`. Use that inventory to read the switch, save its
-   replies and replay the run.
+   copy `devices.yml` to a private directory so Networka loads only the copy.
 
     ```sh
-    nw intent run intent.yaml --config intent-devices.yml --save saved-intent
+    intent_config=$(mktemp -d)/devices.yml
+    cp devices.yml "$intent_config"
+    ```
+
+    In the copy at `$intent_config`, set `devices.switch1.host` to the
+    management address in the deployed lab's `topology-data.json`. Use that
+    inventory to read the switch, save its replies and replay the run.
+
+    ```sh
+    nw intent run intent.yaml --config "$intent_config" --save saved-intent
     nw intent replay saved-intent
     ```
 
@@ -157,7 +163,12 @@ Run [`nw intent check`](reference/cli.md#nw-intent-check) or
 [`nw test check`](reference/cli.md#nw-test-check) before a run. Networka
 resolves each device against the inventory, detects duplicate YAML keys an
 editor may have dropped, and requires an integer such as `1` where JSON
-Schema also accepts `1.0`. The lab and test schemas describe YAML after
+Schema also accepts `1.0`. Enable `format` checks in your schema validator
+to validate IPv4 and IPv6 addresses. The test schema allows loss in increments
+of 0.01 percent. If a validator flags `0.29`, use decimal arithmetic for the
+schema and file values or confirm the value with `nw test check`.
+
+The lab and test schemas describe YAML after
 [environment variables](lab-tests.md#variables) are expanded. `nw test check`
 expands those variables and checks relationships between the files. A live
 run supplies the device readings and resolves targets in the deployed lab.
@@ -195,9 +206,10 @@ nw intent replay saved
 
 `nw intent check` reads no device. It checks the file and each item as
 `nw intent run` does before it reads a device: the item keys, check, params
-and `expected`, the device in the inventory, its `device_type`, and that its
-platform supports the check. It prints one `error: <problem>` line per problem
-on stderr and exits 1, or exits 0 when the file is valid.
+and `expected`, the device in the inventory, its declared `device_type`, and
+that its platform supports the check. Set `device_type` on the device or in
+the defaults for its devices file. The command prints one `error: <problem>`
+line per problem on stderr and exits 1, or exits 0 when the file is valid.
 
 `--save` writes three files:
 
@@ -210,8 +222,8 @@ on stderr and exits 1, or exits 0 when the file is valid.
 - `results.json` with the overall verdict and, per item, its name, source,
   device, check, expected and observed value, verdict and reason.
 
-The evidence of the first item, as saved; with that item it replays to
-`pass`:
+This historical evidence is from the first item of a passing run recorded
+with Networka 0.4.1.
 
 ```json
 {
@@ -290,9 +302,10 @@ evidence again, it compares the new results with the saved `results.json`
 byte for byte, as `nw test replay` does with `result.json` and `report.md`.
 A difference prints `error: the replay differs from <file>` and exits 2, as
 a missing `results.json` does, so a change to a check cannot change a past
-verdict without notice. Evidence of another `format` than the replaying nw
-reads also exits 2; replay it with the nw that recorded it. Evidence saved
-without `format`, such as the example above, is format 1.
+verdict without notice. Networka now writes intent evidence in format 2.
+Format 1 includes evidence saved without a `format` field, such as the
+example above. Replay exits 2 and names both formats when they differ.
+Use the Networka version that recorded an older run to replay it.
 
 In Python, `run_intent` reads the devices and then judges the evidence through
 `replay_intent`. `replay_directory` judges a saved directory again and also

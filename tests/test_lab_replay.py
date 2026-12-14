@@ -1,5 +1,6 @@
 """Replay of one saved lab run gives the saved result and report byte for byte (ADR 0006)."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -16,6 +17,16 @@ RUN = Path(__file__).parent / "fixtures" / "lab-runs" / "cable-delay"
 )
 def test_replay_gives_the_saved_result_and_report(tmp_path: Path) -> None:
     folder = shutil.copytree(RUN, tmp_path / "cable-delay")
+    with pytest.raises(labtest.LabTestError, match="the evidence has format 3"):
+        labtest.replay(folder)
+
+    # This run's items still have the same meaning. Exercise the current judge
+    # against its recorded replies and captures in the temporary copy.
+    events = folder / labtest.EVENTS_FILE
+    first, rest = events.read_text().split("\n", 1)
+    started = json.loads(first)
+    started["format"] = labtest.EVIDENCE_FORMAT
+    events.write_text(f"{json.dumps(started)}\n{rest}")
 
     result, differs = labtest.replay(folder)
 

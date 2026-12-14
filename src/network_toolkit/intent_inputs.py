@@ -107,7 +107,6 @@ class BridgePortExpected(TypedDict, total=False):
     """Expected spanning-tree fields shared by RouterOS and IOS XE."""
 
     forwarding: Annotated[bool, Field(description="Whether the port is forwarding")]
-    role: Annotated[str, Field(description="The bridge port's spanning-tree role")]
     edge: Annotated[
         bool, Field(description="Whether spanning tree treats it as an edge port")
     ]

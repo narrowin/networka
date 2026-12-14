@@ -4,7 +4,7 @@
 
 | | Question | What you write | What Networka does |
 | --- | --- | --- | --- |
-| **Intent** | Is the network in the state I expect? | Name a device, a check, and the value you expect. | Reads the device and compares its reply with that value. |
+| **Intent** | Is the network in the state I expect? | Name a device, a check, and the value you expect. | Saves the device's replies, normalizes the state and compares it with that value. |
 | **Lab test** | Does traffic survive a change, and for how long is it interrupted? | Define the change, the traffic to measure, and the maximum outage you allow. | Sends traffic through the change and compares the measured outage with your limit. |
 
 ## Why check intent before a failover test?

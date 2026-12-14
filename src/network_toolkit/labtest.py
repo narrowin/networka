@@ -56,7 +56,7 @@ LAB_FILE = "lab.yaml"
 EVENTS_FILE = "events.jsonl"
 # The layout of the evidence this judge reads, recorded in the test_started event.
 # Raise it when older evidence would be judged differently. A run saved without it is 1.
-EVIDENCE_FORMAT = 3
+EVIDENCE_FORMAT = 4
 SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"

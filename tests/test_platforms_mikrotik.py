@@ -396,7 +396,7 @@ def test_bridge_port() -> None:
     assert (guard.observed, guard.verdict) == ({"bpdu_guard": True}, "pass")
     with pytest.raises(
         intent.IntentError,
-        match=r"Unknown field expected\.loop_guard\. Allowed fields: forwarding, role, edge, bpdu_guard\.",
+        match=r"Unknown field expected\.loop_guard\. Allowed fields: forwarding, edge, bpdu_guard, role\.",
     ):
         intent.check_bridge_port(
             evidence, ROS, "bridge", "ether1", {"loop_guard": False}

@@ -91,13 +91,15 @@ _FULL_NAMES = {full.lower(): full for full in SHORT_NAMES.values()}
 # IOS spanning-tree modes and the neutral protocol words.
 StpMode = Literal["rstp", "mstp", "stp", "none"]
 STP_MODES: dict[str, StpMode] = {"rapid-pvst": "rstp", "mst": "mstp", "pvst": "stp"}
-STP_ROLES = {"root", "designated", "alternate", "backup", "disabled"}
+StpRole = Literal["root", "designated", "alternate", "backup", "disabled"]
+STP_ROLES = frozenset(get_args(StpRole))
 STP_STATES = {"forwarding", "blocking", "learning", "listening", "discarding"}
 # The spanning-tree detail values a port's edge and guard lines give.
 PortFlag = Literal["EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD"]
 _PORT_FLAGS: tuple[PortFlag, ...] = ("EDGE", "BPDU_GUARD", "ROOT_GUARD", "LOOP_GUARD")
 # HSRP states and the neutral gateway group states.
 GatewayState = Literal["active", "standby", "other"]
+HSRP_PRIORITY_MIN, HSRP_PRIORITY_MAX = 0, 255
 HSRP_STATES: dict[str, GatewayState] = {
     "Active": "active",
     "Standby": "standby",
@@ -1223,7 +1225,12 @@ def gateway_group(evidence: Mapping[str, Any], interface: str, group: int) -> di
     if not row["PRIORITY"]:
         msg = f"the show standby reply of {name} group {group} has no priority"
         raise ValueError(msg)
-    priority = _number(row["PRIORITY"], f"the priority of {name} group {group}", 0, 255)
+    priority = _number(
+        row["PRIORITY"],
+        f"the priority of {name} group {group}",
+        HSRP_PRIORITY_MIN,
+        HSRP_PRIORITY_MAX,
+    )
     return {"state": state, "address": str(address), "priority": priority}
 
 
@@ -1290,6 +1297,7 @@ class BridgePortParams(BridgeParams):
 
 
 class IosXeBridgePortExpected(BridgePortExpected, total=False):
+    role: Annotated[StpRole, Field(description="The bridge port's spanning-tree role")]
     root_guard: Annotated[bool, Field(description="Whether root guard is on")]
     loop_guard: Annotated[bool, Field(description="Whether loop guard is on")]
 
@@ -1354,7 +1362,10 @@ class GatewayGroupParams(TypedDict):
 class GatewayGroupExpected(TypedDict, total=False):
     state: GatewayState
     address: Annotated[IPAddress, Field(description="The group's virtual address")]
-    priority: Annotated[int, Field(description="HSRP priority")]
+    priority: Annotated[
+        int,
+        Field(ge=HSRP_PRIORITY_MIN, le=HSRP_PRIORITY_MAX, description="HSRP priority"),
+    ]
 
 
 class GatewayGroupInputs(CheckInputs):

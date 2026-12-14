@@ -616,7 +616,7 @@ EVIDENCE_FILE = "evidence.json"
 RESULTS_FILE = "results.json"
 # The layout of evidence.json that replay reads. Raise it when older evidence
 # would be judged differently. Evidence saved without it is 1.
-EVIDENCE_FORMAT = 1
+EVIDENCE_FORMAT = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -766,14 +766,14 @@ def _validate_common(item: IntentItem) -> None:
     if not isinstance(item, IntentItem):
         msg = f"an intent item must be an IntentItem, not {type(item).__name__}"
         raise IntentError(msg)
-    if not isinstance(item.check, str) or not item.check:
+    if type(item.check) is not str or not item.check:
         msg = f"{item.where}: check must be a name"
         raise IntentError(msg)
-    if not isinstance(item.device, str) or not item.device:
+    if type(item.device) is not str or not item.device:
         msg = f"{item.where}: device must be a name"
         raise IntentError(msg)
     for key in ("name", "source"):
-        if getattr(item, key) is not None and not isinstance(getattr(item, key), str):
+        if (value := getattr(item, key)) is not None and type(value) is not str:
             msg = f"{item.where}: {key} must be a string"
             raise IntentError(msg)
     if not isinstance(item.params, dict):
@@ -837,14 +837,40 @@ def _input_fields(schema: dict[str, Any], definitions: dict[str, Any]) -> list[s
     return list(schema.get("properties", {}))
 
 
+def _require_json_values(value: Any, path: str) -> None:
+    """Require plain JSON values in the original SDK or YAML inputs."""
+    match type(value):
+        case t if t is dict:
+            for key, child in value.items():
+                if type(key) is not str:
+                    msg = f"{path}: keys must be plain strings"
+                    raise ValueError(msg)
+                _require_json_values(child, f"{path}.{key}")
+        case t if t is list:
+            for index, child in enumerate(value):
+                _require_json_values(child, f"{path}[{index}]")
+        case t if t in (str, int, bool, type(None)):
+            return
+        case t:
+            msg = f"{path}: use a plain JSON value, not {t.__name__}"
+            raise ValueError(msg)
+
+
 def _validate_inputs(check: Check, item: IntentItem, device_type: str = "") -> None:
+    location = item.where
+    if device_type and item.device:
+        location += f": {item.device} ({device_type}), {item.check}"
     try:
         check.inputs.model_validate({"params": item.params, "expected": item.expected})
+        # Strict Pydantic fields can still accept subclasses of built-in types.
+        # The judge and saved YAML both use the original values.
+        _require_json_values(item.params, "params")
+        _require_json_values(item.expected, "expected")
     except ValidationError as error:
-        location = item.where
-        if device_type and item.device:
-            location += f": {item.device} ({device_type}), {item.check}"
         msg = f"{location}: {_input_problem(check.inputs, error)}"
+        raise IntentError(msg) from None
+    except ValueError as error:
+        msg = f"{location}: {error}"
         raise IntentError(msg) from None
 
 

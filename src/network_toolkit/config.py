@@ -714,7 +714,9 @@ class NetworkConfig(BaseModel):
 # CSV/Discovery/Merge helpers
 
 
-def _load_csv_devices(csv_path: Path) -> dict[str, DeviceConfig]:
+def _load_csv_devices(
+    csv_path: Path, device_defaults: dict[str, Any] | None = None
+) -> dict[str, DeviceConfig]:
     """
     Load device configurations from CSV file.
 
@@ -722,6 +724,7 @@ def _load_csv_devices(csv_path: Path) -> dict[str, DeviceConfig]:
     Tags should be semicolon-separated in a single column.
     """
     devices: dict[str, DeviceConfig] = {}
+    defaults = device_defaults or {}
 
     try:
         with csv_path.open("r", encoding="utf-8") as f:
@@ -744,14 +747,14 @@ def _load_csv_devices(csv_path: Path) -> dict[str, DeviceConfig]:
 
                 device_config = DeviceConfig(
                     host=row.get("host", "").strip(),
-                    device_type=device_type or "linux",
+                    device_type=device_type or defaults.get("device_type", "linux"),
                     description=row.get("description", "").strip() or None,
                     platform=row.get("platform", "").strip() or None,
                     model=row.get("model", "").strip() or None,
                     location=row.get("location", "").strip() or None,
                     tags=tags,
                 )
-                if not device_type:
+                if not device_type and "device_type" not in defaults:
                     # Preserve the CSV fallback and distinguish it from a declared platform.
                     device_config.model_fields_set.discard("device_type")
 
@@ -1137,7 +1140,7 @@ def _load_devices(
             continue
 
         if device_file.suffix.lower() == ".csv":
-            file_devices = _load_csv_devices(device_file)
+            file_devices = _load_csv_devices(device_file, device_defaults)
             for _device_name, device_config in file_devices.items():
                 _reject_duplicate_device(_device_name, device_file, device_sources)
                 for key, default_value in device_defaults.items():
@@ -1169,7 +1172,6 @@ def _load_devices(
                                 device_dict[key] = default_value
                                 if key == "command_sequences":
                                     sequence_defaults.add(_device_name)
-                        device_dict.setdefault("device_type", "linux")
                         device_sources[_device_name] = device_file
                         typed_file_devices[_device_name] = device_dict
                     all_devices.update(typed_file_devices)
@@ -1804,6 +1806,10 @@ def load_modular_config(
             # Persist source on each device instance (private attr via setter)
             # and populate field history for introspection
             for _name, _dev in model.devices.items():
+                if _name in all_devices and "device_type" not in _dev.model_fields_set:
+                    # Keep the devices-file fallback without marking it as declared.
+                    _dev.device_type = "linux"
+                    _dev.model_fields_set.discard("device_type")
                 src = device_sources.get(_name)
                 if src is not None:
                     _dev.set_source_path(src)
