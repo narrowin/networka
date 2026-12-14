@@ -90,6 +90,7 @@ class RunOptions:
     no_strict_host_key_checking: bool = False
     session_pool: SessionPoolProtocol | None = None
     sequence_manager: SequenceManager | None = None
+    selected_device: bool = False
 
 
 @dataclass(slots=True)
@@ -380,7 +381,7 @@ def run_commands(options: RunOptions) -> RunResult:
     )
 
     # IP-based targets may require dynamic config creation
-    if is_ip_list(options.target):
+    if not options.selected_device and is_ip_list(options.target):
         config, ips = _prepare_config_for_ips(
             options.target,
             config,
@@ -402,7 +403,13 @@ def run_commands(options: RunOptions) -> RunResult:
         command_context=command_context,
     )
 
-    resolution = resolve_targets(options.target, config)
+    if options.selected_device:
+        if options.target not in (config.devices or {}):
+            msg = f"Device {options.target!r} is not selected in the inventory"
+            raise TargetResolutionError(msg, unknown_targets=[options.target])
+        resolution = TargetResolution(resolved=[options.target], unknown=[])
+    else:
+        resolution = resolve_targets(options.target, config)
     if not resolution.resolved:
         msg = f"No devices resolved for target '{options.target}'"
         raise TargetResolutionError(msg, unknown_targets=resolution.unknown)

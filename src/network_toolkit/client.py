@@ -104,6 +104,7 @@ class NetworkaClient:
         store_results: bool = False,
         results_dir: str | None = None,
         no_strict_host_key_checking: bool = False,
+        selected_device: bool = False,
     ) -> RunResult:
         """
         Execute a command or sequence on one or more targets.
@@ -117,6 +118,8 @@ class NetworkaClient:
             store_results: Whether to save output to files.
             results_dir: Directory to save results (if store_results is True).
             no_strict_host_key_checking: Disable strict host key checking.
+            selected_device: Use the exact device entry already selected in the
+                             configuration, without resolving a target expression.
 
         Returns:
             RunResult object containing execution details and outputs.
@@ -135,6 +138,7 @@ class NetworkaClient:
             no_strict_host_key_checking=no_strict_host_key_checking,
             session_pool=self._session_pool,
             sequence_manager=self.sequence_manager,
+            selected_device=selected_device,
         )
         return run_commands(options)
 

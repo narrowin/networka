@@ -225,6 +225,9 @@ that its platform supports the check. Set `device_type` on the device or in
 the defaults for its devices file. The command prints one `error: <problem>`
 line per problem on stderr and exits 1, or exits 0 when the file is valid.
 
+`nw intent run` reads each item from the device selected by its full
+inventory name, including any comma in the name.
+
 `--save` writes three files:
 
 - `intent.yaml`, the validated items, written before any device is read.

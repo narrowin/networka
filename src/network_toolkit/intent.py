@@ -1144,11 +1144,13 @@ def run_intent(
     and interruption cancels native reads.
     With `save_dir`, `intent.yaml` is written from the
     validated items before collecting, and `evidence.json` and `results.json`
-    after. `run_options` are passed to `NetworkaClient.run`.
+    after. `run_options` are passed to `NetworkaClient.run` with the selected
+    device.
     """
     resolved, problems = _inventory_plan(client, intent)
     if problems:
         raise IntentError("\n".join(problems))
+    run_options["selected_device"] = True
     plan: dict[str, dict[str, Any]] = {}
     for item, device_type, check in resolved:
         key = _reading(check, item)
