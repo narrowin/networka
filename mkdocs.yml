@@ -23,6 +23,7 @@ nav:
     - Cumulus Linux upgrade: cumulus-upgrade.md
     - Intent and lab tests in Networka: intent-and-lab-tests.md
     - Intent verification: intent.md
+    - Schema-driven intent: schema-driven-intent.md
     - Lab tests: lab-tests.md
     - Using nw from another repository: other-repositories.md
     - Output modes: output-modes.md

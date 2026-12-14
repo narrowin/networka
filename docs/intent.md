@@ -1,5 +1,8 @@
 # Intent verification
 
+Use [Schema-driven intent](schema-driven-intent.md) to migrate existing files,
+export editor schemas for mixed-platform labs, and see what the adoption runs verified.
+
 ## Check carrier and LACP on the same port
 
 Use the installed `nw` to find which checks can answer two questions about
