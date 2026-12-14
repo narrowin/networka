@@ -153,6 +153,10 @@ it, `apply` judges firmware recovery and port state only and prints
 record: a rerun needs the same intent file, or none, and a different choice
 needs a new staging record.
 
+Each recovery check must select the same inventory entry as the group.
+If a device name occurs in several inventories, use unique names or set
+`--inventory-prefer` to the group's source before applying.
+
 | Option | Meaning | Choose |
 |---|---|---|
 | `--lead` | Seconds from now until the reboot | At least 35, and more than 20 above `--max-clock-skew` |

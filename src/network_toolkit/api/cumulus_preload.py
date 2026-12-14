@@ -35,7 +35,11 @@ from network_toolkit.api.cumulus_upgrade import (
     now,
 )
 from network_toolkit.device_transfers import calculate_file_checksum
-from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
+from network_toolkit.inventory.resolve import (
+    require_selected_devices,
+    resolve_named_targets,
+    select_named_target,
+)
 from network_toolkit.transport.openssh import (
     effective_ssh_config,
     ssh_command,
@@ -44,6 +48,8 @@ from network_toolkit.transport.openssh import (
 from network_toolkit.transport.sftp import open_sftp
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from network_toolkit.client import NetworkaClient
 
 SOURCE = "5.14.0"
@@ -225,9 +231,12 @@ def ssh_sessions(
 
 
 def intent_targets(
-    client: NetworkaClient, items: list[intent.IntentItem]
+    client: NetworkaClient,
+    items: list[intent.IntentItem],
+    selected_devices: Iterable[str],
 ) -> dict[str, dict[str, Any]]:
     if items:
+        require_selected_devices(client.config, selected_devices)
         intent.resolve_intent(client, items)
     targets = {}
     for name in sorted({item.device for item in items}):
@@ -575,7 +584,7 @@ def preload(
             name: hashlib.sha256(value).hexdigest() for name, value in startup.items()
         },
         "targets": targets,
-        "intent_targets": intent_targets(client, items),
+        "intent_targets": intent_targets(client, items, request.devices),
         "intent_sha256": hashlib.sha256(content.encode()).hexdigest()
         if content is not None
         else None,

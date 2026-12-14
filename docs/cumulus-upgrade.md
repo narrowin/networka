@@ -1,5 +1,10 @@
 # Stage and verify a Cumulus Linux ONIE upgrade
 
+When an intent file covers a group member, its device name must select the
+same inventory entry as the group. Use unique device names or set
+`--inventory-prefer` to the group's source. Networka stops before opening a
+device session if the name is ambiguous or selects a different entry.
+
 ## SSH reinstall from 5.14.0 to 5.11.5
 
 Use `nw firmware stage` for the qualified Mellanox AMD64 path. It

@@ -27,7 +27,11 @@ from network_toolkit.exceptions import (
     NetworkToolkitError,
 )
 from network_toolkit.intent import load_intent, resolve_intent, run_intent
-from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
+from network_toolkit.inventory.resolve import (
+    require_selected_devices,
+    resolve_named_targets,
+    select_named_target,
+)
 from network_toolkit.transport.cancellation import cancellable_operation
 from network_toolkit.transport.recovery_logging import (
     report_recovery_retries,
@@ -1176,12 +1180,13 @@ def apply(
         checks = load_intent(
             source, contents=contents.decode("utf-8"), validate_inputs=False
         )
-        # Reject a check the platform cannot run before any device reboots.
-        resolve_intent(client, checks)
         require(
             {item.device for item in checks} == set(names),
             "Provide recovery checks for each group member.",
         )
+        require_selected_devices(client.config, names)
+        # Reject a check the platform cannot run before any device reboots.
+        resolve_intent(client, checks)
     excluded = excluded or {}
     require(
         set(excluded) <= set(names),
@@ -1360,14 +1365,12 @@ def apply(
         )
         save_checks("checking")
         while pending:
-            try:
+            with client._for_selected_devices(pending) as selected:
                 result = run_intent(
-                    client,
+                    selected,
                     [item for item in checks if item.device in pending],
                     parallel=True,
                 )
-            finally:
-                client.close()
             finished = {
                 name: datetime.fromisoformat(device["finished"]).timestamp()
                 for name, device in result.evidence["devices"].items()

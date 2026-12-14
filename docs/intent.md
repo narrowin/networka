@@ -739,11 +739,11 @@ where the platform has it, with `intent.load_json`.
 ### Normalizers
 
 A normalizer takes the reader's evidence and the params and returns the
-neutral fields. It raises `ValueError` with a short reason when the
-evidence cannot decide, which becomes the item's `error`, and leaves out a
-field the platform does not report, so a check on that field gives
-`error`, never a pass. Read replies with `intent.reply_output(evidence,
-command)`, which raises unless the reply's `error` is exactly null.
+neutral fields. Validation rejects fields absent from the platform's check
+declaration. An item gives `error` when its reading lacks evidence for a
+supported field or the normalizer raises `ValueError`. Read replies with
+`intent.reply_output(evidence, command)`, which raises unless the reply's
+`error` is exactly null.
 
 Identity rule: before reading a value, check that the reply names the
 requested object by its key field. For a global object with no name, such

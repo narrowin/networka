@@ -21,7 +21,11 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from network_toolkit import intent
 from network_toolkit.device import DeviceSession
 from network_toolkit.device_transfers import calculate_file_checksum
-from network_toolkit.inventory.resolve import resolve_named_targets, select_named_target
+from network_toolkit.inventory.resolve import (
+    require_selected_devices,
+    resolve_named_targets,
+    select_named_target,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -384,6 +388,7 @@ def _stage_items(
     content = path.read_text(encoding="utf-8")
     items = intent.load_intent(path, contents=content, validate_inputs=client is None)
     if client is not None:
+        require_selected_devices(client.config, stage.devices)
         intent.resolve_intent(client, items)
     switches = {item.device for item in items if item.check != "ping"}
     forwarding = [
@@ -412,11 +417,7 @@ def _forwarding_targets(
     addresses = {(value["host"], value["port"]) for value in targets.values()}
     forwarding = {}
     for name in sorted({item.device for item in items} - targets.keys()):
-        resolved = resolve_named_targets(client.config, name)
-        if (
-            resolved.resolved_devices != [name]
-            or client.devices[name].device_type != "linux"
-        ):
+        if client.devices[name].device_type != "linux":
             msg = f"Forwarding source {name} must be a named Linux device"
             raise ValueError(msg)
         params = client.config.get_device_connection_params(name)
@@ -439,10 +440,10 @@ def stage_group(
     intent_file: Path | None,
 ) -> str:
     artifact = _local_image(stage, image)
+    targets = _targets(client, stage)
     items, intent_digest = _stage_items(
         report.directory, stage, intent_file, client=client
     )
-    targets = _targets(client, stage)
     request = {
         "stage": stage.model_dump(mode="json"),
         "image": artifact,
@@ -610,10 +611,13 @@ def activation_plan(
     check_dispatch_evidence(
         path, plan, {name: entry["after"] for name, entry in entries.items()}
     )
-    _, intent_digest = _stage_items(report.directory, stage, client=client)
-    if intent_digest != data["request"]["intent_sha256"]:
-        msg = "The staged intent file changed"
-        raise ValueError(msg)
+    if client is not None:
+        _check_inventory(client, report, stage)
+    else:
+        _, intent_digest = _stage_items(report.directory, stage)
+        if intent_digest != data["request"]["intent_sha256"]:
+            msg = "The staged intent file changed"
+            raise ValueError(msg)
     binding = {
         "request": data["request"],
         "staging": {member.device: entries[member.device] for member in plan.devices},
@@ -638,7 +642,6 @@ def approve(
         msg = "Approval SHA-256 does not match the exact activation plan"
         raise ValueError(msg)
     stage = _stage_record(report)
-    _check_inventory(client, report, stage)
     artifact = data["request"]["image"]
     _local_image(stage, Path(artifact["path"]))
     check: dict[str, Any] = {"started_at": now().isoformat(), "devices": {}}
@@ -859,7 +862,10 @@ def verify(client: NetworkaClient, report: Report, path: Path, receipt: Receipt)
                 for item in items
                 if item.device in recovered or item.device not in stage.devices
             ]
-            result = intent.run_intent(client, selected, parallel=True)
+            with client._for_selected_devices(
+                {item.device for item in selected}
+            ) as checks:
+                result = intent.run_intent(checks, selected, parallel=True)
             run["intent"] = {"results": result.to_json(), "evidence": result.evidence}
             for item, check in result.results:
                 if item.device in recovered and check.verdict != "pass":

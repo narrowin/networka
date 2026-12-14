@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING
 from network_toolkit.common.credentials import InteractiveCredentials
 from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 from network_toolkit.config import NetworkConfig, load_config
+from network_toolkit.inventory.catalog import set_inventory_catalog
 from network_toolkit.sequence_manager import SequenceManager
 from network_toolkit.session_pool import SessionPool
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from types import TracebackType
 
     from network_toolkit.api.backup import BackupResult
@@ -80,6 +82,16 @@ class NetworkaClient:
     def groups(self) -> dict[str, DeviceGroup]:
         """Return the dictionary of configured device groups."""
         return self.config.device_groups or {}
+
+    def _for_selected_devices(self, names: Iterable[str]) -> NetworkaClient:
+        """Create a client with fixed device entries and its own sessions."""
+        config = self.config.model_copy(
+            update={"devices": {name: self.devices[name] for name in names}}
+        )
+        set_inventory_catalog(config, None)
+        client = NetworkaClient(self._config_path)
+        client._config = config
+        return client
 
     def run(
         self,

@@ -329,9 +329,9 @@ def check_bridge_port(
 ) -> IntentResult:
     """Compare `forwarding`, STP `role`, `edge` and the guards of one bridge port.
 
-    `role` is `root`, `designated`, `alternate`, `backup` or `disabled`.
-    A guard field is true when that guard is on. Each platform defines the
-    fields it supports. Missing evidence for a supported field gives `error`.
+    Each platform's `bridge_port` declaration defines the allowed values and
+    fields. A guard field is true when that guard is on. Missing evidence for
+    a supported field gives `error`.
     """
     normalize = _checked_normalizer(
         device_type, "bridge_port", {"bridge": bridge, "port": port}, expected

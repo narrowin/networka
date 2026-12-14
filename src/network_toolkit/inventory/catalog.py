@@ -50,8 +50,10 @@ def get_inventory_catalog(config: NetworkConfig) -> InventoryCatalog | None:
     return catalog if isinstance(catalog, InventoryCatalog) else None
 
 
-def set_inventory_catalog(config: NetworkConfig, catalog: InventoryCatalog) -> None:
-    """Attach an inventory catalog to a config."""
+def set_inventory_catalog(
+    config: NetworkConfig, catalog: InventoryCatalog | None
+) -> None:
+    """Set or clear a config's inventory catalog."""
     config._inventory_catalog = catalog
 
 

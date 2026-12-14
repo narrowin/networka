@@ -18,6 +18,8 @@ from network_toolkit.inventory.catalog import (
 from network_toolkit.runtime import get_runtime_settings
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from network_toolkit.config import DeviceGroup, NetworkConfig
 
 
@@ -128,6 +130,24 @@ def resolve_named_targets(
     return TargetResolutionResult(
         resolved_devices=resolved, unknown_targets=unknown, config=config
     )
+
+
+def require_selected_devices(config: NetworkConfig, names: Iterable[str]) -> None:
+    """Require direct lookup to agree with the device entries already selected."""
+    catalog = get_inventory_catalog(config)
+    if catalog is None:
+        return
+    prefer = _prefer_token(None)
+    devices = config.devices or {}
+    for name in sorted(names):
+        entry = catalog.resolve_device(name, prefer=prefer)
+        if entry is None or entry.device is not devices.get(name):
+            msg = (
+                f"Intent device {name!r} selects a different inventory entry than the "
+                "upgrade target. Use unique device names or set --inventory-prefer "
+                "to the source of the upgrade target."
+            )
+            raise NetworkToolkitError(msg)
 
 
 def list_unique_device_names(config: NetworkConfig) -> list[str]:
