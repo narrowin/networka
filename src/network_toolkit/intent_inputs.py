@@ -22,6 +22,15 @@ def full_match_pattern(pattern: str) -> re.Pattern[str]:
     return re.compile(rf"^(?:{pattern})(?![\s\S])")
 
 
+def schema_node(node: dict[str, Any], definitions: dict[str, Any]) -> dict[str, Any]:
+    """Follow local references while retaining their sibling keywords."""
+    reference = node.get("$ref")
+    if reference is None:
+        return node
+    target = schema_node(definitions[reference.rsplit("/", 1)[-1]], definitions)
+    return target | {key: value for key, value in node.items() if key != "$ref"}
+
+
 NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_./-]{0,63}"
 type ObjectName = Annotated[
     str, StringConstraints(pattern=full_match_pattern(NAME_PATTERN))
@@ -90,7 +99,7 @@ type MacAddress = Annotated[
     str,
     StringConstraints(pattern=full_match_pattern(MAC_PATTERN)),
     BeforeValidator(_quote_mac),
-    Field(description="Six colon-separated byte pairs, such as 02:00:00:11:00:12"),
+    Field(description="Six colon-separated hex byte pairs, in either case"),
 ]
 
 
@@ -151,7 +160,10 @@ LACP_FLAGS = tuple(LacpExpected.__annotations__)
 
 class LacpPartnerMacExpected(TypedDict, total=False):
     mac: Annotated[
-        MacAddress, Field(description="Partner MAC in lower case, with colons")
+        str,
+        StringConstraints(pattern=full_match_pattern(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")),
+        BeforeValidator(_quote_mac),
+        Field(description="Partner MAC in lower case, with colons"),
     ]
 
 

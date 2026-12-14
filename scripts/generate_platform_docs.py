@@ -19,8 +19,8 @@ from network_toolkit.intent_discovery import (
     describe_value,
     discover_checks,
     schema_alternatives,
-    schema_node,
 )
+from network_toolkit.intent_inputs import schema_node
 from network_toolkit.platforms.registry import PLATFORM_REGISTRY, PlatformStatus
 
 

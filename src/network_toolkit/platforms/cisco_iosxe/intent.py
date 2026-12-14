@@ -1579,7 +1579,7 @@ CHECKS = {
         ),
         normalizer="routing_neighbour",
         inputs=RoutingNeighbourInputs,
-        description="Adjacency state and interface of an OSPF neighbour by router ID, or null for absence",
+        description="Adjacency state and interface of an OSPF neighbour by router ID",
         example={
             "device": "switch1",
             "check": "routing_neighbour",
@@ -1587,7 +1587,8 @@ CHECKS = {
             "expected": {"up": True, "state": "full"},
         },
         conditions=(
-            "OSPF must be running. The router ID must be absent or appear on exactly one interface.",
+            "OSPF must be running. A listed router ID must appear on exactly one interface.",
+            "An expected value of null requires a readable neighbour table that lists at least one other router ID and omits the requested ID. An empty table gives error.",
             "The adjacency is up at FULL or when two routers in DROTHER roles reach 2-Way.",
         ),
     ),
@@ -1617,7 +1618,10 @@ CHECKS = {
             "params": {"bridge": "vlan10"},
             "expected": "rstp",
         },
-        conditions=("The VLAN must exist. A VLAN with no PVST instance reports none.",),
+        conditions=(
+            "The VLAN must exist. In MST mode, it reports mstp even without a VLAN row in the summary.",
+            "In PVST or Rapid PVST mode, a VLAN missing from the summary reports none.",
+        ),
     ),
     "version": Check(
         reader="read_version",

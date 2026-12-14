@@ -6,6 +6,7 @@ from typing import Any, NotRequired, TypedDict
 
 from network_toolkit.__about__ import __version__, installed_commit
 from network_toolkit.intent import PLATFORMS, IntentError, checks_for_platform
+from network_toolkit.intent_inputs import schema_node
 from network_toolkit.intent_schema import intent_item_schema
 
 
@@ -69,15 +70,6 @@ def discover_checks(
         "conditions": list(definition.conditions),
     }
     return result
-
-
-def schema_node(node: dict[str, Any], definitions: dict[str, Any]) -> dict[str, Any]:
-    """Follow local references while retaining their sibling keywords."""
-    reference = node.get("$ref")
-    if reference is None:
-        return node
-    target = schema_node(definitions[reference.rsplit("/", 1)[-1]], definitions)
-    return target | {key: value for key, value in node.items() if key != "$ref"}
 
 
 def schema_alternatives(

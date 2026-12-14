@@ -890,6 +890,8 @@ $ nw intent check [OPTIONS] {file}
 
 List platforms or checks, or describe one check without a device reading.
 
+[Check carrier and LACP on the same port](../intent.md#check-carrier-and-lacp-on-the-same-port)
+
 **Usage**:
 
 ```console
@@ -911,6 +913,8 @@ $ nw intent checks [OPTIONS] [check]
 ### `nw intent schema`
 
 Print a JSON Schema for a whole intent file.
+
+[Complete YAML in an editor](../intent.md#complete-yaml-in-an-editor)
 
 **Usage**:
 
@@ -1063,6 +1067,8 @@ $ nw test summary [OPTIONS] {spec}
 ### `nw test schema`
 
 Print editor schemas for lab and test files
+
+[Complete YAML in an editor](../intent.md#complete-yaml-in-an-editor)
 
 **Usage**:
 

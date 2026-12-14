@@ -368,11 +368,11 @@ def test_ios_params_are_checked_before_a_device_is_read(tmp_path: Path) -> None:
     for line, message in (
         (
             "check: stp_mode, params: {bridge: bridge}, expected: rstp",
-            r"stp_mode: params\.bridge: String should match pattern .*vlan",
+            r"stp_mode: params\.bridge: One VLAN written as vlan<N>, with N from 1 to 4094",
         ),
         (
             "check: bond_members, params: {bond: Ethernet0/1}, expected: []",
-            r"bond_members: params\.bond: String should match pattern",
+            r"bond_members: params\.bond: A port-channel such as Port-channel1 or Po1",
         ),
         (
             "check: mlag, params: {bridge: vlan10}, expected: {connected: true}",

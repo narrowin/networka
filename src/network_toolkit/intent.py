@@ -41,6 +41,7 @@ from network_toolkit.intent_inputs import (
     RoutingProtocol,
     ip_address,
     ipv4_address,
+    schema_node,
 )
 from network_toolkit.inventory.resolve import select_named_target
 from network_toolkit.transport.cancellation import (
@@ -790,15 +791,23 @@ def validate_check(
 
 def _input_problem(inputs: type[CheckInputs], error: ValidationError) -> str:
     details = []
+    schema = inputs.model_json_schema()
+    definitions = schema.get("$defs", {})
     for problem in error.errors(include_url=False):
         location = problem["loc"]
         path = ".".join(map(str, location))
+        if problem["type"] == "string_pattern_mismatch":
+            field = schema
+            for key in location:
+                field = schema_node(
+                    field.get("properties", {}).get(key, {}), definitions
+                )
+            if description := field.get("description"):
+                details.append(f"{path}: {description}")
+                continue
         if problem["type"] in {"extra_forbidden", "too_short"} and location:
-            schema = inputs.model_json_schema()
             section = str(location[0])
-            fields = _input_fields(
-                schema["properties"][section], schema.get("$defs", {})
-            )
+            fields = _input_fields(schema["properties"][section], definitions)
             if problem["type"] == "extra_forbidden" and len(location) in (2, 3):
                 key = f"{section}.{location[-1]}"
                 choices = (
@@ -823,9 +832,7 @@ def _input_problem(inputs: type[CheckInputs], error: ValidationError) -> str:
 
 
 def _input_fields(schema: dict[str, Any], definitions: dict[str, Any]) -> list[str]:
-    if "$ref" in schema:
-        target = schema["$ref"].rsplit("/", 1)[-1]
-        return _input_fields(definitions[target], definitions)
+    schema = schema_node(schema, definitions)
     if "anyOf" in schema:
         return list(
             dict.fromkeys(

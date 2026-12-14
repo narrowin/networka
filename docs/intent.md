@@ -319,7 +319,8 @@ a missing `results.json` does, so a change to a check cannot change a past
 verdict without notice. Networka now writes intent evidence in format 2.
 Format 1 includes evidence saved without a `format` field, such as the
 example above. Replay exits 2 and names both formats when they differ.
-Use the Networka version that recorded an older run to replay it.
+For a format mismatch or a difference in the saved result, [replay with
+the build that made the run](#replay-with-the-build-that-made-the-run).
 
 In Python, `run_intent` reads the devices and then judges the evidence through
 `replay_intent`, which raises `IntentError` for unsupported evidence formats.
@@ -354,6 +355,31 @@ with the same shape, for example one that runs the command in a lab node's
 namespace, and the same check works with both transports. Networka itself
 knows nothing about namespaces.
 
+### Replay with the build that made the run
+
+Find `networka_version` in `evidence.json`. For a lab run, look in
+`state-before/evidence.json` or in the log that recorded `nw --version`.
+For a PyPI release, run that exact version in an isolated environment. For
+example, for a run made with 0.8.2, check the version and run the applicable
+replay command, replacing `saved` with the saved directory.
+
+```sh
+uvx --from 'networka==0.8.2' nw --version
+uvx --from 'networka==0.8.2' nw intent replay saved
+uvx --from 'networka==0.8.2' nw test replay saved
+```
+
+For a lab that used a Git build, recover the lab repository revision that
+made the run and use its `uv.lock`. Run `uv sync --locked` and
+`uv run --locked nw --version` from that checkout, then run the applicable
+replay command through `uv run --locked` with the saved directory.
+[Networka pins in lab repositories](other-repositories.md#pin-in-a-lab-repository)
+
+Check that the replay gives the saved verdict. Releases with byte
+comparison also report any differences from the saved files.
+Replay a copy of the directory with lab builds from before 6 December 2026,
+when replay rewrote `report.md`.
+
 ## Checks
 
 Look up the parameters and expected fields for the platform in your
@@ -381,7 +407,10 @@ Linux the `count` echo requests must finish within the device's `command_timeout
 
 `lacp_member` passes when both the actor and the partner side equal
 `expected`. A member without an LACP partner, such as a member that is
-down, gives `fail` with the partner side observed as `null`. Use `lacp_actor` to check the local flags while a partner is absent. The partner MAC is compared in lower case. Both MLAG peers present one LACP system ID, so
+down, gives `fail` with the partner side observed as `null`. Use `lacp_actor`
+to check the local flags while a partner is absent. Write `expected.mac` for
+`lacp_partner_system` in lower-case colon form, such as `be:37:7e:e0:ad:fe`.
+Both MLAG peers present one LACP system ID, so
 `lacp_partner_system` gives the same value for each member of an MLAG bond
 when read on the partner.
 
@@ -535,9 +564,10 @@ on IOS XE.
 `rapid-pvst` and `pvst` mode. In `mst` mode IOS answers with the MST0
 instance instead of the VLAN, so both checks give `error` with "the switch
 runs MST; stp_bridge and bridge_port read per-VLAN spanning tree".
-`stp_mode` reports `mstp` there. A VLAN that runs no spanning tree gives
-`error` with "VLAN N runs no spanning tree"; `stp_mode` reports `none` for
-it.
+`stp_mode` reports `mstp` for any existing VLAN in MST mode. In PVST or
+Rapid PVST mode, a VLAN that runs no spanning tree gives `error` with
+"VLAN N runs no spanning tree" for the two per-VLAN checks and `none`
+for `stp_mode`.
 
 | Reader | Command | Checked live |
 | --- | --- | --- |
@@ -608,10 +638,10 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
   guard line, which a cut cannot do, reads as that guard off. A port that
   root guard has blocked, `is broken (Root Inconsistent)`, gives `error`.
 - `stp_mode`: `rapid-pvst` is `rstp`, `mst` is `mstp` and `pvst` is `stp`.
-  A VLAN that exists but has no row in the summary is `none`; IOS also shows
-  no row for a VLAN without an active port. A VLAN that does not exist gives
-  `error`, as does a summary whose total line counts another number of
-  VLANs than it lists.
+  In PVST or Rapid PVST mode, an existing VLAN with no row in the summary is
+  `none`. IOS also omits the row for a VLAN without an active port. A VLAN
+  that does not exist gives `error`, as does a summary whose total line
+  counts another number of VLANs than it lists.
 - `host_entry`: `null` needs `show vlan id <N>` to show the VLAN exists. A
   reply with entries must end with its total. Entries for the MAC only in
   other VLANs give `error`, as an entry on another bridge does on RouterOS.
@@ -628,13 +658,11 @@ What the normalizers read, as seen on IOL-L2 17.18.2:
   `full`; `up` is true for `FULL`, and for `2WAY/DROTHER`, the state two routers that are
   neither designated nor backup router keep. `null` needs a `Routing
   Process "ospf N"` line, as IOS prints neither that line nor a neighbour
-  table without OSPF, and that case gives `error`. The table must start
-  with its column header and have a row for every other line. An empty
-  table gives `error`, as it cannot be told from a lost reply, and so does
-  a router ID listed twice, as over two links. A table cut right after a
-  whole row reads as fewer neighbours, which gives `fail` with `null`.
-  `expected: null` therefore passes only while the switch lists another
-  neighbour.
+  table without OSPF. The table must start with its column header and have
+  at least one neighbour row. Each line after the header must be a
+  neighbour row. An empty table gives `error`, as does a router ID listed
+  twice, as over two links. `expected: null` passes when a readable table
+  lists another neighbour and omits the requested router ID.
 
 Lab tests write the start and end markers with `send log <text>`, which IOS
 logs as `%SYS-7-USERLOG_DEBUG`; the switches need `logging trap debugging`

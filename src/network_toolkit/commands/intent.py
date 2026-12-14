@@ -26,8 +26,8 @@ from network_toolkit.intent_discovery import (
     describe_value,
     discover_checks,
     schema_alternatives,
-    schema_node,
 )
+from network_toolkit.intent_inputs import schema_node
 from network_toolkit.intent_schema import intent_file_schema
 
 # Exit status per overall verdict. An unusable file or evidence also exits 2.
