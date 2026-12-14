@@ -53,18 +53,27 @@ that provides the command. Run the following steps from
     ```
 
 4. After [starting the lab](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/README.md#run-the-test),
-   copy `devices.yml` to a private directory so Networka loads only the copy.
+   copy `devices.yml` to a private directory.
 
     ```sh
     intent_config=$(mktemp -d)/devices.yml
     cp devices.yml "$intent_config"
     ```
 
-    In the copy at `$intent_config`, set `devices.switch1.host` to the
-    management address in the deployed lab's `topology-data.json`. Use that
-    inventory to read the switch, save its replies and replay the run.
+    Add this top-level setting to `$intent_config` to disable discovery
+    of the deployment's inventory from the lab directory.
+
+    ```yaml
+    inventory:
+      discover_local: false
+    ```
+
+    In the same file, set `devices.switch1.host` to the management address
+    in the deployed lab's `topology-data.json`. Validate against the copy,
+    then use it to read the switch, save its replies and replay the run.
 
     ```sh
+    nw intent check intent.yaml --config "$intent_config"
     nw intent run intent.yaml --config "$intent_config" --save saved-intent
     nw intent replay saved-intent
     ```

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import subprocess
+from html import escape
 from pathlib import Path
+
+from network_toolkit.common.defaults import DEFAULT_CONFIG_PATH
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOC_PATH = REPO_ROOT / "docs" / "reference" / "cli.md"
@@ -44,7 +47,10 @@ def generate_docs() -> str:
     if process.returncode != 0:
         message = process.stderr.strip() or "Failed to generate CLI documentation."
         raise SystemExit(message)
-    return process.stdout
+    return process.stdout.replace(
+        f"[default: {escape(str(DEFAULT_CONFIG_PATH))}]",
+        "[default: automatic configuration discovery]",
+    )
 
 
 def strip_hidden_sections(markdown: str) -> str:

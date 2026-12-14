@@ -177,6 +177,11 @@ def _path() -> Schema:
         ((), (*kinds, lab_paths.LOCATE)),
         {key: _list(POINT, uniqueItems=True) for key in (*kinds, lab_paths.LOCATE)},
         anyOf=[{"required": [kind]} for kind in kinds],
+        description=(
+            "A point can appear in both requests and replies. "
+            "Use locate for points absent from both lists in the same stream. "
+            "nw test check rejects overlap with locate."
+        ),
     )
     return _stream_map(entry, minProperties=1)
 

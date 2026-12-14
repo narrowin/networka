@@ -135,7 +135,7 @@ $ nw upload [OPTIONS] {<device|group>} {local_file}
 * `--verify / --no-verify`: Verify upload by checking file exists  [default: verify]
 * `--checksum-verify / --no-checksum-verify`: Verify file integrity using checksums (uses config default if not specified)
 * `-j, --max-concurrent <int range>`: Maximum concurrent uploads when target is a group  [default: 5; x&gt;=1]
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
@@ -159,7 +159,7 @@ $ nw download [OPTIONS] {<device|group>} {remote_file} {local_path}
 
 * `--delete-remote / --keep-remote`: Delete remote file after successful download  [default: keep-remote]
 * `--verify / --no-verify`: Verify download by comparing file sizes  [default: verify]
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
@@ -200,7 +200,7 @@ $ nw diff [OPTIONS] {target} {subject}
 * `--structured`: Compare native JSON in saved nw run results
 * `--key <str>`: Unique identity field of a top-level JSON table
 * `--exclude-path <list[str]>`: Payload path excluded from structured comparison; repeatable
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output mode: default, light, dark, no-color, raw; json with --structured
 * `-v, --verbose`: Enable verbose logging
 * `--help`: Show this message and exit.
@@ -233,7 +233,7 @@ $ nw cli [OPTIONS] {target}
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `--auth <key-first|key|password|interactive>`: Authentication mode: key-first (default), key, password, interactive  [default: key-first]
 * `--user <str>`: Override username for SSH
 * `--password <str>`: Override password for SSH
@@ -280,7 +280,7 @@ $ nw list devices [OPTIONS]
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
 * `-v, --verbose`: Enable verbose logging
 * `--help`: Show this message and exit.
@@ -297,7 +297,7 @@ $ nw list groups [OPTIONS]
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
 * `-v, --verbose`: Show detailed information
 * `--help`: Show this message and exit.
@@ -398,7 +398,7 @@ $ nw config validate [OPTIONS]
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`: Output decoration mode: default, light, dark, no-color, raw
 * `-v, --verbose`: Show detailed validation information
 * `--help`: Show this message and exit.
@@ -485,7 +485,7 @@ $ nw backup config [OPTIONS] {target_name}
 
 * `--download / --no-download`: Download created backup/export files after running the sequence  [default: download]
 * `--delete-remote / --keep-remote`: Delete remote backup/export files after successful download  [default: keep-remote]
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
@@ -533,7 +533,7 @@ $ nw firmware downgrade [OPTIONS] {target_name} {firmware_file}
 
 * `--precheck-sequence <str>`: Sequence to run before the firmware change  [default: pre_maintenance]
 * `--skip-precheck`: Skip the sequence run before the firmware change
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
@@ -558,7 +558,7 @@ $ nw firmware bios [OPTIONS] {target_name}
 
 * `--precheck-sequence <str>`: Sequence to run before the firmware change  [default: pre_maintenance]
 * `--skip-precheck`: Skip the sequence run before the firmware change
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-v, --verbose`: Enable verbose output
 * `--help`: Show this message and exit.
 
@@ -583,7 +583,7 @@ $ nw firmware stage [OPTIONS] {target} {plan} {record}
 * `--image <file>`: Cumulus installer or VX disk image
 * `--intent <file>`: Cumulus recovery intent file
 * `--dispatch <file>`: Cumulus ONIE dispatch plan to review
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `--help`: Show this message and exit.
 
 ### `nw firmware apply`
@@ -613,7 +613,7 @@ $ nw firmware apply [OPTIONS] {record}
 * `--device <str>`: One device from the SSH ONIE dispatch plan
 * `--receipt <file>`: Cumulus console or validation receipt
 * `--status`: Print the saved upgrade record
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `--help`: Show this message and exit.
 
 ## `nw report`
@@ -859,7 +859,7 @@ $ nw intent run [OPTIONS] {file}
 **Options**:
 
 * `-s, --save <path>`: Directory for intent.yaml, evidence.json and results.json
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-i, --interactive-auth`: Prompt for username and password interactively
 * `--help`: Show this message and exit.
 
@@ -883,7 +883,7 @@ $ nw intent check [OPTIONS] {file}
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `--help`: Show this message and exit.
 
 ### `nw intent checks`
@@ -904,7 +904,7 @@ $ nw intent checks [OPTIONS] [check]
 
 * `--platform <str>`: Installed intent platform
 * `--device <str>`: Device name in the inventory
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `--json`: Print discovery as JSON
 * `--help`: Show this message and exit.
 
@@ -987,7 +987,7 @@ $ nw test run [OPTIONS] {files}...
 
 * `--lab <path>`: Lab directory that containerlab wrote (clab-&lt;name&gt;)  [required]
 * `-s, --save <path>`: Directory for one evidence folder per test  [required]
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-i, --interactive-auth`: Prompt for username and password interactively
 * `--help`: Show this message and exit.
 
@@ -1013,7 +1013,7 @@ $ nw test check [OPTIONS] {files}...
 
 **Options**:
 
-* `-c, --config <path>`: Configuration directory or config.yml path  [default: /Users/md/Library/Application Support/networka]
+* `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `--help`: Show this message and exit.
 
 ### `nw test replay`
