@@ -19,6 +19,7 @@ import paramiko
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from network_toolkit import intent
+from network_toolkit.common.versions import cumulus_version
 from network_toolkit.device import DeviceSession
 from network_toolkit.device_transfers import calculate_file_checksum
 from network_toolkit.inventory.resolve import (
@@ -217,17 +218,7 @@ def _linux_session(client: NetworkaClient, name: str) -> Iterator[_LinuxSession]
 
 
 def _identity(session: CommandSession, method: str) -> dict[str, str]:
-    release_info = dict(
-        line.split("=", 1)
-        for line in _read(session, "cat /etc/os-release").splitlines()
-        if "=" in line
-    )
-    release = release_info.get("VERSION_ID", "").strip("'\042")
-    if release_info.get("ID", "").strip("'\042") != "cumulus-linux" or not re.fullmatch(
-        r"\d+\.\d+\.\d+", release
-    ):
-        msg = "Expected a Cumulus Linux release in /etc/os-release"
-        raise ValueError(msg)
+    release = cumulus_version(_read(session, "cat /etc/os-release"))
     boot_id = _read(session, "cat /proc/sys/kernel/random/boot_id")
     architecture = _read(session, "uname -m")
     machine = _read(session, "systemd-detect-virt || test $? -eq 1")

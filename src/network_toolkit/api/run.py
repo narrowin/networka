@@ -11,8 +11,15 @@ from time import perf_counter
 
 import network_toolkit.device as device_module
 from network_toolkit.api.execution import execute_parallel
+from network_toolkit.api.optics_readers import (
+    NVUE_MODULES,
+    NVUE_PHY,
+    NVUE_THRESHOLDS,
+    nvue_cages,
+)
 from network_toolkit.common.credentials import InteractiveCredentials
 from network_toolkit.common.defaults import SSH_PORT_MAX, SSH_PORT_MIN
+from network_toolkit.common.versions import cumulus_version
 from network_toolkit.config import NetworkConfig
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.inventory.resolve import resolve_named_targets
@@ -281,11 +288,7 @@ def _run_sequence_on_device(
                 error=msg,
             )
 
-        if record.commands_by_version:
-            platform = (config.devices or {})[device_name].device_type
-            if platform != "mikrotik_routeros":
-                msg = f"Versioned sequences are not supported on platform '{platform}'"
-                raise NetworkToolkitError(msg)
+        platform = (config.devices or {})[device_name].device_type
 
         with device_session(
             device_name,
@@ -300,11 +303,25 @@ def _run_sequence_on_device(
         ) as session:
             version = None
             if record.commands_by_version:
-                reply = session.execute_command(_ROUTEROS_VERSION_COMMAND)
-                outputs[_ROUTEROS_VERSION_COMMAND] = reply
-                version = reply.strip().split(" (", 1)[0]
+                if platform == "cumulus_linux":
+                    outputs["cat /etc/os-release"] = session.execute_command(
+                        "cat /etc/os-release"
+                    )
+                    version = cumulus_version(outputs["cat /etc/os-release"])
+                elif platform == "mikrotik_routeros":
+                    reply = session.execute_command(_ROUTEROS_VERSION_COMMAND)
+                    outputs[_ROUTEROS_VERSION_COMMAND] = reply
+                    version = reply.strip().split(" (", 1)[0]
+                else:
+                    msg = f"Versioned sequences are not supported on platform '{platform}'"
+                    raise NetworkToolkitError(msg)
             for cmd in record.select_commands(version):
-                outputs[cmd] = session.execute_command(cmd)
+                if platform == "cumulus_linux" and cmd in (NVUE_THRESHOLDS, NVUE_PHY):
+                    for port in nvue_cages(outputs.get(NVUE_MODULES, "")):
+                        query = cmd.format(transceiver=port)
+                        outputs[query] = session.execute_command(query)
+                else:
+                    outputs[cmd] = session.execute_command(cmd)
     except NetworkToolkitError as exc:
         return DeviceSequenceResult(
             device=device_name,

@@ -91,7 +91,10 @@ class Cage:
                 self.module.clear()
                 self.powers.clear()
             self.module.update(value.module)
-            self.module_evidence = reply.reference()
+            if "dom" in value.module:
+                self.module["dom_evidence"] = reply.reference()
+            if value.module.keys() - {"dom"}:
+                self.module_evidence = reply.reference()
             if isinstance(serial, str) and serial and reply.at:
                 self.serials.append((reply.at, serial))
         for power in value.power:
@@ -159,6 +162,8 @@ def _load_replies(
                 )
                 continue
             if entry.get("event") != "result" and "nw_command" not in entry:
+                continue
+            if "commands_executed" in entry and "results_summary" in entry:
                 continue
             command = entry.get("cmd", entry.get("command"))
             output = entry.get("output")
@@ -245,6 +250,8 @@ def _intervals(
                 {
                     "before": before.reference(),
                     "after": after.reference(),
+                    "before_counts": first.counters,
+                    "after_counts": last.counters,
                     "seconds": elapsed,
                     "status": status,
                     "carrier_dropped": first.carrier is True and last.carrier is False,
@@ -333,10 +340,19 @@ def _findings(port: dict[str, Any], *, expected_up: bool) -> list[tuple[int, str
         results.append((1, "carrier-down"))
     if increased("rx-fcs-error") or increased("rx-crc-errors"):
         results.append((2, "rx-fcs-or-crc-increased"))
+    phy_intervals = port.get("phy_intervals", [])
+    phy_delta = phy_intervals[0]["deltas"] if phy_intervals else {}
     if any(
+        phy_delta.get(key, 0) > 0 for key in ("effective-errors", "symbol-errors")
+    ) or any(
         increased(key)
         for key in (
             "rx-error-events",
+            "rx-align-error",
+            "rx-length-error",
+            "rx-jabber",
+            "rx-fragment",
+            "tx-fcs-error",
             "rx-errors",
             "rx-frame-errors",
             "rx-length-errors",
@@ -423,7 +439,10 @@ def _port_views(
             if reading.carrier is not None:
                 carrier = reading.carrier
                 carrier_evidence = reply.reference()
-        if all(reply.command.startswith(("nv ", "net ")) for reply, _ in readings):
+        if all(
+            reply.command.startswith(("nv ", "net ")) and reading.phy is None
+            for reply, reading in readings
+        ):
             continue
         view = views[device, port] = {
             "device": device,
@@ -441,7 +460,19 @@ def _port_views(
     for (device, port), view in views.items():
         cage_name = view.get("cage")
         cage = cages[device, cage_name] if cage_name else None
-        view["intervals"] = _intervals(observations[device, port], cage)
+        readings = observations[device, port]
+        view["intervals"] = _intervals(
+            [item for item in readings if item[1].phy is None], cage
+        )
+        phy = [item for item in readings if item[1].phy is not None]
+        if phy:
+            latest, sample = max(
+                phy,
+                key=lambda item: (item[0].at is not None, item[0].at, item[0].source),
+            )
+            view["phy"] = sample.phy
+            view["phy_evidence"] = latest.reference()
+            view["phy_intervals"] = _intervals(phy, cage)
     for (device, cage_name), cage in sorted(cages.items()):
         if not cage.module and not cage.powers:
             continue

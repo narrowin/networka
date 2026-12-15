@@ -34,6 +34,8 @@ def test_mikrotik_builtin_sequences_common(sm_isolated: SequenceManager) -> None
         "security_audit",
         "backup_config",
         "pre_maintenance",
+        "optics_state",
+        "optics_counters",
     }
     assert set(seqs.keys()) == expected_names
 

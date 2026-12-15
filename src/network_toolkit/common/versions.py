@@ -4,6 +4,18 @@
 import re
 
 
+def cumulus_version(os_release: str) -> str:
+    """Read Cumulus Linux's version from its os-release reply."""
+    fields = dict(line.split("=", 1) for line in os_release.splitlines() if "=" in line)
+    release = fields.get("VERSION_ID", "").strip("'\042")
+    if fields.get("ID", "").strip("'\042") != "cumulus-linux" or not re.fullmatch(
+        r"\d+\.\d+\.\d+", release
+    ):
+        msg = "Expected a Cumulus Linux release in /etc/os-release"
+        raise ValueError(msg)
+    return release
+
+
 def version_key(value: str) -> tuple[int, int, int, int, int]:
     """Sort alpha, beta and release candidates before the corresponding release."""
     match = re.fullmatch(

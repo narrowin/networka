@@ -105,6 +105,42 @@ The existing text and heuristic comparison modes keep their behavior.
 
 ## Rank optical links from saved replies
 
+Use the packaged `optics_counters` and `optics_state` sequences on a MikroTik
+or Cumulus device or group. Run these commands from the machine where you
+want to keep the evidence. Set `general.results_format: json` in the inventory
+so that stored command replies can be replayed. Use a new directory for each run.
+
+```bash
+uv run nw run switches optics_counters --store-results --results-dir ./optics-before
+uv run nw run switches optics_state --store-results --results-dir ./optics-state
+sleep 60
+uv run nw run switches optics_counters --store-results --results-dir ./optics-after
+uv run nw report optics ./optics-before ./optics-state ./optics-after --save ./optics-report
+```
+
+Open `optics-report/result.json` for the field values, units, module serials,
+per-lane readings, both counter totals, deltas and references to individual replies.
+`report.md` ranks the links. A single reading gives a counter total. Two
+timestamped readings of the same counter command give a delta.
+
+| Platform | What the sequences read |
+| --- | --- |
+| RouterOS 7.20.8 and later | Native JSON Ethernet monitor and hardware statistics for SFP and QSFP interfaces. |
+| Earlier RouterOS | Ethernet inventory and monitor tables, plus one named hardware-counter record per interface. |
+| Cumulus Linux 5.11 and later | Native NVUE transceiver inventory, then the value-and-threshold view in JSON for each reported front-panel cage. Each reply keeps its port name. |
+| Cumulus Linux 5.0–5.10 | NVUE pluggable inventory where supported. Per-lane power is unavailable through this sequence. |
+| Cumulus Linux 4.4 | NCLU pluggable inventory in JSON. Per-lane power is unavailable through this sequence. |
+
+Cumulus counters come from iproute2 JSON on all these releases. RouterOS
+retains the FEC counters its hardware exposes. Optical power is in dBm
+and a margin to a limit is in dB. Temperature, voltage and bias depend on
+module support. DACs have no optical power margin.
+
+On NVUE devices with PHY diagnostics, run `optics_phy` twice and include
+both saved result directories in the replay. The JSON keeps the reported BER
+and lane counters under `phy` and their deltas under `phy_intervals`.
+Spectrum 1 lacks this NVUE view.
+
 Use `nw report optics` with saved Networka results to review link state,
 counter deltas and transceiver diagnostics together. The report reads files
 locally. It accepts JSONL from `nw run --output-mode json` and JSON results

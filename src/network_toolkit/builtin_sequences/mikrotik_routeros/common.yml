@@ -1,5 +1,24 @@
 # Built-in MikroTik RouterOS Command Sequences
 sequences:
+  optics_state:
+    description: "Read pluggable identity, carrier and optical diagnostics"
+    category: troubleshooting
+    commands:
+      - '/interface/ethernet/print terse without-paging where default-name~"^(sfp|qsfp)"'
+      - '/interface/ethernet/monitor [find where default-name~"^(sfp|qsfp)"] once'
+    commands_by_version:
+      '7.20.8':
+        - ':put [:serialize to=json options=json.no-string-conversion [/interface/ethernet/monitor [find where default-name~"^(sfp|qsfp)"] once as-value]]'
+
+  optics_counters:
+    description: "Read Ethernet hardware and FEC counters on pluggable interfaces"
+    category: troubleshooting
+    commands:
+      - ':foreach p in=[/interface/ethernet/find where default-name~"^(sfp|qsfp)"] do={:local n [/interface/ethernet/get $p name]; :put [/interface/ethernet/print stats as-value where name=$n]}'
+    commands_by_version:
+      '7.20.8':
+        - ':put [:serialize to=json options=json.no-string-conversion [/interface/ethernet/print stats without-paging as-value where default-name~"^(sfp|qsfp)"]]'
+
   pre_maintenance:
     description: "Read-only checks before maintenance"
     category: "maintenance"

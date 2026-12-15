@@ -1,0 +1,25 @@
+sequences:
+  optics_state:
+    description: "Read pluggable identity and available optical diagnostics"
+    category: troubleshooting
+    commands:
+      - net show interface pluggables json
+    commands_by_version:
+      '5.0':
+        - nv show interface pluggables
+      '5.11':
+        - nv show platform transceiver --output json
+        - nv sh int {transceiver} transceiver thresholds -o json
+
+  optics_counters:
+    description: "Read front-panel interface carrier and Linux interface counters"
+    category: troubleshooting
+    commands:
+      - ip -s -s -j link show
+
+  optics_phy:
+    description: "Read per-port PHY error and BER counters on supported NVUE switches"
+    category: troubleshooting
+    commands:
+      - nv show platform transceiver --output json
+      - nv sh int {transceiver} link phy-detail -o json

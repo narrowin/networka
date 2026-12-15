@@ -8,6 +8,14 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Added
+
+- Run the packaged `optics_state` and `optics_counters` sequences on RouterOS
+  and Cumulus Linux. Use `optics_phy` for additional NVUE PHY counters.
+  Replay the saved replies with `nw report optics` for
+  module identity, optical power, available diagnostics and counter changes.
+  [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
+
 ## [0.9.0] - 2026-12-15
 
 Use `nw intent checks --device switch1` to see which checks your device

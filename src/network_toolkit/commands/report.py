@@ -35,6 +35,13 @@ _ERROR_COUNTERS = {
     "rx-fcs-error": "RX FCS",
     "rx-crc-errors": "RX CRC",
     "rx-error-events": "RX error events",
+    "rx-align-error": "RX alignment errors",
+    "rx-length-error": "RX length errors",
+    "rx-jabber": "RX jabber",
+    "rx-fragment": "RX fragments",
+    "tx-fcs-error": "TX FCS",
+    "effective-errors": "PHY effective errors",
+    "symbol-errors": "PHY symbol errors",
     "rx-errors": "RX errors",
     "rx-frame-errors": "RX frame errors",
     "rx-length-errors": "RX length errors",
@@ -46,8 +53,7 @@ _ERROR_COUNTERS = {
 
 def _measurements(endpoint: dict[str, Any]) -> str:
     observations = []
-    if endpoint["intervals"]:
-        interval = endpoint["intervals"][0]
+    for interval in endpoint["intervals"][:1] + endpoint.get("phy_intervals", [])[:1]:
         for name, label in _ERROR_COUNTERS.items():
             count = interval["deltas"].get(name, 0)
             increased = any(count) if isinstance(count, tuple) else count > 0
