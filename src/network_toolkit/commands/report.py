@@ -4,6 +4,7 @@
 import json
 import re
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from html import escape
 from itertools import groupby
 from pathlib import Path
@@ -15,7 +16,7 @@ from rich.table import Table
 from rich.text import Text
 
 from network_toolkit.api.logs import build_log_report, finding_label, priority
-from network_toolkit.api.optics import build_optics_report
+from network_toolkit.api.optics import build_optics_report, reported_port_speed
 from network_toolkit.api.optics_inventory import build_optics_inventory
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.output import OutputMode
@@ -95,12 +96,28 @@ def _optics_module(finding: dict[str, Any]) -> str:
     return " · ".join(part for part in (identity, serial, medium) if part)
 
 
+def _speed_label(breakout: bool, rates: Sequence[int | None]) -> str:
+    if not rates:
+        return "Unreported"
+    parts = []
+    for rate, members in Counter(rates).items():
+        if rate is None:
+            label = "unreported"
+        elif rate >= 10**9:
+            label = f"{rate / 10**9:g} Gb/s"
+        elif rate >= 10**6:
+            label = f"{rate / 10**6:g} Mb/s"
+        else:
+            label = f"{rate:,} b/s"
+        parts.append(
+            f"{members} \N{MULTIPLICATION SIGN} {label}" if breakout else label
+        )
+    return " + ".join(parts) + " breakout" if breakout else ", ".join(parts)
+
+
 def _inventory_row(cage: dict[str, Any]) -> str:
     identity = cage.get("identity") or {}
     classification = cage.get("classification") or {}
-    speeds = sorted(
-        {port["speed_bps"] for port in cage["interfaces"] if port.get("speed_bps")}
-    )
     parts = [identity.get("part_number"), identity.get("revision")]
     media = [
         identity.get("form_factor") or identity.get("identifier_raw"),
@@ -119,7 +136,7 @@ def _inventory_row(cage: dict[str, Any]) -> str:
         " · ".join(part for part in parts if part),
         identity.get("serial_number"),
         " · ".join(item for item in media if item),
-        ", ".join(f"{speed / 10**9:g} Gb/s" for speed in speeds),
+        _speed_label(*reported_port_speed(cage)),
     )
     return "| " + " | ".join(_cell(value) if value else "—" for value in fields) + " |"
 
@@ -311,6 +328,18 @@ def _finding_markdown(number: int, finding: dict[str, Any]) -> list[str]:
     return [*lines, *_source_lines(finding), "", "</details>", ""]
 
 
+def _count_list(rows: list[dict[str, Any]], field: str) -> str:
+    parts = []
+    for row in rows:
+        label = row[field] or "Unidentified"
+        if field == "assembly_type":
+            label = label.replace("_", " ")
+        elif field == "connector" and label == "no-separable-connector":
+            label = "no separable connector"
+        parts.append(f"{_cell(label)} ({row['occupied_ports']:,})")
+    return ", ".join(parts)
+
+
 def _fleet_overview(result: dict[str, Any]) -> list[str]:
     fleet = result["inventory"]["summary"]
     devices = result["coverage"]["devices"]
@@ -346,6 +375,32 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
     else:
         lines.append("- **Findings.** No ranked findings in the available readings.")
     if fleet["by_vendor"]:
+        lines += [
+            "",
+            "### Physical ports by speed and module type",
+            "",
+            "Speeds come from link readings. A combined module label means the switch identified the family only.",
+            "",
+            "| Reported link speed | Occupied ports | Module form (ports) |",
+            "| --- | ---: | --- |",
+        ]
+        for row in fleet["by_speed"]:
+            speed = _speed_label(row["breakout"], row["rates_bps"])
+            lines.append(
+                f"| {speed} | {row['occupied_ports']:,} | {_count_list(row['by_form_factor'], 'form_factor')} |"
+            )
+        lines += [
+            "",
+            f"- **Module form totals.** {_count_list(fleet['by_form_factor'], 'form_factor')}.",
+            f"- **Media standards.** {_count_list(fleet['by_standard'], 'standard')}.",
+            f"- **Assembly types.** {_count_list(fleet['by_assembly'], 'assembly_type')}.",
+            f"- **Connectors.** {_count_list(fleet['by_connector'], 'connector')}.",
+        ]
+        if fleet["conflicting_media_ports"]:
+            lines += [
+                "",
+                f"Media evidence conflicts on {fleet['conflicting_media_ports']:,} of these ports. The module records retain the competing claims.",
+            ]
         lines += [
             "",
             "<details><summary>Occupied physical ports by module vendor</summary>",

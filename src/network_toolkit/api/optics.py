@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -728,24 +728,99 @@ def _coverage(
     }
 
 
-def _fleet_summary(installed: list[Cage]) -> dict[str, Any]:
-    ports = [cage for cage in installed if cage.mapping == "physical"]
+def reported_port_speed(cage: dict[str, Any]) -> tuple[bool, tuple[int | None, ...]]:
+    """Return rates for the installed module, retaining explicitly split port members."""
+    occupancy = cage.get("active_occupancy")
+    if occupancy is None:
+        return False, ()
+    speeds: dict[str, int] = {}
+    split_ports = set()
+    samples = [
+        sample
+        for sample in cage["interface_samples"]
+        if sample.get("occupancy") == occupancy
+    ]
+    if not cage["interface_samples"] and len(cage["occupancies"]) == 1:
+        samples = cage["interfaces"]
+    for sample in samples:
+        name = sample["name"]
+        if sample.get("breakout_mode") == "split" and name != cage["cage"]:
+            split_ports.add(name)
+        if sample.get("carrier") is False:
+            speeds.pop(name, None)
+        elif sample.get("speed_bps") is not None:
+            speeds[name] = sample["speed_bps"]
+    if split_ports:
+        rates = (speeds.get(port) for port in split_ports)
+        return True, tuple(sorted(rates, key=lambda rate: (rate is None, rate or 0)))
+    return False, tuple(sorted(set(speeds.values())))
+
+
+def _port_counts(counts: Counter[str | None], field: str) -> list[dict[str, Any]]:
+    return [
+        {field: value, "occupied_ports": count}
+        for value, count in sorted(
+            counts.items(), key=lambda item: (item[0] is None, -item[1], item[0] or "")
+        )
+    ]
+
+
+def _fleet_summary(installed: list[dict[str, Any]]) -> dict[str, Any]:
+    ports = [cage for cage in installed if cage["mapping"] == "physical"]
     vendors: dict[str, dict[str, Any]] = {}
     parts = set()
+    speed_forms: dict[tuple[bool, tuple[int | None, ...]], Counter[str | None]] = (
+        defaultdict(Counter)
+    )
+    forms: Counter[str | None] = Counter()
+    standards: Counter[str | None] = Counter()
+    assemblies: Counter[str | None] = Counter()
+    connectors: Counter[str | None] = Counter()
+    conflicts = 0
     for cage in ports:
-        identity = cage.identity
-        name = (identity.vendor_name or "").strip() if identity else ""
+        identity = cage.get("identity") or {}
+        classification = cage.get("classification") or {}
+        form = identity.get("form_factor")
+        forms[form] += 1
+        speed_forms[reported_port_speed(cage)][form] += 1
+        standards[classification.get("standard")] += 1
+        assembly = classification.get("assembly_type")
+        assemblies[None if assembly == "unknown" else assembly] += 1
+        connectors[identity.get("connector_reported")] += 1
+        conflicts += classification.get("status") == "conflicting"
+        name = (identity.get("vendor_name") or "").strip()
         key = name.casefold()
         row = vendors.setdefault(key, {"vendor": name or None, "occupied_ports": 0})
         row["occupied_ports"] += 1
-        if name and identity and identity.part_number:
-            parts.add(part_key(name, identity.part_number))
+        if name and (part := identity.get("part_number")):
+            parts.add(part_key(name, part))
     return {
         "occupied_ports": len(ports),
-        "devices": len({cage.device for cage in ports}),
+        "devices": len({cage["device"] for cage in ports}),
         "unmapped_records": len(installed) - len(ports),
         "vendors": len(vendors.keys() - {""}),
         "vendor_parts": len(parts),
+        "by_speed": [
+            {
+                "breakout": breakout,
+                "rates_bps": list(rates),
+                "occupied_ports": counts.total(),
+                "by_form_factor": _port_counts(counts, "form_factor"),
+            }
+            for (breakout, rates), counts in sorted(
+                speed_forms.items(),
+                key=lambda item: (
+                    not item[0][1] or item[0][1][0] is None,
+                    tuple(-1 if rate is None else rate for rate in item[0][1]),
+                    item[0][0],
+                ),
+            )
+        ],
+        "by_form_factor": _port_counts(forms, "form_factor"),
+        "by_standard": _port_counts(standards, "standard"),
+        "by_assembly": _port_counts(assemblies, "assembly_type"),
+        "by_connector": _port_counts(connectors, "connector"),
+        "conflicting_media_ports": conflicts,
         "by_vendor": sorted(
             vendors.values(),
             key=lambda row: (-row["occupied_ports"], (row["vendor"] or "").casefold()),
@@ -764,16 +839,17 @@ def build_optics_report(
             inventory = build_optics_inventory(paths, metadata_path=metadata_path)
         views = _views(inventory, metadata)
         links, findings = _links(views, metadata)
-        installed = [cage for cage in inventory.cages if cage.presence == "present"]
+        installed = [
+            cage.model_dump(mode="json", exclude_none=True)
+            for cage in inventory.cages
+            if cage.presence == "present"
+        ]
         return {
             "collection_id": inventory.collection_id,
             "inventory_schema_version": inventory.schema_version,
             "inventory": {
                 "summary": _fleet_summary(installed),
-                "cages": [
-                    cage.model_dump(mode="json", exclude_none=True)
-                    for cage in installed
-                ],
+                "cages": installed,
                 **inventory.model_dump(
                     mode="json", include={"sources"}, exclude_none=True
                 ),

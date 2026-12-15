@@ -194,8 +194,13 @@ uv run nw report optics ./before ./after ./optics.jsonl \
 ```
 
 Open `optics-audit/report.md` for a fleet overview. **At a glance** counts
-physical ports with installed modules. Expand the vendor breakdown to see how
-many occupied ports use each module vendor. A breakout port counts once.
+physical ports with installed modules. **Physical ports by speed and module type**
+shows the reported link speeds and the module forms at each speed. A breakout
+port counts once, with its reported member speeds, such as 2 × 50 Gb/s.
+The overview also totals the module forms, media standards, assembly types
+and connectors. Combined form labels preserve the family the switch reported.
+Missing link rates appear as **Unreported**. Expand the vendor breakdown to
+see how many occupied ports use each module vendor.
 Modules with no vendor name appear as **Unreported**. The overview counts
 only records with an identified physical port and gives the number of records
 with an unresolved port mapping. The same counts are in `result.json` under
