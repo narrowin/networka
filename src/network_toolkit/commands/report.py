@@ -98,15 +98,9 @@ def _optics_module(finding: dict[str, Any]) -> str:
 def _inventory_row(cage: dict[str, Any]) -> str:
     identity = cage.get("identity") or {}
     classification = cage.get("classification") or {}
-    interfaces = ", ".join(
-        f"{port['name']} ({port['speed_bps'] / 10**9:g} Gb/s)"
-        if port.get("speed_bps")
-        else port["name"]
-        for port in cage["interfaces"]
+    speeds = sorted(
+        {port["speed_bps"] for port in cage["interfaces"] if port.get("speed_bps")}
     )
-    name = cage["cage"]
-    if cage["mapping"] == "as-reported":
-        name += " (reported)"
     parts = [identity.get("part_number"), identity.get("revision")]
     media = [
         identity.get("form_factor") or identity.get("identifier_raw"),
@@ -120,34 +114,34 @@ def _inventory_row(cage: dict[str, Any]) -> str:
     if classification.get("status") == "conflicting":
         media.append("Conflicting classification")
     fields = (
-        name,
+        cage["cage"],
         identity.get("vendor_name"),
         " · ".join(part for part in parts if part),
         identity.get("serial_number"),
         " · ".join(item for item in media if item),
-        interfaces,
+        ", ".join(f"{speed / 10**9:g} Gb/s" for speed in speeds),
     )
     return "| " + " | ".join(_cell(value) if value else "—" for value in fields) + " |"
 
 
 def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
     cages = sorted(
-        inventory["cages"], key=lambda cage: (cage["device"], _natural(cage["cage"]))
+        (cage for cage in inventory["cages"] if cage["mapping"] == "physical"),
+        key=lambda cage: (cage["device"], _natural(cage["cage"])),
     )
     lines = [
         "## Installed modules",
         "",
     ]
     if not cages:
-        return [*lines, "No installed modules were detected in the available replies."]
-    lines.append(f"{len(cages):,} modules detected in the saved replies.")
+        return [*lines, "The saved replies identify no occupied physical ports."]
     for device, group in groupby(cages, key=lambda cage: cage["device"]):
         modules = list(group)
         lines += [
             "",
             f"<details><summary>{_cell(device)} ({len(modules)})</summary>",
             "",
-            "| Port | Vendor | Part / revision | Serial number | Form factor and media | Interfaces and speed |",
+            "| Physical port | Vendor | Part / revision | Serial number | Form factor and media | Reported speeds |",
             "| --- | --- | --- | --- | --- | --- |",
             *(_inventory_row(cage) for cage in modules),
             "",
@@ -332,10 +326,15 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
         "",
         "## At a glance",
         "",
-        f"- **Installed hardware.** {fleet['modules']:,} modules on {fleet['devices']:,} devices, with {fleet['interfaces']:,} identified logical interfaces.",
+        f"- **Installed hardware.** {fleet['occupied_ports']:,} physical ports with installed modules across {fleet['devices']:,} devices.",
         f"- **Module vendors.** {fleet['vendors']:,} reported vendors and {fleet['vendor_parts']:,} distinct vendor and part number combinations.",
         f"- **Collection coverage.** {measured}.",
     ]
+    if fleet["unmapped_records"]:
+        lines.append(
+            f"- **Port mapping gap.** {fleet['unmapped_records']:,} additional module records lack a confirmed physical port. "
+            "They are excluded from the fleet totals and available in [the inventory data](result.json)."
+        )
     if findings:
         counts = ", ".join(
             f"{priorities[p]:,} {p.lower()}" for p in _PRIORITIES if priorities[p]
@@ -349,16 +348,14 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
     if fleet["by_vendor"]:
         lines += [
             "",
-            "<details><summary>Module and interface counts by vendor</summary>",
+            "<details><summary>Occupied physical ports by module vendor</summary>",
             "",
-            "Each installed module counts once. A breakout module can serve several logical interfaces.",
-            "",
-            "| Module vendor | Installed modules | Identified interfaces |",
-            "| --- | ---: | ---: |",
+            "| Module vendor | Occupied physical ports |",
+            "| --- | ---: |",
         ]
         for row in fleet["by_vendor"]:
             lines.append(
-                f"| {_cell(row['vendor'] or 'Unreported')} | {row['modules']:,} | {row['interfaces']:,} |"
+                f"| {_cell(row['vendor'] or 'Unreported')} | {row['occupied_ports']:,} |"
             )
         lines += ["", "</details>"]
     return lines
@@ -394,21 +391,7 @@ def _optics_markdown(result: dict[str, Any]) -> str:
             f"- {device_count}. {devices['failed']:,} failed and {devices['partial']:,} "
             f"supplied readings with issues. {devices['unmeasured']:,} have no supported readings."
         ),
-        (
-            f"- {coverage['cages']:,} cages, {coverage['mapped_links']:,} mapped links "
-            f"and {coverage['unpaired_endpoints']:,} unpaired endpoints."
-        ),
-        (
-            f"- {counters['latest_comparable_interfaces']:,} of {counters['eligible_interfaces']:,} "
-            "interfaces have a usable latest interface counter interval."
-        ),
     ]
-    if unknown_occupancy := counters["latest_status_counts"].get(
-        "occupancy-unconfirmed"
-    ):
-        lines.append(
-            f"- Module occupancy is unconfirmed for {unknown_occupancy:,} counter intervals."
-        )
     for direction, values in coverage["optical_power"].items():
         lines.append(
             f"- {values['with_applicable_limit']:,} of {values['eligible']:,} eligible "
@@ -418,6 +401,24 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     if result["issues"]:
         lines.append(f"- {len(result['issues']):,} collection or reply-reading issues.")
     lines += [
+        "",
+        "<details><summary>Counter sampling and peer mapping</summary>",
+        "",
+        (
+            f"- {counters['latest_comparable_interfaces']:,} of {counters['eligible_interfaces']:,} "
+            "interfaces have a usable latest counter interval."
+        ),
+        f"- {coverage['mapped_links']:,} mapped links and {coverage['unpaired_endpoints']:,} unpaired endpoints.",
+    ]
+    if unknown_occupancy := counters["latest_status_counts"].get(
+        "occupancy-unconfirmed"
+    ):
+        lines.append(
+            f"- Module occupancy is unconfirmed for {unknown_occupancy:,} counter intervals."
+        )
+    lines += [
+        "",
+        "</details>",
         "",
         "[Finding evidence, counter status and directional link readings](result.json)",
         "",

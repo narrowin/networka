@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -728,35 +728,27 @@ def _coverage(
     }
 
 
-def _fleet_summary(
-    installed: list[Cage], views: dict[Endpoint, dict[str, Any]]
-) -> dict[str, Any]:
-    interfaces = Counter(
-        (view["module"].get("maker") or "").strip().casefold()
-        for view in views.values()
-        if view["scope"] == "interface" and view["module"]["present"]
-    )
+def _fleet_summary(installed: list[Cage]) -> dict[str, Any]:
+    ports = [cage for cage in installed if cage.mapping == "physical"]
     vendors: dict[str, dict[str, Any]] = {}
     parts = set()
-    for cage in installed:
+    for cage in ports:
         identity = cage.identity
         name = (identity.vendor_name or "").strip() if identity else ""
         key = name.casefold()
-        row = vendors.setdefault(
-            key, {"vendor": name or None, "modules": 0, "interfaces": interfaces[key]}
-        )
-        row["modules"] += 1
+        row = vendors.setdefault(key, {"vendor": name or None, "occupied_ports": 0})
+        row["occupied_ports"] += 1
         if name and identity and identity.part_number:
             parts.add(part_key(name, identity.part_number))
     return {
-        "modules": len(installed),
-        "devices": len({cage.device for cage in installed}),
-        "interfaces": interfaces.total(),
+        "occupied_ports": len(ports),
+        "devices": len({cage.device for cage in ports}),
+        "unmapped_records": len(installed) - len(ports),
         "vendors": len(vendors.keys() - {""}),
         "vendor_parts": len(parts),
         "by_vendor": sorted(
             vendors.values(),
-            key=lambda row: (-row["modules"], (row["vendor"] or "").casefold()),
+            key=lambda row: (-row["occupied_ports"], (row["vendor"] or "").casefold()),
         ),
     }
 
@@ -777,7 +769,7 @@ def build_optics_report(
             "collection_id": inventory.collection_id,
             "inventory_schema_version": inventory.schema_version,
             "inventory": {
-                "summary": _fleet_summary(installed, views),
+                "summary": _fleet_summary(installed),
                 "cages": [
                     cage.model_dump(mode="json", exclude_none=True)
                     for cage in installed

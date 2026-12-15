@@ -26,7 +26,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   replies. The Markdown and JSON now share directional findings with applicable
   limits, reported module identity, separate discard intervals, collection
   coverage and an inventory of installed modules. The Markdown report opens
-  with module and interface counts by vendor. Each finding explains its
+  with occupied physical ports by module vendor. Each finding explains its
   priority and next check. Expand a finding for its original readings or
   a device for module part and serial numbers.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
