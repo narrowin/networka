@@ -278,6 +278,12 @@ class OpticsInventory(_Record):
     target_count: Nonnegative | None
     issues: list[CollectionIssue]
 
+    def as_json_object(self) -> dict[str, Any]:
+        """Export the versioned inventory with an explicit unknown target count."""
+        result = self.model_dump(mode="json", exclude_none=True)
+        result["target_count"] = self.target_count
+        return result
+
 
 class Link(_Record):
     endpoints: tuple[Endpoint, Endpoint]

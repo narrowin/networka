@@ -93,11 +93,100 @@ def _optics_module(finding: dict[str, Any]) -> str:
     return " · ".join(part for part in (identity, serial, medium) if part)
 
 
+def _inventory_row(
+    cage: dict[str, Any], occupancy: dict[str, Any] | None = None
+) -> str:
+    module = occupancy if occupancy is not None else cage
+    identity = module.get("identity") or {}
+    classification = module.get("classification") or {}
+    presence = {"present": "Fitted", "absent": "Empty", "unknown": "Unknown"}[
+        cage["presence"]
+    ]
+    if occupancy is None:
+        interfaces = ", ".join(
+            f"{port['name']} ({port['speed_bps'] / 10**9:g} Gb/s)"
+            if port.get("speed_bps")
+            else port["name"]
+            for port in cage["interfaces"]
+        )
+    else:
+        presence = "Earlier occupancy"
+        interfaces = ", ".join(
+            sorted(
+                {
+                    port["name"]
+                    for port in cage["interface_samples"]
+                    if port.get("occupancy") == occupancy["id"]
+                }
+            )
+        )
+    name = f"{cage['device']}/{cage['cage']}"
+    if cage["mapping"] == "as-reported":
+        name += " (reported)"
+    parts = [identity.get("part_number"), identity.get("revision")]
+    media = [
+        identity.get("form_factor") or identity.get("identifier_raw"),
+        classification.get("standard"),
+        identity.get("connector_reported"),
+    ]
+    if (assembly := classification.get("assembly_type")) not in (None, "unknown"):
+        media.append(assembly.replace("_", " "))
+    if (wavelength := identity.get("wavelength_nm")) is not None:
+        media.append(f"{wavelength:g} nm")
+    if classification.get("status") == "conflicting":
+        media.append("Conflicting classification")
+    fields = (
+        name,
+        interfaces,
+        presence,
+        identity.get("vendor_name"),
+        " · ".join(part for part in parts if part),
+        identity.get("serial_number"),
+        " · ".join(item for item in media if item),
+    )
+    return "| " + " | ".join(_cell(value) if value else "—" for value in fields) + " |"
+
+
+def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
+    cages = sorted(inventory["cages"], key=lambda cage: (cage["device"], cage["cage"]))
+    present = sum(cage["presence"] == "present" for cage in cages)
+    absent = sum(cage["presence"] == "absent" for cage in cages)
+    unknown = len(cages) - present - absent
+    lines = [
+        "## Fleet inventory",
+        "",
+        f"{present:,} fitted · {absent:,} empty · {unknown:,} with unknown occupancy",
+        "",
+        "[Full inventory, readings and source references](result.json)",
+        "",
+    ]
+    if cages:
+        lines += [
+            "| Device / cage | Interfaces and speed | Presence | Reported vendor | Part / revision | Serial | Form factor and media |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for cage in cages:
+            lines.append(_inventory_row(cage))
+            for occupancy in cage["occupancies"]:
+                if occupancy["id"] != cage.get("active_occupancy"):
+                    lines.append(_inventory_row(cage, occupancy))
+    else:
+        lines.append("No cages were identified in the available replies.")
+    return lines
+
+
 def _optics_markdown(result: dict[str, Any]) -> str:
     coverage = result["coverage"]
     devices = coverage["devices"]
     findings = result["findings"]
-    lines = ["# Optics audit", "", "## Ranked findings", ""]
+    lines = [
+        "# Optics audit",
+        "",
+        "[Fleet inventory](#fleet-inventory)",
+        "",
+        "## Ranked findings",
+        "",
+    ]
     if findings:
         lines += [
             "| Priority | Endpoint and module | Finding and readings | Evidence | Next check |",
@@ -166,6 +255,8 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     lines += [
         "",
         "[Finding evidence, counter status and directional link readings](result.json)",
+        "",
+        *_optics_inventory_markdown(result["inventory"]),
         "",
     ]
     return "\n".join(lines)
@@ -408,8 +499,7 @@ def register(app: typer.Typer) -> None:
                 msg = "choose --save DIRECTORY or --output-mode json for the inventory"
                 raise NetworkToolkitError(msg)
             inventory = build_optics_inventory(evidence, metadata_path=metadata)
-            result = inventory.model_dump(mode="json", exclude_none=True)
-            result["target_count"] = inventory.target_count
+            result = inventory.as_json_object()
             if save is not None:
                 _save_report(
                     {"inventory.json": json.dumps(result) + "\n"}, save, private=True

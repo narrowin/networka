@@ -24,8 +24,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - Generate `nw report optics` from a stored optics inventory or the original
   replies. The Markdown and JSON now share directional findings with applicable
-  limits, reported module identity, separate discard intervals and collection
-  coverage.
+  limits, reported module identity, separate discard intervals, collection
+  coverage and the full fleet inventory.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
 - Keep successful command replies when a later command in an `nw run`
   sequence fails, including in saved group results and JSON stdout.

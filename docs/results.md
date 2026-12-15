@@ -193,10 +193,12 @@ uv run nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
 
-Open `optics-audit/report.md` for the ranked findings, measurements and
-coverage summary. Each finding includes the reported module vendor, part
-and serial when available. The companion `result.json` holds the full
-results and source references. Use a new or empty directory with `--save`.
+Open `optics-audit/report.md` for ranked findings, coverage and the fleet
+inventory. The inventory lists every recorded cage, including fitted
+modules, empty cages and unknown occupancy. The companion `result.json`
+contains the complete versioned inventory under `inventory`, with
+readings, occupancy history and source references. Use a new or empty directory
+with `--save`.
 Use `--output-mode json` to also emit the structured results on stdout.
 
 The qualified replies are RouterOS Ethernet `print terse`, `print stats`

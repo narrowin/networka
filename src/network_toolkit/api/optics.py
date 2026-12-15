@@ -742,6 +742,7 @@ def build_optics_report(
         return {
             "collection_id": inventory.collection_id,
             "inventory_schema_version": inventory.schema_version,
+            "inventory": inventory.as_json_object(),
             "links": links,
             "findings": findings,
             "coverage": _coverage(inventory, views, links),
