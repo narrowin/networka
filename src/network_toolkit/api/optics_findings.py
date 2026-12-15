@@ -218,6 +218,11 @@ def _counter_findings(
         evidence = _counter_sources(counters)
         if power is not None:
             evidence.extend(_power_evidence(power))
+            next_check = "Inspect the fiber connections at this receiver. Check transmit power at the far end if it is known, then take another pair of error-counter readings."
+        elif direction == "rx":
+            next_check = "Check the receive path at this port and its far end. Take another pair of readings to see whether errors keep increasing."
+        else:
+            next_check = "Confirm the error increase and inspect the affected interface and verified peer."
         findings.append(
             _finding(
                 endpoint,
@@ -225,9 +230,7 @@ def _counter_findings(
                 4 if power is not None else 3,
                 reason,
                 direction,
-                "Check the receive path and verified peer transmitter, then compare fresh frame-error counters."
-                if direction == "rx"
-                else "Confirm the error increase and inspect the affected interface and verified peer.",
+                next_check,
                 evidence=evidence,
                 lane=lane,
                 counters=counters,
@@ -289,7 +292,7 @@ def _discard_finding(endpoint: dict[str, Any]) -> dict[str, Any] | None:
         3,
         "repeated-ingress-discards",
         "rx",
-        "Check ingress discard reasons, queue and buffer pressure, and service impact.",
+        "Check the switch's discard reasons and queue counters for the affected port. Check whether the drops coincide with traffic loss on the service.",
         evidence=_counter_sources(counters),
         counters=counters,
         context={"cause": "unresolved", "service_impact": "unknown"},
@@ -381,7 +384,7 @@ def endpoint_findings(
                     1,
                     "optical-signal-fault",
                     direction,
-                    "Confirm whether the port is assigned to a service and check the verified peer."
+                    "Look up the port's service assignment. If it should be up, check the far-end port and the fiber connection."
                     if expected_up is None and carrier is False
                     else "Confirm the live fault flag and inspect the path in the affected direction.",
                     evidence=evidence,

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -728,6 +728,39 @@ def _coverage(
     }
 
 
+def _fleet_summary(
+    installed: list[Cage], views: dict[Endpoint, dict[str, Any]]
+) -> dict[str, Any]:
+    interfaces = Counter(
+        (view["module"].get("maker") or "").strip().casefold()
+        for view in views.values()
+        if view["scope"] == "interface" and view["module"]["present"]
+    )
+    vendors: dict[str, dict[str, Any]] = {}
+    parts = set()
+    for cage in installed:
+        identity = cage.identity
+        name = (identity.vendor_name or "").strip() if identity else ""
+        key = name.casefold()
+        row = vendors.setdefault(
+            key, {"vendor": name or None, "modules": 0, "interfaces": interfaces[key]}
+        )
+        row["modules"] += 1
+        if name and identity and identity.part_number:
+            parts.add(part_key(name, identity.part_number))
+    return {
+        "modules": len(installed),
+        "devices": len({cage.device for cage in installed}),
+        "interfaces": interfaces.total(),
+        "vendors": len(vendors.keys() - {""}),
+        "vendor_parts": len(parts),
+        "by_vendor": sorted(
+            vendors.values(),
+            key=lambda row: (-row["modules"], (row["vendor"] or "").casefold()),
+        ),
+    }
+
+
 def build_optics_report(
     paths: list[Path], *, metadata_path: Path | None = None
 ) -> dict[str, Any]:
@@ -739,14 +772,15 @@ def build_optics_report(
             inventory = build_optics_inventory(paths, metadata_path=metadata_path)
         views = _views(inventory, metadata)
         links, findings = _links(views, metadata)
+        installed = [cage for cage in inventory.cages if cage.presence == "present"]
         return {
             "collection_id": inventory.collection_id,
             "inventory_schema_version": inventory.schema_version,
             "inventory": {
+                "summary": _fleet_summary(installed, views),
                 "cages": [
                     cage.model_dump(mode="json", exclude_none=True)
-                    for cage in inventory.cages
-                    if cage.presence == "present"
+                    for cage in installed
                 ],
                 **inventory.model_dump(
                     mode="json", include={"sources"}, exclude_none=True

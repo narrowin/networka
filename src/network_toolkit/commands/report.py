@@ -3,6 +3,7 @@
 
 import json
 import re
+from collections import Counter, defaultdict
 from html import escape
 from itertools import groupby
 from pathlib import Path
@@ -26,15 +27,15 @@ _SIGNATURES = 5
 _NUMBERS = re.compile(r"(\d+)")
 
 _FINDINGS = {
-    "carrier-down": "Expected-up interface has no carrier",
-    "rx-fcs-or-crc-increased": "Receive FCS or CRC errors increased",
-    "frame-errors-increased": "Frame errors increased",
-    "uncorrectable-errors-increased": "Uncorrectable errors increased",
-    "interface-errors-increased": "Interface errors increased",
-    "repeated-ingress-discards": "Ingress discards increased in separate intervals",
-    "optical-signal-fault": "Optical signal fault",
-    "optical-limit-crossed": "Optical alarm or receiver limit crossed",
-    "optical-warning-crossed": "Optical warning threshold crossed",
+    "carrier-down": "A link expected to be up is down",
+    "rx-fcs-or-crc-increased": "Received frames failed their integrity check",
+    "frame-errors-increased": "The port counted new frame errors",
+    "uncorrectable-errors-increased": "The port counted new uncorrectable errors",
+    "interface-errors-increased": "The interface error count increased",
+    "repeated-ingress-discards": "The port repeatedly dropped incoming packets",
+    "optical-signal-fault": "The module reported a signal fault",
+    "optical-limit-crossed": "Optical power crossed a limit",
+    "optical-warning-crossed": "Optical power crossed a warning threshold",
 }
 
 
@@ -49,7 +50,7 @@ def _count_text(value: int | list[int], *, signed: bool = False) -> str:
     return format(value, fmt)
 
 
-def _optics_measurements(finding: dict[str, Any]) -> str:
+def _optics_readings(finding: dict[str, Any]) -> list[str]:
     facts = [
         f"{counter['native_name']} {_count_text(counter['before'])} → "
         f"{_count_text(counter['after'])} "
@@ -71,7 +72,7 @@ def _optics_measurements(finding: dict[str, Any]) -> str:
         facts.append("frame-error counters stayed flat")
     if finding["context"].get("cause") == "unresolved":
         facts.append("cause and service impact are unknown")
-    return " · ".join(facts)
+    return facts
 
 
 def _optics_endpoint(finding: dict[str, Any]) -> str:
@@ -155,44 +156,228 @@ def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _finding_title(finding: dict[str, Any]) -> str:
+    reason = finding["reason"]
+    if reason == "rx-fcs-or-crc-increased" and finding["optical"]:
+        return "Weak receive signal and damaged frames"
+    if reason in ("optical-limit-crossed", "optical-warning-crossed"):
+        kind = finding["optical"]["limit"]["kind"]
+        direction = "Transmit" if finding["direction"] == "tx" else "Receive"
+        side = "above" if kind.startswith("high-") else "below"
+        return f"{direction} power is {side} {_limit_label(kind)}"
+    if reason == "optical-signal-fault" and finding["direction"] == "rx":
+        return "The receiver reported loss of signal"
+    return _FINDINGS[reason]
+
+
+def _limit_label(kind: str) -> str:
+    if kind == "receiver-sensitivity":
+        return "the published receiver sensitivity"
+    return "the module's " + kind.replace("-", " ") + " threshold"
+
+
+def _finding_explanation(finding: dict[str, Any]) -> tuple[str, str]:
+    reason = finding["reason"]
+    context = finding["context"]
+    counters = finding["counters"]
+    sentences: list[str] = []
+    if reason == "repeated-ingress-discards":
+        counts: dict[str, list[str]] = defaultdict(list)
+        for counter in counters:
+            if counter["native_name"].startswith("stats64."):
+                label = "The Linux interface counter"
+            elif counter["layer"] == "asic":
+                label = "The switch hardware counter"
+            else:
+                label = f"The {counter['native_name']} counter"
+            counts[label].append(
+                f"{_count_text(counter['delta'])} {counter['unit']} in {counter['seconds']:,g} seconds"
+            )
+        sentences.extend(
+            f"{label} rose by {' and '.join(windows)}."
+            for label, windows in counts.items()
+        )
+        why = "Drops recurred across separate measurements. The counters leave the cause and service impact open."
+    elif counters:
+        counter = counters[0]
+        if reason == "rx-fcs-or-crc-increased":
+            counter = next(
+                c for c in counters if c["name"] in ("rx-fcs-error", "rx-crc-errors")
+            )
+        change = _count_text(counter["delta"])
+        if (
+            reason == "rx-fcs-or-crc-increased"
+            and isinstance(counter["delta"], int)
+            and counter["unit"] == "frames"
+        ):
+            frame = _plural(counter["delta"], "frame", "frames")
+            sentences.append(
+                f"{change} incoming {frame} failed the frame integrity check in {counter['seconds']:g} seconds."
+            )
+        else:
+            sentences.append(
+                f"The {counter['native_name']} counter rose by {change} {counter['unit']} in {counter['seconds']:g} seconds."
+            )
+        why = {
+            "rx-fcs-or-crc-increased": "The port received damaged frames during the measured interval.",
+            "frame-errors-increased": "New frame errors appeared during the measured interval.",
+            "uncorrectable-errors-increased": "The interface recorded errors it could not correct during the measured interval.",
+            "interface-errors-increased": "The count confirms new errors. A more specific counter is needed to identify their cause.",
+        }[reason]
+        if finding["optical"]:
+            why = "The rising error count and weak light at the same receiver make the incoming optical path the first place to investigate."
+    elif reason == "carrier-down":
+        sentences.append(
+            "The interface reported no carrier. The link mapping says it should be up."
+        )
+        why = "The observed link state conflicts with its expected service state."
+    elif reason == "optical-signal-fault":
+        if finding["direction"] == "rx":
+            sentences.append("The installed module reported loss of incoming light.")
+        else:
+            sentences.append(
+                "The installed module reported a fault on the transmit side."
+            )
+        if context.get("carrier") is False and context.get("expected_up") is None:
+            why = "The link is down and its service assignment is unknown. Confirm whether it should be carrying traffic."
+        elif context.get("carrier") is True:
+            why = "The module signalled a fault while the link was up."
+        else:
+            why = "The saved link state does not establish an outage on a link expected to be up."
+    elif context.get("carrier") is True:
+        why = "The reading crossed a limit on an operating link."
+    else:
+        why = "The reading crossed a limit, but the saved link state does not establish that the port was carrying traffic."
+    if power := finding["optical"]:
+        limit = power["limit"]
+        kind = limit["kind"]
+        side = "above" if kind.startswith("high-") else "below"
+        direction = "Transmit" if finding["direction"] == "tx" else "Receive"
+        sentences.append(
+            f"{direction} power measured {power['value']:+g} dBm, {abs(power['margin']):g} dB {side} "
+            f"{_limit_label(kind)} of {limit['value']:+g} dBm."
+        )
+        if context.get("frame_errors_flat"):
+            why += " The measured frame-error counters stayed flat."
+    return " ".join(sentences), why
+
+
+def _source_lines(finding: dict[str, Any]) -> list[str]:
+    labels: dict[str, list[str]] = defaultdict(list)
+    for counter in finding["counters"]:
+        labels[counter["before_evidence"]["source"]].append("Starting counter")
+        labels[counter["after_evidence"]["source"]].append("Ending counter")
+    if power := finding["optical"]:
+        labels[power["evidence"]["source"]].append("Power reading")
+        limit = power["limit"]["source"]
+        labels[limit["source"] if isinstance(limit, dict) else limit].append(
+            "Applicable limit"
+        )
+    sources = list(finding["evidence"])
+    if identity := (finding["module_identity"] or {}).get("evidence"):
+        labels[identity["source"]].append("Module identity")
+        if identity not in sources:
+            sources.append(identity)
+    lines = []
+    for item in sources:
+        locator = item["source"]
+        label = " / ".join(dict.fromkeys(labels[locator])) or "Switch reading"
+        time = (
+            " · " + item["at"].replace("T", " ").replace("+00:00", " UTC")
+            if item.get("at")
+            else ""
+        )
+        lines.append(f"- {label} — {_cell(locator)}{time}")
+    return lines
+
+
+def _finding_markdown(number: int, finding: dict[str, Any]) -> list[str]:
+    priority = finding["priority"]
+    action = {"High": "Inspect first", "Medium": "Investigate", "Low": "Verify status"}[
+        priority
+    ]
+    observed, why = _finding_explanation(finding)
+    lines = [
+        f"### {number}. {_finding_title(finding)}",
+        "",
+        f"**{priority} · {action}** — {_cell(_optics_endpoint(finding))}",
+        "",
+        _cell(observed),
+        "",
+        f"**Why {priority.lower()} priority?** {_cell(why)}",
+        "",
+        f"**Next check.** {_cell(finding['next_check'])}",
+        "",
+    ]
+    if module := _optics_module(finding):
+        lines += [f"**Module.** {_cell(module)}", ""]
+    lines += ["<details><summary>Readings and sources</summary>", ""]
+    for fact in _optics_readings(finding):
+        lines.append(f"- {_cell(fact)}")
+    return [*lines, *_source_lines(finding), "", "</details>", ""]
+
+
+def _fleet_overview(result: dict[str, Any]) -> list[str]:
+    fleet = result["inventory"]["summary"]
+    devices = result["coverage"]["devices"]
+    findings = result["findings"]
+    priorities = Counter(f["priority"] for f in findings)
+    measured = f"{devices['measured']:,} devices supplied readings"
+    if devices["targets"] is not None:
+        measured = f"{devices['measured']:,} of {devices['targets']:,} target devices supplied readings"
+    lines = [
+        "# Fleet optics report",
+        "",
+        "Which modules are installed, and which links need attention? This report uses saved switch readings to identify hardware, changes in error counters and optical power outside the applicable limits.",
+        "",
+        "## At a glance",
+        "",
+        f"- **Installed hardware.** {fleet['modules']:,} modules on {fleet['devices']:,} devices, with {fleet['interfaces']:,} identified logical interfaces.",
+        f"- **Module vendors.** {fleet['vendors']:,} reported vendors and {fleet['vendor_parts']:,} distinct vendor and part number combinations.",
+        f"- **Collection coverage.** {measured}.",
+    ]
+    if findings:
+        counts = ", ".join(
+            f"{priorities[p]:,} {p.lower()}" for p in _PRIORITIES if priorities[p]
+        )
+        first = findings[0]
+        lines.append(
+            f"- **Findings.** {len(findings):,} ({counts}). Start with {_cell(_optics_endpoint(first))} — {_finding_title(first).lower()}."
+        )
+    else:
+        lines.append("- **Findings.** No ranked findings in the available readings.")
+    if fleet["by_vendor"]:
+        lines += [
+            "",
+            "<details><summary>Module and interface counts by vendor</summary>",
+            "",
+            "Each installed module counts once. A breakout module can serve several logical interfaces.",
+            "",
+            "| Module vendor | Installed modules | Identified interfaces |",
+            "| --- | ---: | ---: |",
+        ]
+        for row in fleet["by_vendor"]:
+            lines.append(
+                f"| {_cell(row['vendor'] or 'Unreported')} | {row['modules']:,} | {row['interfaces']:,} |"
+            )
+        lines += ["", "</details>"]
+    return lines
+
+
 def _optics_markdown(result: dict[str, Any]) -> str:
     coverage = result["coverage"]
     devices = coverage["devices"]
-    findings = result["findings"]
     lines = [
-        "# Optics audit",
+        *_fleet_overview(result),
         "",
-        "[Installed modules](#installed-modules)",
+        "[Findings](#findings) · [Coverage](#coverage) · [Installed modules by device](#installed-modules)",
         "",
-        "## Ranked findings",
+        "## Findings",
         "",
     ]
-    if findings:
-        lines += [
-            "| Priority | Endpoint and module | Finding and readings | Evidence | Next check |",
-            "| --- | --- | --- | --- | --- |",
-        ]
-        for finding in findings:
-            name = _FINDINGS[finding["reason"]]
-            measurements = _optics_measurements(finding)
-            detail = f"{name} · {measurements}" if measurements else name
-            endpoint = _cell(_optics_endpoint(finding))
-            if module := _optics_module(finding):
-                endpoint += f"<br>{_cell(module)}"
-            sources = finding["evidence"]
-            identity_source = (finding["module_identity"] or {}).get("evidence")
-            if identity_source and identity_source not in sources:
-                sources = [*sources, identity_source]
-            evidence = " · ".join(
-                f"{item['source']} ({_clock(item['at'])} UTC)"
-                if item.get("at")
-                else item["source"]
-                for item in sources
-            )
-            lines.append(
-                f"| {finding['priority']} | {endpoint} | "
-                f"{_cell(detail)} | {_cell(evidence)} | {_cell(finding['next_check'])} |"
-            )
+    if result["findings"]:
+        for number, finding in enumerate(result["findings"], start=1):
+            lines.extend(_finding_markdown(number, finding))
     else:
         lines.append("No ranked findings in the available readings.")
     counters = coverage["counter_intervals"]
@@ -543,7 +728,7 @@ def register(app: typer.Typer) -> None:
         for finding in result["findings"]:
             endpoint = _optics_endpoint(finding)
             label = _FINDINGS[finding["reason"]]
-            measurements = _optics_measurements(finding)
+            measurements = " · ".join(_optics_readings(finding))
             if ctx.mode == OutputMode.RAW:
                 typer.echo(
                     f"{finding['priority']}\t{endpoint}\t{label}\t{measurements}"

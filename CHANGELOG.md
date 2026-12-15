@@ -25,8 +25,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 - Generate `nw report optics` from a stored optics inventory or the original
   replies. The Markdown and JSON now share directional findings with applicable
   limits, reported module identity, separate discard intervals, collection
-  coverage and an inventory of installed modules. Expand a device in the
-  Markdown report to find a module by port, vendor, part or serial number.
+  coverage and an inventory of installed modules. The Markdown report opens
+  with module and interface counts by vendor. Each finding explains its
+  priority and next check. Expand a finding for its original readings or
+  a device for module part and serial numbers.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
 - Keep successful command replies when a later command in an `nw run`
   sequence fails, including in saved group results and JSON stdout.

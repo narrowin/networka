@@ -193,8 +193,17 @@ uv run nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
 
-Open `optics-audit/report.md` for ranked findings and coverage. Under
-**Installed modules**, expand a device to see the port, vendor, part and serial
+Open `optics-audit/report.md` for a fleet overview. **At a glance** counts
+installed modules, the devices and logical interfaces they serve, and the
+reported module vendors. Expand the vendor breakdown to see each vendor's
+module and interface totals. A breakout module counts once even when it
+serves several interfaces. Modules with no vendor name appear as
+**Unreported**. The same counts are in `result.json` under `inventory.summary`.
+
+Under **Findings**, each entry explains what happened at the port, why it has
+that priority and what to check next. Expand **Readings and sources** for the
+original counter values, limits and reply locations. Under **Installed
+modules**, expand a device to see the port, vendor, part and serial
 number of each module the saved replies show as present, including modules on
 down links. In `result.json`, `inventory.cages` contains the same modules with
 their readings and history. Look up their evidence in `inventory.sources`.
