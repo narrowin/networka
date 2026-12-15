@@ -106,7 +106,7 @@ class Identity(_Record):
     nominal_signaling_rate_bd: Nonnegative | None = None
     media_technology_raw: str | None = None
     raw: dict[str, Any] | None = None
-    sources: list[str]
+    sources: list[str] = Field(min_length=1)
 
 
 class Application(_Record):
@@ -130,6 +130,13 @@ class ClassificationClaim(_Record):
 class Classification(ClassificationClaim):
     status: Literal["resolved", "unknown", "conflicting"]
     claims: list[ClassificationClaim] = Field(default_factory=list)
+
+    @property
+    def excludes_optical_power(self) -> bool:
+        return self.medium == "copper" or (
+            self.medium == "unknown"
+            and any(claim.medium == "copper" for claim in self.claims)
+        )
 
 
 class Interface(_Record):
@@ -195,6 +202,7 @@ class CounterSample(_Record):
     value: CounterValue
     unit: str
     layer: Literal["interface", "driver", "asic", "queue", "phy", "fec"]
+    scope: Literal["interface", "lane", "queue", "unassigned"] = "interface"
     interface: str
     source: str
     series: str

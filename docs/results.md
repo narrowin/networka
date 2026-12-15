@@ -21,6 +21,10 @@ The [output directory rules](backups.md#output-directories) also apply to
 saved results. Earlier results remain in the directory used for that run
 (`/tmp/results` with the previous default).
 
+If a sequence fails after one or more commands succeed, the saved result
+keeps the earlier replies and records the device error. This also applies
+to sequences run against a group. JSON stdout includes the partial replies.
+
 Set the file format in `config.yml`. The accepted formats are `txt`, `json`,
 and `yaml`.
 
@@ -107,7 +111,9 @@ The existing text and heuristic comparison modes keep their behavior.
 
 Use `nw report optics-inventory` to find fitted modules and see which
 diagnostics and counters the devices supplied. A saved state pass is enough
-to list modules. The command reads local files and opens no sessions.
+to list modules. Use the `./optics-state` directory created in the
+[collection example](#rank-optical-links-from-saved-replies). The command
+reads local files and opens no sessions.
 
 ```bash
 uv run nw report optics-inventory ./optics-state --save ./optics-inventory
@@ -120,6 +126,8 @@ Use a fresh or empty destination. Add saved counter, interface state and PHY
 replies as further inputs. JSONL from `nw run --output-mode json`, JSON command
 results and directories of saved JSON results are supported. Use
 `--output-mode json` to write the inventory object to stdout.
+The query prints six tab-separated columns for each fitted cage, starting
+with the device and cage and ending with the identified media standard.
 
 The [version 1 JSON Schema](optics-inventory.schema.json) describes the
 inventory. Start at `cages` for the reported presence, identity and attached
@@ -233,7 +241,9 @@ An entry under `receiver_limits` takes `maker`, `part`, `sensitivity_dbm` and
 `test_conditions` to describe the applicable measurement. The report uses a
 matching published RX limit when the device reply has no thresholds. An
 omitted `basis` applies to a saved reading whose basis is also unspecified.
-The JSON records the source and supplied conditions of the applied limit.
+Limits with free-text `test_conditions` stay in the inventory for operator
+assessment. The report records the sources and structured conditions of
+each applied limit.
 
 High findings include confirmed frame corruption, uncorrectable errors and
 carrier loss on expected-up links. Medium findings include repeated ingress

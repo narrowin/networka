@@ -58,9 +58,9 @@ def _interval(
         status = "conflicting-samples"
     elif before.keys() != after.keys():
         status = "counter-layout-changed"
-    elif (
-        clear_times.get(after_id, 0) < clear_times.get(before_id, 0)
-        and after_id in clear_times
+    elif after_id in clear_times and (
+        clear_times[after_id] < clear_times.get(before_id, 0)
+        or seconds >= clear_times[after_id] + 60
     ):
         status = "counter-clear"
     else:
@@ -69,12 +69,10 @@ def _interval(
             delta = _delta(left.value, right.value)
             if left.discontinuity_id != right.discontinuity_id:
                 status = "interface-identity-changed"
+            elif left.occupancy is None or right.occupancy is None:
+                status = "occupancy-unconfirmed"
             elif left.occupancy != right.occupancy:
-                status = (
-                    "occupancy-unconfirmed"
-                    if None in (left.occupancy, right.occupancy)
-                    else "occupancy-changed"
-                )
+                status = "occupancy-changed"
             elif delta is None or left.width_bits != right.width_bits:
                 status = "counter-layout-changed"
             elif _decreased(delta):
@@ -88,6 +86,7 @@ def _interval(
                         "lane": left.lane,
                         "queue": left.queue,
                         "unit": left.unit,
+                        "scope": left.scope,
                         "before": left.value,
                         "after": right.value,
                         "delta": delta,

@@ -195,18 +195,41 @@ def _routeros_table(
     return records
 
 
+def is_routeros_inventory(command: str) -> bool:
+    return "/interface/ethernet/print terse" in command or (
+        "/interface/ethernet/print detail" in command and "as-value" in command
+    )
+
+
 def _routeros_default_ports(output: str) -> dict[str, str]:
-    ports = {}
-    for line in output.splitlines():
-        name = re.search(r'(?<![-\w])name=(?:"([^"]+)"|(\S+))', line)
-        default = re.search(r'\bdefault-name=(?:"([^"]+)"|(\S+))', line)
-        if name and default and (default[1] or default[2]).startswith(("sfp", "qsfp")):
-            ports[name[1] or name[2]] = default[1] or default[2]
-    return ports
-
-
-def routeros_ports(output: str) -> set[str]:
-    return set(_routeros_default_ports(output))
+    if output.lstrip().startswith(("[", "{")):
+        rows = [
+            (row.get("name"), row.get("default-name"))
+            for row in _rows(json.loads(output))
+        ]
+        if any(
+            not isinstance(name, str) or not isinstance(default, str)
+            for name, default in rows
+        ):
+            msg = "expected interface name and hardware default name in RouterOS Ethernet records"
+            raise ValueError(msg)
+    else:
+        rows = []
+        for line in output.splitlines():
+            name = re.search(r'(?<![-\w])name=(?:"([^"]+)"|(\S+))', line)
+            default = re.search(r'\bdefault-name=(?:"([^"]+)"|(\S+))', line)
+            if name and default:
+                rows.append((name[1] or name[2], default[1] or default[2]))
+        if not rows and output.strip():
+            msg = "expected a RouterOS Ethernet interface list"
+            raise ValueError(msg)
+    return {
+        name: default
+        for name, default in rows
+        if isinstance(name, str)
+        and isinstance(default, str)
+        and default.startswith(("sfp", "qsfp"))
+    }
 
 
 def routeros_cages(output: str) -> dict[str, str]:
@@ -257,9 +280,7 @@ def _routeros_counter_unit(name: str) -> str:
     return "events"
 
 
-def _routeros_stats(
-    output: str, known: set[str], cages: dict[str, str] | None = None
-) -> list[PortReading]:
+def _routeros_stats(output: str, cages: dict[str, str]) -> list[PortReading]:
     if output.lstrip().startswith(("[", "{")):
         rows = _rows(json.loads(output))
     elif re.search(r"(?:^|;)name=", output):
@@ -268,12 +289,13 @@ def _routeros_stats(
             for line in output.splitlines()
         ]
     else:
-        rows = _routeros_table(output, (), right_aligned=True, known=known)
+        rows = _routeros_table(output, (), right_aligned=True, known=set(cages))
     readings = []
     for row in rows:
         port = row.get("name")
         if not isinstance(port, str):
-            continue
+            msg = "Ethernet statistics record has no interface name"
+            raise ValueError(msg)
         counters = {
             name: count
             for name, value in row.items()
@@ -301,7 +323,7 @@ def _routeros_stats(
                 port,
                 counters=counters,
                 counter_identity=(row.get(".id"),),
-                cage=(cages or {}).get(port),
+                cage=cages.get(port),
                 interface=interface,
                 counter_layer="asic",
                 counter_layers=layers,
@@ -500,14 +522,14 @@ def _routeros_module_data(row: dict[str, Any], reading: PortReading) -> dict[str
     return {}
 
 
-def _routeros_monitor(
-    output: str, known: set[str], cages: dict[str, str] | None = None
-) -> list[PortReading]:
+def _routeros_monitor(output: str, cages: dict[str, str]) -> list[PortReading]:
     native = output.lstrip().startswith(("[", "{"))
     rows = (
         _rows(json.loads(output))
         if native
-        else _routeros_table(output, _ROUTEROS_OPTICS, right_aligned=False, known=known)
+        else _routeros_table(
+            output, _ROUTEROS_OPTICS, right_aligned=False, known=set(cages)
+        )
     )
     readings = []
     for row in rows:
@@ -525,7 +547,7 @@ def _routeros_monitor(
                 module.pop(name, None)
         status = row.get("status")
         carrier = status == "link-ok" if status in ("link-ok", "no-link") else None
-        cage = port if cages is None else cages.get(port)
+        cage = cages.get(port)
         reading = PortReading(
             port,
             carrier=carrier,
@@ -595,7 +617,10 @@ def _linux_links(output: str) -> list[PortReading]:
     readings = []
     for row in _rows(json.loads(output)):
         port = row.get("ifname")
-        if not isinstance(port, str) or not _NOS_PORT.fullmatch(port):
+        if not isinstance(port, str):
+            msg = "expected an iproute2 interface name in each link record"
+            raise ValueError(msg)
+        if not _NOS_PORT.fullmatch(port):
             continue
         width = "stats64" if isinstance(row.get("stats64"), dict) else "stats"
         stats = row.get(width) or {}
@@ -1099,19 +1124,16 @@ def _nvue_phy(port: str, output: str) -> list[PortReading]:
 def read_ports(
     command: str,
     output: str,
-    known: set[str],
     *,
-    routeros_mapping: dict[str, str] | None = None,
+    routeros_mapping: dict[str, str],
 ) -> list[PortReading] | None:
     """Read supported commands and return None for other commands."""
-    if "/interface/ethernet/print terse" in command:
-        if routeros_mapping is not None:
-            return _routeros_inventory(output)
-        return [PortReading(port) for port in sorted(routeros_ports(output))]
+    if is_routeros_inventory(command):
+        return _routeros_inventory(output)
     if "/interface/ethernet/print stats" in command:
-        return _routeros_stats(output, known, routeros_mapping)
+        return _routeros_stats(output, routeros_mapping)
     if "/interface/ethernet/monitor " in command:
-        return _routeros_monitor(output, known, routeros_mapping)
+        return _routeros_monitor(output, routeros_mapping)
     if command == "ip -s -s -j link show":
         return _linux_links(output)
     if command in ("nv sh int -o json", "net show interface json"):

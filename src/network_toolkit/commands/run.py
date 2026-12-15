@@ -315,8 +315,6 @@ def register(app: typer.Typer) -> None:
                     raise typer.Exit(1)
 
                 _print_sequence_result(device_result)
-                if device_result.error:
-                    raise typer.Exit(1)
 
                 if (
                     store_results
@@ -347,6 +345,8 @@ def register(app: typer.Typer) -> None:
                             "succeeded": not device_result.error,
                         }
                     )
+                if device_result.error:
+                    raise typer.Exit(1)
                 return
 
             # Group sequence

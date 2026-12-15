@@ -36,6 +36,7 @@ from network_toolkit.api.optics_models import (
     Interface,
     InterfaceSample,
     Measurement,
+    Medium,
     Metadata,
     Occupancy,
     OpticsInventory,
@@ -43,7 +44,12 @@ from network_toolkit.api.optics_models import (
     PublishedLimit,
     Source,
 )
-from network_toolkit.api.optics_readers import PortReading, read_ports, routeros_cages
+from network_toolkit.api.optics_readers import (
+    PortReading,
+    is_routeros_inventory,
+    read_ports,
+    routeros_cages,
+)
 from network_toolkit.common.versions import cumulus_version
 from network_toolkit.exceptions import NetworkToolkitError
 
@@ -64,6 +70,13 @@ _DOM_FIELDS = {
 }
 _ID_KEY = ("vendor_name", "part_number", "serial_number")
 _EMPTY_ID = {"", "n/a", "na", "none", "unknown", "--", "-"}
+_ASSEMBLY_MEDIA: dict[str, Medium] = {
+    "optical_transceiver": "fiber",
+    "active_optical_cable": "fiber",
+    "passive_copper_cable": "copper",
+    "active_copper_cable": "copper",
+    "twisted_pair_transceiver": "copper",
+}
 
 
 @dataclass
@@ -88,9 +101,13 @@ def _readings(
 ) -> tuple[dict[Endpoint, list[Reading]], dict[str, Device]]:
     maps: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for reply in evidence.replies:
-        if "/interface/ethernet/print terse" in reply.command:
-            for port, cage in routeros_cages(reply.output).items():
-                maps[reply.device][port].add(cage)
+        if is_routeros_inventory(reply.command):
+            try:
+                for port, cage in routeros_cages(reply.output).items():
+                    maps[reply.device][port].add(cage)
+            except ValueError:
+                # The reader records the issue with the original source below.
+                continue
     mappings = {
         device: {
             port: next(iter(cages)) for port, cages in ports.items() if len(cages) == 1
@@ -104,9 +121,7 @@ def _readings(
         try:
             _device_details(reply, device)
             mapping = mappings.get(reply.device, {})
-            readings = read_ports(
-                reply.command, reply.output, set(mapping), routeros_mapping=mapping
-            )
+            readings = read_ports(reply.command, reply.output, routeros_mapping=mapping)
         except (ValueError, TypeError, AttributeError, yaml.YAMLError) as error:
             evidence.issues.append(
                 CollectionIssue(
@@ -237,7 +252,9 @@ def _occupancy(
                 claims.append(
                     ClassificationClaim(
                         assembly_type=entry.assembly_type,
-                        medium=entry.medium,
+                        medium=entry.medium
+                        if entry.medium != "unknown"
+                        else _ASSEMBLY_MEDIA.get(entry.assembly_type, "unknown"),
                         standard=entry.standard,
                         basis="part_specification",
                         sources=sources,
@@ -312,7 +329,7 @@ def _classify(claims: list[ClassificationClaim], first: str) -> Classification:
             **fields,
             "status": "conflicting"
             if conflict
-            else ("resolved" if fields.get("standard") else "unknown"),
+            else ("resolved" if fields else "unknown"),
             "basis": dominant,
             "sources": sorted({source for claim in claims for source in claim.sources})
             or [first],
@@ -353,6 +370,9 @@ def _counters(
             direction = "rx"
         elif key.startswith(("HwIfOut", "SoftOut")):
             direction = "tx"
+        elif key.startswith(("driver-rx-", "driver-tx-")):
+            direction = key.split("-", 2)[1]
+        lane, queue = reading.counter_lanes.get(key), reading.counter_queues.get(key)
         discontinuity = (
             json.dumps(reading.counter_identity) if reading.counter_identity else None
         )
@@ -366,8 +386,17 @@ def _counters(
                     "value": list(value) if isinstance(value, tuple) else value,
                     "unit": unit,
                     "layer": layer,
-                    "lane": reading.counter_lanes.get(key),
-                    "queue": reading.counter_queues.get(key),
+                    "lane": lane,
+                    "queue": queue,
+                    "scope": (
+                        "lane"
+                        if lane
+                        else "queue"
+                        if queue
+                        else "unassigned"
+                        if isinstance(value, tuple)
+                        else "interface"
+                    ),
                     "source": reply.source,
                     "series": reply.command,
                     "discontinuity_id": discontinuity,
@@ -520,13 +549,16 @@ def _assemble_cage(
             key = (gap["field"], gap["reason"])
             gaps[key] = Gap(**gap, source=reply.source)
     if fitted and first_presence is True:
-        first_at = evidence.sources[fitted[0].first].collected_at
+        first = evidence.sources[fitted[0].first]
+        first_at = first.collected_at
         for counter in counters:
-            at = evidence.sources[counter.source].collected_at
+            origin = evidence.sources[counter.source]
+            at = origin.collected_at
             if (
                 counter.occupancy is None
                 and at is not None
                 and first_at is not None
+                and origin.time_basis == first.time_basis
                 and at <= first_at
             ):
                 counter.occupancy = 0
@@ -544,7 +576,7 @@ def _assemble_cage(
         )
         sample.applicability = (
             "inapplicable"
-            if classification and classification.medium == "copper"
+            if classification and classification.excludes_optical_power
             else "applicable"
             if classification and classification.medium == "fiber"
             else "unverified"
@@ -580,6 +612,13 @@ def _assemble_cage(
         gaps["interfaces.media_lanes", "mapping_unavailable"] = Gap(
             field="interfaces.media_lanes",
             reason="mapping_unavailable",
+        )
+    if current and not any(
+        fields.get("fec_configured") for fields in interfaces.values()
+    ):
+        gaps["interfaces.fec_configured", "not_reported"] = Gap(
+            field="interfaces.fec_configured",
+            reason="not_reported",
         )
     return Cage(
         device=device_name,
@@ -637,8 +676,9 @@ def build_optics_inventory(
     try:
         metadata = load_metadata(metadata_path)
         evidence = load_evidence(paths, metadata)
+        recorded_outcome = bool(evidence.issues or evidence.targets)
         readings, devices = _readings(evidence)
-        if not evidence.issues and not any(
+        if not recorded_outcome and not any(
             device.measured for device in devices.values()
         ):
             msg = "no supported Ethernet or transceiver replies or explicit device failures"

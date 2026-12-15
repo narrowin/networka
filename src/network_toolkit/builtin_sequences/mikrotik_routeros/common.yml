@@ -8,7 +8,7 @@ sequences:
       - '/interface/ethernet/monitor [find where default-name~"^(sfp|qsfp)"] once'
     commands_by_version:
       '7.20.8':
-        - '/interface/ethernet/print terse without-paging where default-name~"^(sfp|qsfp)"'
+        - ':put [:serialize to=json options=json.no-string-conversion [/interface/ethernet/print detail without-paging as-value where default-name~"^(sfp|qsfp)"]]'
         - ':put [:serialize to=json options=json.no-string-conversion [/interface/ethernet/monitor [find where default-name~"^(sfp|qsfp)"] once as-value]]'
 
   optics_counters:

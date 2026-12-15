@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +34,7 @@ from network_toolkit.api.optics_models import (
     Source,
 )
 from network_toolkit.exceptions import NetworkToolkitError
+from network_toolkit.intent import load_json
 
 _LIMIT_KEYS = ("low_alarm", "low_warning", "high_warning", "high_alarm")
 
@@ -43,7 +43,7 @@ def _inventory_input(paths: list[Path]) -> OpticsInventory | None:
     for path in paths:
         if path.suffix != ".json" or path.is_dir():
             continue
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = load_json(path.read_text(encoding="utf-8"))
         if path.name != "inventory.json" and not (
             isinstance(data, dict) and ({"schema_version", "cages"} & data.keys())
         ):
@@ -133,7 +133,9 @@ def _timestamp(source: Source) -> datetime:
     return source.collected_at or datetime.min.replace(tzinfo=UTC)
 
 
-def _module(cage: Cage, port: str, sources: dict[str, Source]) -> dict[str, Any]:
+def _module(
+    cage: Cage, flags: list[dict[str, Any]], diagnostics: list[dict[str, Any]]
+) -> dict[str, Any]:
     identity = cage.identity
     module: dict[str, Any] = {
         "present": None if cage.presence == "unknown" else cage.presence == "present",
@@ -148,18 +150,24 @@ def _module(cage: Cage, port: str, sources: dict[str, Source]) -> dict[str, Any]
             revision=identity.revision,
             wavelength_nm=identity.wavelength_nm,
         )
-    flags = [
-        flag
-        for flag in cage.flags
-        if flag.interface == port and flag.occupancy == cage.active_occupancy
-    ]
+    for name, legacy in (
+        ("temperature", "temperature_c"),
+        ("voltage", "voltage_v"),
+        ("tx_bias", "tx_bias_ma"),
+    ):
+        readings = [
+            item["value"]
+            for item in diagnostics
+            if item["name"] == name and item.get("lane") is None
+        ]
+        if readings:
+            module[legacy] = readings[-1]
     if flags:
-        flag = max(flags, key=lambda item: _timestamp(sources[item.source]))
-        module.update(
-            rx_loss=flag.rx_los,
-            tx_fault=flag.tx_fault,
-            fault_evidence=sources[flag.source].reference(),
-        )
+        module["flags"] = flags
+        for flag_name, legacy in (("rx_los", "rx_loss"), ("tx_fault", "tx_fault")):
+            values = [flag["value"] for flag in flags if flag["name"] == flag_name]
+            if values:
+                module[legacy] = any(values)
     return module
 
 
@@ -178,6 +186,7 @@ def _published(
     limits = [
         (item, inventory.sources[item.sources[0]].locator)
         for item in current.published_limits
+        if part_key(item.maker, item.part) == key
     ]
     for entry in metadata.receiver_limits:
         if part_key(entry.maker, entry.part) == key:
@@ -194,13 +203,25 @@ def _published(
 def _power(
     sample: Measurement,
     cage: Cage,
-    source: Source,
+    inventory: OpticsInventory,
     published: list[tuple[PublishedLimit, str]],
 ) -> dict[str, Any]:
+    source = inventory.sources[sample.source]
     direction = sample.name[:2]
     limits: dict[str, float] = {}
     details: dict[str, Any] = {}
-    if sample.applicability != "inapplicable":
+    classification = next(
+        (
+            item.classification
+            for item in cage.occupancies
+            if item.id == sample.occupancy
+        ),
+        None,
+    )
+    inapplicable = sample.applicability == "inapplicable" or (
+        classification is not None and classification.excludes_optical_power
+    )
+    if not inapplicable:
         for field in _LIMIT_KEYS:
             if (value := getattr(sample, field)) is not None:
                 key = field.replace("_", "-")
@@ -214,7 +235,9 @@ def _power(
                     "device_threshold": True,
                 }
         if direction == "rx" and not limits:
-            _receiver_limit(sample, cage, source, published, limits, details)
+            if limit := _receiver_limit(sample, cage, inventory.sources, published):
+                limits[limit["kind"]] = limit["value"]
+                details[limit["kind"]] = limit
     crossings = [
         name
         for name, threshold in limits.items()
@@ -236,7 +259,9 @@ def _power(
         "unit": "dBm",
         "power_basis": sample.power_basis,
         "interface": sample.interface,
-        "applicability": sample.applicability or "unverified",
+        "applicability": "inapplicable"
+        if inapplicable
+        else (sample.applicability or "unverified"),
         "limits_dbm": limits,
         "limit_details": details,
         "crossings": crossings,
@@ -251,20 +276,30 @@ def _power(
 def _receiver_limit(
     sample: Measurement,
     cage: Cage,
-    source: Source,
+    sources: dict[str, Source],
     published: list[tuple[PublishedLimit, str]],
-    limits: dict[str, float],
-    details: dict[str, Any],
-) -> None:
+) -> dict[str, Any] | None:
     if not published:
-        return
-    speed = next(
-        (
-            port.speed_bps
-            for port in cage.interface_samples
-            if port.source == sample.source and port.name == sample.interface
-        ),
-        None,
+        return None
+    source = sources[sample.source]
+    speed_samples = [
+        port
+        for port in cage.interface_samples
+        if port.name == sample.interface
+        and port.occupancy == sample.occupancy
+        and port.speed_bps is not None
+        and (
+            port.source == sample.source
+            or (
+                source.collected_at is not None
+                and sources[port.source].collected_at is not None
+                and sources[port.source].time_basis == source.time_basis
+                and _timestamp(sources[port.source]) <= source.collected_at
+            )
+        )
+    ]
+    rate = max(
+        speed_samples, key=lambda item: _timestamp(sources[item.source]), default=None
     )
     current = next(item for item in cage.occupancies if item.id == sample.occupancy)
     selected: set[str] = {
@@ -273,20 +308,70 @@ def _receiver_limit(
     for limit, citation in published:
         if limit.basis != (sample.power_basis or "unspecified"):
             continue
-        if limit.rate_bps is not None and limit.rate_bps != speed:
+        if limit.rate_bps is not None and (
+            rate is None or rate.speed_bps != limit.rate_bps
+        ):
             continue
         if limit.lane_scope is not None and limit.lane_scope != sample.lane:
             continue
         if limit.application is not None and limit.application not in selected:
             continue
-        limits[limit.kind] = limit.value
-        details[limit.kind] = {
+        if limit.test_conditions:
+            continue
+        return {
             **limit.model_dump(mode="json", exclude={"sources"}, exclude_none=True),
             "source": citation,
             "device_threshold": False,
             "reading_time_basis": source.time_basis,
+            "rate_evidence": sources[rate.source].reference()
+            if rate and limit.rate_bps
+            else None,
         }
-        return
+    return None
+
+
+def _sample_port(
+    cage: Cage,
+    logical: list[str],
+    by_lane: dict[str, set[str]],
+    interface: str,
+    lane: str | None,
+) -> str:
+    members = by_lane.get(lane, set()) if lane else set()
+    if len(members) == 1:
+        return next(iter(members))
+    if lane is None and interface in logical:
+        return interface
+    if len(logical) == 1:
+        return logical[0]
+    return cage.cage
+
+
+def _flags_by_port(
+    cage: Cage,
+    sources: dict[str, Source],
+    logical: list[str],
+    by_lane: dict[str, set[str]],
+) -> dict[str, list[dict[str, Any]]]:
+    latest = {}
+    for flag in sorted(cage.flags, key=lambda item: _timestamp(sources[item.source])):
+        if flag.occupancy != cage.active_occupancy:
+            continue
+        port = _sample_port(cage, logical, by_lane, flag.interface, flag.lane)
+        for name in ("rx_los", "tx_fault", "tx_los", "tx_disable"):
+            if (value := getattr(flag, name)) is not None:
+                latest[port, flag.lane, flag.scope, flag.semantics, name] = {
+                    "name": name,
+                    "value": value,
+                    "lane": flag.lane,
+                    "scope": flag.scope,
+                    "semantics": flag.semantics,
+                    "evidence": sources[flag.source].reference(),
+                }
+    flags: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for (port, *_), payload in latest.items():
+        flags[port].append(payload)
+    return flags
 
 
 def _power_views(
@@ -294,6 +379,7 @@ def _power_views(
     inventory: OpticsInventory,
     metadata: Metadata,
     logical: list[str],
+    by_lane: dict[str, set[str]],
 ) -> dict[str, list[dict[str, Any]]]:
     powers: dict[tuple[str, str | None, str], Measurement] = {}
     for sample in cage.measurements:
@@ -301,14 +387,7 @@ def _power_views(
             continue
         if sample.occupancy != cage.active_occupancy:
             continue
-        # RouterOS reports a scalar by logical interface even on split cages.
-        port = (
-            sample.interface
-            if sample.lane is None and sample.interface in logical
-            else logical[0]
-            if len(logical) == 1
-            else cage.cage
-        )
+        port = _sample_port(cage, logical, by_lane, sample.interface, sample.lane)
         key = (port, sample.lane, sample.name)
         previous = powers.get(key)
         if previous is None or _timestamp(
@@ -321,9 +400,7 @@ def _power_views(
         powers.items(),
         key=lambda item: (item[0][0], item[0][1] or "", item[0][2]),
     ):
-        by_port[port].append(
-            _power(sample, cage, inventory.sources[sample.source], published)
-        )
+        by_port[port].append(_power(sample, cage, inventory, published))
     return by_port
 
 
@@ -331,11 +408,30 @@ def _views(
     inventory: OpticsInventory,
     metadata: Metadata,
 ) -> dict[Endpoint, dict[str, Any]]:
-    views = {}
+    views: dict[Endpoint, dict[str, Any]] = {}
+    mapped_lanes: dict[Endpoint, set[str]] = defaultdict(set)
+    for link in metadata.links:
+        for index, (original, port) in enumerate(link.endpoints):
+            name = metadata.aliases.get(original, original)
+            mapped_lanes[name, port].update(pair[index] for pair in link.lanes)
     for cage in inventory.cages:
+        device = metadata.aliases.get(cage.device, cage.device)
         sources = inventory.sources
-        logical = [port.name for port in cage.interfaces if port.counter_eligible]
-        powers = _power_views(cage, inventory, metadata, logical)
+        logical = [
+            port.name
+            for port in cage.interfaces
+            if port.counter_eligible
+            or port.media_lanes
+            or mapped_lanes.get((device, port.name))
+        ]
+        by_lane: dict[str, set[str]] = defaultdict(set)
+        for interface in cage.interfaces:
+            for lane in set(interface.media_lanes or ()) | mapped_lanes.get(
+                (device, interface.name), set()
+            ):
+                by_lane[lane].add(interface.name)
+        powers = _power_views(cage, inventory, metadata, logical, by_lane)
+        faults = _flags_by_port(cage, sources, logical, by_lane)
         clear_times = {
             measurement.source: measurement.value
             for measurement in cage.measurements
@@ -344,12 +440,13 @@ def _views(
         counters: dict[str, list[CounterSample]] = defaultdict(list)
         for counter in cage.counter_samples:
             counters[counter.interface].append(counter)
-        for port in sorted(set(logical) | {cage.cage} | powers.keys()):
+        for port in sorted(set(logical) | {cage.cage} | powers.keys() | faults.keys()):
             if (
                 port == cage.cage
                 and logical
                 and port not in logical
                 and port not in powers
+                and port not in faults
             ):
                 continue
             states = [
@@ -372,8 +469,28 @@ def _views(
             present = next(
                 (item for item in cage.interfaces if item.name == port), None
             )
+            diagnostics = [
+                {
+                    **sample.model_dump(exclude_none=True, exclude={"source"}),
+                    "evidence": sources[sample.source].reference(),
+                }
+                for sample in cage.measurements
+                if sample.occupancy == cage.active_occupancy
+                and sample.name not in ("rx_power", "tx_power")
+                and _sample_port(
+                    cage,
+                    logical,
+                    by_lane,
+                    sample.interface,
+                    sample.lane if sample.scope == "media_lane" else None,
+                )
+                == port
+            ]
+            module = _module(cage, faults[port], diagnostics)
+            if present and present.fec_active:
+                module["fec"] = present.fec_active
             view = {
-                "device": cage.device,
+                "device": device,
                 "port": port,
                 "cage": cage.cage,
                 "scope": "interface" if port in logical else "cage",
@@ -384,7 +501,9 @@ def _views(
                 "admin_state": present.admin_state if present else None,
                 "speed_bps": present.speed_bps if present else None,
                 "cage_members": logical,
-                "module": _module(cage, port, sources),
+                "module": module,
+                "diagnostics": diagnostics,
+                "media_lanes": present.media_lanes if present else None,
                 "module_evidence": sources[cage.identity.sources[-1]].reference()
                 if cage.identity
                 else None,
@@ -405,7 +524,10 @@ def _views(
                 view.update(
                     phy=phy[-1].values, phy_evidence=sources[phy[-1].source].reference()
                 )
-            views[cage.device, port] = view
+            if (device, port) in views:
+                msg = f"multiple inventory records map to {device}/{port}; rebuild with the report aliases"
+                raise ValueError(msg)
+            views[device, port] = view
     return views
 
 
@@ -414,7 +536,14 @@ def _directional_power(ends: list[dict[str, Any]], link: Link) -> list[dict[str,
     for index, (sender, receiver) in enumerate((ends, ends[::-1])):
         pairs: list[tuple[str | None, str | None]] = [
             (pair[index], pair[1 - index]) for pair in link.lanes
-        ] or [(None, None)]
+        ]
+        if not pairs:
+            tx_lanes, rx_lanes = sender.get("media_lanes"), receiver.get("media_lanes")
+            pairs = (
+                [(tx_lanes[0], rx_lanes[0])]
+                if tx_lanes and rx_lanes and len(tx_lanes) == len(rx_lanes) == 1
+                else [(None, None)]
+            )
         for tx_lane, rx_lane in pairs:
             readings = []
             for end, lane, direction in (
@@ -579,6 +708,18 @@ def _coverage(
             "interfaces_with_samples": len(counters),
             "latest_comparable_interfaces": reasons.get("comparable", 0),
             "latest_status_counts": dict(sorted(reasons.items())),
+        },
+        "phy_intervals": {
+            "interfaces_with_intervals": sum(
+                bool(port["phy_intervals"]) for port in interfaces
+            ),
+            "latest_comparable_interfaces": sum(
+                bool(
+                    port["phy_intervals"]
+                    and port["phy_intervals"][0]["status"] == "comparable"
+                )
+                for port in interfaces
+            ),
         },
         "optical_power": optical,
         "mapped_links": sum(len(link["endpoints"]) == 2 for link in links),

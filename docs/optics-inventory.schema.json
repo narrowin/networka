@@ -444,6 +444,17 @@
           "title": "Layer",
           "type": "string"
         },
+        "scope": {
+          "default": "interface",
+          "enum": [
+            "interface",
+            "lane",
+            "queue",
+            "unassigned"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
         "interface": {
           "title": "Interface",
           "type": "string"
@@ -1216,6 +1227,7 @@
           "items": {
             "type": "string"
           },
+          "minItems": 1,
           "title": "Sources",
           "type": "array"
         }

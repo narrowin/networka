@@ -276,7 +276,7 @@ def _run_sequence_on_device(
     sequence_manager: SequenceManager,
     session_pool: SessionPoolProtocol | None = None,
     *,
-    store_on_device: bool = True,
+    group: bool = False,
 ) -> DeviceSequenceResult:
     outputs: dict[str, str] = {}
     error = None
@@ -327,9 +327,9 @@ def _run_sequence_on_device(
         error = str(exc)
 
     stored_paths = []
-    if store_on_device:
+    if outputs or error is None or not group:
         stored_paths = results_mgr.store_sequence_results(
-            device_name, sequence_name, outputs, error=error
+            device_name, sequence_name, outputs, error=None if group else error
         )
     return DeviceSequenceResult(
         device=device_name,
@@ -444,7 +444,7 @@ def run_commands(options: RunOptions) -> RunResult:
             results_mgr=results_mgr,
             sequence_manager=sequence_manager,
             session_pool=options.session_pool,
-            store_on_device=not (is_group and options.store_results),
+            group=is_group,
         )
 
         if is_group:
@@ -471,6 +471,7 @@ def run_commands(options: RunOptions) -> RunResult:
                     (r.device, r.outputs, r.error) for r in sequence_results
                 ],
                 is_sequence=True,
+                store_replies=False,
             )
 
         duration = perf_counter() - started_at

@@ -26,6 +26,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   replies. The Markdown and JSON now share directional findings with applicable
   limits, separate discard intervals and collection coverage.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
+- Keep successful command replies when a later command in an `nw run`
+  sequence fails, including in saved group results and JSON stdout.
 
 ## [0.9.0] - 2026-12-15
 

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -14,6 +13,7 @@ from typing import Any
 import yaml
 
 from network_toolkit.api.optics_models import CollectionIssue, Metadata, Source
+from network_toolkit.intent import _UniqueKeyLoader, load_json
 
 _MARKER = re.compile(
     r"(?:[A-Z][A-Z_0-9]*(?:\s+\d+)?\s+)?"
@@ -39,17 +39,30 @@ class Evidence:
     issues: list[CollectionIssue] = field(default_factory=list)
     targets: set[str] = field(default_factory=set)
     scope_incomplete: bool = False
+    summary_failures: dict[str, str] = field(default_factory=dict)
 
 
 def load_metadata(path: Path | None) -> Metadata:
     if path is None:
         return Metadata()
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)  # noqa: S506 - SafeLoader subclass
     metadata = Metadata.model_validate({} if data is None else data)
     parts = [part_key(limit.maker, limit.part) for limit in metadata.receiver_limits]
     if len(parts) != len(set(parts)):
         msg = "duplicate published receiver limit for the same maker and part"
         raise ValueError(msg)
+    aliases = {}
+    for name, direct in metadata.aliases.items():
+        target = direct
+        visited = {name}
+        while target in metadata.aliases and target != metadata.aliases[target]:
+            if target in visited:
+                msg = f"cyclic optics metadata alias for {name}"
+                raise ValueError(msg)
+            visited.add(target)
+            target = metadata.aliases[target]
+        aliases[name] = target
+    metadata.aliases = aliases
     return metadata
 
 
@@ -86,7 +99,7 @@ def _records(path: Path) -> list[tuple[dict[str, Any], str, str | None]]:
             if not text.lstrip().startswith(("{", "[{", "[]")):
                 continue
         try:
-            data = json.loads(text)
+            data = load_json(text)
         except ValueError as error:
             msg = f"{locator}: invalid saved JSON ({error})"
             raise ValueError(msg) from error
@@ -155,6 +168,14 @@ def load_evidence(paths: list[Path], metadata: Metadata) -> Evidence:
     for path in files:
         batch: set[str] = set()
         _load_file(path, metadata, evidence, batch)
+    explicit = {issue.device for issue in evidence.issues}
+    evidence.issues.extend(
+        CollectionIssue(
+            device=name, source=source, error="saved summary reports a device failure"
+        )
+        for name, source in sorted(evidence.summary_failures.items())
+        if name not in explicit
+    )
     return evidence
 
 
@@ -164,7 +185,10 @@ def _load_file(
     recognized = False
     for entry, locator, marker in _records(path):
         reported = entry.get("device", entry.get("device_name"))
-        command = entry.get("cmd", entry.get("command"))
+        command = entry.get(
+            "cmd",
+            entry.get("command", entry.get("command_or_sequence", entry.get("name"))),
+        )
         summary = entry.get("event") == "summary" or "total_devices" in entry
         device_summary = "commands_executed" in entry and "results_summary" in entry
         failure = entry.get("error") is not None
@@ -174,7 +198,7 @@ def _load_file(
         if not (summary or device_summary or failure or reply):
             continue
         recognized = True
-        if not summary and not isinstance(reported, str):
+        if (not summary or reported is not None) and not isinstance(reported, str):
             msg = f"{locator}: saved reply or outcome requires a device name"
             raise ValueError(msg)
         if (
@@ -222,6 +246,18 @@ def _load_file(
                 member = metadata.aliases.get(name, name)
                 evidence.targets.add(member)
                 evidence.device_sources[member].append(source_id)
+            failures = entry.get("failed_device_list")
+            if isinstance(failures, list):
+                for name in failures:
+                    if isinstance(name, str):
+                        evidence.summary_failures[metadata.aliases.get(name, name)] = (
+                            source_id
+                        )
+            elif entry.get("succeeded") is False and isinstance(
+                entry.get("target"), str
+            ):
+                name = entry["target"]
+                evidence.summary_failures[metadata.aliases.get(name, name)] = source_id
             batch.clear()
         elif isinstance(device, str) and isinstance(reported, str):
             evidence.device_sources[device].append(source_id)

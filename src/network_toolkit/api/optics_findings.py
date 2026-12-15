@@ -2,6 +2,7 @@
 """Rank directional findings from optical power, counter and service evidence."""
 
 from collections import defaultdict
+from datetime import datetime
 from typing import Any
 
 _FRAME_ERRORS = {
@@ -132,7 +133,13 @@ def _optical(power: dict[str, Any], kind: str) -> dict[str, Any]:
 
 def _power_evidence(power: dict[str, Any]) -> list[dict[str, Any]]:
     limit = power["limit"]["source"]
-    return [power["evidence"], limit if isinstance(limit, dict) else {"source": limit}]
+    sources = [
+        power["evidence"],
+        limit if isinstance(limit, dict) else {"source": limit},
+    ]
+    if rate := power["limit"].get("rate_evidence"):
+        sources.append(rate)
+    return sources
 
 
 def _crossing(power: dict[str, Any]) -> str | None:
@@ -229,7 +236,7 @@ def _counter_findings(
 
 
 def _discard_finding(endpoint: dict[str, Any]) -> dict[str, Any] | None:
-    intervals: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    intervals: dict[tuple[datetime, datetime], list[dict[str, Any]]] = {}
     for interval in endpoint["intervals"]:
         if (
             interval["status"] != "comparable"
@@ -242,11 +249,23 @@ def _discard_finding(endpoint: dict[str, Any]) -> dict[str, Any] | None:
             if change["name"] in _DISCARDS and _increased(change["delta"])
         ]
         if changes:
-            key = (interval["before"]["at"], interval["after"]["at"])
-            intervals.setdefault(key, []).extend(changes)
-    if len(intervals) < 2:
+            key = (
+                datetime.fromisoformat(interval["before"]["at"]),
+                datetime.fromisoformat(interval["after"]["at"]),
+            )
+            bucket = intervals.setdefault(key, [])
+            bucket.extend(change for change in changes if change not in bucket)
+    windows = []
+    previous_end = None
+    for (start, end), changes in sorted(
+        intervals.items(), key=lambda item: (item[0][1], item[0][0])
+    ):
+        if previous_end is None or previous_end <= start:
+            windows.append(changes)
+            previous_end = end
+    if len(windows) < 2:
         return None
-    counters = [change for changes in intervals.values() for change in changes]
+    counters = [change for changes in windows for change in changes]
     return _finding(
         endpoint,
         "Medium",
@@ -326,10 +345,16 @@ def endpoint_findings(
                 context={"expected_up": True},
             )
         )
-    if module.get("present") and (module.get("rx_loss") or module.get("tx_fault")):
-        direction = "rx" if module["rx_loss"] else "tx"
-        if not (carrier is False and expected_up in (True, False)):
-            evidence = [module["fault_evidence"]]
+    if module.get("present") and not (carrier is False and expected_up is not None):
+        faults: dict[tuple[str, str | None], list[dict[str, Any]]] = defaultdict(list)
+        for flag in module.get("flags", []):
+            if (
+                flag["value"]
+                and flag["semantics"] == "current"
+                and flag["name"] in ("rx_los", "tx_fault", "tx_los")
+            ):
+                faults[flag["name"][:2], flag["lane"]].append(flag["evidence"])
+        for (direction, lane), evidence in faults.items():
             if endpoint["carrier_evidence"] is not None:
                 evidence.append(endpoint["carrier_evidence"])
             findings.append(
@@ -343,6 +368,7 @@ def endpoint_findings(
                     if expected_up is None and carrier is False
                     else "Confirm the live fault flag and inspect the path in the affected direction.",
                     evidence=evidence,
+                    lane=lane,
                     context={"carrier": carrier, "expected_up": expected_up},
                 )
             )

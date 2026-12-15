@@ -202,6 +202,7 @@ class ResultsManager:
         group_results: list[tuple[str, Any, str | None]],
         *,
         is_sequence: bool = False,
+        store_replies: bool = True,
     ) -> list[Path]:
         """Store group command/sequence results to individual files per device."""
         if not self.store_results:
@@ -240,6 +241,8 @@ class ResultsManager:
                 except Exception as e:  # pragma: no cover - filesystem error
                     logger.error(f"Failed to store error file to {error_filepath}: {e}")
 
+            if not store_replies:
+                continue
             if is_sequence and isinstance(device_results, dict):
                 files = self.store_sequence_results(
                     device_name,

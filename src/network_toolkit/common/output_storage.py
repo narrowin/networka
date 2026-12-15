@@ -17,6 +17,18 @@ def create_private_output_directory(base: Path, name: str) -> Path:
         msg = f"Invalid output directory name {name!r}"
         raise ConfigurationError(msg)
 
+    root = trusted_output_root(base)
+    output_dir = root / name
+    try:
+        output_dir.mkdir(mode=0o700)
+    except FileExistsError:
+        # Separate runs in the same second must never share a directory.
+        return Path(mkdtemp(prefix=f"{name}_", dir=root))
+    return output_dir
+
+
+def trusted_output_root(base: Path) -> Path:
+    """Resolve or create an output parent other users cannot modify."""
     base = base.absolute()
     # Resolve system aliases such as macOS's temporary-directory prefix while
     # preserving the final component for the directory check below.
@@ -50,10 +62,4 @@ def create_private_output_directory(base: Path, name: str) -> Path:
     else:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    output_dir = root / name
-    try:
-        output_dir.mkdir(mode=0o700)
-    except FileExistsError:
-        # Separate runs in the same second must never share a directory.
-        return Path(mkdtemp(prefix=f"{name}_", dir=root))
-    return output_dir
+    return root

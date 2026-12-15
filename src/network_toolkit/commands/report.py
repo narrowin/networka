@@ -17,6 +17,7 @@ from network_toolkit.api.optics import build_optics_report
 from network_toolkit.api.optics_inventory import build_optics_inventory
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.output import OutputMode
+from network_toolkit.common.output_storage import trusted_output_root
 from network_toolkit.exceptions import NetworkToolkitError
 
 _PRIORITIES = ("High", "Medium", "Low")
@@ -61,6 +62,8 @@ def _optics_measurements(finding: dict[str, Any]) -> str:
             f"{power['value']:+g} dBm · {limit['kind'].replace('-', ' ')} "
             f"{limit['value']:+g} dBm · {power['margin']:+g} dB margin"
         )
+        if part := limit.get("part"):
+            facts.append(f"{limit['maker']} {part}")
         if limit.get("test_conditions"):
             facts.append(limit["test_conditions"])
     if finding["context"].get("frame_errors_flat"):
@@ -87,16 +90,22 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     lines = ["# Optics audit", "", "## Ranked findings", ""]
     if findings:
         lines += [
-            "| Priority | Endpoint | Finding and readings | Next check |",
-            "| --- | --- | --- | --- |",
+            "| Priority | Endpoint | Finding and readings | Evidence | Next check |",
+            "| --- | --- | --- | --- | --- |",
         ]
         for finding in findings:
             name = _FINDINGS[finding["reason"]]
             measurements = _optics_measurements(finding)
             detail = f"{name} · {measurements}" if measurements else name
+            evidence = " · ".join(
+                f"{item['source']} ({_clock(item['at'])} UTC)"
+                if item.get("at")
+                else item["source"]
+                for item in finding["evidence"]
+            )
             lines.append(
                 f"| {finding['priority']} | {_cell(_optics_endpoint(finding))} | "
-                f"{_cell(detail)} | {_cell(finding['next_check'])} |"
+                f"{_cell(detail)} | {_cell(evidence)} | {_cell(finding['next_check'])} |"
             )
     else:
         lines.append("No ranked findings in the available readings.")
@@ -120,9 +129,15 @@ def _optics_markdown(result: dict[str, Any]) -> str:
         ),
         (
             f"- {counters['latest_comparable_interfaces']:,} of {counters['eligible_interfaces']:,} "
-            "interfaces have a usable latest counter interval."
+            "interfaces have a usable latest interface counter interval."
         ),
     ]
+    if unknown_occupancy := counters["latest_status_counts"].get(
+        "occupancy-unconfirmed"
+    ):
+        lines.append(
+            f"- Module occupancy is unconfirmed for {unknown_occupancy:,} counter intervals."
+        )
     for direction, values in coverage["optical_power"].items():
         lines.append(
             f"- {values['with_applicable_limit']:,} of {values['eligible']:,} eligible "
@@ -139,14 +154,20 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _save_report(files: dict[str, str], directory: Path) -> None:
-    directory.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".report-", dir=directory.parent) as temp:
+def _save_report(
+    files: dict[str, str], directory: Path, *, private: bool = False
+) -> None:
+    parent = directory.parent
+    if private:
+        parent = trusted_output_root(parent)
+    else:
+        parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".report-", dir=parent) as temp:
         staging = Path(temp) / "report"
-        staging.mkdir()
+        staging.mkdir(mode=0o700)
         for name, content in files.items():
             (staging / name).write_text(content, encoding="utf-8")
-        staging.rename(directory)
+        staging.rename(parent / directory.name)
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -373,7 +394,9 @@ def register(app: typer.Typer) -> None:
             result = inventory.model_dump(mode="json", exclude_none=True)
             result["target_count"] = inventory.target_count
             if save is not None:
-                _save_report({"inventory.json": json.dumps(result) + "\n"}, save)
+                _save_report(
+                    {"inventory.json": json.dumps(result) + "\n"}, save, private=True
+                )
         except (NetworkToolkitError, OSError) as error:
             ctx.print_error(str(error))
             raise typer.Exit(2) from None
@@ -418,6 +441,7 @@ def register(app: typer.Typer) -> None:
                         "report.md": _optics_markdown(result),
                     },
                     save,
+                    private=True,
                 )
         except (NetworkToolkitError, OSError) as error:
             ctx.print_error(str(error))
