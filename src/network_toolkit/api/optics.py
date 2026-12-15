@@ -742,7 +742,16 @@ def build_optics_report(
         return {
             "collection_id": inventory.collection_id,
             "inventory_schema_version": inventory.schema_version,
-            "inventory": inventory.as_json_object(),
+            "inventory": {
+                "cages": [
+                    cage.model_dump(mode="json", exclude_none=True)
+                    for cage in inventory.cages
+                    if cage.presence == "present"
+                ],
+                **inventory.model_dump(
+                    mode="json", include={"sources"}, exclude_none=True
+                ),
+            },
             "links": links,
             "findings": findings,
             "coverage": _coverage(inventory, views, links),

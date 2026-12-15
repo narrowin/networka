@@ -16,7 +16,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   module identity, optical power, available diagnostics and counter changes.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
 - Build `inventory.json` from saved replies with `nw report optics-inventory`.
-  Query fitted modules by cage, part, serial or media standard, and trace
+  Query installed modules by cage, part, serial or media standard, and trace
   measurements, counters and collection gaps to their sources.
   [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
 
@@ -25,7 +25,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 - Generate `nw report optics` from a stored optics inventory or the original
   replies. The Markdown and JSON now share directional findings with applicable
   limits, reported module identity, separate discard intervals, collection
-  coverage and the full fleet inventory.
+  coverage and an inventory of installed modules. Expand a device in the
+  Markdown report to find a module by port, vendor, part or serial number.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
 - Keep successful command replies when a later command in an `nw run`
   sequence fails, including in saved group results and JSON stdout.

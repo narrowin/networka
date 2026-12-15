@@ -4,6 +4,7 @@
 import json
 import re
 from html import escape
+from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Any
@@ -93,34 +94,16 @@ def _optics_module(finding: dict[str, Any]) -> str:
     return " · ".join(part for part in (identity, serial, medium) if part)
 
 
-def _inventory_row(
-    cage: dict[str, Any], occupancy: dict[str, Any] | None = None
-) -> str:
-    module = occupancy if occupancy is not None else cage
-    identity = module.get("identity") or {}
-    classification = module.get("classification") or {}
-    presence = {"present": "Fitted", "absent": "Empty", "unknown": "Unknown"}[
-        cage["presence"]
-    ]
-    if occupancy is None:
-        interfaces = ", ".join(
-            f"{port['name']} ({port['speed_bps'] / 10**9:g} Gb/s)"
-            if port.get("speed_bps")
-            else port["name"]
-            for port in cage["interfaces"]
-        )
-    else:
-        presence = "Earlier occupancy"
-        interfaces = ", ".join(
-            sorted(
-                {
-                    port["name"]
-                    for port in cage["interface_samples"]
-                    if port.get("occupancy") == occupancy["id"]
-                }
-            )
-        )
-    name = f"{cage['device']}/{cage['cage']}"
+def _inventory_row(cage: dict[str, Any]) -> str:
+    identity = cage.get("identity") or {}
+    classification = cage.get("classification") or {}
+    interfaces = ", ".join(
+        f"{port['name']} ({port['speed_bps'] / 10**9:g} Gb/s)"
+        if port.get("speed_bps")
+        else port["name"]
+        for port in cage["interfaces"]
+    )
+    name = cage["cage"]
     if cage["mapping"] == "as-reported":
         name += " (reported)"
     parts = [identity.get("part_number"), identity.get("revision")]
@@ -137,41 +120,38 @@ def _inventory_row(
         media.append("Conflicting classification")
     fields = (
         name,
-        interfaces,
-        presence,
         identity.get("vendor_name"),
         " · ".join(part for part in parts if part),
         identity.get("serial_number"),
         " · ".join(item for item in media if item),
+        interfaces,
     )
     return "| " + " | ".join(_cell(value) if value else "—" for value in fields) + " |"
 
 
 def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
-    cages = sorted(inventory["cages"], key=lambda cage: (cage["device"], cage["cage"]))
-    present = sum(cage["presence"] == "present" for cage in cages)
-    absent = sum(cage["presence"] == "absent" for cage in cages)
-    unknown = len(cages) - present - absent
+    cages = sorted(
+        inventory["cages"], key=lambda cage: (cage["device"], _natural(cage["cage"]))
+    )
     lines = [
-        "## Fleet inventory",
-        "",
-        f"{present:,} fitted · {absent:,} empty · {unknown:,} with unknown occupancy",
-        "",
-        "[Full inventory, readings and source references](result.json)",
+        "## Installed modules",
         "",
     ]
-    if cages:
+    if not cages:
+        return [*lines, "No installed modules were detected in the available replies."]
+    lines.append(f"{len(cages):,} modules detected in the saved replies.")
+    for device, group in groupby(cages, key=lambda cage: cage["device"]):
+        modules = list(group)
         lines += [
-            "| Device / cage | Interfaces and speed | Presence | Reported vendor | Part / revision | Serial | Form factor and media |",
-            "| --- | --- | --- | --- | --- | --- | --- |",
+            "",
+            f"<details><summary>{_cell(device)} ({len(modules)})</summary>",
+            "",
+            "| Port | Vendor | Part / revision | Serial number | Form factor and media | Interfaces and speed |",
+            "| --- | --- | --- | --- | --- | --- |",
+            *(_inventory_row(cage) for cage in modules),
+            "",
+            "</details>",
         ]
-        for cage in cages:
-            lines.append(_inventory_row(cage))
-            for occupancy in cage["occupancies"]:
-                if occupancy["id"] != cage.get("active_occupancy"):
-                    lines.append(_inventory_row(cage, occupancy))
-    else:
-        lines.append("No cages were identified in the available replies.")
     return lines
 
 
@@ -182,7 +162,7 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     lines = [
         "# Optics audit",
         "",
-        "[Fleet inventory](#fleet-inventory)",
+        "[Installed modules](#installed-modules)",
         "",
         "## Ranked findings",
         "",

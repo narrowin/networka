@@ -109,7 +109,7 @@ The existing text and heuristic comparison modes keep their behavior.
 
 ## Build an optics inventory from saved replies
 
-Use `nw report optics-inventory` to find fitted modules and see which
+Use `nw report optics-inventory` to find installed modules and see which
 diagnostics and counters the devices supplied. A saved state pass is enough
 to list modules. Use the `./optics-state` directory created in the
 [collection example](#rank-optical-links-from-saved-replies). The command
@@ -126,7 +126,7 @@ Use a fresh or empty destination. Add saved counter, interface state and PHY
 replies as further inputs. JSONL from `nw run --output-mode json`, JSON command
 results and directories of saved JSON results are supported. Use
 `--output-mode json` to write the inventory object to stdout.
-The query prints six tab-separated columns for each fitted cage, starting
+The query prints six tab-separated columns for each installed module, starting
 with the device and cage and ending with the identified media standard.
 
 The [version 1 JSON Schema](optics-inventory.schema.json) describes the
@@ -139,7 +139,7 @@ rebuild the inventory as readers improve.
 Use `--metadata` when a saved name needs an alias or a documented part adds
 information the module does not report. Exact part entries use `maker`,
 `part`, `source`, and one or more of `assembly_type`, `medium`, or
-`standard`. The source is stored as a citation. A fitted module can lack
+`standard`. The source is stored as a citation. An installed module can lack
 power readings. An optical power claim from an identified copper module is
 retained with `applicability: inapplicable`.
 
@@ -193,12 +193,13 @@ uv run nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
 
-Open `optics-audit/report.md` for ranked findings, coverage and the fleet
-inventory. The inventory lists every recorded cage, including fitted
-modules, empty cages and unknown occupancy. The companion `result.json`
-contains the complete versioned inventory under `inventory`, with
-readings, occupancy history and source references. Use a new or empty directory
-with `--save`.
+Open `optics-audit/report.md` for ranked findings and coverage. Under
+**Installed modules**, expand a device to see the port, vendor, part and serial
+number of each module the saved replies show as present, including modules on
+down links. In `result.json`, `inventory.cages` contains the same modules with
+their readings and history. Look up their evidence in `inventory.sources`.
+Use the standalone `inventory.json` to audit empty cages or unresolved presence.
+Use a new or empty directory with `--save`.
 Use `--output-mode json` to also emit the structured results on stdout.
 
 The qualified replies are RouterOS Ethernet `print terse`, `print stats`
@@ -215,7 +216,7 @@ directly. A line such as `2026-12-07T15:05:18Z` or
 The JSON results written by `--store-results` carry their file-write times.
 The report compares consecutive samples from the same command, device,
 interface, layer and time basis. An earlier counter can be associated with
-the first observed occupancy when the first module state shows a fitted
+the first observed occupancy when the first module state shows an installed
 module. The JSON identifies an inferred association. Interface identity or
 module changes, counter decreases, a changed counter layout and conflicting
 samples leave the interval unusable. RouterOS counter arrays are compared
@@ -250,7 +251,7 @@ each applied limit.
 
 High findings include confirmed frame corruption, uncorrectable errors and
 carrier loss on expected-up links. Medium findings include repeated ingress
-discards and threshold crossings on operating ports. A fitted port with
+discards and threshold crossings on operating ports. An installed module with
 loss of signal and unknown service intent calls for a Low service-status
 check. A single cumulative total remains in the inventory. The report lists
 missing counter intervals, inapplicable optical claims and unknown target
