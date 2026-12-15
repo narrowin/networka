@@ -7,6 +7,8 @@ keys. Unsupported fields that used to pass file validation are now flagged
 before a device session or lab action, with the item location and the allowed
 fields. [Intent checks by platform](intent-checks.md)
 
+To try the released build in an isolated environment, run `uv run --no-project --with networka==0.9.0 nw intent checks`.
+
 The examples were checked at Networka commit `0753e76`. At the time of
 verification, this commit was on a feature branch and ahead of upstream
 `main` at `375f411`. Both source revisions report `0.8.2`, so use the Git
