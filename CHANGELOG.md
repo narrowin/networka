@@ -10,39 +10,101 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [0.9.0] - 2026-12-15
 
+Use `nw intent checks --device switch1` to see which checks your device
+supports before opening a session. Version 0.9.0 also adds Cisco IOS XE
+intent checks and validates lab state checks before a test starts.
+[Intent authoring and migration guide](https://narrowin.github.io/networka/schema-driven-intent/)
+
 ### Added
 
-- `nw intent checks` lists the installed intent platforms. Add `--platform` to explore without inventory or `--device` to use the platform selected from inventory. Add a check name for accepted `params` and `expected`, a copyable example and any conditions that need a device reading. Use `--json` to read that information from a program. `nw intent schema` exports a mixed or platform-specific intent schema, and `nw test schema lab` and `nw test schema test` export schemas for expanded lab and test files. All three file schemas work without network access. See the [authoring and migration guide](https://narrowin.github.io/networka/schema-driven-intent/).
-- A lab test step can state duplicate limits under `max_duplicates`: the most duplicated pings each named stream may have in that step, such as `{host1-to-host2: 3}`, with the reason in a comment. A stream with more fails the step, and the report shows the count and the limit, such as `pass. 2 duplicated pings, 3 allowed`. Streams the step does not name, the quiet window and the closing window still allow none. Before, any duplicated ping failed the step, so a lab whose platform duplicates pings, such as the CVD lab on Cisco IOL-L2 17.18.2, could not pass `access-uplink-loss` and `dist-switch-loss`.
-- `nw intent` checks Cisco IOS XE switches (`device_type: cisco_iosxe`): `version`, `interface_up`, `ping` with optional `vrf` and `interface`, `bond_members`, `lacp_member`, `lacp_actor`, `lacp_partner_system`, `vlan_membership`, `stp_mode`, `stp_bridge`, `bridge_port`, `host_entry`, and the new `gateway_group` and `routing_neighbour`. IOS gives text only, so each reply is read through one TextFSM template per command, picked by file name: six from ntc-templates, which Networka now depends on pinned to 9.4.1 (`show version`, `show interfaces`, `show interfaces switchport`, `show vlan id`, `show standby` and `show ip ospf neighbor`), and Networka's own for the other nine. A reply the template does not know, or that lacks or contradicts a field a normalizer reads, gives `error`, as does a number outside its range, such as an HSRP priority of 300 or VLAN 5000. `bridge` names one VLAN as `vlan<N>`, and `bond` names a port-channel. Replies are compared in full interface names, such as `Ethernet0/1` and `Port-channel1`, so write those in `expected`. `stp_bridge` and `bridge_port` read per-VLAN spanning tree (`rapid-pvst`, `pvst`) and give `error` on a switch in `mst` mode and on a VLAN without spanning tree, each with its own reason. `host_entry` gives `error` when the MAC table has the MAC only in other VLANs. Before, an intent item on a `cisco_iosxe` device was refused. `mlag` and `bridge_ports` are not supported on IOS XE.
-- Cisco IOS XE provides two additional intent checks. `gateway_group` (params `interface` and `group`) compares an HSRP group's `state` (`active`, `standby` or `other`), virtual `address` and `priority`, read from `show standby <interface> <group>`. `routing_neighbour` (params `protocol: ospf` and `neighbour`, a router ID) compares `up`, `state`, such as `full`, and `interface`, read from `show ip ospf neighbor`; a neighbour the switch does not list is `null`, but only when `show ip ospf` names an OSPF process, and `error` otherwise. It fails against a mapping of fields and passes against `expected: null`, which states that the neighbour is gone; an empty neighbour table gives `error`, so `null` passes only while the switch lists another neighbour. An empty `show standby` reply, as IOS gives for a group the interface does not have, is `error`. RouterOS and Linux devices refuse both checks.
-- `bridge_port` compares `bpdu_guard`, `root_guard` and `loop_guard`, each true when the port has that guard on. IOS XE reads all three from `show spanning-tree vlan <N> detail`, which prints a guard line only for a guard that is on. RouterOS reads `bpdu_guard` from the port's `bpdu-guard`. Before, `bridge_port` compared only `forwarding`, `role` and `edge`.
-- A containerlab node of kind `cisco_iol` gets `device_type: cisco_iosxe` when Networka reads the lab's inventory; before, it kept `cisco_iol`, for which Networka has no platform. Lab tests write their start and end markers on such switches with `send log`, and a marker logged as `%SYS-7-USERLOG_DEBUG` counts. The switches need `logging trap debugging` for the line to reach the collector.
-- A lab test's power loss can stop a Cisco IOL switch (`cisco_iol` with a `cisco_iosxe` inventory entry), and a `cisco_iol` switch can be the neighbour of a powered node; before, both were refused. Networka proves the fresh boot from the `show version` uptime, which IOS gives in whole minutes: the uptime rounded up to the next minute must fit within the time since `power_on` started, so the proof comes about 60 s after `power_on` at the earliest. Give `recovery_deadline_s` room for it; on IOL-L2 17.18.2 the proof and the state checks passed 64 s after `power_on`. A reboot of `cisco_iol` is still refused.
+- Add a check name to `nw intent checks` to see its inputs and a copyable
+  YAML example. Use `--platform` to browse without inventory and `--json`
+  to get machine-readable detail.
+- Use `nw intent schema`, `nw test schema lab`, and `nw test schema test` to
+  export schemas for offline YAML completion. Add `--platform` to the intent
+  export when all items target one platform.
+- Use `device_type: cisco_iosxe` to check interfaces, VLANs, spanning tree,
+  LACP, HSRP gateways, and OSPF neighbours on IOS XE. Write full interface
+  names such as `Ethernet0/1` in expected values. For `bridge_port` and
+  `stp_bridge`, use a VLAN with PVST or Rapid PVST. An OSPF absence check
+  with `expected: null` needs a readable table that lists another neighbour.
+  [IOS XE checks and their requirements](https://narrowin.github.io/networka/intent/#cisco-ios-xe-commands)
+- Check whether BPDU guard, root guard, or loop guard is enabled on an
+  IOS XE bridge port. RouterOS supports BPDU guard.
+- Use Cisco IOL switches in lab power-loss tests. Networka now maps
+  containerlab's `cisco_iol` kind to `cisco_iosxe`. Set
+  `logging trap debugging` to collect the switch's start and end markers.
+  Budget at least a minute for the uptime check after power returns.
+  [Cisco IOL power loss in labs](https://narrowin.github.io/networka/lab-tests/#typed-actions)
+- Allow a set number of duplicated pings in a lab step with
+  `max_duplicates: {host1-to-host2: 3}`. Write the reason in a comment.
+  The quiet window, the closing window, and streams you leave out still
+  allow zero duplicates.
 
 ### Changed
 
-- **Breaking:** Intent checks require a declared inventory platform and accept only its declared inputs. If a device used a built-in fallback, set `device_type` on the device or in the defaults for its devices file. `nw intent check`, `nw test check`, runs and SDK calls reject unsupported fields before reading any device, including in a later test step. Remove `root_guard` and `loop_guard` from RouterOS `bridge_port` expectations and `priority` from Linux and Cumulus Linux `lacp_partner_system` expectations. Those expectations could previously pass file validation and return `error` when read. On IOS XE, use one of the listed spanning-tree roles. Use `nw intent checks CHECK --device DEVICE` to see accepted inputs and ranges before running affected files.
-- **Breaking:** The `ping` check now rejects a scope suffix in `params.dest`, such as `%eth0` in `fe80::1%eth0`. Before, file validation accepted scoped IPv6 addresses. Use the address without the suffix in `dest` and set `interface` explicitly for a link-local destination.
-- **Breaking:** Write `lacp_partner_system` values under `expected.mac` in lower-case colon form. Uppercase letters previously passed input validation and then failed to match the lowercase MAC from the device. `host_entry` accepts either case in `params.mac`.
-- **Breaking:** A blank or omitted CSV `device_type` now uses the platform declared in `devices/_defaults.yml`, including for commands outside intent verification. Before, a blank value always selected `linux`. With no declared default, ordinary inventory commands still use `linux` and intent checks require an explicit platform. Set `device_type` to `linux` in any row that must keep Linux when the defaults declare another platform.
-- **Breaking:** `nw intent replay` compares the new results with the saved `results.json` byte for byte and exits 2, naming the file, when they differ, as `nw test replay` does with `result.json` and `report.md`. Before, it judged the saved evidence again without comparing, so a change to a check could change a past verdict without notice. A saved directory without `results.json` now exits 2. In Python, `intent.replay_directory` returns the report and the list of saved files the replay does not reproduce; unpack both where you used the report alone.
-- **Breaking:** In `nw test run` and `nw test replay`, lost pings on a stream whose own capture is missing or reported kernel drops, or whose two captures disagree, give `error` instead of `fail`, in a step and after the steps; the reason ends with `not judged, as` and names the capture. Before, such a step failed, and as a failure takes precedence over an error, the run reported `fail` although the dropped frames may have made the pings look lost. A duplicated ping still fails. Saved runs with such a capture replay with a new `result.json` and exit 2 under this version, such as the CVD run `live-4-stall/access-uplink-loss`; replay them with the nw that recorded them.
-- **Breaking:** The traffic tables of a lab test's `report.md` name a stream's duplicated pings in its verdict cell, such as `fail. 3 duplicated pings`. Before, a step that failed on duplicates showed `fail` with 0 lost pings, and the count was only in `result.json`. Saved runs with duplicated pings replay with a new `report.md` and exit 2 under this version; replay them with the nw that recorded them.
-- `nw intent run` and the state checks of a lab test, before the first step, after a step and after the last, read their devices in parallel, up to 32 at a time; the readings of one device stay in order on its session. Before, they read one device after another: 132 items on five Cisco IOL-L2 17.18.2 switches and two Linux hosts took 45 s, and now take 12 s, as long as the slowest device. In Python, `intent.run_intent` reads in parallel unless you pass `parallel=False`.
-- `nw firmware apply` on RouterOS keeps, in `upgrade.json` under `os_checks` and `boot_checks`, each device's intent readings with the replies under `evidence`, as `nw intent run --save` writes them to `evidence.json`, and as the Cumulus Linux upgrade already kept them. Before, the RouterOS record kept only the results, so a past verdict could not be checked against what the device said.
-- **Breaking:** Intent evidence is now format 2 because platform-specific input rules change how some older items are judged. `nw intent replay` exits 2 and names both formats for older runs, and `intent.replay_intent` raises `IntentError`. Runs saved without `format` count as format 1. Replay those runs with the Networka version that recorded them.
-- **Breaking:** Lab evidence is now format 4 and uses intent format 2 for saved state checks. `nw test replay` exits 2 for older evidence. Replay those runs with the Networka version that recorded them.
-- Networka requires Pydantic 2.14.4 or later. Before, it accepted any Pydantic 2 release from 2.5.0. Installing or upgrading Networka upgrades an older Pydantic; a project that pins Pydantic below 2.14.4 must raise that pin.
+- **Breaking:** Declare `device_type` in inventory or its applicable defaults
+  for every device used in intent. File validation now rejects unsupported
+  inputs before connecting, including items in later lab steps. Remove
+  `root_guard` and `loop_guard` from RouterOS `bridge_port` expectations and
+  `priority` from Linux and Cumulus Linux `lacp_partner_system` expectations.
+  Use the listed spanning-tree roles on IOS XE.
+- **Breaking:** For a link-local IPv6 `ping`, remove the scope suffix from
+  `dest` and set `interface` explicitly. For example, replace
+  `fe80::1%eth0` with `dest: "fe80::1"` and `interface: eth0`.
+- **Breaking:** Write `lacp_partner_system.expected.mac` in lowercase colon
+  form, such as `02:00:00:00:00:01`. MAC lookup in `host_entry.params.mac`
+  still accepts either case.
+- **Breaking:** A blank or omitted CSV `device_type` now inherits the
+  platform in `devices/_defaults.yml` for ordinary commands as well as
+  intent. Write `linux` explicitly where a row should keep using Linux
+  and the defaults name another platform.
+- **Breaking:** Keep the Networka build that recorded any older run you
+  need to replay. This release writes intent evidence in format 2 and lab
+  evidence in format 4. Replay exits 2 for earlier formats. An intent
+  run without a format field counts as format 1. In Python,
+  `intent.replay_intent` raises `IntentError` on older evidence.
+  [Replay with the recording build](https://narrowin.github.io/networka/intent/#replay-with-the-build-that-made-the-run)
+- **Breaking:** `nw intent replay` now checks `results.json` byte for byte
+  and exits 2 if the file is missing or differs. Python callers of
+  `intent.replay_directory` must unpack the report and the list of changed
+  files.
+- **Breaking:** A missing capture, reported kernel drops, or two disagreeing
+  captures give an `error` for the affected stream's lost-ping result. The
+  old judge could report `fail` on the same measurement. Lab reports also show the
+  duplicate count and limit in the verdict cell. Update any tooling that
+  reads those cells.
+- Intent runs and lab state checks now read up to 32 devices in parallel.
+  Each device's commands still run in order. Python callers can pass
+  `parallel=False` to `intent.run_intent`.
+- RouterOS `nw firmware apply` saves the device replies behind its OS and
+  boot checks in `upgrade.json`. You can inspect what the device reported
+  after the upgrade.
+- Networka now requires Pydantic 2.14.4 or later and pins `ntc-templates` to
+  9.4.1 for IOS XE. Update any conflicting dependency constraints before
+  upgrading.
 
 ### Fixed
 
-- `nw intent run` and the state checks of a lab test read the exact inventory device selected during validation. Previously, a device name such as `first,second` passed validation but could send the reading's commands to `first` and `second`.
-- Cumulus ONIE and RouterOS upgrades with intent files stop before opening a device session when an intent item selects a different inventory entry from the upgrade group or its name is ambiguous. Previously, a recovery check could select another device with the same name. Use unique device names or set `--inventory-prefer` to the group's source.
-- `nw intent run` and the state checks of a lab test stop reading a device once it refuses the login, and give its remaining items the same `error`, as they already did when the device refused the connection. Before, they tried every remaining reading, each a new failed login, so a device with a wrong password logged one failed login per reading.
-- `nw run`, `nw backup` and the other unattended sessions on the `system` transport try the configured password before public keys. Before, OpenSSH offered every key in the SSH agent first, and a device that caps login attempts, three on Cisco IOS by default and six on OpenSSH servers, closed the session with "too many authentication failures" before the password was tried. Devices without a configured password still log in with keys alone. A device that accepts a key but has a wrong password configured now spends two attempts on the password before the keys; remove the password for such a device.
-- `nw run` on an IP address with `--platform` runs on `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` when no configuration directory exists. Before, it stopped with "Configuration directory not found" unless you also passed `--interactive-auth`. When a configuration directory exists, `nw run` still reads it.
-- `nw backup config` and `nw run --store-results` create a private directory for each device backup or saved run. When `general.backup_dir` or `general.results_dir` is omitted, Networka saves to its per-user `networka-output` data directory. Earlier versions defaulted to shared temporary storage. On Linux and macOS, choose an output location that other users cannot modify.
+- Intent reads the inventory device selected by validation even when its
+  name contains a comma. A device named `first,second` previously could
+  send commands to two separate devices named `first` and `second`.
+- Cumulus ONIE and RouterOS upgrades stop before connecting when an intent
+  item is ambiguous or selects a different inventory entry from the upgrade
+  group. Use unique names or set `--inventory-prefer` to the group's source.
+- A failed device login now ends that device's reads for the run. Its
+  remaining intent items report the same login error.
+- Unattended OpenSSH sessions try a configured password before offering
+  agent keys. This avoids exhausting a device's login attempts before the
+  password is tried. Remove stale passwords from devices that use a key.
+- Run an IP address without a configuration directory using `--platform`
+  and the credentials in `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT`.
+  `nw run` uses those credentials without prompting.
+- Backups and saved command output now get separate private directories.
+  When `general.backup_dir` or `general.results_dir` is unset, the default
+  is the per-user `networka-output` data directory. Use an output location
+  that other users cannot modify.
+  [Find the new output directories](https://narrowin.github.io/networka/backups/#output-directories)
 
 ## [0.8.2] - 2026-12-09
 
