@@ -470,10 +470,13 @@ def _assemble_cage(
     occupancy = None
     presence: bool | None = None
     presence_source = None
+    first_presence = None
     for reply, reading in readings:
         identity = _identity(reading)
         present = _presence(reading, identity)
         if present is not None:
+            if first_presence is None:
+                first_presence = present
             presence, presence_source = present, reply.source
         if present is False:
             occupancy = None
@@ -516,6 +519,18 @@ def _assemble_cage(
         for gap in reading.gaps:
             key = (gap["field"], gap["reason"])
             gaps[key] = Gap(**gap, source=reply.source)
+    if fitted and first_presence is True:
+        first_at = evidence.sources[fitted[0].first].collected_at
+        for counter in counters:
+            at = evidence.sources[counter.source].collected_at
+            if (
+                counter.occupancy is None
+                and at is not None
+                and first_at is not None
+                and at <= first_at
+            ):
+                counter.occupancy = 0
+                counter.occupancy_inferred = True
     occupancies = [
         _occupancy(index, item, metadata, evidence) for index, item in enumerate(fitted)
     ]

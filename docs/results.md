@@ -147,7 +147,8 @@ uv run nw run switches optics_counters --store-results --results-dir ./optics-be
 uv run nw run switches optics_state --store-results --results-dir ./optics-state
 sleep 60
 uv run nw run switches optics_counters --store-results --results-dir ./optics-after
-uv run nw report optics ./optics-before ./optics-state ./optics-after --save ./optics-report
+uv run nw report optics-inventory ./optics-before ./optics-state ./optics-after --save ./optics-inventory
+uv run nw report optics ./optics-inventory/inventory.json --save ./optics-report
 ```
 
 Open `optics-report/result.json` for the field values, units, module serials,
@@ -163,20 +164,21 @@ timestamped readings of the same counter command give a delta.
 | Cumulus Linux 5.0–5.10 | NVUE pluggable inventory where supported. Per-lane power is unavailable through this sequence. |
 | Cumulus Linux 4.4 | NCLU pluggable inventory in JSON. Per-lane power is unavailable through this sequence. |
 
-Cumulus counters come from iproute2 JSON on all these releases. RouterOS
-retains the FEC counters its hardware exposes. Optical power is in dBm
-and a margin to a limit is in dB. Temperature, voltage and bias depend on
-module support. DACs have no optical power margin.
+Cumulus counters come from iproute2 JSON on all these releases. Include
+saved `ethtool -S swpN` replies if available for separate ASIC and driver
+statistics. RouterOS retains the FEC counters its hardware exposes.
+Optical power is in dBm and a margin to a limit is in dB. Temperature,
+voltage and bias depend on module support.
 
 On NVUE devices with PHY diagnostics, run `optics_phy` twice and include
 both saved result directories in the replay. The JSON keeps the reported BER
 and lane counters under `phy` and their deltas under `phy_intervals`.
 Spectrum 1 lacks this NVUE view.
 
-Use `nw report optics` with saved Networka results to review link state,
-counter deltas and transceiver diagnostics together. The report reads files
-locally. It accepts JSONL from `nw run --output-mode json` and JSON results
-from `nw run --store-results`, including directories of those JSON results.
+Use `nw report optics` with one version 1 inventory or with saved Networka
+replies. The report reads local files. An inventory carries the values and
+references needed to generate a report after the original files move. When
+given saved replies directly, the command builds the same inventory in memory.
 
 ```bash
 uv run nw report optics ./before ./after ./optics.jsonl \
@@ -199,21 +201,24 @@ are milli-dBm, and a scalar power reading has no lane assignment.
 Record the UTC collection time before each counter poll if capturing JSONL
 directly. A line such as `2026-12-07T15:05:18Z` or
 `COUNTERS_A 01 2026-12-07T15:05:18Z` timestamps subsequent replies.
-The JSON results written by `--store-results` carry their own timestamps.
-The report compares consecutive, timestamped replies to the same exact
-command on each device and interface. It preserves the raw counter names
-and source references. Interface identity changes, observed module changes,
-counter decreases, and conflicting samples leave the interval unusable.
-Rates are calculated only for comparable counters. A missing counter stays
-absent in the report. RouterOS counter arrays keep their shape and are
-compared element by element when the shape matches. Array positions have no
-optical lane assignment.
+The JSON results written by `--store-results` carry their file-write times.
+The report compares consecutive samples from the same command, device,
+interface, layer and time basis. An earlier counter can be associated with
+the first observed occupancy when the first module state shows a fitted
+module. The JSON identifies an inferred association. Interface identity or
+module changes, counter decreases, a changed counter layout and conflicting
+samples leave the interval unusable. RouterOS counter arrays are compared
+element by element when their shapes match. Array positions have no optical
+lane assignment.
 
 The optional metadata file supplies name aliases, verified peer endpoints,
-and published receiver sensitivity for exact maker and part matches.
-Set `expected_up` where the mapped link should carry traffic. If a peer is
-unknown, the report shows the known endpoint by itself. Cumulus cage power
-is reported once when several breakout interfaces share that cage.
+and published receiver sensitivity for exact maker and part matches. Set
+`expected_up: true` for a link that should carry traffic and `false` for
+one that should be down. Leave it out when service intent is unknown.
+Use `lanes` for verified pairs of optical channel identifiers in endpoint
+order. Directional differences use compatible average-power readings and
+include both sample times. When several breakout interfaces share a cage,
+the report shows cage power once.
 
 ```yaml
 links:
@@ -224,16 +229,22 @@ aliases:
 ```
 
 An entry under `receiver_limits` takes `maker`, `part`, `sensitivity_dbm` and
-`source`. The report uses a published limit for RX when the reply has no
-module thresholds. Missing power or limits stay empty. The JSON report
-retains per-reading sources, threshold crossings, low-side margins,
-interval status and collection issues. Reports rank expected carrier loss
-first, followed by FCS or CRC growth, other interface errors, optical faults
-or limit crossings, optical warnings, and missing counter coverage. For
-ranking, each interface uses its latest interval. Rank 9 means there is no
-ranked finding in the available evidence. Exit 0 means the report was
-generated, including when it contains findings or collection issues. Bad
-inputs or a complete absence of supported replies produce exit 2.
+`source`. Add `basis`, `rate_bps`, `lane_scope`, `application` or
+`test_conditions` to describe the applicable measurement. The report uses a
+matching published RX limit when the device reply has no thresholds. An
+omitted `basis` applies to a saved reading whose basis is also unspecified.
+The JSON records the source and supplied conditions of the applied limit.
+
+High findings include confirmed frame corruption, uncorrectable errors and
+carrier loss on expected-up links. Medium findings include repeated ingress
+discards and threshold crossings on operating ports. A fitted port with
+loss of signal and unknown service intent calls for a Low service-status
+check. A single cumulative total remains in the inventory. The report lists
+missing counter intervals, inapplicable optical claims and unknown target
+coverage in the coverage section.
+
+Exit 0 means the report was generated, including when it contains collection
+issues. Invalid input or an unsuccessful save produces exit 2.
 
 For a verified whole-group example, see the
 [three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).

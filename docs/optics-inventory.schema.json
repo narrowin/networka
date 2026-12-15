@@ -469,6 +469,11 @@
           "default": null,
           "title": "Occupancy"
         },
+        "occupancy_inferred": {
+          "default": false,
+          "title": "Occupancy Inferred",
+          "type": "boolean"
+        },
         "lane": {
           "anyOf": [
             {
@@ -2120,6 +2125,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/Source"
       },
+      "minProperties": 1,
       "title": "Sources",
       "type": "object"
     },
@@ -2127,6 +2133,7 @@
       "items": {
         "$ref": "#/$defs/DeviceResult"
       },
+      "minItems": 1,
       "title": "Device Results",
       "type": "array"
     },

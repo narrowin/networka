@@ -20,6 +20,13 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   measurements, counters and collection gaps to their sources.
   [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
 
+### Changed
+
+- Generate `nw report optics` from a stored optics inventory or the original
+  replies. The Markdown and JSON now share directional findings with applicable
+  limits, separate discard intervals and collection coverage.
+  [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
+
 ## [0.9.0] - 2026-12-15
 
 Use `nw intent checks --device switch1` to see which checks your device

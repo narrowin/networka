@@ -24,133 +24,116 @@ _SIGNATURES = 5
 _NUMBERS = re.compile(r"(\d+)")
 
 _FINDINGS = {
-    "carrier-down": "Carrier down",
-    "rx-fcs-or-crc-increased": "Receive frame errors increased",
+    "carrier-down": "Expected-up interface has no carrier",
+    "rx-fcs-or-crc-increased": "Receive FCS or CRC errors increased",
+    "frame-errors-increased": "Frame errors increased",
+    "uncorrectable-errors-increased": "Uncorrectable errors increased",
     "interface-errors-increased": "Interface errors increased",
+    "repeated-ingress-discards": "Ingress discards increased in separate intervals",
     "optical-signal-fault": "Optical signal fault",
-    "optical-limit-crossed": "Optical limit crossed",
+    "optical-limit-crossed": "Optical alarm or receiver limit crossed",
     "optical-warning-crossed": "Optical warning threshold crossed",
-    "counter-interval-missing-or-unusable": "No usable counter interval",
 }
-_ERROR_COUNTERS = {
-    "rx-fcs-error": "RX FCS",
-    "rx-crc-errors": "RX CRC",
-    "rx-error-events": "RX error events",
-    "rx-align-error": "RX alignment errors",
-    "rx-length-error": "RX length errors",
-    "rx-jabber": "RX jabber",
-    "rx-fragment": "RX fragments",
-    "tx-fcs-error": "TX FCS",
-    "effective-errors": "PHY effective errors",
-    "symbol-errors": "PHY symbol errors",
-    "rx-errors": "RX errors",
-    "rx-frame-errors": "RX frame errors",
-    "rx-length-errors": "RX length errors",
-    "tx-errors": "TX errors",
-    "rs-fec-uncorrected": "Uncorrected RS-FEC",
-    "fc-fec-uncorrected": "Uncorrected FC-FEC",
-}
-
-
-def _measurements(endpoint: dict[str, Any]) -> str:
-    observations = []
-    for interval in endpoint["intervals"][:1] + endpoint.get("phy_intervals", [])[:1]:
-        for name, label in _ERROR_COUNTERS.items():
-            count = interval["deltas"].get(name, 0)
-            increased = any(count) if isinstance(count, tuple) else count > 0
-            if increased:
-                value = str(list(count)) if isinstance(count, tuple) else f"{count:,}"
-                observations.append(f"{label} +{value} in {interval['seconds']:g} s")
-    powers = endpoint.get("power", [])
-    selected = [power for power in powers if power["crossings"]]
-    if not selected and "optical-signal-fault" in endpoint["findings"]:
-        selected = [power for power in powers if power["direction"] == "rx"]
-    for power in selected:
-        lane = f" {power['lane']}" if power["lane"] else ""
-        reading = f"{power['direction'].upper()}{lane} {power['dbm']:g} dBm"
-        if power["crossings"]:
-            limit = next(
-                (name for name in power["crossings"] if name.endswith("alarm")),
-                power["crossings"][0],
-            )
-            reading += (
-                f" ({limit.replace('-', ' ')} {power['limits_dbm'][limit]:g} dBm)"
-            )
-        observations.append(reading)
-    return " · ".join(observations)
 
 
 def _cell(text: str) -> str:
     return escape(" ".join(text.splitlines())).replace("|", "\\|")
 
 
+def _count_text(value: int | list[int], *, signed: bool = False) -> str:
+    fmt = "+," if signed else ","
+    if isinstance(value, list):
+        return "[" + ", ".join(format(item, fmt) for item in value) + "]"
+    return format(value, fmt)
+
+
+def _optics_measurements(finding: dict[str, Any]) -> str:
+    facts = [
+        f"{counter['native_name']} {_count_text(counter['before'])} → "
+        f"{_count_text(counter['after'])} "
+        f"({_count_text(counter['delta'], signed=True)} {counter['unit']} in "
+        f"{counter['seconds']:g} s, {counter['layer']})"
+        for counter in finding["counters"]
+    ]
+    if power := finding["optical"]:
+        limit = power["limit"]
+        facts.append(
+            f"{power['value']:+g} dBm · {limit['kind'].replace('-', ' ')} "
+            f"{limit['value']:+g} dBm · {power['margin']:+g} dB margin"
+        )
+        if limit.get("test_conditions"):
+            facts.append(limit["test_conditions"])
+    if finding["context"].get("frame_errors_flat"):
+        facts.append("frame-error counters stayed flat")
+    if finding["context"].get("cause") == "unresolved":
+        facts.append("cause and service impact are unknown")
+    return " · ".join(facts)
+
+
+def _optics_endpoint(finding: dict[str, Any]) -> str:
+    endpoint = finding["endpoint"]
+    location = f"{endpoint['device']}/{endpoint['port']}"
+    if finding["direction"] in ("rx", "tx"):
+        location += f" {finding['direction'].upper()}"
+    if lane := finding["lane"]:
+        location += f" {lane}"
+    return location
+
+
 def _optics_markdown(result: dict[str, Any]) -> str:
-    links = result["links"]
-    endpoints = [endpoint for link in links for endpoint in link["endpoints"]]
-    interfaces = [
-        endpoint for endpoint in endpoints if endpoint["scope"] == "interface"
-    ]
-    devices = {
-        endpoint["device"] for endpoint in endpoints if endpoint["scope"] != "missing"
-    }
-    findings = [link for link in links if link["rank"] < 8]
-    paired = sum(len(link["endpoints"]) == 2 for link in links)
-    comparable = sum(
-        bool(port["intervals"] and port["intervals"][0]["status"] == "comparable")
-        for port in interfaces
-    )
-    rx_readings = [
-        power
-        for endpoint in endpoints
-        for power in endpoint.get("power", [])
-        if power["direction"] == "rx"
-    ]
-    rx_with_limits = sum(bool(power["limits_dbm"]) for power in rx_readings)
-    lines = [
-        "# Optics audit",
-        "",
-        f"{len(devices):,} devices · {len(interfaces):,} interfaces · {len(findings):,} ranked findings",
-        "",
-        "## Ranked findings",
-        "",
-    ]
+    coverage = result["coverage"]
+    devices = coverage["devices"]
+    findings = result["findings"]
+    lines = ["# Optics audit", "", "## Ranked findings", ""]
     if findings:
         lines += [
-            "| Priority | Interface | Finding | Measurement |",
+            "| Priority | Endpoint | Finding and readings | Next check |",
             "| --- | --- | --- | --- |",
         ]
-        for link in findings:
-            for endpoint in link["endpoints"]:
-                name = _cell(f"{endpoint['device']}/{endpoint['port']}")
-                reasons = " · ".join(
-                    _FINDINGS[reason] for reason in endpoint["findings"]
-                )
-                measurement = _cell(_measurements(endpoint)) or "—"
-                lines.append(
-                    f"| {link['rank']} | {name} | {reasons or '—'} | {measurement} |"
-                )
+        for finding in findings:
+            name = _FINDINGS[finding["reason"]]
+            measurements = _optics_measurements(finding)
+            detail = f"{name} · {measurements}" if measurements else name
+            lines.append(
+                f"| {finding['priority']} | {_cell(_optics_endpoint(finding))} | "
+                f"{_cell(detail)} | {_cell(finding['next_check'])} |"
+            )
     else:
         lines.append("No ranked findings in the available readings.")
+    counters = coverage["counter_intervals"]
+    device_count = (
+        f"{devices['measured']:,} of {devices['targets']:,} targets supplied usable readings"
+        if devices["targets"] is not None
+        else f"{devices['measured']:,} devices supplied usable readings. Target count is unknown"
+    )
     lines += [
         "",
         "## Coverage",
         "",
-        f"- {paired:,} mapped two-ended links.",
-        f"- {comparable:,} of {len(interfaces):,} interfaces have a usable latest counter interval.",
-        f"- {rx_with_limits:,} of {len(rx_readings):,} receive-power readings have a threshold or published limit.",
+        (
+            f"- {device_count}. {devices['failed']:,} failed and {devices['partial']:,} "
+            f"supplied readings with issues. {devices['unmeasured']:,} have no supported readings."
+        ),
+        (
+            f"- {coverage['cages']:,} cages, {coverage['mapped_links']:,} mapped links "
+            f"and {coverage['unpaired_endpoints']:,} unpaired endpoints."
+        ),
+        (
+            f"- {counters['latest_comparable_interfaces']:,} of {counters['eligible_interfaces']:,} "
+            "interfaces have a usable latest counter interval."
+        ),
     ]
-    no_replies = {issue["device"] for issue in result["issues"]} - devices
-    if no_replies:
+    for direction, values in coverage["optical_power"].items():
         lines.append(
-            f"- No supported replies were collected from {_cell(', '.join(sorted(no_replies)))}."
+            f"- {values['with_applicable_limit']:,} of {values['eligible']:,} eligible "
+            f"{direction.upper()} power readings have an applicable limit. "
+            f"{values['inapplicable_medium']:,} excluded based on medium."
         )
     if result["issues"]:
-        lines.append(
-            f"- {len(result['issues']):,} collection or parsing issues are recorded in the evidence."
-        )
+        lines.append(f"- {len(result['issues']):,} collection or reply-reading issues.")
     lines += [
         "",
-        "[Full measurements, thresholds, and source references](result.json)",
+        "[Finding evidence, counter status and directional link readings](result.json)",
         "",
     ]
     return "\n".join(lines)
@@ -403,7 +386,9 @@ def register(app: typer.Typer) -> None:
     def optics(
         evidence: Annotated[
             list[Path],
-            typer.Argument(help="Saved Networka JSONL, JSON or result directories."),
+            typer.Argument(
+                help="One inventory.json or saved Networka JSONL, JSON or result directories."
+            ),
         ],
         *,
         metadata: Annotated[
@@ -422,7 +407,7 @@ def register(app: typer.Typer) -> None:
             OutputMode | None, typer.Option("--output-mode", "-o")
         ] = None,
     ) -> None:
-        """Rank links by carrier state, counter deltas and optical power."""
+        """Rank optical links from an inventory or saved device replies."""
         ctx = CommandContext(output_mode=output_mode)
         try:
             result = build_optics_report(evidence, metadata_path=metadata)
@@ -443,19 +428,24 @@ def register(app: typer.Typer) -> None:
         if save is not None:
             ctx.print_info(f"Optics report: {save / 'report.md'}")
             return
-        rows = Table("Rank", "Link endpoints", "Findings")
-        for link in result["links"]:
-            endpoints = link["endpoints"]
-            names = " ↔ ".join(f"{item['device']}/{item['port']}" for item in endpoints)
-            findings = " · ".join(
-                sorted({reason for item in endpoints for reason in item["findings"]})
-            )
+        rows = Table("Priority", "Endpoint", "Finding", "Readings")
+        for finding in result["findings"]:
+            endpoint = _optics_endpoint(finding)
+            label = _FINDINGS[finding["reason"]]
+            measurements = _optics_measurements(finding)
             if ctx.mode == OutputMode.RAW:
-                typer.echo(f"{link['rank']}\t{names}\t{findings}")
+                typer.echo(
+                    f"{finding['priority']}\t{endpoint}\t{label}\t{measurements}"
+                )
             else:
-                rows.add_row(str(link["rank"]), Text(names), Text(findings))
+                rows.add_row(
+                    finding["priority"], Text(endpoint), label, Text(measurements)
+                )
         if ctx.mode != OutputMode.RAW:
-            ctx.console.print(rows)
+            if result["findings"]:
+                ctx.console.print(rows)
+            else:
+                ctx.print_info("No ranked findings in the available readings.")
         for issue in result["issues"]:
             ctx.print_warning(f"{issue['source']}: {issue['error']}", issue["device"])
 

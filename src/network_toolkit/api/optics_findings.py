@@ -1,0 +1,355 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Rank directional findings from optical power, counter and service evidence."""
+
+from collections import defaultdict
+from typing import Any
+
+_FRAME_ERRORS = {
+    "rx-fcs-error",
+    "tx-fcs-error",
+    "rx-crc-errors",
+    "rx-align-error",
+    "rx-frame-errors",
+    "rx-jabber",
+    "rx-fragment",
+}
+_UNCORRECTABLE = {"rs-fec-uncorrected", "fc-fec-uncorrected", "effective-errors"}
+_OTHER_ERRORS = {
+    "rx-errors",
+    "tx-errors",
+    "rx-error-events",
+    "rx-length-error",
+    "rx-length-errors",
+    "symbol-errors",
+}
+_DISCARDS = {
+    "rx-dropped",
+    "HwIfInDiscards",
+    "SoftInDiscards",
+    "rx-drop",
+    "rx-drop-packet",
+}
+
+
+def priority_rank(priority: str) -> int:
+    return {"High": 1, "Medium": 2, "Low": 3}[priority]
+
+
+def finding_order(finding: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        priority_rank(finding["priority"]),
+        -finding["evidence_strength"],
+        finding["endpoint"]["device"],
+        finding["endpoint"]["port"],
+        finding["lane"] or "",
+        finding["direction"],
+        finding["reason"],
+    )
+
+
+def _finding(
+    endpoint: dict[str, Any],
+    priority: str,
+    strength: int,
+    reason: str,
+    direction: str,
+    next_check: str,
+    *,
+    evidence: list[dict[str, Any]],
+    lane: str | None = None,
+    counters: list[dict[str, Any]] | None = None,
+    optical: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "priority": priority,
+        "evidence_strength": strength,
+        "reason": reason,
+        "endpoint": {"device": endpoint["device"], "port": endpoint["port"]},
+        "direction": direction,
+        "lane": lane,
+        "next_check": next_check,
+        "counters": counters or [],
+        "optical": optical,
+        "evidence": [
+            item for index, item in enumerate(evidence) if item not in evidence[:index]
+        ],
+        "context": context or {},
+    }
+
+
+def _increased(delta: int | list[int]) -> bool:
+    return any(delta) if isinstance(delta, list) else delta > 0
+
+
+def _counter_change(change: dict[str, Any], interval: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **change,
+        "layer": interval["layer"],
+        "seconds": interval["seconds"],
+        "before_evidence": interval["before"],
+        "after_evidence": interval["after"],
+    }
+
+
+def _counter_sources(counters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        counter[key]
+        for counter in counters
+        for key in ("before_evidence", "after_evidence")
+    ]
+
+
+def _latest_intervals(endpoint: dict[str, Any]) -> list[dict[str, Any]]:
+    series: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for interval in endpoint["intervals"] + endpoint.get("phy_intervals", []):
+        # The newest result of a series may be unusable or belong to an earlier module.
+        key = (interval["series"], interval["layer"], interval["after"]["time_basis"])
+        series.setdefault(key, interval)
+    current = endpoint["current_occupancy"]
+    return [
+        interval
+        for interval in series.values()
+        if interval["status"] == "comparable" and interval["occupancy"] == current
+    ]
+
+
+def _optical(power: dict[str, Any], kind: str) -> dict[str, Any]:
+    limit = power["limit_details"][kind]
+    margin = power["dbm"] - limit["value"]
+    if kind.startswith("high-"):
+        margin = -margin
+    return {
+        "value": power["dbm"],
+        "unit": "dBm",
+        "basis": power["power_basis"],
+        "margin": round(margin, 3),
+        "margin_unit": "dB",
+        "limit": limit,
+        "evidence": power["evidence"],
+    }
+
+
+def _power_evidence(power: dict[str, Any]) -> list[dict[str, Any]]:
+    limit = power["limit"]["source"]
+    return [power["evidence"], limit if isinstance(limit, dict) else {"source": limit}]
+
+
+def _crossing(power: dict[str, Any]) -> str | None:
+    return next(
+        (
+            kind
+            for kind in (
+                "receiver-sensitivity",
+                "low-alarm",
+                "high-alarm",
+                "low-warning",
+                "high-warning",
+            )
+            if kind in power["crossings"]
+        ),
+        None,
+    )
+
+
+def _counter_findings(
+    endpoint: dict[str, Any],
+    latest: list[dict[str, Any]],
+    absorbed: set[tuple[str, str | None]],
+) -> list[dict[str, Any]]:
+    strong: dict[tuple[str, str | None], list[dict[str, Any]]] = defaultdict(list)
+    generic: dict[tuple[str, str | None], list[dict[str, Any]]] = defaultdict(list)
+    for interval in latest:
+        for change in interval["changes"]:
+            if not _increased(change["delta"]):
+                continue
+            key = (change["direction"], change["lane"])
+            if change["name"] in _FRAME_ERRORS or change["name"] in _UNCORRECTABLE:
+                strong[key].append(_counter_change(change, interval))
+            elif change["name"] in _OTHER_ERRORS:
+                generic[key].append(_counter_change(change, interval))
+    findings = []
+    for (direction, lane), counters in strong.items():
+        power = next(
+            (
+                _optical(reading, kind)
+                for reading in endpoint.get("power", [])
+                if direction == "rx"
+                and reading["direction"] == direction
+                and reading["lane"] == lane
+                and (kind := _crossing(reading))
+                and (kind.startswith("low-") or kind == "receiver-sensitivity")
+            ),
+            None,
+        )
+        if power is not None:
+            absorbed.add((direction, lane))
+        reason = (
+            "rx-fcs-or-crc-increased"
+            if any(c["name"] in ("rx-fcs-error", "rx-crc-errors") for c in counters)
+            else "frame-errors-increased"
+            if any(c["name"] in _FRAME_ERRORS for c in counters)
+            else "uncorrectable-errors-increased"
+        )
+        evidence = _counter_sources(counters)
+        if power is not None:
+            evidence.extend(_power_evidence(power))
+        findings.append(
+            _finding(
+                endpoint,
+                "High",
+                4 if power is not None else 3,
+                reason,
+                direction,
+                "Check the receive path and verified peer transmitter, then compare fresh frame-error counters."
+                if direction == "rx"
+                else "Confirm the error increase and inspect the affected interface and verified peer.",
+                evidence=evidence,
+                lane=lane,
+                counters=counters,
+                optical=power,
+            )
+        )
+    for (direction, lane), counters in generic.items():
+        if (direction, lane) not in strong:
+            findings.append(
+                _finding(
+                    endpoint,
+                    "Medium",
+                    2,
+                    "interface-errors-increased",
+                    direction,
+                    "Check the individual error counters and compare another interval.",
+                    evidence=_counter_sources(counters),
+                    lane=lane,
+                    counters=counters,
+                )
+            )
+    return findings
+
+
+def _discard_finding(endpoint: dict[str, Any]) -> dict[str, Any] | None:
+    intervals: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for interval in endpoint["intervals"]:
+        if (
+            interval["status"] != "comparable"
+            or interval["occupancy"] != endpoint["current_occupancy"]
+        ):
+            continue
+        changes = [
+            _counter_change(change, interval)
+            for change in interval["changes"]
+            if change["name"] in _DISCARDS and _increased(change["delta"])
+        ]
+        if changes:
+            key = (interval["before"]["at"], interval["after"]["at"])
+            intervals.setdefault(key, []).extend(changes)
+    if len(intervals) < 2:
+        return None
+    counters = [change for changes in intervals.values() for change in changes]
+    return _finding(
+        endpoint,
+        "Medium",
+        3,
+        "repeated-ingress-discards",
+        "rx",
+        "Check ingress discard reasons, queue and buffer pressure, and service impact.",
+        evidence=_counter_sources(counters),
+        counters=counters,
+        context={"cause": "unresolved", "service_impact": "unknown"},
+    )
+
+
+def _power_findings(
+    endpoint: dict[str, Any],
+    latest: list[dict[str, Any]],
+    absorbed: set[tuple[str, str | None]],
+) -> list[dict[str, Any]]:
+    frame_changes = [
+        _counter_change(change, interval)
+        for interval in latest
+        for change in interval["changes"]
+        if change["name"] in _FRAME_ERRORS or change["name"] in _UNCORRECTABLE
+    ]
+    flat = bool(frame_changes) and not any(
+        _increased(change["delta"]) for change in frame_changes
+    )
+    findings = []
+    for reading in endpoint.get("power", []):
+        direction, lane = reading["direction"], reading["lane"]
+        if (direction, lane) in absorbed or not (kind := _crossing(reading)):
+            continue
+        power = _optical(reading, kind)
+        warning = kind.endswith("warning")
+        operating = endpoint["carrier"] is True
+        findings.append(
+            _finding(
+                endpoint,
+                "Medium" if operating else "Low",
+                2 if operating and flat else 1,
+                "optical-warning-crossed" if warning else "optical-limit-crossed",
+                direction,
+                "Repeat the power reading and verify the threshold and peer mapping for this direction.",
+                evidence=[
+                    *_power_evidence(power),
+                    *(_counter_sources(frame_changes) if flat else []),
+                ],
+                lane=lane,
+                optical=power,
+                context={
+                    "carrier": endpoint["carrier"],
+                    "frame_errors_flat": flat if frame_changes else None,
+                },
+            )
+        )
+    return findings
+
+
+def endpoint_findings(
+    endpoint: dict[str, Any], *, expected_up: bool | None
+) -> list[dict[str, Any]]:
+    if endpoint["scope"] == "missing":
+        return []
+    findings = []
+    carrier = endpoint["carrier"]
+    module = endpoint["module"]
+    if carrier is False and expected_up is True:
+        findings.append(
+            _finding(
+                endpoint,
+                "High",
+                3,
+                "carrier-down",
+                "link",
+                "Confirm service state and check carrier at both verified endpoints.",
+                evidence=[endpoint["carrier_evidence"]],
+                context={"expected_up": True},
+            )
+        )
+    if module.get("present") and (module.get("rx_loss") or module.get("tx_fault")):
+        direction = "rx" if module["rx_loss"] else "tx"
+        if not (carrier is False and expected_up in (True, False)):
+            evidence = [module["fault_evidence"]]
+            if endpoint["carrier_evidence"] is not None:
+                evidence.append(endpoint["carrier_evidence"])
+            findings.append(
+                _finding(
+                    endpoint,
+                    "Medium" if carrier is True else "Low",
+                    1,
+                    "optical-signal-fault",
+                    direction,
+                    "Confirm whether the port is assigned to a service and check the verified peer."
+                    if expected_up is None and carrier is False
+                    else "Confirm the live fault flag and inspect the path in the affected direction.",
+                    evidence=evidence,
+                    context={"carrier": carrier, "expected_up": expected_up},
+                )
+            )
+    absorbed: set[tuple[str, str | None]] = set()
+    latest = _latest_intervals(endpoint)
+    findings.extend(_counter_findings(endpoint, latest, absorbed))
+    if finding := _discard_finding(endpoint):
+        findings.append(finding)
+    findings.extend(_power_findings(endpoint, latest, absorbed))
+    return sorted(findings, key=finding_order)

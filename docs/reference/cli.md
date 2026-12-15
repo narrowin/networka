@@ -633,7 +633,7 @@ $ nw report [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `optics-inventory`: Build a versioned optics inventory from...
-* `optics`: Rank links by carrier state, counter...
+* `optics`: Rank optical links from an inventory or...
 * `logs`: Rank saved log rows by log rules, measured...
 
 ### `nw report optics-inventory`
@@ -659,7 +659,7 @@ $ nw report optics-inventory [OPTIONS] {evidence}...
 
 ### `nw report optics`
 
-Rank links by carrier state, counter deltas and optical power.
+Rank optical links from an inventory or saved device replies.
 
 **Usage**:
 
@@ -669,7 +669,7 @@ $ nw report optics [OPTIONS] {evidence}...
 
 **Arguments**:
 
-* `evidence... <list[Path]>`: Saved Networka JSONL, JSON or result directories.  [required]
+* `evidence... <list[Path]>`: One inventory.json or saved Networka JSONL, JSON or result directories.  [required]
 
 **Options**:
 

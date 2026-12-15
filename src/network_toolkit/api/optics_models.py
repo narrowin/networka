@@ -199,6 +199,7 @@ class CounterSample(_Record):
     source: str
     series: str
     occupancy: Nonnegative | None = None
+    occupancy_inferred: bool = False
     lane: str | None = None
     queue: str | None = None
     discontinuity_id: str | None = None
@@ -263,8 +264,8 @@ class Cage(_Record):
 class OpticsInventory(_Record):
     schema_version: Literal[1] = SCHEMA_VERSION
     collection_id: str
-    sources: dict[str, Source]
-    device_results: list[DeviceResult]
+    sources: dict[str, Source] = Field(min_length=1)
+    device_results: list[DeviceResult] = Field(min_length=1)
     cages: list[Cage]
     target_count: Nonnegative | None
     issues: list[CollectionIssue]
