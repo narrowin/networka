@@ -7,24 +7,16 @@ keys. Unsupported fields that used to pass file validation are now flagged
 before a device session or lab action, with the item location and the allowed
 fields. [Intent checks by platform](intent-checks.md)
 
-To try the released build in an isolated environment, run `uv run --no-project --with networka==0.9.0 nw intent checks`.
+[MikroTik MLAG lab results and replay evidence](#what-the-adoption-checks-established)
 
-The examples were checked at Networka commit `0753e76`. At the time of
-verification, this commit was on a feature branch and ahead of upstream
-`main` at `375f411`. Both source revisions report `0.8.2`, so use the Git
-commit or your lab's `uv.lock` to identify the build. The following command
-runs the exact candidate in an isolated environment.
-[Feature changes](https://github.com/narrowin/networka/compare/375f4114c5875215eb8e17dc0243f4d27b289a99...0753e76f44adf90ed68851125ea4169671c60922) · [Pin Networka in a lab repository](other-repositories.md#pin-in-a-lab-repository)
+Try discovery with Networka `0.9.0` from PyPI in an isolated environment.
 
 ```sh
-uv run --no-project \
-  --with 'networka @ git+https://github.com/narrowin/networka@0753e76f44adf90ed68851125ea4169671c60922' \
-  nw intent checks
+uv run --no-project --with 'networka==0.9.0' nw intent checks
 ```
 
-For the remaining examples, reuse this `uv run` prefix or run them with
-`uv run --locked nw` from the MikroTik lab checkout that locks `0753e76`.
-[Pinned lab checkout](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/fc49673a3b46be4c05d6d8ea76494f3f463a2382)
+Reuse the `uv run` prefix for the rest of the examples, or use an installed
+release that provides `nw intent checks`. [Pin Networka in a lab repository](other-repositories.md#pin-in-a-lab-repository)
 
 ## Find and validate a check before connecting
 
@@ -35,7 +27,7 @@ For the remaining examples, reuse this `uv run` prefix or run them with
     nw intent checks lacp_member --platform mikrotik_routeros
     ```
 
-    At `0753e76`, the list contains `cisco_iosxe`, `cumulus_linux`, `linux`
+    In `0.9.0`, the list contains `cisco_iosxe`, `cumulus_linux`, `linux`
     and `mikrotik_routeros`. The RouterOS `lacp_member` detail requires
     `bond` and `member`. Each selected Boolean flag is checked on both sides
     of LACP. [Discovery reference](reference/cli.md#nw-intent-checks)
@@ -48,7 +40,7 @@ For the remaining examples, reuse this `uv run` prefix or run them with
     nw intent checks --device switch1 --config devices.yml
     ```
 
-    [Small lab inventory](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/fc49673a3b46be4c05d6d8ea76494f3f463a2382/tests/small-bonded-peer-link/lab/devices.yml) · [How Networka loads inventory](other-repositories.md#where-the-inventory-is)
+    [Inventory used by the Small lab with a bonded peer link](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/90a4c8304c2ea3611fd81a46c252e0d79cf17b60/tests/small-mac-move/lab/devices.yml) · [How Networka loads inventory](other-repositories.md#where-the-inventory-is)
 
 3. Save this list as `intent.yaml` alongside `devices.yml`. The first item
    checks carrier on `ether2`. The second checks that LACP has put the same
@@ -139,7 +131,7 @@ normalizer could never supply `loop_guard`.
   expected: {forwarding: true, loop_guard: false}
 ```
 
-At `0753e76`, the same file exits 1 with this diagnostic, shortened here.
+In `0.9.0`, the same file exits 1 with this diagnostic, shortened here.
 
 ```text
 Unknown field expected.loop_guard. Allowed fields: forwarding, edge, bpdu_guard, role.
@@ -197,6 +189,36 @@ files that differ. [Replay contract](adr/0006-replay-judges-saved-evidence-again
 
 ## What the adoption checks established
 
+Networka ran the MikroTik MLAG lab tests on GitHub-hosted runners. The
+walkthrough's discovery and validation examples were checked against the
+published `0.9.0` build. [MikroTik MLAG lab repository](https://github.com/narrowin/mikrotik-mlag-testsuite) · [Networka 0.9.0 release](https://github.com/narrowin/networka/releases/tag/v0.9.0)
+
+**Networka 0.9.0 live runs.** The follow-up campaign pinned the Git commit
+tagged `v0.9.0` (`79fd76a`). It ran 107 tests across 16 MLAG labs on RouterOS
+CHR `7.26beta7` with `mlag-lacp-fallback=yes`. The standalone VRRP lab ran four
+tests on RouterOS `7.24.7`. The 111 verdicts were **76 PASS, 35 FAIL and 0 ERROR**.
+Of the FAIL verdicts, 28 recorded traffic limit breaches, six recorded wrong
+device state at the start deadline and one recorded a failed host-entry watch.
+Replay on the hosted lab machines reproduced every report and result byte for byte.
+[Release campaign lock](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/e49af4eaf932753bb01329be8a5602a14ef3aef9/uv.lock) · [All 0.9.0 campaign workflows](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/workflows/lab-calibration.yml?query=branch%3Acodex%2Fnetworka-0.9.0) · [Campaign summary](https://github.com/narrowin/mikrotik-mlag-testsuite/pull/7)
+
+- **PASS** in the Large lab, `dci-member-loss`. Traffic within each site lost
+  no pings at either cable change. The longest outage between the sites was
+  0.209–0.414 s when the cable came back, within the 4 s limit.
+  [Large lab run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49498050148)
+- **FAIL** in the Small lab with a bonded peer link,
+  `peer-bond-member-loss-and-primary-reboot`. The recovery state checks passed
+  after the primary rebooted with one peer bond member down. All three streams
+  exceeded the 5 s limit during the reboot. The longest outage was 5.824–6.033 s.
+  [Small lab run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49497560192)
+
+The release and candidate runs used matching saved lab and test files for all
+111 comparisons. The overall totals matched and four individual verdicts
+changed in the new deployments. For
+example, `inter-pair-member-flap` went from PASS to FAIL in `two-pair-rstp`
+and from FAIL to PASS in `two-pair-rstp-strict-min-links-1`.
+[Two-pair RSTP candidate](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49307072363) · [Two-pair RSTP 0.9.0](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49498138674) · [Two-pair RSTP strict `min-links=1` candidate](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49311028795) · [Two-pair RSTP strict `min-links=1` 0.9.0](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49498066270)
+
 **Files and inventory.** `nw test check` accepted all 111 tracked test paths
 in the MikroTik lab repository with both the original Networka pin `74c1bb90`
 and candidate `0753e76`. The expanded lab and test YAML also validated against
@@ -206,10 +228,8 @@ files were checked in the context of each lab that uses them. The lab files
 already used the supported item syntax and declared their device platforms.
 [Original lock](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/uv.lock) · [Candidate lock](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/fc49673a3b46be4c05d6d8ea76494f3f463a2382/uv.lock)
 
-**Live runs and replay.** At the candidate pin, the 111 selected verdicts
-were **76 PASS, 35 FAIL and 0 ERROR**. The MLAG labs ran on RouterOS CHR
-`7.26beta7`. Four of the passes came from VRRP on `7.24.7`. The count includes
-a targeted retry of `power-loss-a-primary` in `two-pair-strict-min-links-1`.
+**Candidate live runs and replay.** The results for `0753e76` include a
+targeted retry of `power-loss-a-primary` in `two-pair-strict-min-links-1`.
 The original run gave ERROR when a capture failed to start. The retry
 measured the fault and passed. [Campaign workflows](https://github.com/narrowin/mikrotik-mlag-testsuite/actions?query=branch%3Acodex%2Fcalibrate-networka-0753e76) · [Original ERROR](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49311376726) · [Targeted retry](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49313772962) · [VRRP run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49308809803)
 
@@ -228,7 +248,15 @@ the same saved lab and test YAML and RouterOS image. Of the candidate's 35
 FAIL verdicts, six were wrong state at the start deadline and 29 were measured
 traffic limit breaches. [Medium RSTP access-root run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49311494447) · [Two-pair RSTP run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49307072363) · [Older-pin run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49157615157)
 
-**Platform coverage.** The hosted campaign exercised RouterOS CHR and the
+In the Small lab with a bonded peer link, `peer-bond-member-loss-and-primary-reboot`
+passed on Networka `79619cb` and breached its 5 s traffic limit on the candidate.
+In two targeted runs of `inter-pair-member-flap` in `two-pair-rstp-strict-min-links-1`
+with matching saved lab and test files, both `74c1bb90` and the candidate
+passed the 3 s limit. Replay matched both reports. These runs used RouterOS
+CHR `7.26beta7`.
+[Small lab PASS report](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/fc49673a3b46be4c05d6d8ea76494f3f463a2382/tests/small-bonded-peer-link/runs/calibration-20261209-7.26beta7/peer-bond-member-loss-and-primary-reboot/report.md) · [Small lab candidate run](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49314067074) · [Two-pair run on the older pin](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49490153268) · [Two-pair run on the candidate](https://github.com/narrowin/mikrotik-mlag-testsuite/actions/runs/49490174565)
+
+**Platform coverage.** The hosted lab runs exercised RouterOS CHR and the
 Linux hosts in those labs. IOS XE input validation was checked separately
 with recorded replies from Cisco IOL-L2 `17.18.2` used to exercise the checks.
 Cumulus Linux exposes the same check definitions as Linux. The validation

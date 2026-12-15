@@ -16,7 +16,14 @@ sudo nw test run "tests/small/tests/$test_name.yaml" \
 sudo nw test replay "$out/$test_name"
 ```
 
-Check test files before a run with `nw test check`, which needs no lab, no root and no device. It loads each test file and its lab file as `nw test run` does, and checks that every check of every state check names an inventory device whose platform supports the check. It prints one `error: <problem>` line per problem on stderr and exits 1, or exits 0 when every file is valid. Nodes, cables and reboot or power loss targets come from the deployed lab, so only `nw test run` checks them.
+Use `nw test check` to validate test files before deploying a lab. It loads
+each test and its lab file, resolves every state-check item against inventory,
+and validates the fields and values against the selected platform. It
+checks the lab's starting and final state items as well as items in steps.
+An invalid file produces a diagnostic on stderr and exit 1. All valid
+files give exit 0. `nw test run` performs this validation for all supplied
+files before starting the first test. Only a live run resolves deployed
+nodes and cables and measures device state and traffic.
 
 ```sh
 nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml

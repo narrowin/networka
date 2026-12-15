@@ -391,13 +391,10 @@ when replay rewrote `report.md`.
 Look up the parameters and expected fields for the platform in your
 inventory. [Intent checks by platform](intent-checks.md)
 
-`gateway_group` and `routing_neighbour` are provisional names: GLOSSARY.md
-marks them as proposed until the operator settles them. `routing_neighbour`
-observes `null` for a neighbour the device does not list, only where the
-evidence shows that the protocol runs, and gives `error` otherwise. Such
-an item fails when `expected` is a mapping of fields and passes when it
-is `null`, which states that the neighbour is gone, such as after its
-cable is taken down.
+Use `gateway_group` for the state of an IOS XE HSRP group. To check for the
+absence of an OSPF neighbour, use `routing_neighbour` with `expected: null`.
+The reading must show a running OSPF process and a readable table that lists
+another neighbour. An empty table gives `error`. [IOS XE readings](#cisco-ios-xe-commands)
 
 `ping` is the production counterpart of the pings of a lab stream. Streams
 of pings every 100 ms with captures at both ends belong to
