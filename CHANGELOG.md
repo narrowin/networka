@@ -17,8 +17,8 @@ intent checks and validates lab state checks before a test starts.
 
 ### Added
 
-- Add a check name to `nw intent checks` to see its inputs and a copyable
-  YAML example. Use `--platform` to browse without inventory and `--json`
+- **Add a check name to `nw intent checks` to see its inputs and a copyable
+  YAML example.** Use `--platform` to browse without inventory and `--json`
   to get machine-readable detail.
 - Use `nw intent schema`, `nw test schema lab`, and `nw test schema test` to
   export schemas for offline YAML completion. Add `--platform` to the intent
@@ -29,8 +29,6 @@ intent checks and validates lab state checks before a test starts.
   `stp_bridge`, use a VLAN with PVST or Rapid PVST. An OSPF absence check
   with `expected: null` needs a readable table that lists another neighbour.
   [IOS XE checks and their requirements](https://narrowin.github.io/networka/intent/#cisco-ios-xe-commands)
-- Check whether BPDU guard, root guard, or loop guard is enabled on an
-  IOS XE bridge port. RouterOS supports BPDU guard.
 - Use Cisco IOL switches in lab power-loss tests. Networka now maps
   containerlab's `cisco_iol` kind to `cisco_iosxe`. Set
   `logging trap debugging` to collect the switch's start and end markers.
@@ -40,31 +38,27 @@ intent checks and validates lab state checks before a test starts.
   `max_duplicates: {host1-to-host2: 3}`. Write the reason in a comment.
   The quiet window, the closing window, and streams you leave out still
   allow zero duplicates.
+- Check whether BPDU guard, root guard, or loop guard is enabled on an
+  IOS XE bridge port. RouterOS supports BPDU guard.
 
 ### Changed
 
-- **Breaking:** Declare `device_type` in inventory or its applicable defaults
-  for every device used in intent. File validation now rejects unsupported
-  inputs before connecting, including items in later lab steps. Remove
-  `root_guard` and `loop_guard` from RouterOS `bridge_port` expectations and
-  `priority` from Linux and Cumulus Linux `lacp_partner_system` expectations.
-  Use the listed spanning-tree roles on IOS XE.
-- **Breaking:** For a link-local IPv6 `ping`, remove the scope suffix from
-  `dest` and set `interface` explicitly. For example, replace
-  `fe80::1%eth0` with `dest: "fe80::1"` and `interface: eth0`.
-- **Breaking:** Write `lacp_partner_system.expected.mac` in lowercase colon
-  form, such as `02:00:00:00:00:01`. MAC lookup in `host_entry.params.mac`
-  still accepts either case.
-- **Breaking:** A blank or omitted CSV `device_type` now inherits the
-  platform in `devices/_defaults.yml` for ordinary commands as well as
-  intent. Write `linux` explicitly where a row should keep using Linux
-  and the defaults name another platform.
-- **Breaking:** Keep the Networka build that recorded any older run you
-  need to replay. This release writes intent evidence in format 2 and lab
+- **Breaking:** **Keep the Networka build that recorded any older run you
+  need to replay.** This release writes intent evidence in format 2 and lab
   evidence in format 4. Replay exits 2 for earlier formats. An intent
   run without a format field counts as format 1. In Python,
   `intent.replay_intent` raises `IntentError` on older evidence.
   [Replay with the recording build](https://narrowin.github.io/networka/intent/#replay-with-the-build-that-made-the-run)
+- **Breaking:** **Declare `device_type` in inventory or its applicable defaults
+  for every device used in intent.** File validation now rejects unsupported
+  inputs before connecting, including items in later lab steps. Remove
+  `root_guard` and `loop_guard` from RouterOS `bridge_port` expectations and
+  `priority` from Linux and Cumulus Linux `lacp_partner_system` expectations.
+  Use the listed spanning-tree roles on IOS XE.
+- **Breaking:** A blank or omitted CSV `device_type` now inherits the
+  platform in `devices/_defaults.yml` for ordinary commands as well as
+  intent. Write `linux` explicitly where a row should keep using Linux
+  and the defaults name another platform.
 - **Breaking:** `nw intent replay` now checks `results.json` byte for byte
   and exits 2 if the file is missing or differs. Python callers of
   `intent.replay_directory` must unpack the report and the list of changed
@@ -74,6 +68,12 @@ intent checks and validates lab state checks before a test starts.
   old judge could report `fail` on the same measurement. Lab reports also show the
   duplicate count and limit in the verdict cell. Update any tooling that
   reads those cells.
+- **Breaking:** For a link-local IPv6 `ping`, remove the scope suffix from
+  `dest` and set `interface` explicitly. For example, replace
+  `fe80::1%eth0` with `dest: "fe80::1"` and `interface: eth0`.
+- **Breaking:** Write `lacp_partner_system.expected.mac` in lowercase colon
+  form, such as `02:00:00:00:00:01`. MAC lookup in `host_entry.params.mac`
+  still accepts either case.
 - Intent runs and lab state checks now read up to 32 devices in parallel.
   Each device's commands still run in order. Python callers can pass
   `parallel=False` to `intent.run_intent`.
@@ -86,25 +86,25 @@ intent checks and validates lab state checks before a test starts.
 
 ### Fixed
 
+- **Cumulus ONIE and RouterOS upgrades stop before connecting** when an intent
+  item is ambiguous or selects a different inventory entry from the upgrade
+  group. Use unique names or set `--inventory-prefer` to the group's source.
 - Intent reads the inventory device selected by validation even when its
   name contains a comma. A device named `first,second` previously could
   send commands to two separate devices named `first` and `second`.
-- Cumulus ONIE and RouterOS upgrades stop before connecting when an intent
-  item is ambiguous or selects a different inventory entry from the upgrade
-  group. Use unique names or set `--inventory-prefer` to the group's source.
-- A failed device login now ends that device's reads for the run. Its
-  remaining intent items report the same login error.
+- Backups and saved command output now get separate private directories.
+  When `general.backup_dir` or `general.results_dir` is unset, the default
+  is the per-user `networka-output` data directory. Use an output location
+  that other users cannot modify.
+  [Find the new output directories](https://narrowin.github.io/networka/backups/#output-directories)
 - Unattended OpenSSH sessions try a configured password before offering
   agent keys. This avoids exhausting a device's login attempts before the
   password is tried. Remove stale passwords from devices that use a key.
 - Run an IP address without a configuration directory using `--platform`
   and the credentials in `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT`.
   `nw run` uses those credentials without prompting.
-- Backups and saved command output now get separate private directories.
-  When `general.backup_dir` or `general.results_dir` is unset, the default
-  is the per-user `networka-output` data directory. Use an output location
-  that other users cannot modify.
-  [Find the new output directories](https://narrowin.github.io/networka/backups/#output-directories)
+- A failed device login now ends that device's reads for the run. Its
+  remaining intent items report the same login error.
 
 ## [0.8.2] - 2026-12-09
 
