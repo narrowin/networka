@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
 ### Added
 
 - `nw intent checks` lists the installed intent platforms. Add `--platform` to explore without inventory or `--device` to use the platform selected from inventory. Add a check name for accepted `params` and `expected`, a copyable example and any conditions that need a device reading. Use `--json` to read that information from a program. `nw intent schema` exports a mixed or platform-specific intent schema, and `nw test schema lab` and `nw test schema test` export schemas for expanded lab and test files. All three file schemas work without network access. See the [authoring and migration guide](https://narrowin.github.io/networka/schema-driven-intent/).
