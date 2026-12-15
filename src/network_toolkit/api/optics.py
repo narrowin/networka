@@ -146,6 +146,7 @@ def _module(
             part=identity.part_number,
             serial=identity.serial_number,
             identifier=identity.identifier_raw,
+            form_factor=identity.form_factor,
             connector=identity.connector_reported,
             revision=identity.revision,
             wavelength_nm=identity.wavelength_nm,

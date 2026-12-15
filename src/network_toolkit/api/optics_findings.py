@@ -62,11 +62,28 @@ def _finding(
     optical: dict[str, Any] | None = None,
     context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    module = endpoint["module"]
+    classification = endpoint.get("classification") or {}
+    identity = {
+        name: value
+        for name, value in (
+            ("vendor_name", module.get("maker")),
+            ("part_number", module.get("part")),
+            ("serial_number", module.get("serial")),
+            ("form_factor", module.get("form_factor") or module.get("identifier")),
+            ("revision", module.get("revision")),
+            ("standard", classification.get("standard")),
+        )
+        if value
+    }
+    if identity:
+        identity["evidence"] = endpoint.get("module_evidence")
     return {
         "priority": priority,
         "evidence_strength": strength,
         "reason": reason,
         "endpoint": {"device": endpoint["device"], "port": endpoint["port"]},
+        "module_identity": identity or None,
         "direction": direction,
         "lane": lane,
         "next_check": next_check,

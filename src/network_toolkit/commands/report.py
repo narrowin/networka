@@ -83,6 +83,16 @@ def _optics_endpoint(finding: dict[str, Any]) -> str:
     return location
 
 
+def _optics_module(finding: dict[str, Any]) -> str:
+    module = finding["module_identity"] or {}
+    identity = " ".join(
+        module[key] for key in ("vendor_name", "part_number") if key in module
+    )
+    serial = f"S/N {module['serial_number']}" if module.get("serial_number") else None
+    medium = module.get("standard") or module.get("form_factor")
+    return " · ".join(part for part in (identity, serial, medium) if part)
+
+
 def _optics_markdown(result: dict[str, Any]) -> str:
     coverage = result["coverage"]
     devices = coverage["devices"]
@@ -90,21 +100,28 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     lines = ["# Optics audit", "", "## Ranked findings", ""]
     if findings:
         lines += [
-            "| Priority | Endpoint | Finding and readings | Evidence | Next check |",
+            "| Priority | Endpoint and module | Finding and readings | Evidence | Next check |",
             "| --- | --- | --- | --- | --- |",
         ]
         for finding in findings:
             name = _FINDINGS[finding["reason"]]
             measurements = _optics_measurements(finding)
             detail = f"{name} · {measurements}" if measurements else name
+            endpoint = _cell(_optics_endpoint(finding))
+            if module := _optics_module(finding):
+                endpoint += f"<br>{_cell(module)}"
+            sources = finding["evidence"]
+            identity_source = (finding["module_identity"] or {}).get("evidence")
+            if identity_source and identity_source not in sources:
+                sources = [*sources, identity_source]
             evidence = " · ".join(
                 f"{item['source']} ({_clock(item['at'])} UTC)"
                 if item.get("at")
                 else item["source"]
-                for item in finding["evidence"]
+                for item in sources
             )
             lines.append(
-                f"| {finding['priority']} | {_cell(_optics_endpoint(finding))} | "
+                f"| {finding['priority']} | {endpoint} | "
                 f"{_cell(detail)} | {_cell(evidence)} | {_cell(finding['next_check'])} |"
             )
     else:

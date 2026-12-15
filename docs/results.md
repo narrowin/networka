@@ -193,10 +193,11 @@ uv run nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
 
-Open `optics-audit/report.md` for the ranked findings, measurements, and
-coverage summary. The companion `result.json` holds the full results and
-source references. Use a new or empty directory with `--save`. Use
-`--output-mode json` to also emit the structured results on stdout.
+Open `optics-audit/report.md` for the ranked findings, measurements and
+coverage summary. Each finding includes the reported module vendor, part
+and serial when available. The companion `result.json` holds the full
+results and source references. Use a new or empty directory with `--save`.
+Use `--output-mode json` to also emit the structured results on stdout.
 
 The qualified replies are RouterOS Ethernet `print terse`, `print stats`
 and `monitor … once`, and Cumulus `ip -br link show`, `ip -s -s -j link show`,
