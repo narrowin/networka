@@ -15,6 +15,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   Replay the saved replies with `nw report optics` for
   module identity, optical power, available diagnostics and counter changes.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
+- Build `inventory.json` from saved replies with `nw report optics-inventory`.
+  Query fitted modules by cage, part, serial or media standard, and trace
+  measurements, counters and collection gaps to their sources.
+  [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
 
 ## [0.9.0] - 2026-12-15
 

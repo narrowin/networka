@@ -310,11 +310,13 @@ def register(app: typer.Typer) -> None:
                     )
                     output_mgr.print_blank_line()
 
-                if device_result.error:
+                if device_result.error and output_mode != OutputMode.RAW:
                     _print_error(f"Error: {device_result.error}", device_result.device)
                     raise typer.Exit(1)
 
                 _print_sequence_result(device_result)
+                if device_result.error:
+                    raise typer.Exit(1)
 
                 if (
                     store_results

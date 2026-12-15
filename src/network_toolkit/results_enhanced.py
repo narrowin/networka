@@ -128,6 +128,8 @@ class ResultsManager:
         sequence_name: str,
         results: dict[str, str],
         metadata: dict[str, Any] | None = None,
+        *,
+        error: str | None = None,
     ) -> list[Path]:
         """Store command sequence results to individual files per command."""
         if not self.store_results:
@@ -179,6 +181,8 @@ class ResultsManager:
             },
             "metadata": metadata or {},
         }
+        if error is not None:
+            summary_data["error"] = error
 
         try:
             self._write_result_file(
@@ -236,14 +240,14 @@ class ResultsManager:
                 except Exception as e:  # pragma: no cover - filesystem error
                     logger.error(f"Failed to store error file to {error_filepath}: {e}")
 
-            elif is_sequence and isinstance(device_results, dict):
+            if is_sequence and isinstance(device_results, dict):
                 files = self.store_sequence_results(
                     device_name,
                     command_or_sequence,
                     cast(dict[str, str], device_results),
                 )
                 stored_files.extend(files)
-            else:
+            elif not error:
                 file_path = self.store_command_result(
                     device_name, command_or_sequence, str(device_results)
                 )

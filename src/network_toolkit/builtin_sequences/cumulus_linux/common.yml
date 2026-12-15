@@ -1,15 +1,19 @@
 sequences:
   optics_state:
-    description: "Read pluggable identity and available optical diagnostics"
+    description: "Read pluggable identity, available optical diagnostics and operating speed"
     category: troubleshooting
     commands:
       - net show interface pluggables json
     commands_by_version:
+      '4.4':
+        - net show interface pluggables json
+        - net show interface json
       '5.0':
         - nv show interface pluggables
       '5.11':
         - nv show platform transceiver --output json
         - nv sh int {transceiver} transceiver thresholds -o json
+        - nv sh int -o json
 
   optics_counters:
     description: "Read front-panel interface carrier and Linux interface counters"

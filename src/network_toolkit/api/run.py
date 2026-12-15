@@ -275,18 +275,16 @@ def _run_sequence_on_device(
     results_mgr: ResultsManager,
     sequence_manager: SequenceManager,
     session_pool: SessionPoolProtocol | None = None,
+    *,
+    store_on_device: bool = True,
 ) -> DeviceSequenceResult:
     outputs: dict[str, str] = {}
+    error = None
     try:
         record = sequence_manager.get_record(sequence_name, device_name)
         if record is None:
             msg = f"Sequence '{sequence_name}' not found for device '{device_name}'"
-            return DeviceSequenceResult(
-                device=device_name,
-                sequence=sequence_name,
-                outputs=None,
-                error=msg,
-            )
+            raise NetworkToolkitError(msg)
 
         platform = (config.devices or {})[device_name].device_type
 
@@ -323,29 +321,21 @@ def _run_sequence_on_device(
                 else:
                     outputs[cmd] = session.execute_command(cmd)
     except NetworkToolkitError as exc:
-        return DeviceSequenceResult(
-            device=device_name,
-            sequence=sequence_name,
-            outputs=outputs or None,
-            error=exc.message,
-        )
+        error = exc.message
     except Exception as exc:
         logger.debug("Unexpected error executing sequence on %s: %s", device_name, exc)
-        return DeviceSequenceResult(
-            device=device_name,
-            sequence=sequence_name,
-            outputs=outputs or None,
-            error=str(exc),
-        )
+        error = str(exc)
 
-    stored_paths = results_mgr.store_sequence_results(
-        device_name, sequence_name, outputs
-    )
+    stored_paths = []
+    if store_on_device:
+        stored_paths = results_mgr.store_sequence_results(
+            device_name, sequence_name, outputs, error=error
+        )
     return DeviceSequenceResult(
         device=device_name,
         sequence=sequence_name,
-        outputs=outputs,
-        error=None,
+        outputs=(outputs or None) if error else outputs,
+        error=error,
         stored_paths=stored_paths,
     )
 
@@ -454,6 +444,7 @@ def run_commands(options: RunOptions) -> RunResult:
             results_mgr=results_mgr,
             sequence_manager=sequence_manager,
             session_pool=options.session_pool,
+            store_on_device=not (is_group and options.store_results),
         )
 
         if is_group:

@@ -632,8 +632,30 @@ $ nw report [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `optics-inventory`: Build a versioned optics inventory from...
 * `optics`: Rank links by carrier state, counter...
 * `logs`: Rank saved log rows by log rules, measured...
+
+### `nw report optics-inventory`
+
+Build a versioned optics inventory from saved replies.
+
+**Usage**:
+
+```console
+$ nw report optics-inventory [OPTIONS] {evidence}...
+```
+
+**Arguments**:
+
+* `evidence... <list[Path]>`: Saved Networka JSONL, JSON or result directories.  [required]
+
+**Options**:
+
+* `--metadata <path>`: YAML with aliases, exact part data and receiver limits.
+* `-s, --save <path>`: Save inventory.json to a directory.
+* `-o, --output-mode <default|light|dark|no-color|raw|json>`
+* `--help`: Show this message and exit.
 
 ### `nw report optics`
 

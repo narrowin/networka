@@ -103,6 +103,38 @@ evidence. Differences do not by themselves judge whether an upgrade succeeded.
 Use intent checks separately for requirements such as a link being up.
 The existing text and heuristic comparison modes keep their behavior.
 
+## Build an optics inventory from saved replies
+
+Use `nw report optics-inventory` to find fitted modules and see which
+diagnostics and counters the devices supplied. A saved state pass is enough
+to list modules. The command reads local files and opens no sessions.
+
+```bash
+uv run nw report optics-inventory ./optics-state --save ./optics-inventory
+jq -r '.cages[] | select(.presence == "present") |
+  [.device, .cage, .identity.vendor_name, .identity.part_number,
+   .identity.serial_number, .classification.standard] | @tsv' ./optics-inventory/inventory.json
+```
+
+Use a fresh or empty destination. Add saved counter, interface state and PHY
+replies as further inputs. JSONL from `nw run --output-mode json`, JSON command
+results and directories of saved JSON results are supported. Use
+`--output-mode json` to write the inventory object to stdout.
+
+The [version 1 JSON Schema](optics-inventory.schema.json) describes the
+inventory. Start at `cages` for the reported presence, identity and attached
+interfaces. Each occupancy keeps its own identity, classification and sample
+references. Look up a sample's `source` in `sources` to find the command,
+file or JSONL line and time basis. Keep the original replies so you can
+rebuild the inventory as readers improve.
+
+Use `--metadata` when a saved name needs an alias or a documented part adds
+information the module does not report. Exact part entries use `maker`,
+`part`, `source`, and one or more of `assembly_type`, `medium`, or
+`standard`. The source is stored as a citation. A fitted module can lack
+power readings. An optical power claim from an identified copper module is
+retained with `applicability: inapplicable`.
+
 ## Rank optical links from saved replies
 
 Use the packaged `optics_counters` and `optics_state` sequences on a MikroTik

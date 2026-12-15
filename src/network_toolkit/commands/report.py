@@ -14,6 +14,7 @@ from rich.text import Text
 
 from network_toolkit.api.logs import build_log_report, finding_label, priority
 from network_toolkit.api.optics import build_optics_report
+from network_toolkit.api.optics_inventory import build_optics_inventory
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.output import OutputMode
 from network_toolkit.exceptions import NetworkToolkitError
@@ -155,15 +156,13 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _save_optics(result: dict[str, Any], directory: Path) -> None:
+def _save_report(files: dict[str, str], directory: Path) -> None:
     directory.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".optics-", dir=directory.parent) as temp:
+    with TemporaryDirectory(prefix=".report-", dir=directory.parent) as temp:
         staging = Path(temp) / "report"
         staging.mkdir()
-        (staging / "result.json").write_text(
-            json.dumps(result) + "\n", encoding="utf-8"
-        )
-        (staging / "report.md").write_text(_optics_markdown(result), encoding="utf-8")
+        for name, content in files.items():
+            (staging / name).write_text(content, encoding="utf-8")
         staging.rename(directory)
 
 
@@ -351,19 +350,54 @@ def _logs_markdown(result: dict[str, Any]) -> str:
 
 
 def _save_logs(result: dict[str, Any], directory: Path) -> None:
-    directory.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".logs-", dir=directory.parent) as temp:
-        staging = Path(temp) / "report"
-        staging.mkdir()
-        (staging / "result.json").write_text(
-            json.dumps(result) + "\n", encoding="utf-8"
-        )
-        (staging / "report.md").write_text(_logs_markdown(result), encoding="utf-8")
-        staging.rename(directory)
+    _save_report(
+        {"result.json": json.dumps(result) + "\n", "report.md": _logs_markdown(result)},
+        directory,
+    )
 
 
 def register(app: typer.Typer) -> None:
     report = typer.Typer(help="Generate reports from saved evidence.")
+
+    @report.command("optics-inventory")
+    def optics_inventory(
+        evidence: Annotated[
+            list[Path],
+            typer.Argument(help="Saved Networka JSONL, JSON or result directories."),
+        ],
+        *,
+        metadata: Annotated[
+            Path | None,
+            typer.Option(
+                help="YAML with aliases, exact part data and receiver limits."
+            ),
+        ] = None,
+        save: Annotated[
+            Path | None,
+            typer.Option("--save", "-s", help="Save inventory.json to a directory."),
+        ] = None,
+        output_mode: Annotated[
+            OutputMode | None, typer.Option("--output-mode", "-o")
+        ] = None,
+    ) -> None:
+        """Build a versioned optics inventory from saved replies."""
+        ctx = CommandContext(output_mode=output_mode)
+        try:
+            if save is None and ctx.mode != OutputMode.JSON:
+                msg = "choose --save DIRECTORY or --output-mode json for the inventory"
+                raise NetworkToolkitError(msg)
+            inventory = build_optics_inventory(evidence, metadata_path=metadata)
+            result = inventory.model_dump(mode="json", exclude_none=True)
+            result["target_count"] = inventory.target_count
+            if save is not None:
+                _save_report({"inventory.json": json.dumps(result) + "\n"}, save)
+        except (NetworkToolkitError, OSError) as error:
+            ctx.print_error(str(error))
+            raise typer.Exit(2) from None
+        if ctx.mode == OutputMode.JSON:
+            ctx.output_manager.print_json(result)
+        elif save is not None:
+            ctx.print_info(f"Optics inventory: {save / 'inventory.json'}")
 
     @report.command()
     def optics(
@@ -393,7 +427,13 @@ def register(app: typer.Typer) -> None:
         try:
             result = build_optics_report(evidence, metadata_path=metadata)
             if save is not None:
-                _save_optics(result, save)
+                _save_report(
+                    {
+                        "result.json": json.dumps(result) + "\n",
+                        "report.md": _optics_markdown(result),
+                    },
+                    save,
+                )
         except (NetworkToolkitError, OSError) as error:
             ctx.print_error(str(error))
             raise typer.Exit(2) from None
