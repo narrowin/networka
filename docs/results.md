@@ -197,10 +197,13 @@ Open `optics-audit/report.md` for a fleet overview. **At a glance** counts
 physical ports with installed modules. **Physical ports by speed and module type**
 shows the reported link speeds and the module forms at each speed. A breakout
 port counts once, with its reported member speeds, such as 2 × 50 Gb/s.
-**Optics and cabling** totals the media standards, assembly types, connectors,
-and wavelengths. Expand **Reported module reach** for supported fiber grades
-and distances or **Cable assemblies by vendor and part** for identified
-assemblies. Assembly cable lengths appear when the module reports them.
+**Optics and cabling** counts each identified connection once, grouped by
+connection type and media standard. The coverage notes show which ports need
+part specifications, fuller module replies or a check of conflicting evidence.
+Expand **Parts to verify first** for the exact parts covering the most ports.
+Expand **Cable assemblies and lengths** for parts and any reported lengths.
+Expand **Reported connectors, wavelengths and module reach** for the available
+module specifications. Use cabling records to identify installed patch fiber.
 Combined form labels preserve the family the switch reported.
 Missing link rates appear as **Unreported**. Expand the vendor breakdown to
 see how many occupied ports use each module vendor.
@@ -303,8 +306,8 @@ uv run nw report optics --compare ./first/inventory.json ./second/inventory.json
 ```
 
 Open `optics-comparison/report.md` for the fleet summary and finding changes.
-**Optics and cabling** compares the reported media totals for both inventories,
-including the identified cable assemblies by vendor and part.
+**Optics and cabling** compares identified connections and coverage in both
+inventories. Expand the cable assembly and module details when needed.
 Module change rows show the media details alongside module identity.
 The report shows module changes by physical port and selected optical power
 and counter changes, with elapsed time and source references. For every

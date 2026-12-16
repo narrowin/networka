@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from math import isfinite
 from typing import Any
 
+from network_toolkit.api.optics_evidence import part_key
 from network_toolkit.api.optics_models import Cage
 
 _CABLE_ASSEMBLIES = {
@@ -44,6 +45,27 @@ def media_summary(cages: Iterable[Cage]) -> dict[str, Any]:
         if cage.presence == "present" and cage.mapping == "physical"
     ]
     ports = [module_media(cage) for cage in installed]
+    connections: Counter[tuple[str | None, str | None]] = Counter()
+    part_counts: Counter[tuple[str, str]] = Counter()
+    makers: dict[tuple[str, str], str] = {}
+    unidentified_without_part = 0
+    for cage, port in zip(installed, ports, strict=True):
+        if port["classification_status"] == "conflicting":
+            continue
+        connection = port["assembly_type"] or port["medium"]
+        standard = port["standard"]
+        if connection or standard:
+            connections[connection, standard] += 1
+        elif (
+            cage.identity
+            and (maker := (cage.identity.vendor_name or "").strip())
+            and (part := (cage.identity.part_number or "").strip())
+        ):
+            key = part_key(maker, part)
+            part_counts[key] += 1
+            makers.setdefault(key, maker)
+        else:
+            unidentified_without_part += 1
     counts = {}
     for name, field in (
         ("standard", "standard"),
@@ -84,6 +106,23 @@ def media_summary(cages: Iterable[Cage]) -> dict[str, Any]:
     )
     return {
         **counts,
+        "by_connection": [
+            {"connection": connection, "standard": standard, "occupied_ports": count}
+            for (connection, standard), count in sorted(
+                connections.items(),
+                key=lambda item: tuple(value or "" for value in item[0]),
+            )
+        ],
+        "unidentified_media_ports": {
+            "with_part_identity": part_counts.total(),
+            "without_part_identity": unidentified_without_part,
+        },
+        "unidentified_parts": [
+            {"vendor_name": makers[key], "part_number": key[1], "occupied_ports": count}
+            for key, count in sorted(
+                part_counts.items(), key=lambda item: (-item[1], item[0])
+            )
+        ],
         "occupied_ports": len(ports),
         "conflicting_media_ports": sum(
             port["classification_status"] == "conflicting" for port in ports

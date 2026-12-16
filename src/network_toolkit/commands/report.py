@@ -428,7 +428,7 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
             lines.append(
                 f"| {_cell(row['vendor'] or 'Unreported')} | {row['occupied_ports']:,} |"
             )
-        lines += ["", "</details>"]
+        lines += ["", "</details>", ""]
     lines.extend(media_markdown(fleet))
     return lines
 
