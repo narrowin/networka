@@ -30,6 +30,21 @@ _DISCARDS = {
     "rx-drop",
     "rx-drop-packet",
 }
+_COUNTER_CATEGORIES = {
+    name: category
+    for category, names in (
+        ("frame-errors", _FRAME_ERRORS),
+        ("uncorrectable-errors", _UNCORRECTABLE),
+        ("interface-errors", _OTHER_ERRORS),
+        ("discards", _DISCARDS),
+    )
+    for name in names
+}
+
+
+def counter_category(name: str) -> str | None:
+    """Identify a normalized counter that contributes to optics findings."""
+    return _COUNTER_CATEGORIES.get(name)
 
 
 def priority_rank(priority: str) -> int:

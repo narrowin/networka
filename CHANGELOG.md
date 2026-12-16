@@ -19,6 +19,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   Query installed modules by cage, part, serial or media standard, and trace
   measurements, counters and collection gaps to their sources.
   [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
+- Compare two saved optics inventories with `nw report optics --compare BEFORE AFTER`.
+  Review physical module changes, optical power and counter deltas, and changes
+  in findings with the elapsed time and coverage for both passes.
+  [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
 
 ### Changed
 

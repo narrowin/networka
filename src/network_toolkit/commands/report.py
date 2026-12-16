@@ -16,8 +16,16 @@ from rich.table import Table
 from rich.text import Text
 
 from network_toolkit.api.logs import build_log_report, finding_label, priority
-from network_toolkit.api.optics import build_optics_report, reported_port_speed
+from network_toolkit.api.optics import (
+    build_optics_comparison,
+    build_optics_report,
+    reported_port_speed,
+)
 from network_toolkit.api.optics_inventory import build_optics_inventory
+from network_toolkit.commands.optics_comparison import (
+    comparison_markdown,
+    comparison_raw,
+)
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.output import OutputMode
 from network_toolkit.common.output_storage import trusted_output_root
@@ -181,6 +189,19 @@ def _finding_title(finding: dict[str, Any]) -> str:
     if reason == "optical-signal-fault" and finding["direction"] == "rx":
         return "The receiver reported loss of signal"
     return _FINDINGS[reason]
+
+
+def _describe_comparison_finding(finding: dict[str, Any]) -> tuple[str, str]:
+    readings = []
+    if finding["counters"]:
+        counter = finding["counters"][0]
+        change = _count_text(counter["delta"], signed=True)
+        readings.append(f"{change} {counter['unit']} in {counter['seconds']:g} s")
+    if power := finding["optical"]:
+        readings.append(f"{power['value']:+g} dBm")
+    return _optics_endpoint(finding), " · ".join(
+        [finding["priority"], _finding_title(finding), *readings]
+    )
 
 
 def _limit_label(kind: str) -> str:
@@ -740,10 +761,16 @@ def register(app: typer.Typer) -> None:
         evidence: Annotated[
             list[Path],
             typer.Argument(
-                help="One inventory.json or saved Networka JSONL, JSON or result directories."
+                help="One inventory.json or saved Networka replies. With --compare, pass two inventory files."
             ),
         ],
         *,
+        compare: Annotated[
+            bool,
+            typer.Option(
+                "--compare", help="Compare two saved inventories, earlier first."
+            ),
+        ] = False,
         metadata: Annotated[
             Path | None,
             typer.Option(
@@ -760,15 +787,25 @@ def register(app: typer.Typer) -> None:
             OutputMode | None, typer.Option("--output-mode", "-o")
         ] = None,
     ) -> None:
-        """Rank optical links from an inventory or saved device replies."""
+        """Rank optical links from saved replies or compare two inventories."""
         ctx = CommandContext(output_mode=output_mode)
         try:
-            result = build_optics_report(evidence, metadata_path=metadata)
+            build = build_optics_comparison if compare else build_optics_report
+            result = build(evidence, metadata_path=metadata)
             if save is not None:
+                markdown = (
+                    comparison_markdown(
+                        result["comparison"],
+                        describe_finding=_describe_comparison_finding,
+                        has_result_file=True,
+                    )
+                    if compare
+                    else _optics_markdown(result)
+                )
                 _save_report(
                     {
                         "result.json": json.dumps(result) + "\n",
-                        "report.md": _optics_markdown(result),
+                        "report.md": markdown,
                     },
                     save,
                     private=True,
@@ -781,6 +818,20 @@ def register(app: typer.Typer) -> None:
             return
         if save is not None:
             ctx.print_info(f"Optics report: {save / 'report.md'}")
+            return
+        if compare:
+            comparison = result["comparison"]
+            if ctx.mode == OutputMode.RAW:
+                typer.echo(comparison_raw(comparison), nl=False)
+            else:
+                typer.echo(
+                    comparison_markdown(
+                        comparison,
+                        describe_finding=_describe_comparison_finding,
+                        has_result_file=False,
+                    ),
+                    nl=False,
+                )
             return
         rows = Table("Priority", "Endpoint", "Finding", "Readings")
         for finding in result["findings"]:

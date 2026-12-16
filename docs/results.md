@@ -282,6 +282,30 @@ For a verified whole-group example, see the
 [three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).
 It includes the actual colored comparison output and downloadable saved bundles.
 
+## Compare optics readings across two collection passes
+
+To see what changed since an earlier pass, save each pass as its own
+`inventory.json`. Use the same device group and run `optics_state` before
+`optics_counters` in each pass. Collect the second pass whenever you need
+it, for example the following day.
+
+```bash
+uv run nw report optics --compare ./first/inventory.json ./second/inventory.json \
+  --save ./optics-comparison
+```
+
+Open `optics-comparison/report.md` for the fleet summary and finding changes.
+The report shows module changes by physical port and selected optical power
+and counter changes, with elapsed time and source references. For every
+comparison, open `result.json` and look under `comparison`. A breakout cage
+counts once in the module summary. A missing port reading, an unknown module
+or a counter reset appears as a comparison gap. Recovery requires a later
+compatible reading that shows the earlier signal cleared.
+
+Pass the earlier inventory first. `--metadata` applies the same aliases and
+reporting limits to both inventories. `--output-mode json` writes the same
+result as `result.json` to stdout.
+
 ## Rank log incidents from saved replies
 
 Use `nw report logs` with saved Log Analytics replies to turn a window of

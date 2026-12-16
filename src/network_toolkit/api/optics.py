@@ -11,7 +11,9 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
+from network_toolkit.api.optics_comparison import compare_inventories
 from network_toolkit.api.optics_evidence import load_metadata, part_key
+from network_toolkit.api.optics_finding_comparison import compare_findings
 from network_toolkit.api.optics_findings import (
     endpoint_findings,
     finding_order,
@@ -36,6 +38,14 @@ from network_toolkit.intent import load_json
 _LIMIT_KEYS = ("low_alarm", "low_warning", "high_warning", "high_alarm")
 
 
+def _validate_inventory(data: Any, path: Path) -> OpticsInventory:
+    try:
+        return OpticsInventory.model_validate(data)
+    except ValidationError as error:
+        msg = f"{path}: {error}"
+        raise ValueError(msg) from error
+
+
 def _inventory_input(paths: list[Path]) -> OpticsInventory | None:
     for path in paths:
         if path.suffix != ".json" or path.is_dir():
@@ -48,11 +58,7 @@ def _inventory_input(paths: list[Path]) -> OpticsInventory | None:
         if len(paths) != 1:
             msg = "supply one inventory.json or saved replies, without combining input modes"
             raise ValueError(msg)
-        try:
-            return OpticsInventory.model_validate(data)
-        except ValidationError as error:
-            msg = f"{path}: {error}"
-            raise ValueError(msg) from error
+        return _validate_inventory(data, path)
     return None
 
 
@@ -814,5 +820,41 @@ def build_optics_report(
                 for issue in inventory.issues
             ],
         }
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        raise NetworkToolkitError(str(error)) from error
+
+
+def build_optics_comparison(
+    paths: list[Path], *, metadata_path: Path | None = None
+) -> dict[str, Any]:
+    """Report changes between two versioned inventories, in capture order."""
+    try:
+        if len(paths) != 2 or any(
+            path.suffix != ".json" or not path.is_file() for path in paths
+        ):
+            msg = "--compare requires two saved optics inventory JSON files, earlier then later"
+            raise ValueError(msg)
+        earlier, later = paths
+        if earlier.samefile(later):
+            msg = "--compare requires two different inventories"
+            raise ValueError(msg)
+        before = _validate_inventory(
+            load_json(earlier.read_text(encoding="utf-8")), earlier
+        )
+        after = _validate_inventory(load_json(later.read_text(encoding="utf-8")), later)
+        metadata = load_metadata(metadata_path)
+        comparison = compare_inventories(before, after, metadata.aliases)
+        before_views = _views(before, metadata)
+        after_views = _views(after, metadata)
+        _, before_findings = _links(before_views, metadata)
+        _, after_findings = _links(after_views, metadata)
+        findings = compare_findings(
+            before_views, after_views, before_findings, after_findings, comparison
+        )
+        comparison["findings"] = findings
+        comparison["coverage"]["findings"] = dict(
+            sorted(Counter(row["status"] for row in findings).items())
+        )
+        return {"comparison": comparison}
     except (OSError, ValueError, yaml.YAMLError) as error:
         raise NetworkToolkitError(str(error)) from error

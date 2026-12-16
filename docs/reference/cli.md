@@ -633,7 +633,7 @@ $ nw report [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `optics-inventory`: Build a versioned optics inventory from...
-* `optics`: Rank optical links from an inventory or...
+* `optics`: Rank optical links from saved replies or...
 * `logs`: Rank saved log rows by log rules, measured...
 
 ### `nw report optics-inventory`
@@ -659,7 +659,7 @@ $ nw report optics-inventory [OPTIONS] {evidence}...
 
 ### `nw report optics`
 
-Rank optical links from an inventory or saved device replies.
+Rank optical links from saved replies or compare two inventories.
 
 **Usage**:
 
@@ -669,10 +669,11 @@ $ nw report optics [OPTIONS] {evidence}...
 
 **Arguments**:
 
-* `evidence... <list[Path]>`: One inventory.json or saved Networka JSONL, JSON or result directories.  [required]
+* `evidence... <list[Path]>`: One inventory.json or saved Networka replies. With --compare, pass two inventory files.  [required]
 
 **Options**:
 
+* `--compare`: Compare two saved inventories, earlier first.
 * `--metadata <path>`: YAML with peer endpoints, aliases and published part limits.
 * `-s, --save <path>`: Save report.md and result.json to a directory.
 * `-o, --output-mode <default|light|dark|no-color|raw|json>`

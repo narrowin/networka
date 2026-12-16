@@ -12,7 +12,8 @@ SampleKey = tuple[str, str, str, str, str, str | None, str | None, str]
 Frame = dict[SampleKey, CounterSample]
 
 
-def _counter_key(sample: CounterSample) -> SampleKey:
+def counter_key(sample: CounterSample) -> SampleKey:
+    """Identify a counter within one command, layer, and device."""
     return (
         sample.interface,
         sample.name,
@@ -40,7 +41,7 @@ def _values(
     }
 
 
-def _delta(before: Any, after: Any) -> int | list[int] | None:
+def _delta(before: CounterValue, after: CounterValue) -> CounterValue | None:
     if isinstance(before, int) and isinstance(after, int):
         return after - before
     if (
@@ -54,6 +55,30 @@ def _delta(before: Any, after: Any) -> int | list[int] | None:
 
 def _decreased(delta: int | list[int]) -> bool:
     return any(value < 0 for value in delta) if isinstance(delta, list) else delta < 0
+
+
+def counter_delta(
+    before: CounterSample, after: CounterSample
+) -> tuple[str, CounterValue | None]:
+    """Check identity and value continuity for a matched counter."""
+    if before.discontinuity_id != after.discontinuity_id:
+        return "interface-identity-changed", None
+    delta = _delta(before.value, after.value)
+    if delta is None or before.width_bits != after.width_bits:
+        return "counter-layout-changed", None
+    if _decreased(delta):
+        return "counter-decrease", None
+    return "comparable", delta
+
+
+def counter_cleared(
+    before_age: float | None, after_age: float | None, elapsed_seconds: float
+) -> bool:
+    """Detect a clear from elapsed-since-clear readings with minute resolution."""
+    return after_age is not None and (
+        after_age < (before_age if before_age is not None else 0)
+        or elapsed_seconds >= after_age + 60
+    )
 
 
 def _interval(
@@ -76,23 +101,22 @@ def _interval(
         status = "conflicting-samples"
     elif before.keys() != after.keys():
         status = "counter-layout-changed"
-    elif after_id in clear_times and (
-        clear_times[after_id] < clear_times.get(before_id, 0)
-        or seconds >= clear_times[after_id] + 60
+    elif counter_cleared(
+        clear_times.get(before_id), clear_times.get(after_id), seconds
     ):
         status = "counter-clear"
     else:
         for key, left in before.items():
             right = after[key]
-            delta = _delta(left.value, right.value)
+            status, delta = counter_delta(left, right)
+            if status == "interface-identity-changed":
+                break
             start = (
                 occupancy_starts.get(left.occupancy)
                 if left.occupancy is not None
                 else None
             )
-            if left.discontinuity_id != right.discontinuity_id:
-                status = "interface-identity-changed"
-            elif (
+            if (
                 left.occupancy is None
                 or right.occupancy is None
                 or left.occupancy_inferred
@@ -103,11 +127,7 @@ def _interval(
                 status = "occupancy-unconfirmed"
             elif left.occupancy != right.occupancy:
                 status = "occupancy-changed"
-            elif delta is None or left.width_bits != right.width_bits:
-                status = "counter-layout-changed"
-            elif _decreased(delta):
-                status = "counter-decrease"
-            else:
+            if status == "comparable":
                 changes.append(
                     {
                         "name": left.name,
@@ -165,7 +185,7 @@ def counter_intervals(
             continue
         at = source.collected_at
         frames = series[sample.series, sample.layer, source.time_basis][at]
-        frames.setdefault(sample.source, {})[_counter_key(sample)] = sample
+        frames.setdefault(sample.source, {})[counter_key(sample)] = sample
     intervals = [
         _interval(
             frames[start],
