@@ -24,10 +24,15 @@ from network_toolkit.api.optics import (
 )
 from network_toolkit.api.optics_inventory import build_optics_inventory
 from network_toolkit.commands.optics_comparison import (
-    comparison_markdown,
+    comparison_documents,
     comparison_raw,
 )
-from network_toolkit.commands.optics_media import media_markdown, module_media_labels
+from network_toolkit.commands.optics_markdown import markdown_table, markdown_text
+from network_toolkit.commands.optics_media import (
+    media_details_markdown,
+    media_markdown,
+    module_media_labels,
+)
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.output import OutputMode
 from network_toolkit.common.output_storage import trusted_output_root
@@ -125,7 +130,7 @@ def _speed_label(breakout: bool, rates: Sequence[int | None]) -> str:
     return " + ".join(parts) + " breakout" if breakout else ", ".join(parts)
 
 
-def _inventory_row(cage: dict[str, Any]) -> str:
+def _inventory_row(cage: dict[str, Any]) -> tuple[str, ...]:
     identity = cage.get("identity") or {}
     classification = cage.get("classification") or {}
     parts = [identity.get("part_number"), identity.get("revision")]
@@ -152,7 +157,7 @@ def _inventory_row(cage: dict[str, Any]) -> str:
         " · ".join(item for item in media if item),
         _speed_label(*reported_port_speed(cage)),
     )
-    return "| " + " | ".join(_cell(value) if value else "—" for value in fields) + " |"
+    return tuple(value or "—" for value in fields)
 
 
 def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
@@ -166,17 +171,25 @@ def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
     ]
     if not cages:
         return [*lines, "The saved replies identify no installed modules."]
+    lines += [
+        "Locations without a confirmed cage are labeled as reported interfaces.",
+        "",
+    ]
     for device, group in groupby(cages, key=lambda cage: cage["device"]):
-        modules = list(group)
         lines += [
+            f"### {markdown_text(device)}",
             "",
-            f"<details><summary>{_cell(device)} ({len(modules)})</summary>",
-            "",
-            "| Location | Vendor | Part / revision | Serial number | Form factor and media | Reported speeds |",
-            "| --- | --- | --- | --- | --- | --- |",
-            *(_inventory_row(cage) for cage in modules),
-            "",
-            "</details>",
+            *markdown_table(
+                (
+                    "Port",
+                    "Vendor",
+                    "Part / revision",
+                    "Serial number",
+                    "Module and media",
+                    "Link speed",
+                ),
+                (_inventory_row(cage) for cage in group),
+            ),
         ]
     return lines
 
@@ -327,7 +340,7 @@ def _source_lines(finding: dict[str, Any]) -> list[str]:
             if item.get("at")
             else ""
         )
-        lines.append(f"- {label} — {_cell(locator)}{time}")
+        lines.append(f"- {label} — {markdown_text(locator)}{time}")
     return lines
 
 
@@ -340,28 +353,18 @@ def _finding_markdown(number: int, finding: dict[str, Any]) -> list[str]:
     lines = [
         f"### {number}. {_finding_title(finding)}",
         "",
-        f"**{priority} · {action}** — {_cell(_optics_endpoint(finding))}",
+        f"**{priority} · {action}** — {markdown_text(_optics_endpoint(finding))}",
         "",
-        _cell(observed),
+        markdown_text(observed),
         "",
-        f"**Why {priority.lower()} priority?** {_cell(why)}",
+        f"**Why {priority.lower()} priority?** {markdown_text(why)}",
         "",
-        f"**Next check.** {_cell(finding['next_check'])}",
+        f"**Next check.** {markdown_text(finding['next_check'])}",
         "",
     ]
     if module := _optics_module(finding):
-        lines += [f"**Module.** {_cell(module)}", ""]
-    lines += ["<details><summary>Readings and sources</summary>", ""]
-    for fact in _optics_readings(finding):
-        lines.append(f"- {_cell(fact)}")
-    return [*lines, *_source_lines(finding), "", "</details>", ""]
-
-
-def _form_counts(rows: list[dict[str, Any]]) -> str:
-    return ", ".join(
-        f"{_cell(row['form_factor'] or 'Unidentified')} ({row['occupied_ports']:,})"
-        for row in rows
-    )
+        lines += [f"**Module.** {markdown_text(module)}", ""]
+    return [*lines, f"[Readings and sources](details.md#finding-{number})", ""]
 
 
 def _fleet_overview(result: dict[str, Any]) -> list[str]:
@@ -375,7 +378,9 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
     lines = [
         "# Fleet optics report",
         "",
-        "Which modules are installed, and which links need attention? This report uses saved switch readings to identify hardware, changes in error counters and optical power outside the applicable limits.",
+        "Saved switch readings show where to investigate link faults and which modules and cable assemblies are installed.",
+        "",
+        "[Findings](#findings) · [Optics and cabling](#optics-and-cabling) · [Collection coverage](#collection-coverage) · [Port inventory](details.md#installed-modules)",
         "",
         "## At a glance",
         "",
@@ -386,7 +391,7 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
     if fleet["unmapped_records"]:
         lines.append(
             f"- **Port mapping gap.** {fleet['unmapped_records']:,} additional module records lack a confirmed physical port. "
-            "Look them up by reported interface under [Installed modules](#installed-modules)."
+            "Look them up by reported interface in the [port inventory](details.md#installed-modules)."
         )
     if findings:
         counts = ", ".join(
@@ -394,43 +399,11 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
         )
         first = findings[0]
         lines.append(
-            f"- **Findings.** {len(findings):,} ({counts}). Start with {_cell(_optics_endpoint(first))} — {_finding_title(first).lower()}."
+            f"- **Findings.** {len(findings):,} ({counts}). Start with {markdown_text(_optics_endpoint(first))} — {_finding_title(first).lower()}."
         )
     else:
         lines.append("- **Findings.** No ranked findings in the available readings.")
-    if fleet["by_vendor"]:
-        lines += [
-            "",
-            "### Physical ports by speed and module type",
-            "",
-            "Speeds come from link readings. A combined module label means the switch identified the family only.",
-            "",
-            "| Reported link speed | Occupied ports | Module form (ports) |",
-            "| --- | ---: | --- |",
-        ]
-        for row in fleet["by_speed"]:
-            speed = _speed_label(row["breakout"], row["rates_bps"])
-            lines.append(
-                f"| {speed} | {row['occupied_ports']:,} | {_form_counts(row['by_form_factor'])} |"
-            )
-        lines += [
-            "",
-            f"- **Module form totals.** {_form_counts(fleet['by_form_factor'])}.",
-        ]
-        lines += [
-            "",
-            "<details><summary>Occupied physical ports by module vendor</summary>",
-            "",
-            "| Module vendor | Occupied physical ports |",
-            "| --- | ---: |",
-        ]
-        for row in fleet["by_vendor"]:
-            lines.append(
-                f"| {_cell(row['vendor'] or 'Unreported')} | {row['occupied_ports']:,} |"
-            )
-        lines += ["", "</details>", ""]
-    lines.extend(media_markdown(fleet))
-    return lines
+    return [*lines, ""]
 
 
 def _optics_markdown(result: dict[str, Any]) -> str:
@@ -438,9 +411,6 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     devices = coverage["devices"]
     lines = [
         *_fleet_overview(result),
-        "",
-        "[Findings](#findings) · [Coverage](#coverage) · [Installed modules by device](#installed-modules)",
-        "",
         "## Findings",
         "",
     ]
@@ -448,7 +418,32 @@ def _optics_markdown(result: dict[str, Any]) -> str:
         for number, finding in enumerate(result["findings"], start=1):
             lines.extend(_finding_markdown(number, finding))
     else:
-        lines.append("No ranked findings in the available readings.")
+        lines += ["No ranked findings in the available readings.", ""]
+    fleet = result["inventory"]["summary"]
+    lines.extend(
+        media_markdown(fleet)
+        or ["## Optics and cabling", "", "No occupied physical ports identified.", ""]
+    )
+    if fleet["unidentified_parts"]:
+        lines += ["[Parts to verify first](details.md#parts-to-verify-first)", ""]
+    if fleet["by_speed"]:
+        lines += [
+            "### Reported link speeds",
+            "",
+            *markdown_table(
+                ("Reported link speed", "Occupied ports"),
+                (
+                    (
+                        _speed_label(row["breakout"], row["rates_bps"]),
+                        f"{row['occupied_ports']:,}",
+                    )
+                    for row in fleet["by_speed"]
+                ),
+                right=(1,),
+            ),
+            "[Module forms by speed](details.md#module-forms-by-speed) · [Vendor counts](details.md#module-vendors)",
+            "",
+        ]
     counters = coverage["counter_intervals"]
     device_count = (
         f"{devices['measured']:,} of {devices['targets']:,} targets supplied usable readings"
@@ -457,7 +452,7 @@ def _optics_markdown(result: dict[str, Any]) -> str:
     )
     lines += [
         "",
-        "## Coverage",
+        "## Collection coverage",
         "",
         (
             f"- {device_count}. {devices['failed']:,} failed and {devices['partial']:,} "
@@ -474,7 +469,7 @@ def _optics_markdown(result: dict[str, Any]) -> str:
         lines.append(f"- {len(result['issues']):,} collection or reply-reading issues.")
     lines += [
         "",
-        "<details><summary>Counter sampling and peer mapping</summary>",
+        "### Counter sampling and peer mapping",
         "",
         (
             f"- {counters['latest_comparable_interfaces']:,} of {counters['eligible_interfaces']:,} "
@@ -490,14 +485,70 @@ def _optics_markdown(result: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "</details>",
-        "",
         "[Finding evidence, counter status and directional link readings](result.json)",
-        "",
-        *_optics_inventory_markdown(result["inventory"]),
         "",
     ]
     return "\n".join(lines)
+
+
+def _optics_details_markdown(result: dict[str, Any]) -> str:
+    fleet = result["inventory"]["summary"]
+    lines = [
+        "# Optics inventory and evidence",
+        "",
+        "[Fleet report](report.md) · [Structured results](result.json)",
+        "",
+    ]
+    if result["findings"]:
+        lines += ["## Finding readings and sources", ""]
+        for number, finding in enumerate(result["findings"], start=1):
+            lines += [
+                f"### Finding {number}",
+                "",
+                f"{_finding_title(finding)} — {markdown_text(_optics_endpoint(finding))}",
+                "",
+                *(f"- {markdown_text(fact)}" for fact in _optics_readings(finding)),
+                *_source_lines(finding),
+                "",
+            ]
+    if fleet["by_speed"]:
+        lines += [
+            "## Module forms by speed",
+            "",
+            "A combined form label means the switch identified the module family. A breakout cage counts once.",
+            "",
+            *markdown_table(
+                ("Reported link speed", "Module form", "Ports"),
+                (
+                    (
+                        _speed_label(speed["breakout"], speed["rates_bps"]),
+                        form["form_factor"] or "Unknown",
+                        f"{form['occupied_ports']:,}",
+                    )
+                    for speed in fleet["by_speed"]
+                    for form in speed["by_form_factor"]
+                ),
+                right=(2,),
+            ),
+            "## Module vendors",
+            "",
+            *markdown_table(
+                ("Vendor", "Occupied ports"),
+                (
+                    (row["vendor"] or "Unknown", f"{row['occupied_ports']:,}")
+                    for row in fleet["by_vendor"]
+                ),
+                right=(1,),
+            ),
+        ]
+    return "\n".join(
+        [
+            *lines,
+            *media_details_markdown(fleet),
+            *_optics_inventory_markdown(result["inventory"]),
+            "",
+        ]
+    )
 
 
 def _save_report(
@@ -774,7 +825,9 @@ def register(app: typer.Typer) -> None:
         save: Annotated[
             Path | None,
             typer.Option(
-                "--save", "-s", help="Save report.md and result.json to a directory."
+                "--save",
+                "-s",
+                help="Save report.md, details.md and result.json to a directory.",
             ),
         ] = None,
         output_mode: Annotated[
@@ -787,19 +840,20 @@ def register(app: typer.Typer) -> None:
             build = build_optics_comparison if compare else build_optics_report
             result = build(evidence, metadata_path=metadata)
             if save is not None:
-                markdown = (
-                    comparison_markdown(
+                markdown, details = (
+                    comparison_documents(
                         result["comparison"],
                         describe_finding=_describe_comparison_finding,
                         has_result_file=True,
                     )
                     if compare
-                    else _optics_markdown(result)
+                    else (_optics_markdown(result), _optics_details_markdown(result))
                 )
                 _save_report(
                     {
                         "result.json": json.dumps(result) + "\n",
                         "report.md": markdown,
+                        "details.md": details,
                     },
                     save,
                     private=True,
@@ -818,7 +872,7 @@ def register(app: typer.Typer) -> None:
             if ctx.mode == OutputMode.RAW:
                 typer.echo(comparison_raw(comparison), nl=False)
             else:
-                markdown = comparison_markdown(
+                markdown, _ = comparison_documents(
                     comparison,
                     describe_finding=_describe_comparison_finding,
                     has_result_file=False,

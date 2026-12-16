@@ -193,34 +193,22 @@ uv run nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
 
-Open `optics-audit/report.md` for a fleet overview. **At a glance** counts
-physical ports with installed modules. **Physical ports by speed and module type**
-shows the reported link speeds and the module forms at each speed. A breakout
-port counts once, with its reported member speeds, such as 2 × 50 Gb/s.
-**Optics and cabling** counts each identified connection once, grouped by
-connection type and media standard. The coverage notes show which ports need
-part specifications, fuller module replies or a check of conflicting evidence.
-Expand **Parts to verify first** for the exact parts covering the most ports.
-Expand **Cable assemblies and lengths** for parts and any reported lengths.
-Expand **Reported connectors, wavelengths and module reach** for the available
-module specifications. Use cabling records to identify installed patch fiber.
-Combined form labels preserve the family the switch reported.
-Missing link rates appear as **Unreported**. Expand the vendor breakdown to
-see how many occupied ports use each module vendor.
-Modules with no vendor name appear as **Unreported**. The overview counts
-only records with an identified physical port and gives the number of records
-with an unresolved port mapping. The same counts are in `result.json` under
+Open `optics-audit/report.md` to see which links need attention and what is
+installed. Follow **Readings and sources** from a finding to its counter
+samples, limits and reply locations in `details.md`.
+
+**Optics and cabling** counts pluggable transceivers by media standard and
+cable assemblies by type. **Reported link speeds** shows the reported
+operating rates. A breakout cage counts once, with its reported member
+speeds, such as 2 × 50 Gb/s. The totals in `result.json` are under
 `inventory.summary`.
 
-Under **Findings**, each entry explains what happened at the port, why it has
-that priority and what to check next. Expand **Readings and sources** for the
-original counter values, limits and reply locations. Under **Installed
-modules**, expand a device to see the port, vendor, part and serial
-number of each module on an identified physical port, including down links.
-The media column includes the reported wavelength, connector and reach where
-available.
-When the physical port cannot be established, the list labels the location
-as a reported interface. These records stay outside physical-port totals.
+Use `details.md` for the port inventory, module forms by speed, vendor counts,
+parts to verify, and available connectors, wavelengths, assembly lengths and
+rated reach. The inventory lists vendor, part and serial number by device
+and port, including down links. Unresolved locations appear as reported
+interfaces and stay outside physical-port totals. Use cabling records for
+installed patch-fiber grade, route and length.
 In `result.json`, `inventory.cages` keeps each module's readings and history.
 Look up their evidence in `inventory.sources`.
 Use the standalone `inventory.json` to audit empty cages or unresolved presence.
@@ -307,10 +295,9 @@ uv run nw report optics --compare ./first/inventory.json ./second/inventory.json
 
 Open `optics-comparison/report.md` for the fleet summary and finding changes.
 **Optics and cabling** compares identified connections and coverage in both
-inventories. Expand the cable assembly and module details when needed.
-Module change rows show the media details alongside module identity.
-The report shows module changes by physical port and selected optical power
-and counter changes, with elapsed time and source references. For every
+inventories. Module changes show the identity and media on each affected
+physical port. `details.md` holds selected power and counter changes with
+elapsed time, the evidence index, and inventory specifications. For every
 comparison, open `result.json` and look under `comparison`. A breakout cage
 counts once in the module summary. A missing port reading, an unknown module
 or a counter reset appears as a comparison gap. Counter deltas account for

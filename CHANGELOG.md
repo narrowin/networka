@@ -24,9 +24,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   in findings with the elapsed time and coverage for both passes. Observed
   counter resets and conflicting readings remain visible as coverage gaps.
   [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
-- See occupied ports grouped by installed connection and media standard in both
-  optics reports. Coverage notes explain how to resolve gaps. Expand cable
-  assemblies, connectors, wavelengths and rated reach for available details.
+- See occupied ports grouped by transceiver standard or cable assembly in both
+  optics reports. Coverage notes explain how to resolve identification gaps.
 - See whether each optical limit in a finding came from module diagnostics or
   operator-entered receiver metadata in both optics reports.
 
@@ -35,11 +34,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 - **Breaking:** Generate `nw report optics` from a stored optics inventory or the original
   replies. The Markdown and JSON now share directional findings with applicable
   limits, reported module identity, separate discard intervals, collection
-  coverage and an inventory of installed modules. The Markdown report opens
-  with occupied physical ports by link speed and module form, plus counts
-  by installed connection, media standard and module vendor. Each finding explains its
-  priority and next check. Expand a finding for its original readings or
-  a device for module part and serial numbers. For scripts, use
+  coverage and an inventory of installed modules. Use `report.md` for findings
+  and fleet totals, and `details.md` for source readings, module specifications
+  and per-port part and serial numbers. Both files use Markdown headings and
+  tables. Each finding explains its priority and next check. For scripts, use
   `result.json` and read `findings[].priority`. The numeric link rank has
   changed and `links[].expected_up` is null when the service intent is
   unknown. Raw stdout now emits priority, endpoint, finding and readings,

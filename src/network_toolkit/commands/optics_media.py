@@ -2,9 +2,10 @@
 """Render the optics and cabling inventory in either report."""
 
 from collections import Counter
-from html import escape
 from math import isfinite
 from typing import Any
+
+from network_toolkit.commands.optics_markdown import markdown_table
 
 _CONNECTION_LABELS = {
     "optical_transceiver": "Optical transceiver",
@@ -14,10 +15,8 @@ _CONNECTION_LABELS = {
     "twisted_pair_transceiver": "Twisted-pair transceiver",
 }
 _PART_LOOKUPS = 5
-
-
-def _cell(text: str) -> str:
-    return escape(" ".join(text.splitlines())).replace("|", "\\|")
+_TRANSCEIVERS = {"optical_transceiver", "twisted_pair_transceiver"}
+_ASSEMBLIES = {"active_optical_cable", "passive_copper_cable", "active_copper_cable"}
 
 
 def _label(value: Any, unit: str = "") -> str:
@@ -72,27 +71,14 @@ def module_media_labels(
 def _table(
     columns: tuple[str, ...],
     counts: list[dict[tuple[str, ...], int]],
-    *,
-    group_order: tuple[str, ...] = (),
 ) -> list[str]:
-    if not any(counts):
-        return []
-    headers = ("Earlier ports", "Later ports") if len(counts) == 2 else ("Ports",)
-    lines = [
-        "| " + " | ".join((*columns, *headers)) + " |",
-        "|" + " --- |" * len(columns) + " ---: |" * len(counts),
-    ]
-    keys = list(dict.fromkeys(key for capture in counts[::-1] for key in capture))
-    if group_order:
-        order = {label: index for index, label in enumerate(group_order)}
-        keys.sort(key=lambda key: order.get(key[0], len(order)))
-    for key in keys:
-        cells = [
-            *(_cell(label) for label in key),
-            *(f"{capture.get(key, 0):,}" for capture in counts),
-        ]
-        lines.append("| " + " | ".join(cells) + " |")
-    return [*lines, ""]
+    headers = ("Earlier", "Later") if len(counts) == 2 else ("Ports",)
+    keys = dict.fromkeys(key for capture in counts[::-1] for key in capture)
+    return markdown_table(
+        (*columns, *headers),
+        ((*key, *(f"{capture.get(key, 0):,}" for capture in counts)) for key in keys),
+        right=tuple(range(len(columns), len(columns) + len(headers))),
+    )
 
 
 def _gap_count(counts: list[int]) -> str:
@@ -154,19 +140,9 @@ def media_markdown(
     ):
         return []
     captures = (earlier, latest) if earlier is not None else (latest,)
-    connections: list[dict[tuple[str, ...], int]] = []
-    for capture in captures:
-        totals: Counter[tuple[str, ...]] = Counter()
-        for row in capture["by_connection"]:
-            connection = row["connection"]
-            label = _CONNECTION_LABELS.get(
-                connection, connection.capitalize() if connection else "—"
-            )
-            totals[label, _label(row["standard"])] += row["occupied_ports"]
-        connections.append(totals)
     identified = [
-        f"{sum(counts.values()):,} of {capture['occupied_ports']:,}"
-        for counts, capture in zip(connections, captures, strict=True)
+        f"{sum(row['occupied_ports'] for row in capture['by_connection']):,} of {capture['occupied_ports']:,}"
+        for capture in captures
     ]
     coverage = (
         f"{identified[0]} earlier · {identified[1]} later"
@@ -178,18 +154,56 @@ def media_markdown(
         "",
         f"**Occupied physical ports with identified media** — {coverage}.",
         "",
-        *_table(
-            ("Installed connection", "Media standard"),
-            connections,
-            group_order=tuple(_CONNECTION_LABELS.values()),
-        ),
     ]
-    if any(connections):
+    grouped: dict[str, list[dict[tuple[str, ...], int]]] = {
+        "Pluggable transceivers": [],
+        "Cable assemblies": [],
+        "Other identified media": [],
+    }
+    for capture in captures:
+        transceivers: Counter[tuple[str, ...]] = Counter()
+        cables: Counter[tuple[str, ...]] = Counter()
+        other: Counter[tuple[str, ...]] = Counter()
+        for row in capture["by_connection"]:
+            connection, standard = row["connection"], row["standard"]
+            label = _CONNECTION_LABELS.get(
+                connection, connection.capitalize() if connection else "—"
+            )
+            if connection in _TRANSCEIVERS:
+                transceivers[standard or f"{label} (standard unknown)",] += row[
+                    "occupied_ports"
+                ]
+            elif connection in _ASSEMBLIES:
+                cables[label,] += row["occupied_ports"]
+            else:
+                other[standard or label,] += row["occupied_ports"]
+        for section, counts in zip(
+            grouped.values(), (transceivers, cables, other), strict=True
+        ):
+            section.append(dict(counts.most_common()))
+    for (heading, capture_counts), column in zip(
+        grouped.items(), ("Media standard", "Assembly", "Reported media"), strict=True
+    ):
+        if table := _table((column,), capture_counts):
+            lines += [f"### {heading}", "", *table]
+    if any(grouped["Pluggable transceivers"]):
         lines += [
-            "SR means short reach and LR means long reach. Cable assemblies count once per occupied end.",
+            "SR means short reach and LR means long reach. For installed fiber grade, route and length, check the cabling records.",
             "",
         ]
-    lines.extend(_coverage(captures))
+    if any(grouped["Cable assemblies"]):
+        lines += ["Cable assemblies count once per occupied end.", ""]
+    if gaps := _coverage(captures):
+        lines += ["### Identification gaps", "", *gaps]
+    return lines
+
+
+def media_details_markdown(
+    latest: dict[str, Any], *, earlier: dict[str, Any] | None = None
+) -> list[str]:
+    """Render reference tables for part recovery and replacement planning."""
+    captures = (earlier, latest) if earlier is not None else (latest,)
+    lines = []
     if parts := latest["unidentified_parts"]:
         counts: dict[tuple[str, ...], int] = {
             (row["vendor_name"], row["part_number"]): row["occupied_ports"]
@@ -197,13 +211,11 @@ def media_markdown(
         }
         when = " in the later capture" if earlier is not None else ""
         lines += [
-            "<details><summary>Parts to verify first</summary>",
+            "## Parts to verify first",
             "",
             f"These {len(counts):,} of {len(parts):,} distinct parts could resolve the media on {sum(counts.values()):,} ports{when}. See the full list in `result.json`.",
             "",
             *_table(("Vendor", "Part"), [counts]),
-            "</details>",
-            "",
         ]
     cables: list[dict[tuple[str, ...], int]] = [
         {
@@ -225,7 +237,7 @@ def media_markdown(
             "m",
         )
         lines += [
-            "<details><summary>Cable assemblies and lengths</summary>",
+            "## Cable assemblies and lengths",
             "",
             *_table(("Cable assembly", "Vendor", "Part"), cables),
             *(
@@ -235,8 +247,6 @@ def media_markdown(
                     "",
                 ]
             ),
-            "</details>",
-            "",
         ]
     reach: list[dict[tuple[str, ...], int]] = [
         {
@@ -257,19 +267,10 @@ def media_markdown(
     ]
     if specs:
         lines += [
-            "<details><summary>Reported connectors, wavelengths and module reach</summary>",
+            "## Reported module specifications",
+            "",
+            "For installed patch-fiber grade, route or length, use cabling records or check the physical path. Rated reach describes the module's capability.",
             "",
             *specs,
-            "</details>",
-            "",
-        ]
-    if any(
-        row["connection"] in ("optical_transceiver", "fiber")
-        for capture in captures
-        for row in capture["by_connection"]
-    ):
-        lines += [
-            "For installed patch-fiber grade, route or length, use cabling records or check the physical path. The module can report the fiber it supports and its rated reach.",
-            "",
         ]
     return lines

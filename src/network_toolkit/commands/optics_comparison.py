@@ -4,11 +4,14 @@
 from collections import Counter
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from html import escape
-from re import sub
 from typing import Any
 
-from network_toolkit.commands.optics_media import media_markdown, module_media_labels
+from network_toolkit.commands.optics_markdown import markdown_table, markdown_text
+from network_toolkit.commands.optics_media import (
+    media_details_markdown,
+    media_markdown,
+    module_media_labels,
+)
 
 _DETAIL_ROWS = 8
 _FINDING_ENTRIES = 12
@@ -25,10 +28,6 @@ _STATUSES = {
     "counters": ("comparable", "unavailable"),
     "findings": ("new", "persistent", "recovered", "not-reassessed"),
 }
-
-
-def _cell(value: str) -> str:
-    return sub(r"([\\|`*_\[\]!])", r"\\\1", escape(" ".join(value.split())))
 
 
 def _at(value: str | None) -> str:
@@ -128,15 +127,6 @@ def _evidence_labels(
     return ", ".join(labels) or "—"
 
 
-def _table(headers: tuple[str, ...], rows: Iterable[tuple[str, ...]]) -> list[str]:
-    return [
-        "| " + " | ".join(headers) + " |",
-        "| " + " | ".join("---" for _ in headers) + " |",
-        *("| " + " | ".join(_cell(cell) for cell in row) + " |" for row in rows),
-        "",
-    ]
-
-
 def _changed(row: dict[str, Any]) -> bool:
     delta = row["delta"]
     return row["status"] == "comparable" and (
@@ -198,13 +188,13 @@ def comparison_raw(comparison: dict[str, Any]) -> str:
     )
 
 
-def comparison_markdown(
+def comparison_documents(
     comparison: dict[str, Any],
     *,
     describe_finding: Callable[[dict[str, Any]], tuple[str, str]],
     has_result_file: bool,
-) -> str:
-    """Render fleet changes with a compact reading and evidence summary."""
+) -> tuple[str, str]:
+    """Render the comparison and its Markdown reference."""
     coverage = comparison["coverage"]
     module_counts = coverage["modules"]
     findings = coverage["findings"]
@@ -216,17 +206,23 @@ def comparison_markdown(
         "",
         f"Time between the last readings in each inventory — {duration}.",
         "",
-        "| Inventory | First reading | Last reading | Devices |",
-        "| --- | --- | --- | --- |",
     ]
+    if has_result_file:
+        lines += [
+            "[Comparison details](details.md) · [Structured results](result.json)",
+            "",
+        ]
+    windows = []
     for key, label in (("before", "Earlier"), ("after", "Later")):
         window = comparison[key]
         devices = _device_coverage(coverage[f"{key}_devices"])
-        lines.append(
-            f"| {label} | {_at(window['first_at'])} | {_at(window['last_at'])} | {devices} |"
+        windows.append(
+            (label, _at(window["first_at"]), _at(window["last_at"]), devices)
         )
     lines += [
-        "",
+        *markdown_table(
+            ("Inventory", "First reading", "Last reading", "Devices"), windows
+        ),
         "- **Module changes** — "
         + ", ".join(
             f"{module_counts.get(status, 0):,} {status}"
@@ -250,11 +246,6 @@ def comparison_markdown(
             f"{unmapped['after']:,} later."
         )
     lines.append("")
-    lines.extend(
-        media_markdown(
-            comparison["media"]["after"], earlier=comparison["media"]["before"]
-        )
-    )
     finding_changes = comparison["findings"]
     if finding_changes:
         lines += ["## Finding changes", ""]
@@ -273,11 +264,11 @@ def comparison_markdown(
             assessment = _evidence_labels(assessment_items, sources)
             status = row["status"].replace("-", " ").capitalize()
             lines += [
-                f"### {status} · {_cell(new_location or old_location)}",
+                f"### {status} · {markdown_text(new_location or old_location)}",
                 "",
-                f"- Earlier — {_cell(old_summary)}",
-                f"- Later — {_cell(new_summary)}",
-                f"- {_cell(row['reason'])}",
+                f"- Earlier — {markdown_text(old_summary)}",
+                f"- Later — {markdown_text(new_summary)}",
+                f"- {markdown_text(row['reason'])}",
                 f"- Finding sources — {prior} → {latest}",
             ]
             if row["evidence"]:
@@ -288,6 +279,20 @@ def comparison_markdown(
                 f"Showing {_FINDING_ENTRIES} of {len(finding_changes):,} finding changes.",
                 "",
             ]
+    else:
+        lines += [
+            "## Finding changes",
+            "",
+            "No finding changes in the saved readings.",
+            "",
+        ]
+    earlier_media, later_media = (
+        comparison["media"]["before"],
+        comparison["media"]["after"],
+    )
+    lines.extend(media_markdown(later_media, earlier=earlier_media))
+    if has_result_file and later_media["unidentified_parts"]:
+        lines += ["[Parts to verify first](details.md#parts-to-verify-first)", ""]
     changes = [
         row
         for row in comparison["modules"]
@@ -317,12 +322,13 @@ def comparison_markdown(
         lines += [
             "## Module changes",
             "",
-            *_table(
+            *markdown_table(
                 ("Physical port", "Change", "Earlier", "Later", "Evidence"), module_rows
             ),
         ]
         if len(changes) > _DETAIL_ROWS:
             lines += [f"Showing {_DETAIL_ROWS} of {len(changes):,} module changes.", ""]
+    reference = media_details_markdown(later_media, earlier=earlier_media)
     for kind, title in (
         ("power", "Optical power changes"),
         ("counters", "Counter changes"),
@@ -341,10 +347,10 @@ def comparison_markdown(
             if kind == "counters" and len(readings) > _DETAIL_ROWS
             else title
         )
-        lines += [
+        reference += [
             f"## {heading}",
             "",
-            *_table(
+            *markdown_table(
                 (
                     "Physical port",
                     "Reading",
@@ -355,28 +361,48 @@ def comparison_markdown(
                     "Evidence",
                 ),
                 [_metric(row, kind, sources) for row in readings[:_DETAIL_ROWS]],
+                right=(2, 3, 4),
             ),
         ]
         if len(readings) > _DETAIL_ROWS:
-            lines += [
+            reference += [
                 f"Showing {_DETAIL_ROWS} of {len(readings):,} changed readings.",
                 "",
             ]
     if gaps := _coverage_gaps(comparison):
-        lines += ["## Coverage gaps", "", *_table(("Scope", "Reason", "Count"), gaps)]
+        lines += [
+            "## Coverage gaps",
+            "",
+            *markdown_table(("Scope", "Reason", "Count"), gaps, right=(2,)),
+        ]
     if sources:
-        lines += ["<details><summary>Evidence for the displayed rows</summary>", ""]
+        if has_result_file:
+            lines += [
+                "[Evidence index for the displayed rows](details.md#evidence)",
+                "",
+            ]
+        reference += ["## Evidence", ""]
         for (locator, command, at, time_basis), index in sources.items():
             detail = " · ".join(
-                _cell(part)
+                markdown_text(part)
                 for part in (locator, command, _at(at) if at else "", time_basis)
                 if part
             )
-            lines.append(f"- **E{index}** — {detail}")
-        lines += ["", "</details>", ""]
-    lines.append(
-        "[All comparisons and evidence](result.json)"
-        if has_result_file
-        else "Use `--output-mode json` for all comparisons and evidence."
-    )
-    return "\n".join(lines) + "\n"
+            reference.append(f"- **E{index}** — {detail}")
+        reference.append("")
+    if not has_result_file:
+        lines += [
+            *reference,
+            "Use `--output-mode json` for all comparisons and evidence.",
+            "",
+        ]
+        return "\n".join(lines), ""
+    details = [
+        "# Optics comparison details",
+        "",
+        "[Comparison report](report.md) · [Structured results](result.json)",
+        "",
+        *reference,
+        "",
+    ]
+    return "\n".join(lines), "\n".join(details)
