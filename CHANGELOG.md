@@ -21,7 +21,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
 - Compare two saved optics inventories with `nw report optics --compare BEFORE AFTER`.
   Review physical module changes, optical power and counter deltas, and changes
-  in findings with the elapsed time and coverage for both passes.
+  in findings with the elapsed time and coverage for both passes. Observed
+  counter resets and conflicting readings remain visible as coverage gaps.
   [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
 
 ### Changed

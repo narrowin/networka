@@ -11,8 +11,8 @@ from typing import Any
 
 from network_toolkit.api.optics_findings import counter_category
 from network_toolkit.api.optics_intervals import (
-    counter_cleared,
     counter_delta,
+    counter_intervals,
     counter_key,
 )
 from network_toolkit.api.optics_models import (
@@ -26,6 +26,7 @@ from network_toolkit.api.optics_models import (
 )
 
 _METRIC_NAMES = {"rx_power", "tx_power"}
+READING_TIME_BASES = {"recorded", "batch-marker", "file-write"}
 _MIN_TIME = datetime.min.replace(tzinfo=UTC)
 _UNKNOWN_IDENTITY = {
     "",
@@ -45,12 +46,7 @@ def _reading_time(source: Source | None) -> datetime | None:
         source is not None
         and source.collected_at is not None
         and source.kind == "device_reply"
-        and source.time_basis
-        in (
-            "recorded",
-            "batch-marker",
-            "file-write",
-        )
+        and source.time_basis in READING_TIME_BASES
     ):
         return source.collected_at.astimezone(UTC)
     return None
@@ -252,14 +248,39 @@ def _module_row(key: Endpoint, before: _Capture, after: _Capture) -> dict[str, A
     status, reason = _module_status(
         key, before, after, left, right, left_source, right_source
     )
+    first, last = _reading_time(left_source), _reading_time(right_source)
+    continuous = (
+        status == "unchanged"
+        and left is not None
+        and left.presence == "present"
+        and first is not None
+        and last is not None
+    )
+    if (
+        continuous
+        and first is not None
+        and last is not None
+        and (
+            _intervening_occupancy(left, before.sources, first, last)
+            or _intervening_occupancy(right, after.sources, first, last)
+        )
+    ):
+        continuous = False
+        reason += " Another module occupancy was recorded between the readings."
     return {
         "device": key[0],
         "port": key[1],
         "status": status,
         "reason": reason,
+        "continuous": continuous,
         "before": _module_state(left, left_source, before.sources),
         "after": _module_state(right, right_source, after.sources),
     }
+
+
+def same_installed_module(row: dict[str, Any]) -> bool:
+    """Return whether the physical port has the same identified module in both captures."""
+    return row.get("continuous") is True
 
 
 @dataclass
@@ -317,6 +338,20 @@ def _active_reading(
     )
 
 
+def _intervening_occupancy(
+    cage: Cage | None, sources: dict[str, Source], first: datetime, last: datetime
+) -> bool:
+    if cage is None:
+        return False
+    return any(
+        first <= at <= last
+        for occupancy in cage.occupancies
+        if occupancy.id != cage.active_occupancy
+        for source_id in (occupancy.first_source, occupancy.last_source)
+        if (at := _reading_time(sources[source_id])) is not None
+    )
+
+
 @dataclass
 class _PortPair:
     key: Endpoint
@@ -348,6 +383,17 @@ class _PortPair:
             return (
                 seconds,
                 "The readings do not establish continuity of the installed module.",
+            )
+        if _intervening_occupancy(
+            self.left, self.before.sources, left.time, right.time
+        ) or (
+            _intervening_occupancy(
+                self.right, self.after.sources, left.time, right.time
+            )
+        ):
+            return (
+                seconds,
+                "Another module occupancy was recorded between the readings.",
             )
         if left.conflict or right.conflict:
             return seconds, "The latest readings with the same time disagree."
@@ -464,7 +510,7 @@ def _series_key(sample: CounterSample) -> tuple[Any, ...]:
 @dataclass
 class _CounterReadings:
     readings: dict[tuple[Any, ...], _Latest[CounterSample]]
-    layouts: dict[tuple[str, tuple[str, str, str]], set[tuple[Any, ...]]]
+    series: dict[tuple[str, str, str], list[CounterSample]]
     clears: dict[tuple[str, str], float]
 
     @classmethod
@@ -473,14 +519,12 @@ class _CounterReadings:
     ) -> _CounterReadings:
         if cage is None:
             return cls({}, {}, {})
-        layout: dict[tuple[str, tuple[str, str, str]], set[tuple[Any, ...]]] = (
-            defaultdict(set)
-        )
-        for sample in _active_samples(cage.counter_samples, cage):
-            layout[(sample.source, _counter_series(sample))].add(counter_key(sample))
+        series: dict[tuple[str, str, str], list[CounterSample]] = defaultdict(list)
+        for sample in cage.counter_samples:
+            series[_counter_series(sample)].append(sample)
         return cls(
             _latest(_active_samples(cage.counter_samples, cage), _series_key, sources),
-            layout,
+            series,
             {
                 (item.source, item.interface): item.value
                 for item in cage.measurements
@@ -493,7 +537,69 @@ _COUNTER_REASONS = {
     "interface-identity-changed": "The interface continuity identifier changed.",
     "counter-layout-changed": "The counter layout or width changed.",
     "counter-decrease": "The counter decreased and continuity cannot be established.",
+    "counter-clear": "The device reports a counter clear between readings.",
+    "conflicting-samples": "Replies at the same time disagree about the counter frame.",
+    "occupancy-unconfirmed": "A counter frame cannot be assigned to the installed module.",
 }
+
+
+def _series_reason(
+    pair: _PortPair,
+    left: _Latest[CounterSample],
+    right: _Latest[CounterSample],
+    before: _CounterReadings,
+    after: _CounterReadings,
+) -> str | None:
+    series = _counter_series(left.sample)
+    samples: list[CounterSample] = []
+    sources: dict[str, Source] = {}
+    clears: dict[str, float] = {}
+    start = _occupancy_source(pair.left, pair.before.sources)
+    if start is None:
+        return _COUNTER_REASONS["occupancy-unconfirmed"]
+    for side, readings, capture, cage in (
+        ("before", before, pair.before, pair.left),
+        ("after", after, pair.after, pair.right),
+    ):
+        anchor = _occupancy_source(cage, capture.sources)
+        for sample in readings.series.get(series, ()):
+            source = capture.sources[sample.source]
+            at = _reading_time(source)
+            if at is None or not left.time <= at <= right.time:
+                continue
+            if source.time_basis != left.source.time_basis:
+                return (
+                    "The counter series uses different time bases within this interval."
+                )
+            ids = f"{side}:{sample.source}"
+            sources[ids] = source
+            active = _active_reading(_Latest(sample, source), cage, anchor)
+            # The endpoints establish module identity. Unassigned intermediate samples
+            # still show clears, resets, and changes on the physical interface.
+            known_other_occupancy = (
+                sample.occupancy is not None
+                and not sample.occupancy_inferred
+                and not active
+            )
+            samples.append(
+                sample.model_copy(
+                    update={
+                        "source": ids,
+                        "occupancy": None if known_other_occupancy else 0,
+                        "occupancy_inferred": False,
+                    }
+                )
+            )
+            if (
+                age := readings.clears.get((sample.source, sample.interface))
+            ) is not None:
+                clears[ids] = age
+    for interval in counter_intervals(samples, sources, clears, {0: start}):
+        if interval["status"] != "comparable":
+            return _COUNTER_REASONS.get(
+                interval["status"], "Counter continuity could not be established."
+            )
+    return None
 
 
 def _counter_rows(pair: _PortPair) -> Iterable[dict[str, Any]]:
@@ -501,13 +607,11 @@ def _counter_rows(pair: _PortPair) -> Iterable[dict[str, Any]]:
     after = _CounterReadings.for_port(pair.right, pair.after.sources)
     first = _occupancy_source(pair.left, pair.before.sources)
     second = _occupancy_source(pair.right, pair.after.sources)
-    candidates = []
-    discontinuities: dict[tuple[str, str, tuple[str, str, str]], str] = {}
+    continuity: dict[tuple[str, str, tuple[str, str, str]], str | None] = {}
     for key in sorted(before.readings.keys() | after.readings.keys(), key=repr):
         left, right = before.readings.get(key), after.readings.get(key)
         seconds, reason = pair.metric_order(left, right, first, second)
         delta = None
-        series_pair = None
         if (
             reason is None
             and left is not None
@@ -517,37 +621,24 @@ def _counter_rows(pair: _PortPair) -> Iterable[dict[str, Any]]:
             old, new = left.sample, right.sample
             series = _counter_series(old)
             series_pair = old.source, new.source, series
-            old_clear = before.clears.get((old.source, old.interface))
-            new_clear = after.clears.get((new.source, new.interface))
-            if counter_cleared(old_clear, new_clear, seconds):
-                reason = "The device reports a counter clear between readings."
-            elif (
-                before.layouts[old.source, series] != after.layouts[new.source, series]
-            ):
-                reason = _COUNTER_REASONS["counter-layout-changed"]
-            else:
+            if series_pair not in continuity:
+                continuity[series_pair] = _series_reason(
+                    pair, left, right, before, after
+                )
+            reason = continuity[series_pair]
+            if reason is None:
                 status, delta = counter_delta(old, new)
                 reason = _COUNTER_REASONS.get(status)
-            if reason is not None:
-                discontinuities.setdefault(series_pair, reason)
-        candidates.append((key, left, right, seconds, reason, delta, series_pair))
-
-    for key, left, right, seconds, reason, delta, series_pair in candidates:
         current = after.readings[key] if key in after.readings else before.readings[key]
         sample = current.sample
-        unavailable = (
-            discontinuities.get(series_pair, reason)
-            if series_pair is not None
-            else reason
-        )
         yield {
             **pair.values(
                 left,
                 right,
                 sample.unit,
                 seconds,
-                delta if unavailable is None else None,
-                unavailable,
+                delta,
+                reason,
             ),
             "interface": sample.interface,
             "direction": sample.direction,
@@ -603,11 +694,7 @@ def compare_inventories(
     for key in ports:
         module = _module_row(key, left, right)
         modules.append(module)
-        same_module = (
-            module["status"] == "unchanged"
-            and module["before"]["presence"] == "present"
-        )
-        pair = _PortPair(key, left, right, same_module)
+        pair = _PortPair(key, left, right, same_installed_module(module))
         powers.extend(_power_rows(pair))
         counters.extend(_counter_rows(pair))
 

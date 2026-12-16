@@ -256,10 +256,12 @@ def comparison_markdown(
             )
             new_location, new_summary = describe_finding(after) if after else ("", "—")
             prior = _evidence_labels((row["before"] or {}).get("evidence", []), sources)
-            latest = _evidence_labels(
-                [*(row["after"] or {}).get("evidence", []), *row.get("evidence", [])],
-                sources,
-            )
+            latest = _evidence_labels((row["after"] or {}).get("evidence", []), sources)
+            assessment_items: list[dict[str, Any]] = [
+                item for item in row["evidence"] if item
+            ]
+            assessment_items.sort(key=lambda item: item.get("at") or "", reverse=True)
+            assessment = _evidence_labels(assessment_items, sources)
             status = row["status"].replace("-", " ").capitalize()
             lines += [
                 f"### {status} · {_cell(new_location or old_location)}",
@@ -267,9 +269,11 @@ def comparison_markdown(
                 f"- Earlier — {_cell(old_summary)}",
                 f"- Later — {_cell(new_summary)}",
                 f"- {_cell(row['reason'])}",
-                f"- Evidence — {prior} → {latest}",
-                "",
+                f"- Finding sources — {prior} → {latest}",
             ]
+            if row["evidence"]:
+                lines.append(f"- Assessment sources — {assessment}")
+            lines.append("")
         if len(finding_changes) > _FINDING_ENTRIES:
             lines += [
                 f"Showing {_FINDING_ENTRIES} of {len(finding_changes):,} finding changes.",
@@ -288,7 +292,13 @@ def comparison_markdown(
                 _module(row["before"]),
                 _module(row["after"]),
                 " → ".join(
-                    _evidence_labels([(row[key] or {}).get("evidence")], sources)
+                    _evidence_labels(
+                        [
+                            *(row[key] or {}).get("identity_evidence", []),
+                            (row[key] or {}).get("evidence"),
+                        ],
+                        sources,
+                    )
                     for key in ("before", "after")
                 ),
             )

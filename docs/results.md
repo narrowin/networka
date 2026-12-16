@@ -299,8 +299,9 @@ The report shows module changes by physical port and selected optical power
 and counter changes, with elapsed time and source references. For every
 comparison, open `result.json` and look under `comparison`. A breakout cage
 counts once in the module summary. A missing port reading, an unknown module
-or a counter reset appears as a comparison gap. Recovery requires a later
-compatible reading that shows the earlier signal cleared.
+or a counter reset appears as a comparison gap. Counter deltas account for
+the saved readings between the two selected values. Recovery requires a
+later compatible reading that shows the earlier signal cleared.
 
 Pass the earlier inventory first. `--metadata` applies the same aliases and
 reporting limits to both inventories. `--output-mode json` writes the same

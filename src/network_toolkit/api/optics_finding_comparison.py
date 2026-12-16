@@ -5,6 +5,10 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Any
 
+from network_toolkit.api.optics_comparison import (
+    READING_TIME_BASES,
+    same_installed_module,
+)
 from network_toolkit.api.optics_findings import finding_order
 from network_toolkit.api.optics_models import Endpoint
 
@@ -27,17 +31,9 @@ def _same_physical_port(module: dict[str, Any]) -> bool:
     return before.get("mapping") == after.get("mapping") == "physical"
 
 
-def _same_module(module: dict[str, Any]) -> bool:
-    return (
-        module.get("status") == "unchanged"
-        and _same_physical_port(module)
-        and module["before"]["presence"] == module["after"]["presence"] == "present"
-    )
-
-
 def _at(evidence: dict[str, Any]) -> datetime | None:
     at = evidence.get("at")
-    if isinstance(at, str) and evidence.get("time_basis") not in (None, "unknown"):
+    if isinstance(at, str) and evidence.get("time_basis") in READING_TIME_BASES:
         return datetime.fromisoformat(at)
     return None
 
@@ -81,22 +77,6 @@ def _signal_sources(
     if finding["optical"]:
         return [finding["optical"]["evidence"]]
     return finding["evidence"]
-
-
-def _has_later_signal(
-    before: list[dict[str, Any]], after: list[dict[str, Any]]
-) -> bool:
-    dated = [(at, source) for source in before if (at := _at(source)) is not None]
-    if not dated:
-        return False
-    cutoff = max(at for at, _ in dated)
-    bases = {source["time_basis"] for _, source in dated}
-    return any(
-        source["time_basis"] in bases
-        and (at := _at(source)) is not None
-        and at > cutoff
-        for source in after
-    )
 
 
 def _limit_matches(old: dict[str, Any], new: dict[str, Any]) -> bool:
@@ -156,20 +136,10 @@ def _counter_signature(counter: dict[str, Any]) -> tuple[Any, ...]:
 
 def _counter_continues(counter: dict[str, Any], row: dict[str, Any]) -> bool:
     old_source = counter["after_evidence"]
-    if not _later(old_source, row["after_evidence"]):
-        return False
-    before, after = row["before"], counter["after"]
-    if row["before_evidence"] == old_source:
-        return before == after
-    if not _later(old_source, row["before_evidence"]):
-        return False
-    if isinstance(before, int) and isinstance(after, int):
-        return before >= after
     return (
-        isinstance(before, list)
-        and isinstance(after, list)
-        and len(before) == len(after)
-        and all(left >= right for left, right in zip(before, after, strict=True))
+        row["before_evidence"] == old_source
+        and row["before"] == counter["after"]
+        and _later(old_source, row["after_evidence"])
     )
 
 
@@ -223,6 +193,55 @@ def _flags_clear(
     return sources
 
 
+def _persistent_sources(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    before_view: dict[str, Any],
+    after_view: dict[str, Any],
+    power: list[dict[str, Any]],
+    counters: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    if before["reason"] == "carrier-down":
+        first, last = before_view["carrier_evidence"], after_view["carrier_evidence"]
+        return [last] if _later(first, last) else []
+    if before["reason"] == "optical-signal-fault":
+        old, new = _signal_flags(before_view, before), _signal_flags(after_view, after)
+        return [
+            new[key]["evidence"]
+            for key in sorted(old.keys() & new.keys())
+            if old[key]["value"] is True
+            and new[key]["value"] is True
+            and _later(old[key]["evidence"], new[key]["evidence"])
+        ]
+    if before["counters"]:
+        latest = {
+            (_counter_signature(counter), counter["after_evidence"]["source"])
+            for counter in after["counters"]
+        }
+        return [
+            row["after_evidence"]
+            for row in counters
+            if row.get("interface") == before["endpoint"]["port"]
+            and (_counter_signature(row), row["after_evidence"]["source"]) in latest
+            and any(
+                _counter_signature(counter) == _counter_signature(row)
+                and _counter_continues(counter, row)
+                for counter in before["counters"]
+            )
+        ]
+    first, last = before["optical"], after["optical"]
+    if not first or not last or not _limit_matches(first["limit"], last["limit"]):
+        return []
+    return [
+        row["after_evidence"]
+        for row in power
+        if row["before_evidence"] == first["evidence"]
+        and row["after_evidence"] == last["evidence"]
+        and row["direction"] == before["direction"]
+        and row.get("lane") == before["lane"]
+    ]
+
+
 def _recovery(
     finding: dict[str, Any],
     before_view: dict[str, Any],
@@ -249,7 +268,7 @@ def _recovery(
         ):
             return "recovered", "A later reading confirmed carrier up.", [later]
         return "not-reassessed", "No comparable later reading confirmed carrier up.", []
-    if not _same_module(module):
+    if not same_installed_module(module):
         return "not-reassessed", "Module continuity remains unconfirmed.", []
     if reason == "optical-signal-fault":
         evidence = _flags_clear(finding, before_view, after_view)
@@ -395,14 +414,21 @@ def compare_findings(
             after = None
         if after is not None:
             del after_by_key[key]
-            evidence = _signal_sources(after_view, after)
             same_endpoint = _same_physical_port(module)
-            same_signal = carrier or _same_module(module)
-            if (
-                same_endpoint
-                and same_signal
-                and _has_later_signal(_signal_sources(before_view, before), evidence)
-            ):
+            same_signal = carrier or same_installed_module(module)
+            evidence = (
+                _persistent_sources(
+                    before,
+                    after,
+                    before_view,
+                    after_view,
+                    power.get(port, []),
+                    counters.get(port, []),
+                )
+                if same_endpoint and same_signal
+                else []
+            )
+            if evidence:
                 results.append(
                     _transition(
                         "persistent",
@@ -416,7 +442,7 @@ def compare_findings(
                 reason = (
                     "Module continuity remains unconfirmed."
                     if same_endpoint and not same_signal
-                    else "The evidence could not establish a later reading on the same physical port."
+                    else "The later finding lacks compatible evidence for the earlier signal."
                 )
                 results.append(
                     _transition(
@@ -436,15 +462,23 @@ def compare_findings(
             counters.get(port, []),
         )
         results.append(_transition(status, reason, before, None, evidence))
+    cutoff = comparison["before"]["last_at"]
+    boundary = datetime.fromisoformat(cutoff) if cutoff else None
     for after in after_by_key.values():
         view = after_views.get(_endpoint(after), {})
+        evidence = _signal_sources(view, after)
+        later = boundary is not None and any(
+            (at := _at(item)) is not None and at > boundary for item in evidence
+        )
         results.append(
             _transition(
-                "new",
-                "First ranked in the later inventory.",
+                "new" if later else "not-reassessed",
+                "First ranked in the later inventory."
+                if later
+                else "The finding's evidence does not establish a reading after the earlier inventory.",
                 None,
                 after,
-                _signal_sources(view, after),
+                evidence,
             )
         )
     return sorted(results, key=lambda row: finding_order(row["after"] or row["before"]))

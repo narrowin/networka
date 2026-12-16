@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from typing import Annotated, Any
 
 import typer
+from rich.markdown import Markdown
 from rich.table import Table
 from rich.text import Text
 
@@ -192,15 +193,8 @@ def _finding_title(finding: dict[str, Any]) -> str:
 
 
 def _describe_comparison_finding(finding: dict[str, Any]) -> tuple[str, str]:
-    readings = []
-    if finding["counters"]:
-        counter = finding["counters"][0]
-        change = _count_text(counter["delta"], signed=True)
-        readings.append(f"{change} {counter['unit']} in {counter['seconds']:g} s")
-    if power := finding["optical"]:
-        readings.append(f"{power['value']:+g} dBm")
     return _optics_endpoint(finding), " · ".join(
-        [finding["priority"], _finding_title(finding), *readings]
+        [finding["priority"], _finding_title(finding), *_optics_readings(finding)]
     )
 
 
@@ -824,14 +818,15 @@ def register(app: typer.Typer) -> None:
             if ctx.mode == OutputMode.RAW:
                 typer.echo(comparison_raw(comparison), nl=False)
             else:
-                typer.echo(
-                    comparison_markdown(
-                        comparison,
-                        describe_finding=_describe_comparison_finding,
-                        has_result_file=False,
-                    ),
-                    nl=False,
+                markdown = comparison_markdown(
+                    comparison,
+                    describe_finding=_describe_comparison_finding,
+                    has_result_file=False,
                 )
+                if ctx.console.is_terminal:
+                    ctx.console.print(Markdown(markdown))
+                else:
+                    typer.echo(markdown, nl=False)
             return
         rows = Table("Priority", "Endpoint", "Finding", "Readings")
         for finding in result["findings"]:

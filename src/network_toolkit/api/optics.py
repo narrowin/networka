@@ -286,25 +286,43 @@ def _flags_by_port(
     sources: dict[str, Source],
     logical: list[str],
     by_lane: dict[str, set[str]],
+    *,
+    reject_conflicts: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
-    latest = {}
+    latest: dict[
+        tuple[str, str | None, str, str, str], tuple[datetime, dict[str, Any]]
+    ] = {}
+    conflicts: set[tuple[str, str | None, str, str, str]] = set()
     for flag in sorted(cage.flags, key=lambda item: _timestamp(sources[item.source])):
         if flag.occupancy != cage.active_occupancy:
             continue
         port = _sample_port(cage, logical, by_lane, flag.interface, flag.lane)
         for name in ("rx_los", "tx_fault", "tx_los", "tx_disable"):
             if (value := getattr(flag, name)) is not None:
-                latest[port, flag.lane, flag.scope, flag.semantics, name] = {
-                    "name": name,
-                    "value": value,
-                    "lane": flag.lane,
-                    "scope": flag.scope,
-                    "semantics": flag.semantics,
-                    "evidence": sources[flag.source].reference(),
-                }
+                key = (port, flag.lane, flag.scope, flag.semantics, name)
+                source = sources[flag.source]
+                at = _timestamp(source)
+                previous = latest.get(key)
+                if reject_conflicts and previous is not None:
+                    if previous[0] != at:
+                        conflicts.discard(key)
+                    elif previous[1]["value"] != value:
+                        conflicts.add(key)
+                latest[key] = (
+                    at,
+                    {
+                        "name": name,
+                        "value": value,
+                        "lane": flag.lane,
+                        "scope": flag.scope,
+                        "semantics": flag.semantics,
+                        "evidence": source.reference(),
+                    },
+                )
     flags: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for (port, *_), payload in latest.items():
-        flags[port].append(payload)
+    for stored_key, (_, payload) in latest.items():
+        if stored_key not in conflicts:
+            flags[stored_key[0]].append(payload)
     return flags
 
 
@@ -314,8 +332,11 @@ def _power_views(
     metadata: Metadata,
     logical: list[str],
     by_lane: dict[str, set[str]],
+    *,
+    reject_conflicts: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
     powers: dict[tuple[str, str | None, str], Measurement] = {}
+    conflicts: set[tuple[str, str | None, str]] = set()
     for sample in cage.measurements:
         if sample.name not in ("tx_power", "rx_power") or sample.unit != "dBm":
             continue
@@ -324,23 +345,38 @@ def _power_views(
         port = _sample_port(cage, logical, by_lane, sample.interface, sample.lane)
         key = (port, sample.lane, sample.name)
         previous = powers.get(key)
-        if previous is None or _timestamp(
-            inventory.sources[sample.source]
-        ) >= _timestamp(inventory.sources[previous.source]):
+        at = _timestamp(inventory.sources[sample.source])
+        old_at = _timestamp(inventory.sources[previous.source]) if previous else None
+        if old_at is None or at > old_at:
+            conflicts.discard(key)
+            powers[key] = sample
+        elif at == old_at:
+            if (
+                reject_conflicts
+                and previous
+                and (
+                    previous.model_dump(exclude={"source"})
+                    != sample.model_dump(exclude={"source"})
+                )
+            ):
+                conflicts.add(key)
             powers[key] = sample
     published = _published(cage, metadata, inventory)
     by_port: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for (port, _, _), sample in sorted(
+    for key, sample in sorted(
         powers.items(),
         key=lambda item: (item[0][0], item[0][1] or "", item[0][2]),
     ):
-        by_port[port].append(_power(sample, cage, inventory, published))
+        if key not in conflicts:
+            by_port[key[0]].append(_power(sample, cage, inventory, published))
     return by_port
 
 
 def _views(
     inventory: OpticsInventory,
     metadata: Metadata,
+    *,
+    reject_conflicts: bool = False,
 ) -> dict[Endpoint, dict[str, Any]]:
     views: dict[Endpoint, dict[str, Any]] = {}
     mapped_lanes: dict[Endpoint, set[str]] = defaultdict(set)
@@ -367,8 +403,17 @@ def _views(
                 (device, interface.name), set()
             ):
                 by_lane[lane].add(interface.name)
-        powers = _power_views(cage, inventory, metadata, logical, by_lane)
-        faults = _flags_by_port(cage, sources, logical, by_lane)
+        powers = _power_views(
+            cage,
+            inventory,
+            metadata,
+            logical,
+            by_lane,
+            reject_conflicts=reject_conflicts,
+        )
+        faults = _flags_by_port(
+            cage, sources, logical, by_lane, reject_conflicts=reject_conflicts
+        )
         clear_times = {
             measurement.source: measurement.value
             for measurement in cage.measurements
@@ -405,6 +450,20 @@ def _views(
             phy = [sample for sample in cage.phy_samples if sample.interface == port]
             phy_commands = {sources[item.source].command for item in phy}
             state = states[-1] if states else None
+            if reject_conflicts and states:
+                latest_state = max(
+                    states, key=lambda row: _timestamp(sources[row.source])
+                )
+                at = _timestamp(sources[latest_state.source])
+                state = (
+                    latest_state
+                    if all(
+                        row.carrier == latest_state.carrier
+                        or _timestamp(sources[row.source]) != at
+                        for row in states
+                    )
+                    else None
+                )
             present = next(
                 (item for item in cage.interfaces if item.name == port), None
             )
@@ -844,8 +903,8 @@ def build_optics_comparison(
         after = _validate_inventory(load_json(later.read_text(encoding="utf-8")), later)
         metadata = load_metadata(metadata_path)
         comparison = compare_inventories(before, after, metadata.aliases)
-        before_views = _views(before, metadata)
-        after_views = _views(after, metadata)
+        before_views = _views(before, metadata, reject_conflicts=True)
+        after_views = _views(after, metadata, reject_conflicts=True)
         _, before_findings = _links(before_views, metadata)
         _, after_findings = _links(after_views, metadata)
         findings = compare_findings(
