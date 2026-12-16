@@ -26,6 +26,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
 - See SR and LR counts, cable assembly types, connectors, wavelengths and
   reported module reach in the optics and comparison overviews.
+- See whether each optical limit in a finding came from module diagnostics or
+  operator-entered receiver metadata in both optics reports.
 
 ### Changed
 

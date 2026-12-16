@@ -265,8 +265,11 @@ aliases:
 
 An entry under `receiver_limits` takes `maker`, `part`, `sensitivity_dbm` and
 `source`. Add `basis`, `rate_bps`, `lane_scope`, `application` or
-`test_conditions` to describe the applicable measurement. The report uses a
-matching published RX limit when the device reply has no thresholds. An
+`test_conditions` to describe the applicable measurement. A **module-reported**
+threshold comes from the module diagnostics in the switch reply. When the
+reply has no RX thresholds, the report can use a matching published receiver
+sensitivity and labels it **operator-entered metadata**. Editing
+`receiver_limits` changes how the report evaluates saved RX readings. An
 omitted `basis` applies to a saved reading whose basis is also unspecified.
 Limits with free-text `test_conditions` stay in the inventory for operator
 assessment. The report records the sources and structured conditions of

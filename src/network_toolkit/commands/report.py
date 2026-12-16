@@ -73,7 +73,7 @@ def _optics_readings(finding: dict[str, Any]) -> list[str]:
         limit = power["limit"]
         facts.append(
             f"{power['value']:+g} dBm · {limit['kind'].replace('-', ' ')} "
-            f"{limit['value']:+g} dBm · {power['margin']:+g} dB margin"
+            f"{limit['value']:+g} dBm ({_limit_origin(limit)}) · {power['margin']:+g} dB margin"
         )
         if part := limit.get("part"):
             facts.append(f"{limit['maker']} {part}")
@@ -207,6 +207,12 @@ def _limit_label(kind: str) -> str:
     return "the module's " + kind.replace("-", " ") + " threshold"
 
 
+def _limit_origin(limit: dict[str, Any]) -> str:
+    return (
+        "module-reported" if limit["device_threshold"] else "operator-entered metadata"
+    )
+
+
 def _finding_explanation(finding: dict[str, Any]) -> tuple[str, str]:
     reason = finding["reason"]
     context = finding["context"]
@@ -286,7 +292,7 @@ def _finding_explanation(finding: dict[str, Any]) -> tuple[str, str]:
         direction = "Transmit" if finding["direction"] == "tx" else "Receive"
         sentences.append(
             f"{direction} power measured {power['value']:+g} dBm, {abs(power['margin']):g} dB {side} "
-            f"{_limit_label(kind)} of {limit['value']:+g} dBm."
+            f"{_limit_label(kind)} of {limit['value']:+g} dBm ({_limit_origin(limit)})."
         )
         if context.get("frame_errors_flat"):
             why += " The measured frame-error counters stayed flat."
@@ -300,9 +306,12 @@ def _source_lines(finding: dict[str, Any]) -> list[str]:
         labels[counter["after_evidence"]["source"]].append("Ending counter")
     if power := finding["optical"]:
         labels[power["evidence"]["source"]].append("Power reading")
-        limit = power["limit"]["source"]
-        labels[limit["source"] if isinstance(limit, dict) else limit].append(
-            "Applicable limit"
+        limit = power["limit"]
+        source = limit["source"]
+        labels[source["source"] if isinstance(source, dict) else source].append(
+            "Module-reported threshold"
+            if limit["device_threshold"]
+            else "Published receiver limit citation"
         )
     sources = list(finding["evidence"])
     if identity := (finding["module_identity"] or {}).get("evidence"):
