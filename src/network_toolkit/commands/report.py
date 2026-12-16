@@ -131,7 +131,9 @@ def _inventory_row(cage: dict[str, Any]) -> str:
     if classification.get("status") == "conflicting":
         media.append("Conflicting classification")
     fields = (
-        cage["cage"],
+        cage["cage"]
+        if cage["mapping"] == "physical"
+        else f"{cage['cage']} (reported interface)",
         identity.get("vendor_name"),
         " · ".join(part for part in parts if part),
         identity.get("serial_number"),
@@ -143,7 +145,7 @@ def _inventory_row(cage: dict[str, Any]) -> str:
 
 def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
     cages = sorted(
-        (cage for cage in inventory["cages"] if cage["mapping"] == "physical"),
+        inventory["cages"],
         key=lambda cage: (cage["device"], _natural(cage["cage"])),
     )
     lines = [
@@ -151,14 +153,14 @@ def _optics_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
         "",
     ]
     if not cages:
-        return [*lines, "The saved replies identify no occupied physical ports."]
+        return [*lines, "The saved replies identify no installed modules."]
     for device, group in groupby(cages, key=lambda cage: cage["device"]):
         modules = list(group)
         lines += [
             "",
             f"<details><summary>{_cell(device)} ({len(modules)})</summary>",
             "",
-            "| Physical port | Vendor | Part / revision | Serial number | Form factor and media | Reported speeds |",
+            "| Location | Vendor | Part / revision | Serial number | Form factor and media | Reported speeds |",
             "| --- | --- | --- | --- | --- | --- |",
             *(_inventory_row(cage) for cage in modules),
             "",
@@ -362,7 +364,7 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
     if fleet["unmapped_records"]:
         lines.append(
             f"- **Port mapping gap.** {fleet['unmapped_records']:,} additional module records lack a confirmed physical port. "
-            "They are excluded from the fleet totals and available in [the inventory data](result.json)."
+            "Look them up by reported interface under [Installed modules](#installed-modules)."
         )
     if findings:
         counts = ", ".join(

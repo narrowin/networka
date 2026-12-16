@@ -22,17 +22,30 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Changed
 
-- Generate `nw report optics` from a stored optics inventory or the original
+- **Breaking:** Generate `nw report optics` from a stored optics inventory or the original
   replies. The Markdown and JSON now share directional findings with applicable
   limits, reported module identity, separate discard intervals, collection
   coverage and an inventory of installed modules. The Markdown report opens
   with occupied physical ports by link speed and module form, plus totals
   by media standard, assembly type, connector and module vendor. Each finding explains its
   priority and next check. Expand a finding for its original readings or
-  a device for module part and serial numbers.
+  a device for module part and serial numbers. For scripts, use
+  `result.json` and read `findings[].priority`. The numeric link rank has
+  changed and `links[].expected_up` is null when the service intent is
+  unknown. Raw stdout now emits priority, endpoint, finding and readings,
+  one tab-separated row per finding.
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
 - Keep successful command replies when a later command in an `nw run`
   sequence fails, including in saved group results and JSON stdout.
+
+### Fixed
+
+- Keep counters without a confirmed module association out of ranked optics
+  findings. The inventory still retains the counter values and their sources.
+  Capture module state before sampling counters.
+- Report unreadable optics replies as collection issues. Retain configured
+  FEC and supported breakout readings on RouterOS. Rebuild the inventory
+  from saved replies to recover newly read fields.
 
 ## [0.9.0] - 2026-12-15
 

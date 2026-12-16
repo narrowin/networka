@@ -151,8 +151,8 @@ want to keep the evidence. Set `general.results_format: json` in the inventory
 so that stored command replies can be replayed. Use a new directory for each run.
 
 ```bash
-uv run nw run switches optics_counters --store-results --results-dir ./optics-before
 uv run nw run switches optics_state --store-results --results-dir ./optics-state
+uv run nw run switches optics_counters --store-results --results-dir ./optics-before
 sleep 60
 uv run nw run switches optics_counters --store-results --results-dir ./optics-after
 uv run nw report optics-inventory ./optics-before ./optics-state ./optics-after --save ./optics-inventory
@@ -211,8 +211,10 @@ that priority and what to check next. Expand **Readings and sources** for the
 original counter values, limits and reply locations. Under **Installed
 modules**, expand a device to see the port, vendor, part and serial
 number of each module on an identified physical port, including down links.
-In `result.json`, `inventory.cages` also keeps records with unresolved port
-mappings, their readings and history. Look up their evidence in `inventory.sources`.
+When the physical port cannot be established, the list labels the location
+as a reported interface. These records stay outside physical-port totals.
+In `result.json`, `inventory.cages` keeps each module's readings and history.
+Look up their evidence in `inventory.sources`.
 Use the standalone `inventory.json` to audit empty cages or unresolved presence.
 Use a new or empty directory with `--save`.
 Use `--output-mode json` to also emit the structured results on stdout.
@@ -230,11 +232,12 @@ directly. A line such as `2026-12-07T15:05:18Z` or
 `COUNTERS_A 01 2026-12-07T15:05:18Z` timestamps subsequent replies.
 The JSON results written by `--store-results` carry their file-write times.
 The report compares consecutive samples from the same command, device,
-interface, layer and time basis. An earlier counter can be associated with
-the first observed occupancy when the first module state shows an installed
-module. The JSON identifies an inferred association. Interface identity or
-module changes, counter decreases, a changed counter layout and conflicting
-samples leave the interval unusable. RouterOS counter arrays are compared
+interface, layer, direction, scope and time basis. Start with a module state
+reading so subsequent counter readings can be associated with the installed
+module. Counter readings with unknown or inferred occupancy remain
+available in JSON and are excluded from ranked intervals. Interface
+identity or module changes, counter decreases, a changed counter layout and
+conflicting samples leave the interval unusable. RouterOS counter arrays are compared
 element by element when their shapes match. Array positions have no optical
 lane assignment.
 

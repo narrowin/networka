@@ -13,6 +13,10 @@ from typing import Any
 import yaml
 
 _NOS_PORT = re.compile(r"swp\d+(?:s\d+)?")
+_BRIEF_LINK = re.compile(
+    r"(\S+)\s+(?:UNKNOWN|NOTPRESENT|DOWN|LOWERLAYERDOWN|TESTING|DORMANT|UP)"
+    r"(?:\s+\S+)?\s+<([^>]*)>"
+)
 _DBM = r"([-+]?(?:\d+(?:\.\d+)?|inf))\s*dBm"
 _LIMITS = ("high-alarm", "high-warning", "low-warning", "low-alarm")
 NVUE_MODULES = "nv show platform transceiver --output json"
@@ -189,7 +193,7 @@ def _routeros_table(
                     )
                 if value := line[start:end].strip():
                     row[key] = value
-    if output.strip() and not columns:
+    if not columns:
         msg = "expected a RouterOS Ethernet table"
         raise ValueError(msg)
     return records
@@ -201,57 +205,54 @@ def is_routeros_inventory(command: str) -> bool:
     )
 
 
-def _routeros_default_ports(output: str) -> dict[str, str]:
-    if output.lstrip().startswith(("[", "{")):
+def _routeros_inventory(output: str, *, native: bool) -> list[PortReading]:
+    if native:
+        rows = _rows(json.loads(output))
+    else:
         rows = [
-            (row.get("name"), row.get("default-name"))
-            for row in _rows(json.loads(output))
+            {key: quoted or plain for key, quoted, plain in fields}
+            for line in output.splitlines()
+            if (
+                fields := re.findall(
+                    r'(?<!\S)([\w.-]+)=(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))',
+                    line,
+                )
+            )
         ]
-        if any(
-            not isinstance(name, str) or not isinstance(default, str)
-            for name, default in rows
+        if not rows:
+            msg = "expected a RouterOS Ethernet interface list"
+            raise ValueError(msg)
+    readings = []
+    for row in rows:
+        port, default = row.get("name"), row.get("default-name")
+        if (
+            not isinstance(port, str)
+            or not port
+            or not isinstance(default, str)
+            or not default
         ):
             msg = "expected interface name and hardware default name in RouterOS Ethernet records"
             raise ValueError(msg)
-    else:
-        rows = []
-        for line in output.splitlines():
-            name = re.search(r'(?<![-\w])name=(?:"([^"]+)"|(\S+))', line)
-            default = re.search(r'\bdefault-name=(?:"([^"]+)"|(\S+))', line)
-            if name and default:
-                rows.append((name[1] or name[2], default[1] or default[2]))
-        if not rows and output.strip():
-            msg = "expected a RouterOS Ethernet interface list"
-            raise ValueError(msg)
-    return {
-        name: default
-        for name, default in rows
-        if isinstance(name, str)
-        and isinstance(default, str)
-        and default.startswith(("sfp", "qsfp"))
-    }
-
-
-def routeros_cages(output: str) -> dict[str, str]:
-    """Map named interfaces to cages using the reported hardware default names."""
-    return {
-        port: match[1] if (match := _ROUTEROS_QSFP_LANE.fullmatch(default)) else default
-        for port, default in _routeros_default_ports(output).items()
-    }
-
-
-def _routeros_inventory(output: str) -> list[PortReading]:
-    readings = []
-    for port, default in _routeros_default_ports(output).items():
+        if not default.startswith(("sfp", "qsfp")):
+            continue
         lane = _ROUTEROS_QSFP_LANE.fullmatch(default)
+        interface: dict[str, Any] = {"host_lanes": [lane[2]]} if lane else {}
+        if isinstance(fec := row.get("fec-mode"), str) and fec.strip():
+            interface["fec_configured"] = fec
         readings.append(
             PortReading(
                 port,
                 cage=lane[1] if lane else default,
-                interface={"host_lanes": [lane[2]]} if lane else {},
+                interface=interface,
             )
         )
     return readings
+
+
+def routeros_cages(command: str, output: str) -> dict[str, str]:
+    """Map named interfaces to cages using the reported hardware default names."""
+    readings = _routeros_inventory(output, native=":serialize" in command)
+    return {row.port: row.cage for row in readings if row.cage is not None}
 
 
 def _routeros_bool(value: object) -> bool | None:
@@ -280,8 +281,10 @@ def _routeros_counter_unit(name: str) -> str:
     return "events"
 
 
-def _routeros_stats(output: str, cages: dict[str, str]) -> list[PortReading]:
-    if output.lstrip().startswith(("[", "{")):
+def _routeros_stats(
+    output: str, cages: dict[str, str], *, native: bool
+) -> list[PortReading]:
+    if native:
         rows = _rows(json.loads(output))
     elif re.search(r"(?:^|;)name=", output):
         rows = [
@@ -522,8 +525,9 @@ def _routeros_module_data(row: dict[str, Any], reading: PortReading) -> dict[str
     return {}
 
 
-def _routeros_monitor(output: str, cages: dict[str, str]) -> list[PortReading]:
-    native = output.lstrip().startswith(("[", "{"))
+def _routeros_monitor(
+    output: str, cages: dict[str, str], *, native: bool
+) -> list[PortReading]:
     rows = (
         _rows(json.loads(output))
         if native
@@ -693,18 +697,22 @@ def _module_inventory(output: str) -> list[PortReading]:
     fields = ("identifier", "maker", "part", "serial", "revision")
     readings = []
     for line in lines[2:]:
+        if not line.strip():
+            continue
         port, *values = (line[a:b].strip() for a, b in pairwise([*starts, len(line)]))
-        if _NOS_PORT.fullmatch(port):
-            module = {"present": True, **dict(zip(fields, values, strict=True))}
-            readings.append(
-                PortReading(
-                    port,
-                    cage=_cumulus_cage(port),
-                    module=module,
-                    identity=_cumulus_identity(module),
-                    interface=_split_interface(port),
-                )
+        if not _NOS_PORT.fullmatch(port) or not any(values):
+            msg = "unreadable Cumulus pluggables row"
+            raise ValueError(msg)
+        module = {"present": True, **dict(zip(fields, values, strict=True))}
+        readings.append(
+            PortReading(
+                port,
+                cage=_cumulus_cage(port),
+                module=module,
+                identity=_cumulus_identity(module),
+                interface=_split_interface(port),
             )
+        )
     return readings
 
 
@@ -773,17 +781,16 @@ _NO_OPTICAL_POWER = {
 
 def _nvue_detail(output: str) -> list[PortReading]:
     data = yaml.safe_load(output)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or any(
+        not isinstance(port, str)
+        or not _NOS_PORT.fullmatch(port)
+        or not isinstance(view, dict)
+        for port, view in data.items()
+    ):
         msg = "expected NVUE transceiver detail"
         raise ValueError(msg)
     readings = []
     for port, view in data.items():
-        if (
-            not isinstance(port, str)
-            or not _NOS_PORT.fullmatch(port)
-            or not isinstance(view, dict)
-        ):
-            continue
         module = {
             name: view[key]
             for key, name in (
@@ -800,6 +807,11 @@ def _nvue_detail(output: str) -> list[PortReading]:
             module["present"] = view["status"] == "Inserted"
         identity = _cumulus_identity(module)
         measurements, flags, powers = _nvue_diagnostics(view, view.get("channel") or {})
+        if not (module or measurements or flags or powers):
+            msg = (
+                f"expected NVUE transceiver status, identity or diagnostics for {port}"
+            )
+            raise ValueError(msg)
         assembly = _NVUE_ASSEMBLIES.get(str(module.get("medium", "")))
         readings.append(
             PortReading(
@@ -951,7 +963,9 @@ def _nvue_thresholds(port: str, output: str) -> list[PortReading]:
 
 def _nvue_thresholds_json(port: str, output: str) -> list[PortReading]:
     data = json.loads(output)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or (
+        data and not data.keys() & {"if-channel", "if-temperature", "if-voltage"}
+    ):
         msg = f"expected NVUE threshold fields for {port}"
         raise ValueError(msg)
     channels = data.get("if-channel") or {}
@@ -987,14 +1001,24 @@ def _cumulus_link_state(output: str, *, nclu: bool) -> list[PortReading]:
         msg = "expected a Cumulus interface state object"
         raise ValueError(msg)
     readings = []
+    readable = False
     for port, row in data.items():
-        if not _NOS_PORT.fullmatch(port) or not isinstance(row, dict):
+        front_panel = _NOS_PORT.fullmatch(port) is not None
+        link = row if nclu or not isinstance(row, dict) else row.get("link")
+        key = "linkstate" if nclu else "oper-status"
+        if (
+            not isinstance(link, dict)
+            or not isinstance(status := link.get(key), str)
+            or not status.strip()
+        ):
+            if front_panel:
+                msg = f"expected a Cumulus link status for {port}"
+                raise ValueError(msg)
             continue
-        link = row if nclu else row.get("link")
-        if not isinstance(link, dict):
+        readable = True
+        if not front_panel:
             continue
-        status = str(link.get("linkstate" if nclu else "oper-status", "")).lower()
-        carrier = {"up": True, "dn": False, "down": False}.get(status)
+        carrier = {"up": True, "dn": False, "down": False}.get(status.lower())
         interface: dict[str, Any] = _split_interface(port)
         if link.get("admin-status") in ("up", "down"):
             interface["admin_state"] = link["admin-status"]
@@ -1008,6 +1032,9 @@ def _cumulus_link_state(output: str, *, nclu: bool) -> list[PortReading]:
                 port, carrier=carrier, cage=_cumulus_cage(port), interface=interface
             )
         )
+    if data and not readable:
+        msg = "expected Cumulus interface link statuses"
+        raise ValueError(msg)
     return readings
 
 
@@ -1128,12 +1155,13 @@ def read_ports(
     routeros_mapping: dict[str, str],
 ) -> list[PortReading] | None:
     """Read supported commands and return None for other commands."""
+    native = ":serialize" in command
     if is_routeros_inventory(command):
-        return _routeros_inventory(output)
+        return _routeros_inventory(output, native=native)
     if "/interface/ethernet/print stats" in command:
-        return _routeros_stats(output, routeros_mapping)
+        return _routeros_stats(output, routeros_mapping, native=native)
     if "/interface/ethernet/monitor " in command:
-        return _routeros_monitor(output, routeros_mapping)
+        return _routeros_monitor(output, routeros_mapping, native=native)
     if command == "ip -s -s -j link show":
         return _linux_links(output)
     if command in ("nv sh int -o json", "net show interface json"):
@@ -1151,20 +1179,32 @@ def read_ports(
     ):
         return _nvue_thresholds_json(match[1], output)
     if command == "ip -br link show":
-        return [
-            PortReading(
-                port,
-                carrier="LOWER_UP" in flags.split(","),
-                cage=_cumulus_cage(port),
-                interface={
-                    **_split_interface(port),
-                    "admin_state": "up" if "UP" in flags.split(",") else "down",
-                },
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if not lines:
+            msg = "expected an iproute2 brief link table"
+            raise ValueError(msg)
+        readings = []
+        for line in lines:
+            match = _BRIEF_LINK.fullmatch(line)
+            if not match:
+                msg = "unreadable iproute2 brief link row"
+                raise ValueError(msg)
+            port, raw_flags = match.groups()
+            if not _NOS_PORT.fullmatch(port):
+                continue
+            flags = raw_flags.split(",")
+            readings.append(
+                PortReading(
+                    port,
+                    carrier="LOWER_UP" in flags,
+                    cage=_cumulus_cage(port),
+                    interface={
+                        **_split_interface(port),
+                        "admin_state": "up" if "UP" in flags else "down",
+                    },
+                )
             )
-            for port, flags in re.findall(
-                r"^(swp\d+(?:s\d+)?)\s+\S+\s+\S+\s+<([^>]*)>", output, re.M
-            )
-        ]
+        return readings
     if command in (
         "nv show platform transceiver",
         "nv show interface pluggables",

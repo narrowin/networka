@@ -6,21 +6,38 @@ from datetime import datetime
 from itertools import pairwise
 from typing import Any
 
-from network_toolkit.api.optics_models import CounterSample, Source
+from network_toolkit.api.optics_models import CounterSample, CounterValue, Source
 
-SampleKey = tuple[str, str, str | None, str | None, str]
+SampleKey = tuple[str, str, str, str, str, str | None, str | None, str]
 Frame = dict[SampleKey, CounterSample]
 
 
 def _counter_key(sample: CounterSample) -> SampleKey:
-    return sample.name, sample.native_name, sample.lane, sample.queue, sample.unit
+    return (
+        sample.interface,
+        sample.name,
+        sample.native_name,
+        sample.direction,
+        sample.scope,
+        sample.lane,
+        sample.queue,
+        sample.unit,
+    )
 
 
-def _values(frame: Frame) -> list[tuple[SampleKey, Any, str | None, int | None]]:
-    return [
-        (key, sample.value, sample.discontinuity_id, sample.occupancy)
+def _values(
+    frame: Frame,
+) -> dict[SampleKey, tuple[CounterValue, str | None, int | None, bool, int | None]]:
+    return {
+        key: (
+            sample.value,
+            sample.discontinuity_id,
+            sample.occupancy,
+            sample.occupancy_inferred,
+            sample.width_bits,
+        )
         for key, sample in frame.items()
-    ]
+    }
 
 
 def _delta(before: Any, after: Any) -> int | list[int] | None:
@@ -69,7 +86,12 @@ def _interval(
             delta = _delta(left.value, right.value)
             if left.discontinuity_id != right.discontinuity_id:
                 status = "interface-identity-changed"
-            elif left.occupancy is None or right.occupancy is None:
+            elif (
+                left.occupancy is None
+                or right.occupancy is None
+                or left.occupancy_inferred
+                or right.occupancy_inferred
+            ):
                 status = "occupancy-unconfirmed"
             elif left.occupancy != right.occupancy:
                 status = "occupancy-changed"
@@ -90,8 +112,7 @@ def _interval(
                         "before": left.value,
                         "after": right.value,
                         "delta": delta,
-                        "occupancy_inferred": left.occupancy_inferred
-                        or right.occupancy_inferred,
+                        "occupancy_inferred": False,
                     }
                 )
             if status != "comparable":

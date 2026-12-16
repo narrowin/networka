@@ -1,9 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """The on-disk contract for a Networka optics inventory."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, FiniteFloat
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    model_validator,
+)
 
 SCHEMA_VERSION: Literal[1] = 1
 Endpoint = tuple[str, str]
@@ -270,13 +277,95 @@ class Cage(_Record):
 
 
 class OpticsInventory(_Record):
-    schema_version: Literal[1] = SCHEMA_VERSION
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    schema_version: Literal[1]
     collection_id: str
     sources: dict[str, Source] = Field(min_length=1)
     device_results: list[DeviceResult] = Field(min_length=1)
     cages: list[Cage]
     target_count: Nonnegative | None
     issues: list[CollectionIssue]
+
+    @model_validator(mode="after")
+    def validate_references(self) -> Self:
+        keys = self.sources.keys()
+        required = {issue.source for issue in self.issues}
+        endpoints = set()
+        for device in self.device_results:
+            required.update(device.sources)
+        for cage in self.cages:
+            key = (cage.device, cage.cage)
+            if key in endpoints:
+                msg = "inventory repeats a cage on one device"
+                raise ValueError(msg)
+            endpoints.add(key)
+            occupied = {item.id for item in cage.occupancies}
+            if len(occupied) != len(cage.occupancies):
+                msg = "inventory repeats an occupancy in one cage"
+                raise ValueError(msg)
+            if (
+                cage.active_occupancy is not None
+                and cage.active_occupancy not in occupied
+            ):
+                msg = "inventory names an unknown active occupancy"
+                raise ValueError(msg)
+            if cage.presence_source:
+                required.add(cage.presence_source)
+            if cage.identity:
+                required.update(cage.identity.sources)
+            if cage.classification:
+                required.update(cage.classification.sources)
+                for claim in cage.classification.claims:
+                    required.update(claim.sources)
+            for interface in cage.interfaces:
+                required.update(interface.sources)
+            for occupancy in cage.occupancies:
+                required.update((occupancy.first_source, occupancy.last_source))
+                required.update(occupancy.classification.sources)
+                if occupancy.identity:
+                    required.update(occupancy.identity.sources)
+                required.update(
+                    source
+                    for item in occupancy.identity_samples
+                    for source in item.sources
+                )
+                required.update(
+                    source for item in occupancy.applications for source in item.sources
+                )
+                required.update(
+                    source
+                    for item in occupancy.classification.claims
+                    for source in item.sources
+                )
+                for limit in occupancy.published_limits:
+                    if not limit.sources:
+                        msg = "stored receiver limit requires a source"
+                        raise ValueError(msg)
+                    required.update(limit.sources)
+            for gap in cage.gaps:
+                if gap.source:
+                    required.add(gap.source)
+            for interface_sample in cage.interface_samples:
+                required.update(interface_sample.sources)
+            samples: list[
+                InterfaceSample | CounterSample | Measurement | Flags | PhySample
+            ] = [
+                *cage.interface_samples,
+                *cage.counter_samples,
+                *cage.measurements,
+                *cage.flags,
+                *cage.phy_samples,
+            ]
+            for sample in samples:
+                required.add(sample.source)
+                if sample.occupancy is not None and sample.occupancy not in occupied:
+                    msg = "inventory sample names an unknown occupancy"
+                    raise ValueError(msg)
+        if required - keys:
+            msg = "inventory contains references to unknown sources"
+            raise ValueError(msg)
+        return self
 
     def as_json_object(self) -> dict[str, Any]:
         """Export the versioned inventory with an explicit unknown target count."""

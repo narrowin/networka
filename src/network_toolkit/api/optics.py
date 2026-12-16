@@ -23,13 +23,10 @@ from network_toolkit.api.optics_models import (
     Cage,
     CounterSample,
     Endpoint,
-    Flags,
-    InterfaceSample,
     Link,
     Measurement,
     Metadata,
     OpticsInventory,
-    PhySample,
     PublishedLimit,
     Source,
 )
@@ -55,78 +52,8 @@ def _inventory_input(paths: list[Path]) -> OpticsInventory | None:
         if type(version) is not int or version != SCHEMA_VERSION:
             msg = f"{path}: unsupported optics inventory schema version {version!r}; expected {SCHEMA_VERSION}"
             raise ValueError(msg)
-        inventory = OpticsInventory.model_validate(data)
-        _validate_references(inventory)
-        return inventory
+        return OpticsInventory.model_validate(data)
     return None
-
-
-def _validate_references(inventory: OpticsInventory) -> None:
-    keys = set(inventory.sources)
-    required = {issue.source for issue in inventory.issues}
-    endpoints = set()
-    for device in inventory.device_results:
-        required.update(device.sources)
-    for cage in inventory.cages:
-        key = (cage.device, cage.cage)
-        if key in endpoints:
-            msg = "inventory repeats a cage on one device"
-            raise ValueError(msg)
-        endpoints.add(key)
-        occupied = {item.id for item in cage.occupancies}
-        if len(occupied) != len(cage.occupancies):
-            msg = "inventory repeats an occupancy in one cage"
-            raise ValueError(msg)
-        if cage.active_occupancy is not None and cage.active_occupancy not in occupied:
-            msg = "inventory names an unknown active occupancy"
-            raise ValueError(msg)
-        if cage.presence_source:
-            required.add(cage.presence_source)
-        if cage.identity:
-            required.update(cage.identity.sources)
-        if cage.classification:
-            required.update(cage.classification.sources)
-        for interface in cage.interfaces:
-            required.update(interface.sources)
-        for occupancy in cage.occupancies:
-            required.update((occupancy.first_source, occupancy.last_source))
-            required.update(occupancy.classification.sources)
-            required.update(
-                source for item in occupancy.identity_samples for source in item.sources
-            )
-            required.update(
-                source for item in occupancy.applications for source in item.sources
-            )
-            required.update(
-                source
-                for item in occupancy.classification.claims
-                for source in item.sources
-            )
-            for limit in occupancy.published_limits:
-                if not limit.sources:
-                    msg = "stored receiver limit requires a source"
-                    raise ValueError(msg)
-                required.update(limit.sources)
-        for gap in cage.gaps:
-            if gap.source:
-                required.add(gap.source)
-        samples: list[
-            InterfaceSample | CounterSample | Measurement | Flags | PhySample
-        ] = [
-            *cage.interface_samples,
-            *cage.counter_samples,
-            *cage.measurements,
-            *cage.flags,
-            *cage.phy_samples,
-        ]
-        for sample in samples:
-            required.add(sample.source)
-            if sample.occupancy is not None and sample.occupancy not in occupied:
-                msg = "inventory sample names an unknown occupancy"
-                raise ValueError(msg)
-    if required - keys:
-        msg = "inventory contains references to unknown sources"
-        raise ValueError(msg)
 
 
 def _timestamp(source: Source) -> datetime:
@@ -750,6 +677,15 @@ def reported_port_speed(cage: dict[str, Any]) -> tuple[bool, tuple[int | None, .
             speeds.pop(name, None)
         elif sample.get("speed_bps") is not None:
             speeds[name] = sample["speed_bps"]
+    if not split_ports:
+        # A lane name by itself is also used for unsplit cages.
+        active_lanes = {
+            port["host_lanes"][0]: port["name"]
+            for port in cage["interfaces"]
+            if len(port.get("host_lanes", ())) == 1 and port["name"] in speeds
+        }
+        if len(active_lanes) > 1:
+            split_ports.update(active_lanes.values())
     if split_ports:
         rates = (speeds.get(port) for port in split_ports)
         return True, tuple(sorted(rates, key=lambda rate: (rate is None, rate or 0)))
@@ -836,7 +772,7 @@ def build_optics_report(
         metadata = load_metadata(metadata_path)
         inventory = _inventory_input(paths)
         if inventory is None:
-            inventory = build_optics_inventory(paths, metadata_path=metadata_path)
+            inventory = build_optics_inventory(paths, metadata=metadata)
         views = _views(inventory, metadata)
         links, findings = _links(views, metadata)
         installed = [

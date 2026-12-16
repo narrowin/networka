@@ -22,6 +22,7 @@ from network_toolkit.api.optics_evidence import (
     part_key,
 )
 from network_toolkit.api.optics_models import (
+    SCHEMA_VERSION,
     Application,
     Cage,
     Classification,
@@ -103,7 +104,7 @@ def _readings(
     for reply in evidence.replies:
         if is_routeros_inventory(reply.command):
             try:
-                for port, cage in routeros_cages(reply.output).items():
+                for port, cage in routeros_cages(reply.command, reply.output).items():
                     maps[reply.device][port].add(cage)
             except ValueError:
                 # The reader records the issue with the original source below.
@@ -499,13 +500,10 @@ def _assemble_cage(
     occupancy = None
     presence: bool | None = None
     presence_source = None
-    first_presence = None
     for reply, reading in readings:
         identity = _identity(reading)
         present = _presence(reading, identity)
         if present is not None:
-            if first_presence is None:
-                first_presence = present
             presence, presence_source = present, reply.source
         if present is False:
             occupancy = None
@@ -548,21 +546,6 @@ def _assemble_cage(
         for gap in reading.gaps:
             key = (gap["field"], gap["reason"])
             gaps[key] = Gap(**gap, source=reply.source)
-    if fitted and first_presence is True:
-        first = evidence.sources[fitted[0].first]
-        first_at = first.collected_at
-        for counter in counters:
-            origin = evidence.sources[counter.source]
-            at = origin.collected_at
-            if (
-                counter.occupancy is None
-                and at is not None
-                and first_at is not None
-                and origin.time_basis == first.time_basis
-                and at <= first_at
-            ):
-                counter.occupancy = 0
-                counter.occupancy_inferred = True
     occupancies = [
         _occupancy(index, item, metadata, evidence) for index, item in enumerate(fitted)
     ]
@@ -670,17 +653,28 @@ def _device_results(
 
 
 def build_optics_inventory(
-    paths: list[Path], *, metadata_path: Path | None = None
+    paths: list[Path],
+    *,
+    metadata_path: Path | None = None,
+    metadata: Metadata | None = None,
 ) -> OpticsInventory:
     """Read optic state and counters from saved replies into the versioned inventory."""
     try:
-        metadata = load_metadata(metadata_path)
+        if metadata is not None and metadata_path is not None:
+            msg = "supply parsed metadata or a metadata path"
+            raise ValueError(msg)
+        if metadata is None:
+            metadata = load_metadata(metadata_path)
         evidence = load_evidence(paths, metadata)
         recorded_outcome = bool(evidence.issues or evidence.targets)
         readings, devices = _readings(evidence)
         if not recorded_outcome and not any(
             device.measured for device in devices.values()
         ):
+            if evidence.issues:
+                issue = evidence.issues[0]
+                msg = f"{evidence.sources[issue.source].locator}: {issue.error}"
+                raise ValueError(msg)
             msg = "no supported Ethernet or transceiver replies or explicit device failures"
             raise ValueError(msg)
         cages = [
@@ -718,6 +712,7 @@ def build_optics_inventory(
             else None
         )
         return OpticsInventory(
+            schema_version=SCHEMA_VERSION,
             collection_id=f"sha256:{identifier}",
             sources=evidence.sources,
             device_results=_device_results(devices, evidence),

@@ -19,6 +19,8 @@ _MARKER = re.compile(
     r"(?:[A-Z][A-Z_0-9]*(?:\s+\d+)?\s+)?"
     r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))"
 )
+_TERMINAL_TIME = re.compile(r"\[\d{2}:\d{2}:\d{2}\](?:\s|$)")
+_JSON_SCALAR = re.compile(r"(?:null|true|false|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)")
 
 
 @dataclass(frozen=True)
@@ -92,11 +94,14 @@ def _records(path: Path) -> list[tuple[dict[str, Any], str, str | None]]:
     for number, text in lines:
         locator = f"{path}:{number}" if number else str(path)
         if number:
-            if _MARKER.fullmatch(text.strip()):
-                marker = text.strip()
+            line = text.strip()
+            if _MARKER.fullmatch(line):
+                marker = line
                 continue
             # Older captures can include Rich's terminal messages between objects.
-            if not text.lstrip().startswith(("{", "[{", "[]")):
+            if _TERMINAL_TIME.match(line) or not (
+                line.startswith(("{", "[", '"')) or _JSON_SCALAR.fullmatch(line)
+            ):
                 continue
         try:
             data = load_json(text)
