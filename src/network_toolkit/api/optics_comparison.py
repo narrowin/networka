@@ -15,6 +15,7 @@ from network_toolkit.api.optics_intervals import (
     counter_intervals,
     counter_key,
 )
+from network_toolkit.api.optics_media import module_media
 from network_toolkit.api.optics_models import (
     Cage,
     CounterSample,
@@ -142,10 +143,15 @@ def _module_state(
         "presence": cage.presence,
         "mapping": cage.mapping,
         "identity": _identity(cage),
+        "media": module_media(cage) if cage.presence == "present" else None,
         "evidence": source.reference() if source is not None else None,
         "identity_evidence": [
             inventory_sources[key].reference()
             for key in (cage.identity.sources if cage.identity else ())
+        ],
+        "media_evidence": [
+            inventory_sources[key].reference()
+            for key in (cage.classification.sources if cage.classification else ())
         ],
     }
 

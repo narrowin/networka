@@ -21,6 +21,7 @@ from network_toolkit.api.optics_findings import (
 )
 from network_toolkit.api.optics_intervals import counter_intervals
 from network_toolkit.api.optics_inventory import build_optics_inventory
+from network_toolkit.api.optics_media import media_summary
 from network_toolkit.api.optics_models import (
     Cage,
     CounterSample,
@@ -786,21 +787,11 @@ def _fleet_summary(installed: list[dict[str, Any]]) -> dict[str, Any]:
         defaultdict(Counter)
     )
     forms: Counter[str | None] = Counter()
-    standards: Counter[str | None] = Counter()
-    assemblies: Counter[str | None] = Counter()
-    connectors: Counter[str | None] = Counter()
-    conflicts = 0
     for cage in ports:
         identity = cage.get("identity") or {}
-        classification = cage.get("classification") or {}
         form = identity.get("form_factor")
         forms[form] += 1
         speed_forms[reported_port_speed(cage)][form] += 1
-        standards[classification.get("standard")] += 1
-        assembly = classification.get("assembly_type")
-        assemblies[None if assembly == "unknown" else assembly] += 1
-        connectors[identity.get("connector_reported")] += 1
-        conflicts += classification.get("status") == "conflicting"
         name = (identity.get("vendor_name") or "").strip()
         key = name.casefold()
         row = vendors.setdefault(key, {"vendor": name or None, "occupied_ports": 0})
@@ -830,10 +821,6 @@ def _fleet_summary(installed: list[dict[str, Any]]) -> dict[str, Any]:
             )
         ],
         "by_form_factor": _port_counts(forms, "form_factor"),
-        "by_standard": _port_counts(standards, "standard"),
-        "by_assembly": _port_counts(assemblies, "assembly_type"),
-        "by_connector": _port_counts(connectors, "connector"),
-        "conflicting_media_ports": conflicts,
         "by_vendor": sorted(
             vendors.values(),
             key=lambda row: (-row["occupied_ports"], (row["vendor"] or "").casefold()),
@@ -861,7 +848,7 @@ def build_optics_report(
             "collection_id": inventory.collection_id,
             "inventory_schema_version": inventory.schema_version,
             "inventory": {
-                "summary": _fleet_summary(installed),
+                "summary": _fleet_summary(installed) | media_summary(inventory.cages),
                 "cages": installed,
                 **inventory.model_dump(
                     mode="json", include={"sources"}, exclude_none=True
@@ -903,6 +890,10 @@ def build_optics_comparison(
         after = _validate_inventory(load_json(later.read_text(encoding="utf-8")), later)
         metadata = load_metadata(metadata_path)
         comparison = compare_inventories(before, after, metadata.aliases)
+        comparison["media"] = {
+            "before": media_summary(before.cages),
+            "after": media_summary(after.cages),
+        }
         before_views = _views(before, metadata, reject_conflicts=True)
         after_views = _views(after, metadata, reject_conflicts=True)
         _, before_findings = _links(before_views, metadata)

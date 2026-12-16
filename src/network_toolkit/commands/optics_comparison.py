@@ -8,6 +8,8 @@ from html import escape
 from re import sub
 from typing import Any
 
+from network_toolkit.commands.optics_media import media_markdown, module_media_labels
+
 _DETAIL_ROWS = 8
 _FINDING_ENTRIES = 12
 _GAP_REASONS = 4
@@ -89,9 +91,11 @@ def _module(state: dict[str, Any] | None) -> str:
         if identity.get(key)
     )
     serial = identity.get("serial_number")
-    return (
-        " · ".join(part for part in (name, f"S/N {serial}" if serial else "") if part)
-        or "Installed"
+    label = " · ".join(
+        part for part in (name, f"S/N {serial}" if serial else "") if part
+    )
+    return " · ".join(
+        [label or "Installed", *module_media_labels(state.get("media") or {})]
     )
 
 
@@ -246,6 +250,11 @@ def comparison_markdown(
             f"{unmapped['after']:,} later."
         )
     lines.append("")
+    lines.extend(
+        media_markdown(
+            comparison["media"]["after"], earlier=comparison["media"]["before"]
+        )
+    )
     finding_changes = comparison["findings"]
     if finding_changes:
         lines += ["## Finding changes", ""]
@@ -295,6 +304,7 @@ def comparison_markdown(
                     _evidence_labels(
                         [
                             *(row[key] or {}).get("identity_evidence", []),
+                            *(row[key] or {}).get("media_evidence", []),
                             (row[key] or {}).get("evidence"),
                         ],
                         sources,

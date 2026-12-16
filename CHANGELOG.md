@@ -24,6 +24,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   in findings with the elapsed time and coverage for both passes. Observed
   counter resets and conflicting readings remain visible as coverage gaps.
   [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
+- See SR and LR counts, cable assembly types, connectors, wavelengths and
+  reported module reach in the optics and comparison overviews.
 
 ### Changed
 

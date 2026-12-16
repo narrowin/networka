@@ -197,8 +197,11 @@ Open `optics-audit/report.md` for a fleet overview. **At a glance** counts
 physical ports with installed modules. **Physical ports by speed and module type**
 shows the reported link speeds and the module forms at each speed. A breakout
 port counts once, with its reported member speeds, such as 2 × 50 Gb/s.
-The overview also totals the module forms, media standards, assembly types
-and connectors. Combined form labels preserve the family the switch reported.
+**Optics and cabling** totals the media standards, assembly types, connectors,
+and wavelengths. Expand **Reported module reach** for supported fiber grades
+and distances or **Cable assemblies by vendor and part** for identified
+assemblies. Assembly cable lengths appear when the module reports them.
+Combined form labels preserve the family the switch reported.
 Missing link rates appear as **Unreported**. Expand the vendor breakdown to
 see how many occupied ports use each module vendor.
 Modules with no vendor name appear as **Unreported**. The overview counts
@@ -211,6 +214,8 @@ that priority and what to check next. Expand **Readings and sources** for the
 original counter values, limits and reply locations. Under **Installed
 modules**, expand a device to see the port, vendor, part and serial
 number of each module on an identified physical port, including down links.
+The media column includes the reported wavelength, connector and reach where
+available.
 When the physical port cannot be established, the list labels the location
 as a reported interface. These records stay outside physical-port totals.
 In `result.json`, `inventory.cages` keeps each module's readings and history.
@@ -295,6 +300,9 @@ uv run nw report optics --compare ./first/inventory.json ./second/inventory.json
 ```
 
 Open `optics-comparison/report.md` for the fleet summary and finding changes.
+**Optics and cabling** compares the reported media totals for both inventories,
+including the identified cable assemblies by vendor and part.
+Module change rows show the media details alongside module identity.
 The report shows module changes by physical port and selected optical power
 and counter changes, with elapsed time and source references. For every
 comparison, open `result.json` and look under `comparison`. A breakout cage

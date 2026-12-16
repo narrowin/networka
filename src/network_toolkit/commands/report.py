@@ -27,6 +27,7 @@ from network_toolkit.commands.optics_comparison import (
     comparison_markdown,
     comparison_raw,
 )
+from network_toolkit.commands.optics_media import media_markdown, module_media_labels
 from network_toolkit.common.command_helpers import CommandContext
 from network_toolkit.common.output import OutputMode
 from network_toolkit.common.output_storage import trusted_output_root
@@ -128,17 +129,19 @@ def _inventory_row(cage: dict[str, Any]) -> str:
     identity = cage.get("identity") or {}
     classification = cage.get("classification") or {}
     parts = [identity.get("part_number"), identity.get("revision")]
-    media = [
-        identity.get("form_factor") or identity.get("identifier_raw"),
-        classification.get("standard"),
-        identity.get("connector_reported"),
-    ]
-    if (assembly := classification.get("assembly_type")) not in (None, "unknown"):
-        media.append(assembly.replace("_", " "))
-    if (wavelength := identity.get("wavelength_nm")) is not None:
-        media.append(f"{wavelength:g} nm")
-    if classification.get("status") == "conflicting":
-        media.append("Conflicting classification")
+    media = [identity.get("form_factor") or identity.get("identifier_raw")]
+    media.extend(
+        module_media_labels(
+            {
+                **identity,
+                "connector": identity.get("connector_reported"),
+                "standard": classification.get("standard"),
+                "assembly_type": classification.get("assembly_type"),
+                "classification_status": classification.get("status"),
+            },
+            include_reach=True,
+        )
+    )
     fields = (
         cage["cage"]
         if cage["mapping"] == "physical"
@@ -345,16 +348,11 @@ def _finding_markdown(number: int, finding: dict[str, Any]) -> list[str]:
     return [*lines, *_source_lines(finding), "", "</details>", ""]
 
 
-def _count_list(rows: list[dict[str, Any]], field: str) -> str:
-    parts = []
-    for row in rows:
-        label = row[field] or "Unidentified"
-        if field == "assembly_type":
-            label = label.replace("_", " ")
-        elif field == "connector" and label == "no-separable-connector":
-            label = "no separable connector"
-        parts.append(f"{_cell(label)} ({row['occupied_ports']:,})")
-    return ", ".join(parts)
+def _form_counts(rows: list[dict[str, Any]]) -> str:
+    return ", ".join(
+        f"{_cell(row['form_factor'] or 'Unidentified')} ({row['occupied_ports']:,})"
+        for row in rows
+    )
 
 
 def _fleet_overview(result: dict[str, Any]) -> list[str]:
@@ -404,20 +402,12 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
         for row in fleet["by_speed"]:
             speed = _speed_label(row["breakout"], row["rates_bps"])
             lines.append(
-                f"| {speed} | {row['occupied_ports']:,} | {_count_list(row['by_form_factor'], 'form_factor')} |"
+                f"| {speed} | {row['occupied_ports']:,} | {_form_counts(row['by_form_factor'])} |"
             )
         lines += [
             "",
-            f"- **Module form totals.** {_count_list(fleet['by_form_factor'], 'form_factor')}.",
-            f"- **Media standards.** {_count_list(fleet['by_standard'], 'standard')}.",
-            f"- **Assembly types.** {_count_list(fleet['by_assembly'], 'assembly_type')}.",
-            f"- **Connectors.** {_count_list(fleet['by_connector'], 'connector')}.",
+            f"- **Module form totals.** {_form_counts(fleet['by_form_factor'])}.",
         ]
-        if fleet["conflicting_media_ports"]:
-            lines += [
-                "",
-                f"Media evidence conflicts on {fleet['conflicting_media_ports']:,} of these ports. The module records retain the competing claims.",
-            ]
         lines += [
             "",
             "<details><summary>Occupied physical ports by module vendor</summary>",
@@ -430,6 +420,7 @@ def _fleet_overview(result: dict[str, Any]) -> list[str]:
                 f"| {_cell(row['vendor'] or 'Unreported')} | {row['occupied_ports']:,} |"
             )
         lines += ["", "</details>"]
+    lines.extend(media_markdown(fleet))
     return lines
 
 
