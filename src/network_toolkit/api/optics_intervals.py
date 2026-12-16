@@ -64,6 +64,7 @@ def _interval(
     seconds: float,
     sources: dict[str, Source],
     clear_times: dict[str, float],
+    occupancy_starts: dict[int, Source],
 ) -> dict[str, Any]:
     before_id, before = next(iter(first.items()))
     after_id, after = next(iter(last.items()))
@@ -84,6 +85,11 @@ def _interval(
         for key, left in before.items():
             right = after[key]
             delta = _delta(left.value, right.value)
+            start = (
+                occupancy_starts.get(left.occupancy)
+                if left.occupancy is not None
+                else None
+            )
             if left.discontinuity_id != right.discontinuity_id:
                 status = "interface-identity-changed"
             elif (
@@ -91,6 +97,8 @@ def _interval(
                 or right.occupancy is None
                 or left.occupancy_inferred
                 or right.occupancy_inferred
+                or start is None
+                or not sources[before_id].at_or_after(start)
             ):
                 status = "occupancy-unconfirmed"
             elif left.occupancy != right.occupancy:
@@ -145,6 +153,7 @@ def counter_intervals(
     samples: list[CounterSample],
     sources: dict[str, Source],
     clear_times: dict[str, float],
+    occupancy_starts: dict[int, Source],
 ) -> list[dict[str, Any]]:
     """Compare adjacent, time-compatible samples of each counter layer and command."""
     series: dict[tuple[str, str, str], dict[datetime, dict[str, Frame]]] = defaultdict(
@@ -165,6 +174,7 @@ def counter_intervals(
             seconds=(end - start).total_seconds(),
             sources=sources,
             clear_times=clear_times,
+            occupancy_starts=occupancy_starts,
         )
         for (_, layer, _), frames in sorted(series.items())
         for start, end in pairwise(sorted(frames))

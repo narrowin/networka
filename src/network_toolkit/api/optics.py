@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from network_toolkit.api.optics_evidence import load_metadata, part_key
 from network_toolkit.api.optics_findings import (
@@ -19,7 +20,6 @@ from network_toolkit.api.optics_findings import (
 from network_toolkit.api.optics_intervals import counter_intervals
 from network_toolkit.api.optics_inventory import build_optics_inventory
 from network_toolkit.api.optics_models import (
-    SCHEMA_VERSION,
     Cage,
     CounterSample,
     Endpoint,
@@ -48,11 +48,11 @@ def _inventory_input(paths: list[Path]) -> OpticsInventory | None:
         if len(paths) != 1:
             msg = "supply one inventory.json or saved replies, without combining input modes"
             raise ValueError(msg)
-        version = data.get("schema_version") if isinstance(data, dict) else None
-        if type(version) is not int or version != SCHEMA_VERSION:
-            msg = f"{path}: unsupported optics inventory schema version {version!r}; expected {SCHEMA_VERSION}"
-            raise ValueError(msg)
-        return OpticsInventory.model_validate(data)
+        try:
+            return OpticsInventory.model_validate(data)
+        except ValidationError as error:
+            msg = f"{path}: {error}"
+            raise ValueError(msg) from error
     return None
 
 
@@ -345,6 +345,9 @@ def _views(
     for cage in inventory.cages:
         device = metadata.aliases.get(cage.device, cage.device)
         sources = inventory.sources
+        occupancy_starts = {
+            item.id: sources[item.first_source] for item in cage.occupancies
+        }
         logical = [
             port.name
             for port in cage.interfaces
@@ -382,7 +385,9 @@ def _views(
                 for state in cage.interface_samples
                 if state.name == port and state.carrier is not None
             ]
-            intervals = counter_intervals(counters[port], sources, clear_times)
+            intervals = counter_intervals(
+                counters[port], sources, clear_times, occupancy_starts
+            )
             carrier_by_locator = {
                 sources[state.source].locator: state.carrier for state in states
             }
@@ -661,6 +666,7 @@ def reported_port_speed(cage: dict[str, Any]) -> tuple[bool, tuple[int | None, .
     if occupancy is None:
         return False, ()
     speeds: dict[str, int] = {}
+    speed_sources: dict[str, str | None] = {}
     split_ports = set()
     samples = [
         sample
@@ -677,6 +683,7 @@ def reported_port_speed(cage: dict[str, Any]) -> tuple[bool, tuple[int | None, .
             speeds.pop(name, None)
         elif sample.get("speed_bps") is not None:
             speeds[name] = sample["speed_bps"]
+            speed_sources[name] = sample.get("source")
     if not split_ports:
         # A lane name by itself is also used for unsplit cages.
         active_lanes = {
@@ -684,7 +691,12 @@ def reported_port_speed(cage: dict[str, Any]) -> tuple[bool, tuple[int | None, .
             for port in cage["interfaces"]
             if len(port.get("host_lanes", ())) == 1 and port["name"] in speeds
         }
-        if len(active_lanes) > 1:
+        observations = {speed_sources[name] for name in active_lanes.values()}
+        if (
+            len(active_lanes) > 1
+            and len(observations) == 1
+            and None not in observations
+        ):
             split_ports.update(active_lanes.values())
     if split_ports:
         rates = (speeds.get(port) for port in split_ports)

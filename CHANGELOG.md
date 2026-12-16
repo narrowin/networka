@@ -42,7 +42,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - Keep counters without a confirmed module association out of ranked optics
   findings. The inventory still retains the counter values and their sources.
-  Capture module state before sampling counters.
+  Capture dated module state before sampling counters.
 - Report unreadable optics replies as collection issues. Retain configured
   FEC and supported breakout readings on RouterOS. Rebuild the inventory
   from saved replies to recover newly read fields.

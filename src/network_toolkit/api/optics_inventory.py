@@ -532,7 +532,12 @@ def _assemble_cage(
             )
         )
         measurements.extend(_measurements(reply, reading, occupancy))
-        counters.extend(_counters(reply, reading, occupancy))
+        counter_occupancy = occupancy
+        if occupancy is not None and not evidence.sources[reply.source].at_or_after(
+            evidence.sources[fitted[occupancy].first]
+        ):
+            counter_occupancy = None
+        counters.extend(_counters(reply, reading, counter_occupancy))
         flags.extend(_flags(reply, reading, occupancy))
         if reading.phy is not None:
             phy.append(

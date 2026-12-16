@@ -205,8 +205,8 @@ def is_routeros_inventory(command: str) -> bool:
     )
 
 
-def _routeros_inventory(output: str, *, native: bool) -> list[PortReading]:
-    if native:
+def _routeros_inventory(command: str, output: str) -> list[PortReading]:
+    if ":serialize" in command:
         rows = _rows(json.loads(output))
     else:
         rows = [
@@ -251,7 +251,7 @@ def _routeros_inventory(output: str, *, native: bool) -> list[PortReading]:
 
 def routeros_cages(command: str, output: str) -> dict[str, str]:
     """Map named interfaces to cages using the reported hardware default names."""
-    readings = _routeros_inventory(output, native=":serialize" in command)
+    readings = _routeros_inventory(command, output)
     return {row.port: row.cage for row in readings if row.cage is not None}
 
 
@@ -305,6 +305,9 @@ def _routeros_stats(
             if _ROUTEROS_COUNTER.fullmatch(name)
             if (count := _routeros_count(value)) is not None
         }
+        if not counters:
+            msg = f"no readable RouterOS Ethernet counters for {port}"
+            raise ValueError(msg)
         queues = {
             name: match[1]
             for name in counters
@@ -551,6 +554,21 @@ def _routeros_monitor(
                 module.pop(name, None)
         status = row.get("status")
         carrier = status == "link-ok" if status in ("link-ok", "no-link") else None
+        if (
+            carrier is None
+            and not module
+            and not any(
+                key in row
+                for key in (
+                    *_ROUTEROS_IDENTITY,
+                    *_ROUTEROS_DOM,
+                    "sfp-rx-power",
+                    "sfp-tx-power",
+                )
+            )
+        ):
+            msg = f"no readable RouterOS Ethernet monitor fields for {port}"
+            raise ValueError(msg)
         cage = cages.get(port)
         reading = PortReading(
             port,
@@ -624,14 +642,27 @@ def _linux_links(output: str) -> list[PortReading]:
         if not isinstance(port, str):
             msg = "expected an iproute2 interface name in each link record"
             raise ValueError(msg)
+        flags = row.get("flags")
+        has_flags = isinstance(flags, list) and all(
+            isinstance(flag, str) for flag in flags
+        )
+        width = "stats64" if isinstance(row.get("stats64"), dict) else "stats"
+        stats = row.get(width, {})
+        directions = ("rx", "tx")
+        if not isinstance(stats, dict) or any(
+            not isinstance(stats.get(direction, {}), dict) for direction in directions
+        ):
+            msg = f"unreadable iproute2 statistics for {port}"
+            raise ValueError(msg)
+        if not has_flags and not any(stats.get(direction) for direction in directions):
+            msg = f"expected iproute2 link state or statistics for {port}"
+            raise ValueError(msg)
         if not _NOS_PORT.fullmatch(port):
             continue
-        width = "stats64" if isinstance(row.get("stats64"), dict) else "stats"
-        stats = row.get(width) or {}
         counters: dict[str, Counter] = {}
         names = {}
         units = {}
-        for direction in ("rx", "tx"):
+        for direction in directions:
             for name, raw in stats.get(direction, {}).items():
                 if (value := _count(raw)) is None:
                     continue
@@ -644,7 +675,9 @@ def _linux_links(output: str) -> list[PortReading]:
                     units[key] = "packets"
                 else:
                     units[key] = "events"
-        flags = row.get("flags")
+        if not has_flags and not counters:
+            msg = f"no readable iproute2 counters for {port}"
+            raise ValueError(msg)
         interface = _split_interface(port)
         if isinstance(flags, list):
             interface["admin_state"] = "up" if "UP" in flags else "down"
@@ -871,12 +904,15 @@ def _nvue_diagnostics(
         ("if-temperature", "temperature", "C"),
         ("if-voltage", "voltage", "V"),
     ):
-        if measure := _nvue_measure(data.get(key) or {}, quantity, unit):
+        if measure := _nvue_measure(_nvue_record(data, key), quantity, unit):
             measurements.append(measure)
     for label, channel in channels.items():
+        if not isinstance(channel, dict):
+            msg = f"expected an NVUE diagnostic object for channel {label}"
+            raise ValueError(msg)
         lane = str(label)
         if measure := _nvue_measure(
-            channel.get("tx-bias-current") or {}, "current", "mA", lane=lane
+            _nvue_record(channel, "tx-bias-current"), "current", "mA", lane=lane
         ):
             measurements.append(measure)
         state = {
@@ -887,7 +923,7 @@ def _nvue_diagnostics(
         if state:
             flags.append({"scope": "media_lane", "lane": lane, **state})
         for direction in ("rx", "tx"):
-            values = channel.get(f"{direction}-power") or {}
+            values = _nvue_record(channel, f"{direction}-power")
             reading = _power(values.get("power"))
             if reading is not None:
                 limits = {
@@ -961,6 +997,14 @@ def _nvue_thresholds(port: str, output: str) -> list[PortReading]:
     ]
 
 
+def _nvue_record(data: dict[str, Any], field: str) -> dict[str, Any]:
+    value = data.get(field, {})
+    if not isinstance(value, dict):
+        msg = f"expected an NVUE diagnostic object for {field}"
+        raise ValueError(msg)
+    return value
+
+
 def _nvue_thresholds_json(port: str, output: str) -> list[PortReading]:
     data = json.loads(output)
     if not isinstance(data, dict) or (
@@ -968,7 +1012,7 @@ def _nvue_thresholds_json(port: str, output: str) -> list[PortReading]:
     ):
         msg = f"expected NVUE threshold fields for {port}"
         raise ValueError(msg)
-    channels = data.get("if-channel") or {}
+    channels = _nvue_record(data, "if-channel")
     measurements, flags, powers = _nvue_diagnostics(data, channels)
     diagnostics = {
         key: data[key] for key in ("if-temperature", "if-voltage") if key in data
@@ -1002,6 +1046,7 @@ def _cumulus_link_state(output: str, *, nclu: bool) -> list[PortReading]:
         raise ValueError(msg)
     readings = []
     readable = False
+    statuses = {"up": True, "dn": False, "down": False, "unknown": None}
     for port, row in data.items():
         front_panel = _NOS_PORT.fullmatch(port) is not None
         link = row if nclu or not isinstance(row, dict) else row.get("link")
@@ -1009,7 +1054,7 @@ def _cumulus_link_state(output: str, *, nclu: bool) -> list[PortReading]:
         if (
             not isinstance(link, dict)
             or not isinstance(status := link.get(key), str)
-            or not status.strip()
+            or status.lower() not in statuses
         ):
             if front_panel:
                 msg = f"expected a Cumulus link status for {port}"
@@ -1018,7 +1063,7 @@ def _cumulus_link_state(output: str, *, nclu: bool) -> list[PortReading]:
         readable = True
         if not front_panel:
             continue
-        carrier = {"up": True, "dn": False, "down": False}.get(status.lower())
+        carrier = statuses[status.lower()]
         interface: dict[str, Any] = _split_interface(port)
         if link.get("admin-status") in ("up", "down"):
             interface["admin_state"] = link["admin-status"]
@@ -1157,7 +1202,7 @@ def read_ports(
     """Read supported commands and return None for other commands."""
     native = ":serialize" in command
     if is_routeros_inventory(command):
-        return _routeros_inventory(output, native=native)
+        return _routeros_inventory(command, output)
     if "/interface/ethernet/print stats" in command:
         return _routeros_stats(output, routeros_mapping, native=native)
     if "/interface/ethernet/monitor " in command:

@@ -232,8 +232,8 @@ directly. A line such as `2026-12-07T15:05:18Z` or
 `COUNTERS_A 01 2026-12-07T15:05:18Z` timestamps subsequent replies.
 The JSON results written by `--store-results` carry their file-write times.
 The report compares consecutive samples from the same command, device,
-interface, layer, direction, scope and time basis. Start with a module state
-reading so subsequent counter readings can be associated with the installed
+interface, layer, direction, scope and time basis. Start with a dated module
+state reading so subsequent counter readings can be associated with the installed
 module. Counter readings with unknown or inferred occupancy remain
 available in JSON and are excluded from ranked intervals. Interface
 identity or module changes, counter decreases, a changed counter layout and

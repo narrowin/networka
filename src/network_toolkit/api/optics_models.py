@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The on-disk contract for a Networka optics inventory."""
 
+from __future__ import annotations
+
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
@@ -9,6 +11,7 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    field_validator,
     model_validator,
 )
 
@@ -44,6 +47,16 @@ class Source(_Record):
         "recorded", "batch-marker", "file-write", "unknown", "specification"
     ]
     time_reported: str | None = None
+
+    def at_or_after(self, earlier: Source) -> bool:
+        """Establish order from dated replies or fields in the same reply."""
+        return self is earlier or (
+            self.collected_at is not None
+            and earlier.collected_at is not None
+            and self.time_basis != "unknown"
+            and earlier.time_basis != "unknown"
+            and self.collected_at > earlier.collected_at
+        )
 
     def reference(self) -> dict[str, Any]:
         return {
@@ -287,6 +300,14 @@ class OpticsInventory(_Record):
     target_count: Nonnegative | None
     issues: list[CollectionIssue]
 
+    @field_validator("schema_version", mode="before")
+    @classmethod
+    def validate_schema_version(cls, value: Any) -> int:
+        if type(value) is not int or value != SCHEMA_VERSION:
+            msg = f"unsupported optics inventory schema version {value!r}; expected {SCHEMA_VERSION}"
+            raise ValueError(msg)
+        return value
+
     @model_validator(mode="after")
     def validate_references(self) -> Self:
         keys = self.sources.keys()
@@ -294,6 +315,16 @@ class OpticsInventory(_Record):
         endpoints = set()
         for device in self.device_results:
             required.update(device.sources)
+            for source_id in device.sources:
+                source = self.sources.get(source_id)
+                if (
+                    source
+                    and source.kind == "device_reply"
+                    and source.device is not None
+                    and source.device != device.device
+                ):
+                    msg = "inventory device result references a reply from a different device"
+                    raise ValueError(msg)
         for cage in self.cages:
             key = (cage.device, cage.cage)
             if key in endpoints:
@@ -359,6 +390,14 @@ class OpticsInventory(_Record):
             ]
             for sample in samples:
                 required.add(sample.source)
+                source = self.sources.get(sample.source)
+                if (
+                    source
+                    and source.device is not None
+                    and source.device != cage.device
+                ):
+                    msg = "inventory sample references a reply from a different device"
+                    raise ValueError(msg)
                 if sample.occupancy is not None and sample.occupancy not in occupied:
                     msg = "inventory sample names an unknown occupancy"
                     raise ValueError(msg)
