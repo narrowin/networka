@@ -47,9 +47,9 @@ sends three packets 200 ms apart from a socket bound to the `from` interface:
 
 | Set | Size | DF | Must |
 | --- | --- | --- | --- |
-| 1 | `mtu` | yes | arrive whole, echo answered |
+| 1 | `mtu` | yes | arrive whole, echo answered, no ICMP 3/4 |
 | 2 | `mtu` + 1 | yes | get ICMP 3/4 carrying `mtu` (from `router`), not arrive |
-| 3 | `mtu` + 1 | no | arrive in two or more fragments, echo answered |
+| 3 | `mtu` + 1 | no | arrive in two or more fragments, echo answered, no ICMP 3/4 |
 
 DF uses the Linux mode `IP_PMTUDISC_PROBE`, which ignores a learnt path MTU;
 no DF uses `IP_PMTUDISC_DONT`. Echo requests go through a raw socket, so ICMP
@@ -60,8 +60,8 @@ connects once each way with a 1 s timeout. Each set and connection is an event.
 ## Verdict
 
 Judged from the captures at `from` and `to` in the step window, so replay
-judges it again. `error`: an unusable capture, a missing event, a packet that
-left fragmented or with another size or DF flag, or a SYN offering `mss` or
+judges it again. `error`: an unusable capture, a missing event, fewer than
+three packets of a set leaving, a packet that left fragmented or with another size or DF flag, or a SYN offering `mss` or
 less, which cannot show clamping. Otherwise each set and connection gives
 `pass` or `fail` by the table above; a SYN must arrive with MSS `mss` or less.
 The step's check takes the worst verdict and counts in the test verdict like a
@@ -102,4 +102,12 @@ path check. `result.json` gets `mtu.<step>.paths`; the report gets an
   - 1371 bytes with DF was dropped and no ICMP reached the sender, ICMP and UDP
     (fail): a path MTU black hole;
   - SYNs arrived with MSS 1460 in both directions (fail): no clamping.
+- Second review of 2026-12-18 (Standards and Spec, Correctness, and ToFaRev
+  with GLM 5.3) found no P0–P2 defects. Fixed after it: a set with fewer than
+  three packets sent gives `error`; events match by protocol; a failing UDP
+  bind gives `error` instead of stopping the run; packet sets are called sets,
+  not cases, in code and `result.json`; the report lists error rows; the
+  guide states that a delivered or fragmented set fails on ICMP fragmentation
+  needed. Left as is: MTU points decode a second time with TShark; two paths in
+  one step between the same addresses and port pool their SYNs.
 - Not verified: the OT Connect lab itself; it runs this after the change lands.

@@ -166,14 +166,14 @@ For each path Networka sends three sets of three packets, 200 ms apart, as ICMP 
 
 | Packets | Pass when |
 | --- | --- |
-| `mtu` bytes with DF | Each arrived at `to` in one piece; each echo request was answered. |
+| `mtu` bytes with DF | Each arrived at `to` in one piece, each echo request was answered, and no ICMP fragmentation needed quoting them reached the sender. |
 | `mtu` + 1 bytes with DF | None arrived and none was answered, and at least one ICMP type 3 code 4 quoting them reached the sender. Every such ICMP carries `mtu` and, with `router`, comes from that address. |
-| `mtu` + 1 bytes without DF | Each arrived at `to` as two or more IP fragments; each echo request was answered. |
+| `mtu` + 1 bytes without DF | Each arrived at `to` as two or more IP fragments, each echo request was answered, and no ICMP fragmentation needed quoting them reached the sender. |
 | TCP, with `mss` | One connection from `from` to `to` and one back. Each SYN arrived with an MSS of `mss` or less. |
 
 Before each set and each connection, Networka flushes the sender's route cache. That clears a kernel cache, not configuration: a path MTU learnt earlier, also from the check's own DF packets, would otherwise make the sender fragment a packet itself or offer a lower MSS. It sends from a socket bound to the `from` interface. DF packets use the Linux mode `IP_PMTUDISC_PROBE`, which sets DF and sends at full size even after the sender learnt a lower path MTU, and packets without DF use `IP_PMTUDISC_DONT`. Echo requests use their own ICMP identifiers from 61441 up, three per path, apart from the streams; a UDP datagram uses the same number as its source port. A connection times out after 1 s.
 
-The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, or when the sender did not send what the check asks: each packet must leave in one piece with its size and DF flag, and each SYN must offer an MSS above `mss`, because a sender that already offers `mss` or less cannot show clamping. A failed set or connection fails the check, and the check counts in the test verdict like a path check. The report lists each path and, per set, what was sent, answered and arrived and the ICMP seen, and per connection the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
+The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, when the run recorded no event for a set or connection, or when the sender did not send what the check asks: all three packets of a set must leave, each in one piece with its size and DF flag, and each SYN must offer an MSS above `mss`, because a sender that already offers `mss` or less cannot show clamping. A failed set or connection fails the check, and the check counts in the test verdict like a path check. The report lists each path and, per set, what was sent, answered and arrived and the ICMP seen, and per connection the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
 
 ### Distribution check
 

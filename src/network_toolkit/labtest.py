@@ -23,7 +23,7 @@ import re
 import subprocess
 import time
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -1751,23 +1751,27 @@ def _report_mtu(step: str, proof: Mapping[str, Any]) -> list[str]:
             f"**{_cell(path['verdict'])}**"
             + (f": {_cell(path['reason'])}." if "reason" in path else ".")
         )
-        for row in path["cases"]:
+        for row in path["sets"]:
+            what = (
+                f"  - {row['protocol'].upper()} {row['size']} bytes, DF "
+                f"{'set' if row['df'] else 'clear'}"
+            )
             if "sent" not in row:
+                output.append(f"{what} · {row['verdict']}: {_cell(row['reason'])}.")
                 continue
             icmp = ", ".join(f"MTU {r['mtu']} from {r['router']}" for r in row["icmp"])
             answered = (
                 "" if row["answered"] is None else f"{row['answered']} answered, "
             )
             output.append(
-                f"  - {row['protocol'].upper()} {row['size']} bytes, DF "
-                f"{'set' if row['df'] else 'clear'}, must "
-                f"{lab_mtu.EXPECTED[row['expect']]}: {row['sent']} sent, {answered}"
-                f"{row['arrived_whole']} arrived whole, {row['arrived_fragmented']} "
-                f"in fragments, fragmentation needed {_cell(icmp or 'none')} · "
-                f"{row['verdict']}."
+                f"{what}, must {lab_mtu.EXPECTED[row['expect']]}: {row['sent']} sent, "
+                f"{answered}{row['arrived_whole']} arrived whole, "
+                f"{row['arrived_fragmented']} in fragments, fragmentation needed "
+                f"{_cell(icmp or 'none')} · {row['verdict']}."
             )
         for row in path["mss"]:
             if "offered" not in row:
+                output.append(f"  - TCP · {row['verdict']}: {_cell(row['reason'])}.")
                 continue
             output.append(
                 f"  - TCP {_cell(row['from'])} → {_cell(row['to'])} port {row['port']}: "
@@ -1926,12 +1930,12 @@ def _path_points(test: LabTest) -> set[str]:
     return {point for step in test.steps for point in lab_paths.points(step.path)}
 
 
-def _decode_points(
+def _decode_points[T](
     points: set[str],
     pcaps: Mapping[str, Path],
-    frames: dict[str, Any],
+    frames: dict[str, T],
     stopped: Mapping[str, Any],
-    decode: Any,
+    decode: Callable[[Path], T],
 ) -> dict[str, str]:
     """Decode with `decode` the capture of each point not yet in `frames`.
 

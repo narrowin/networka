@@ -67,7 +67,7 @@ def test_a_path_with_the_mtu_fragmentation_and_clamping_passes(frames) -> None:
 
     assert result["verdict"] == "pass"
     [path] = result["paths"]
-    rows = {(r["protocol"], r["expect"]): r for r in path["cases"]}
+    rows = {(r["protocol"], r["expect"]): r for r in path["sets"]}
     assert set(rows) == {
         (protocol, expect)
         for protocol in ("icmp", "udp")
@@ -118,11 +118,13 @@ def test_packets_the_sender_fragmented_itself_prove_nothing(frames) -> None:
     events = _events()
     # Identifiers 61449 and 61450 are the second and third set of a path from 61448.
     for ident in (61449, 61450):
-        events.append({"name": "mtu_sent", "step": "Path MTU", "ident": ident})
+        events.append(
+            {"name": "mtu_sent", "step": "Path MTU", "ident": ident, "protocol": "icmp"}
+        )
     result = _judge(frames, events, first=61448, udp=None, mss=None)
 
     [path] = result["paths"]
-    assert [r["verdict"] for r in path["cases"]] == ["error", "pass", "error"]
+    assert [r["verdict"] for r in path["sets"]] == ["error", "pass", "error"]
     assert (
         "ICMP 1371 bytes without DF: h1:eth1 fragmented 3 of 3 itself"
         in result["reason"]
@@ -175,7 +177,7 @@ def test_each_path_takes_three_identifiers(tmp_path: Path) -> None:
     )
     assert second.ident == lab_mtu.FIRST_IDENT + 3
     assert (second.mss, second.udp, second.port) == (1330, True, 502)
-    assert [(c.protocol, c.size, c.df) for c in lab_mtu.cases(first)] == [
+    assert [(c.protocol, c.size, c.df) for c in lab_mtu.packet_sets(first)] == [
         ("icmp", 1370, True),
         ("icmp", 1371, True),
         ("icmp", 1371, False),
