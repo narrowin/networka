@@ -400,7 +400,7 @@ another neighbour. An empty table gives `error`. [IOS XE readings](#cisco-ios-xe
 of pings every 100 ms with captures at both ends belong to
 [lab tests](lab-tests.md). A reply that says the destination is unreachable, such as Linux
 `ping: connect: Network is unreachable` or "Destination Host Unreachable",
-or a RouterOS reply row with a `status` such as `timeout` or
+or a RouterOS reply row with a `status` other than `echo reply`, such as `timeout` or
 `no route to host`, counts as a lost echo request and fails; only an unparseable reply or one for another
 address is `error`. ANTA's VerifyReachability gives `failure` for output
 it cannot parse; here such a reply has not shown a loss. A tolerance for
@@ -460,10 +460,12 @@ statistics. On RouterOS, validation rejects `root_guard` and `loop_guard`
 before reading the device.
 
 RouterOS returns one row per echo request and no totals row: an answered request
-has `host`, `seq`, `size`, `time` and `ttl`; a lost one has a `status`
+has `host`, `seq`, `size`, `time` and `ttl`, and for IPv6 also `status`
+`echo reply`; a lost one has another `status`
 (`timeout` with `host`, `no route to host` without it). The normalizer needs
 exactly `count` rows with `seq` 0 to `count - 1`, any `host` equal to
-`dest`, and counts rows with `ttl` and `time` and no `status` as received.
+`dest`, and counts rows with `ttl` and `time` and either no `status` or
+`status` `echo reply` as received. RouterOS CHR 7.25.3 returned the IPv6 rows.
 
 All of these, including the quoted names such as `monitor "bridge" once`
 and the joined host print and bridge print, were read on RouterOS CHR

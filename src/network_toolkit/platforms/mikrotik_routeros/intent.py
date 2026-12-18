@@ -273,8 +273,9 @@ def ping(
     RouterOS returns one row per ping and no totals. There must be exactly
     `count` rows with `seq` 0 to `count - 1`, and every row that names a
     `host` must name `dest`. A ping is answered when its row has `ttl` and
-    `time` and no `status`; any `status`, such as `timeout` or `no route to
-    host`, is a lost ping.
+    `time` and either no `status` (IPv4) or `status` `echo reply` (IPv6, as
+    RouterOS 7.25 marks answered IPv6 pings); any other `status`, such as
+    `timeout` or `no route to host`, is a lost ping.
     """
     rows = _rows(evidence, ping_command(dest, count, interface, vrf), "ping")
     seqs = [row.get("seq") for row in rows]
@@ -285,7 +286,10 @@ def ping(
         msg = f"the ping reply is not for {dest}"
         raise ValueError(msg)
     received = sum(
-        "status" not in row and "ttl" in row and "time" in row for row in rows
+        row.get("status", "echo reply") == "echo reply"
+        and "ttl" in row
+        and "time" in row
+        for row in rows
     )
     return {"sent": count, "received": received, "reachable": received == count}
 

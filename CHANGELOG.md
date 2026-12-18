@@ -19,6 +19,13 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   well as echo requests. Keep the hosts at their real MTU, such as 1500.
   [MTU check](https://narrowin.github.io/networka/lab-tests/#mtu-check)
 
+### Fixed
+
+- A `ping` check on MikroTik RouterOS now counts answered IPv6 pings.
+  RouterOS 7.25 marks each answered IPv6 ping `echo reply`, and Networka
+  counted every ping with a status as lost, so IPv6 pings failed although
+  the router got its replies.
+
 ## [0.9.0] - 2026-12-15
 
 Use `nw intent checks --device switch1` to see which checks your device
