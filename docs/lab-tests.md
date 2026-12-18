@@ -146,44 +146,34 @@ The captures at the points of every path check of a test run for the whole test,
 
 ### MTU check
 
-An MTU check shows how a path treats packets larger than its MTU, such as a tunnel that leaves less room than the hosts' own MTU of 1500 bytes. Add an `mtu` mapping to an `observe: true` step with `pings`, `mss` or both. Leave the hosts at their real MTU: a host set to the tunnel's MTU never sends a packet the check is about. [`path-mtu.yaml`](examples/lab/path-mtu.yaml) proves MSS clamping, ICMP fragmentation needed and fragmentation on a VXLAN-over-WireGuard path with a customer MTU of 1370 bytes.
+An MTU check proves how a path treats packets larger than its MTU, such as a tunnel that leaves less room than the hosts' own MTU of 1500 bytes. Add an `mtu` list of paths to an `observe: true` step. Leave the hosts at their real MTU: a host set to the tunnel's MTU never sends a packet the check is about. [`path-mtu.yaml`](examples/lab/path-mtu.yaml) is a template for a VXLAN-over-WireGuard path with a customer MTU of 1370 bytes.
 
 ```yaml
 mtu:
-  pings:
-    - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1400, df: true,
-       outcome: fragmentation_needed, next_hop_mtu: 1370, router: 192.168.50.1}
-    - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1400, df: false, outcome: fragmented}
-  mss:
-    - {from: site1-meter:eth1, to: cc-scada:eth1, max: 1330}
+  - {from: site1-meter:eth1, to: cc-scada:eth1, mtu: 1370, router: 192.168.50.1, mss: 1330, udp: true}
 ```
 
 | Key | Meaning |
 | --- | --- |
-| `pings[].from`, `to` | Points on Linux hosts. The pings go to the IPv4 address of `to`. |
-| `size` | The IP packet length in bytes, 64 to 65535. |
-| `df` | `true` sets "don't fragment", `false` clears it. |
-| `outcome` | `delivered`, `fragmented` (needs `df: false`) or `fragmentation_needed` (needs `df: true`). |
-| `next_hop_mtu` | For `fragmentation_needed` only, and required there: the MTU the ICMP must carry. |
-| `router` | Optional for `fragmentation_needed`: the IPv4 address the ICMP must come from, such as the edge router's address in the customer VRF. |
-| `mss[].from`, `to` | Points on Linux hosts. Networka opens one TCP connection from `from` to the IPv4 address of `to`. |
-| `mss[].max` | The highest MSS a SYN may carry when it arrives at `to`. |
-| `mss[].port` | Optional TCP port, 9 by default. A refused connection is fine, because only the SYN counts. |
+| `from`, `to` | Points on Linux hosts. The packets go to the IPv4 address of `to`. |
+| `mtu` | The largest IP packet in bytes that the path must carry whole, 68 to 65534. |
+| `router` | Optional: the IPv4 address the ICMP fragmentation needed must come from, such as the edge router's address in the customer VRF. |
+| `mss` | Optional: the highest MSS a SYN may carry when it arrives, checked in both directions. |
+| `udp` | Optional, `false` by default: also send each set of packets as UDP datagrams. |
+| `port` | Optional, 9 by default: the destination port of the UDP datagrams and the TCP connections. A refused connection is fine, because only the SYN counts. |
 
-Networka captures at every `from` and `to` point. Before the hold, it works through the entries in file order. It first flushes the sender's route cache, so a path MTU learnt earlier, also from the test's own DF ping, does not make the sender fragment a ping itself or offer a lower MSS. It sends each ping entry as three echo requests 200 ms apart from a raw socket on the `from` interface. A DF ping uses the Linux mode `IP_PMTUDISC_PROBE`, which sets DF and sends at full size even after the sender learnt a lower path MTU, and a ping without DF uses `IP_PMTUDISC_DONT`. The pings of the check have their own ICMP identifiers from 61441 up, apart from the streams. The replies and ICMP errors count until the step ends. For an MSS entry, Networka connects once with a 1 s timeout.
+For each path Networka sends three sets of three packets, 200 ms apart, as ICMP echo requests and, with `udp: true`, as UDP datagrams:
 
-The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, and when the sender did not send what the entry asks: a ping must leave the sender in one piece, with IP length `size` and the asked DF flag, and a SYN must offer an MSS above `max`, because a sender that already offers `max` or less cannot show clamping. Otherwise each entry gives `pass` or `fail`:
-
-| Entry | Passes when |
+| Packets | Pass when |
 | --- | --- |
-| `delivered` | Every ping arrived at `to` in one piece and its reply returned to the sender. |
-| `fragmented` | Every ping arrived at `to` as two or more IP fragments and its reply returned to the sender. |
-| `fragmentation_needed` | No ping arrived at `to`, none was answered, and at least one ICMP type 3 code 4 quoting a ping reached the sender. Every such ICMP carries `next_hop_mtu` and, with `router`, comes from that address. |
-| `mss` | At least one SYN of the connection arrived at `to`, each with an MSS of `max` or less. |
+| `mtu` bytes with DF | Each arrived at `to` in one piece; each echo request was answered. |
+| `mtu` + 1 bytes with DF | None arrived and none was answered, and at least one ICMP type 3 code 4 quoting them reached the sender. Every such ICMP carries `mtu` and, with `router`, comes from that address. |
+| `mtu` + 1 bytes without DF | Each arrived at `to` as two or more IP fragments; each echo request was answered. |
+| TCP, with `mss` | One connection from `from` to `to` and one back. Each SYN arrived with an MSS of `mss` or less. |
 
-A failing entry fails the check, and the check counts in the test verdict like a path check. The report lists each entry with what was sent, answered and arrived, the ICMP seen, and the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
+Before each set and each connection, Networka flushes the sender's route cache. That clears a kernel cache, not configuration: a path MTU learnt earlier, also from the check's own DF packets, would otherwise make the sender fragment a packet itself or offer a lower MSS. It sends from a socket bound to the `from` interface. DF packets use the Linux mode `IP_PMTUDISC_PROBE`, which sets DF and sends at full size even after the sender learnt a lower path MTU, and packets without DF use `IP_PMTUDISC_DONT`. Echo requests use their own ICMP identifiers from 61441 up, three per path, apart from the streams; a UDP datagram uses the same number as its source port. A connection times out after 1 s.
 
-In a run on the dual-customer VXLAN-over-WireGuard lab of the mikrotik-mlag-testsuite, RouterOS 7.25.3 with both hosts set to MTU 1500, a 1400-byte ping without DF arrived in fragments and was answered, while a 1400-byte DF ping was dropped without any ICMP reaching the sender, and SYNs arrived with the MSS of 1460 their senders offered.
+The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, or when the sender did not send what the check asks: each packet must leave in one piece with its size and DF flag, and each SYN must offer an MSS above `mss`, because a sender that already offers `mss` or less cannot show clamping. A failed set or connection fails the check, and the check counts in the test verdict like a path check. The report lists each path and, per set, what was sent, answered and arrived and the ICMP seen, and per connection the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
 
 ### Distribution check
 

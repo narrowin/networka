@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """The MTU check: how a path treats packets larger than its MTU, from the captures.
 
-A step's MTU check sends pings of a stated IP packet size with or without
-"don't fragment" and opens TCP connections. Each ping must be delivered whole,
-delivered in fragments, or refused with ICMP fragmentation needed carrying the
-stated next-hop MTU. The SYN of each connection must arrive with an MSS no
-higher than a limit, while its sender offered more, which proves the path
-clamps the MSS. Everything is judged from the captures at both ends, so replay
-judges it again.
+A step's MTU check names paths, each with the MTU it must have. For each path
+Networka sends three sets of packets: DF packets of the MTU, which must arrive
+whole; DF packets one byte larger, which must be refused with ICMP
+fragmentation needed carrying the MTU; and packets one byte larger without DF,
+which must arrive in fragments. It sends them as ICMP echo requests and, when
+asked, as UDP datagrams. With an MSS limit, it opens one TCP connection each
+way, and each SYN must arrive with an MSS no higher than the limit while its
+sender offered more, which proves the path clamps the MSS. Everything is judged
+from the captures at both ends, so replay judges it again.
 """
 
 from __future__ import annotations
@@ -22,46 +24,73 @@ from typing import TYPE_CHECKING, Any
 from network_toolkit import lab, traffic
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path as FilePath
 
-FIELDS = ("pings", "mss")
-PING_FIELDS = (("from", "to", "size", "df", "outcome"), ("next_hop_mtu", "router"))
-MSS_FIELDS = (("from", "to", "max"), ("port",))
-OUTCOMES = ("delivered", "fragmented", "fragmentation_needed")
+FIELDS = (("from", "to", "mtu"), ("router", "mss", "udp", "port"))
+# (what must happen, bytes above the MTU, DF): the three sets of packets of a path.
+CASES = (
+    ("delivered", 0, True),
+    ("fragmentation_needed", 1, True),
+    ("fragmented", 1, False),
+)
+EXPECTED = {
+    "delivered": "arrive whole",
+    "fragmentation_needed": "get fragmentation needed",
+    "fragmented": "arrive in fragments",
+}
 # Far above the stream identifiers, which count up from 1 in file order.
 FIRST_IDENT = 61441
-MIN_SIZE, MAX_SIZE = 64, 65535
-IP_ICMP_HEADERS = 28
+# One identifier per set of packets; the UDP datagrams use it as their source port.
+IDENTS_PER_PATH = len(CASES)
+MAX_IDENT = 65535
+# IPv4's minimum MTU, and one byte less than the largest IP packet.
+MIN_MTU, MAX_MTU = 68, 65534
+# ICMP and UDP headers are both 8 bytes behind the 20-byte IP header.
+HEADERS = 28
 # The discard port: a host without a listener refuses the connection, and only the SYN counts.
 DEFAULT_PORT = 9
-# Three pings 200 ms apart; a lab path answers each within milliseconds.
-PING_COUNT, PING_GAP_S = 3, 0.2
-# Send echo requests from one interface through a raw socket. The Linux path MTU
-# discovery mode sets DF and ignores a learnt path MTU (IP_PMTUDISC_PROBE, 3) or
-# clears DF (IP_PMTUDISC_DONT, 0), so every ping leaves at its full size.
+# Three packets 200 ms apart; a lab path answers each within milliseconds.
+COUNT, GAP_S = 3, 0.2
+CONNECT_TIMEOUT_S = 1.0
+# Send echo requests through a raw socket, or UDP datagrams from the source
+# port `ident`, bound to one interface. The Linux path MTU discovery mode sets
+# DF and ignores a learnt path MTU (IP_PMTUDISC_PROBE, 3) or clears DF
+# (IP_PMTUDISC_DONT, 0), so every packet leaves at its full size.
 SEND = """\
 import socket, struct, sys, time
-iface, address, size, df, ident, count, gap = sys.argv[1:8]
+iface, address, protocol, size, df, ident, port, count, gap = sys.argv[1:10]
 IP_MTU_DISCOVER, IP_PMTUDISC_DONT, IP_PMTUDISC_PROBE = 10, 0, 3
-s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+udp = protocol == "udp"
+s = socket.socket(
+    socket.AF_INET,
+    socket.SOCK_DGRAM if udp else socket.SOCK_RAW,
+    socket.IPPROTO_UDP if udp else socket.IPPROTO_ICMP,
+)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, iface.encode())
 mode = IP_PMTUDISC_PROBE if df == "1" else IP_PMTUDISC_DONT
 s.setsockopt(socket.IPPROTO_IP, IP_MTU_DISCOVER, mode)
+if udp:
+    s.bind(("", int(ident)))
 payload = bytes(int(size) - 28)
 for seq in range(1, int(count) + 1):
-    header = struct.pack("!BBHHH", 8, 0, 0, int(ident), seq)
-    words = sum(struct.unpack(f"!{len(header + payload) // 2}H", header + payload))
-    while words >> 16:
-        words = (words & 0xFFFF) + (words >> 16)
-    packet = struct.pack("!BBHHH", 8, 0, ~words & 0xFFFF, int(ident), seq) + payload
+    if udp:
+        packet, target = payload, (address, int(port))
+    else:
+        header = struct.pack("!BBHHH", 8, 0, 0, int(ident), seq)
+        data = header + payload + bytes(len(payload) % 2)
+        words = sum(struct.unpack(f"!{len(data) // 2}H", data))
+        while words >> 16:
+            words = (words & 0xFFFF) + (words >> 16)
+        checksum = ~words & 0xFFFF
+        packet = struct.pack("!BBHHH", 8, 0, checksum, int(ident), seq) + payload
+        target = (address, 0)
     try:
-        s.sendto(packet, (address, 0))
+        s.sendto(packet, target)
         print(f"sent {seq}")
     except OSError as error:
         print(f"not sent {seq}: {error}")
     time.sleep(float(gap))
 """
-CONNECT_TIMEOUT_S = 1.0
 # Connect once from one interface; a refused or unanswered connection still sent its SYN.
 CONNECT = """\
 import socket, sys
@@ -86,6 +115,8 @@ DECODED = (
     "icmp.ident",
     "icmp.seq",
     "icmp.mtu",
+    "udp.srcport",
+    "udp.dstport",
     "tcp.flags.syn",
     "tcp.flags.ack",
     "tcp.srcport",
@@ -96,37 +127,37 @@ ECHO_REQUEST, ECHO_REPLY, UNREACHABLE, FRAGMENTATION_NEEDED = 8, 0, 3, 4
 
 
 @dataclass(frozen=True)
-class Ping:
+class Path:
+    """A path whose MTU the check proves, with the identifiers of its packets."""
+
     source: str
     destination: str
-    size: int
-    df: bool
-    outcome: str
+    mtu: int
     ident: int
-    next_hop_mtu: int | None = None
     router: str | None = None
-
-
-@dataclass(frozen=True)
-class Mss:
-    source: str
-    destination: str
-    max: int
+    mss: int | None = None
+    udp: bool = False
     port: int = DEFAULT_PORT
 
 
 @dataclass(frozen=True)
-class MtuCheck:
-    pings: tuple[Ping, ...]
-    mss: tuple[Mss, ...]
+class Case:
+    """One set of packets of a path and what must happen to them."""
+
+    protocol: str
+    size: int
+    df: bool
+    expect: str
+    ident: int
 
 
 @dataclass(frozen=True)
 class Packet:
-    """One captured IPv4 packet; a tunnelled or quoted packet adds a second value."""
+    """One captured IPv4 packet; an ICMP error adds the values of the packet it quotes."""
 
     time_ns: int
     src: tuple[str, ...]
+    dst: tuple[str, ...]
     length: int | None
     df: bool
     fragments: int
@@ -135,12 +166,23 @@ class Packet:
     ident: int | None
     seq: int | None
     mtu: int | None
+    udp_sport: int | None
+    udp_dport: int | None
     syn: bool
     ack: bool
-    sport: int | None
-    dport: int | None
+    tcp_sport: int | None
+    tcp_dport: int | None
     mss: int | None
-    dst: tuple[str, ...]
+
+
+def cases(path: Path) -> list[Case]:
+    """The sets of packets a path sends, ICMP first."""
+    protocols = ("icmp", "udp") if path.udp else ("icmp",)
+    return [
+        Case(protocol, path.mtu + extra, df, expect, path.ident + n)
+        for protocol in protocols
+        for n, (expect, extra, df) in enumerate(CASES)
+    ]
 
 
 def _require(ok: object, message: str) -> None:
@@ -148,158 +190,127 @@ def _require(ok: object, message: str) -> None:
         raise ValueError(message)
 
 
-def _fields(raw: Any, fields: tuple[tuple[str, ...], tuple[str, ...]], at: str) -> dict:
-    required, optional = fields
-    _require(isinstance(raw, dict), f"{at} must be a mapping")
-    missing = [key for key in required if key not in raw]
-    unknown = sorted(set(raw) - {*required, *optional})
-    _require(not missing, f"{at} needs {', '.join(missing)}")
-    _require(not unknown, f"{at} has unknown keys: {', '.join(unknown)}")
-    return raw
-
-
 def _whole(value: Any, low: int, high: int, what: str) -> int:
     _require(
         type(value) is int and low <= value <= high,
-        f"{what} must be a whole number of bytes from {low} to {high}",
+        f"{what} must be a whole number from {low} to {high}",
     )
     return int(value)
 
 
-def _ping(raw: Any, at: str, ident: int) -> Ping:
-    entry = _fields(raw, PING_FIELDS, at)
-    _require(isinstance(entry["df"], bool), f"{at}: df must be true or false")
-    df, outcome = entry["df"], entry["outcome"]
-    _require(outcome in OUTCOMES, f"{at}: outcome must be one of {', '.join(OUTCOMES)}")
-    needed = outcome == "fragmentation_needed"
-    if outcome == "fragmented":
-        _require(not df, f"{at}: outcome fragmented needs df: false")
-    if needed:
-        _require(df, f"{at}: outcome fragmentation_needed needs df: true")
-        _require(
-            "next_hop_mtu" in entry, f"{at}: fragmentation_needed needs next_hop_mtu"
-        )
-    else:
-        for key in ("next_hop_mtu", "router"):
-            _require(
-                key not in entry, f"{at}: {key} belongs to outcome fragmentation_needed"
-            )
-    router = entry.get("router")
-    return Ping(
-        str(lab.point(entry["from"])),
-        str(lab.point(entry["to"])),
-        _whole(entry["size"], MIN_SIZE, MAX_SIZE, f"{at}: size"),
-        df,
-        outcome,
+def _point(value: Any, what: str) -> str:
+    _require(isinstance(value, str), f"{what} must be written node:interface")
+    return str(lab.point(value))
+
+
+def _path(raw: Any, at: str, ident: int) -> Path:
+    _require(isinstance(raw, dict), f"{at} must be a mapping")
+    required, optional = FIELDS
+    missing = [key for key in required if key not in raw]
+    unknown = sorted(set(raw) - {*required, *optional})
+    _require(not missing, f"{at} needs {', '.join(missing)}")
+    _require(not unknown, f"{at} has unknown keys: {', '.join(unknown)}")
+    router = raw.get("router")
+    _require(router is None or isinstance(router, str), f"{at}: router must be text")
+    udp = raw.get("udp", False)
+    _require(isinstance(udp, bool), f"{at}: udp must be true or false")
+    return Path(
+        _point(raw["from"], f"{at}: from"),
+        _point(raw["to"], f"{at}: to"),
+        _whole(raw["mtu"], MIN_MTU, MAX_MTU, f"{at}: mtu"),
         ident,
-        _whole(entry["next_hop_mtu"], 68, MAX_SIZE, f"{at}: next_hop_mtu")
-        if needed
-        else None,
         None if router is None else str(ipaddress.IPv4Address(router)),
+        None if "mss" not in raw else _whole(raw["mss"], 1, MAX_MTU, f"{at}: mss"),
+        udp,
+        _whole(raw.get("port", DEFAULT_PORT), 1, 65535, f"{at}: port"),
     )
 
 
-def _mss(raw: Any, at: str) -> Mss:
-    entry = _fields(raw, MSS_FIELDS, at)
-    port = entry.get("port", DEFAULT_PORT)
-    _require(type(port) is int and 1 <= port <= 65535, f"{at}: port must be 1 to 65535")
-    return Mss(
-        str(lab.point(entry["from"])),
-        str(lab.point(entry["to"])),
-        _whole(entry["max"], 1, MAX_SIZE, f"{at}: max"),
-        port,
+def parse(raw: Any, first_ident: int) -> tuple[Path, ...]:
+    """Read a step's `mtu`; its paths take identifiers from `first_ident` up."""
+    _require(isinstance(raw, list) and raw, "mtu needs a nonempty list of paths")
+    last = first_ident + len(raw) * IDENTS_PER_PATH - 1
+    most = (MAX_IDENT - FIRST_IDENT + 1) // IDENTS_PER_PATH
+    _require(last <= MAX_IDENT, f"a test holds at most {most} MTU paths")
+    return tuple(
+        _path(entry, f"mtu {n}", first_ident + (n - 1) * IDENTS_PER_PATH)
+        for n, entry in enumerate(raw, 1)
     )
 
 
-def parse(raw: Any, first_ident: int) -> MtuCheck:
-    """Read a step's `mtu`; its pings take identifiers from `first_ident` up."""
-    _require(
-        isinstance(raw, dict) and raw and not set(raw) - set(FIELDS),
-        "mtu needs pings, mss or both",
-    )
-    lists = {key: raw.get(key, []) for key in FIELDS}
-    for key, values in lists.items():
-        _require(
-            isinstance(values, list) and (key not in raw or values),
-            f"mtu {key} must be a nonempty list",
-        )
-    return MtuCheck(
-        tuple(
-            _ping(entry, f"mtu ping {n}", first_ident + n - 1)
-            for n, entry in enumerate(lists["pings"], 1)
-        ),
-        tuple(_mss(entry, f"mtu mss {n}") for n, entry in enumerate(lists["mss"], 1)),
-    )
-
-
-def points(check: MtuCheck | None) -> set[str]:
-    """The points to capture: both ends of every entry."""
-    if check is None:
-        return set()
-    ends: list[Ping | Mss] = [*check.pings, *check.mss]
-    return {p for entry in ends for p in (entry.source, entry.destination)}
+def points(paths: Sequence[Path]) -> set[str]:
+    """The points to capture: both ends of every path."""
+    return {p for path in paths for p in (path.source, path.destination)}
 
 
 def _flush(session: lab.Session, source: lab.Point) -> None:
-    """Forget learnt path MTUs, so the sender neither fragments nor offers a lower MSS."""
+    """Forget learnt path MTUs, so the sender neither fragments nor offers a lower MSS.
+
+    This clears a kernel cache, not configuration: the next packet learns the
+    path MTU again from the network.
+    """
     session.lab.run(source.node, "ip", "-4", "route", "flush", "cache")
 
 
-def run(session: lab.Session, check: MtuCheck, step: str) -> None:
-    """Send every ping and open every connection of one step, one after another."""
-    for ping in check.pings:
-        source = lab.point(ping.source)
-        address = session.lab.ipv4(lab.point(ping.destination))
-        _flush(session, source)
-        reply = session.lab.run(
-            source.node,
-            sys.executable,
-            "-c",
-            SEND,
-            source.interface,
-            address,
-            str(ping.size),
-            "1" if ping.df else "0",
-            str(ping.ident),
-            str(PING_COUNT),
-            str(PING_GAP_S),
-        )
-        session.mark(
-            "mtu_ping",
-            step=step,
-            ident=ping.ident,
-            source=ping.source,
-            destination=ping.destination,
-            address=address,
-            size=ping.size,
-            df=ping.df,
-            reply=reply.splitlines(),
-        )
-    for entry in check.mss:
-        source = lab.point(entry.source)
-        source_address = session.lab.ipv4(source)
-        address = session.lab.ipv4(lab.point(entry.destination))
-        _flush(session, source)
-        reply = session.lab.run(
-            source.node,
-            sys.executable,
-            "-c",
-            CONNECT,
-            source.interface,
-            address,
-            str(entry.port),
-            str(CONNECT_TIMEOUT_S),
-        )
-        session.mark(
-            "mss_connect",
-            step=step,
-            source=entry.source,
-            destination=entry.destination,
-            source_address=source_address,
-            address=address,
-            port=entry.port,
-            reply=reply.strip(),
-        )
+def run(session: lab.Session, paths: Sequence[Path], step: str) -> None:
+    """Send every set of packets and open every connection of one step, one after another."""
+    for path in paths:
+        source, destination = lab.point(path.source), lab.point(path.destination)
+        address = session.lab.ipv4(destination)
+        for case in cases(path):
+            _flush(session, source)
+            reply = session.lab.run(
+                source.node,
+                sys.executable,
+                "-c",
+                SEND,
+                source.interface,
+                address,
+                case.protocol,
+                str(case.size),
+                "1" if case.df else "0",
+                str(case.ident),
+                str(path.port),
+                str(COUNT),
+                str(GAP_S),
+            )
+            session.mark(
+                "mtu_sent",
+                step=step,
+                ident=case.ident,
+                protocol=case.protocol,
+                size=case.size,
+                df=case.df,
+                source=path.source,
+                address=address,
+                reply=reply.splitlines(),
+            )
+        if path.mss is None:
+            continue
+        for start, end in ((source, destination), (destination, source)):
+            target = session.lab.ipv4(end)
+            _flush(session, start)
+            reply = session.lab.run(
+                start.node,
+                sys.executable,
+                "-c",
+                CONNECT,
+                start.interface,
+                target,
+                str(path.port),
+                str(CONNECT_TIMEOUT_S),
+            )
+            session.mark(
+                "mtu_connect",
+                step=step,
+                ident=path.ident,
+                source=str(start),
+                destination=str(end),
+                source_address=session.lab.ipv4(start),
+                address=target,
+                port=path.port,
+                reply=reply.strip(),
+            )
 
 
 def _numbers(value: str) -> tuple[int, ...]:
@@ -315,49 +326,28 @@ def _flag(value: str) -> bool:
     return value.split(",", maxsplit=1)[0] in ("1", "True")
 
 
-def decode(pcap: Path) -> list[Packet]:
-    """Every ICMP packet and TCP SYN in one capture, with IP fragments reassembled.
+def decode(pcap: FilePath) -> list[Packet]:
+    """Every ICMP packet, UDP datagram and TCP SYN in one capture, fragments reassembled.
 
     A reassembled packet carries its fragment count. An ICMP error quotes the
-    packet it answers, so its second ICMP type and its identifier are the quoted
-    ping's.
+    packet it answers, so its second ICMP type, its identifier and its UDP
+    ports are the quoted packet's.
     """
-    args = [
-        "-Y",
-        "icmp || tcp.flags.syn == 1",
-        "-T",
-        "fields",
-        "-E",
-        "occurrence=a",
-        "-E",
-        "aggregator=,",
-    ]
+    args = ["-Y", "icmp || udp || tcp.flags.syn == 1", "-T", "fields"]
+    args += ["-E", "occurrence=a", "-E", "aggregator=,"]
     for name in DECODED:
         args.extend(("-e", name))
     packets = []
     for line in traffic.tshark(pcap, args, partial=True).splitlines():
-        (
-            stamp,
-            src,
-            dst,
-            length,
-            df,
-            fragments,
-            icmp,
-            code,
-            ident,
-            seq,
-            mtu,
-            syn,
-            ack,
-            sport,
-            dport,
-            mss,
-        ) = line.split("\t")
+        values = line.split("\t")
+        stamp, src, dst, length, df, fragments, *rest = values
+        icmp, code, ident, seq, mtu, usport, udport, syn, ack, *tcp = rest
+        tsport, tdport, mss = tcp
         packets.append(
             Packet(
                 int(Decimal(stamp) * traffic.NS),
                 tuple(src.split(",")),
+                tuple(dst.split(",")),
                 _first(length),
                 _flag(df),
                 _first(fragments) or 0,
@@ -366,135 +356,144 @@ def decode(pcap: Path) -> list[Packet]:
                 _first(ident),
                 _first(seq),
                 _first(mtu),
+                _first(usport),
+                _first(udport),
                 _flag(syn),
                 _flag(ack),
-                _first(sport),
-                _first(dport),
+                _first(tsport),
+                _first(tdport),
                 _first(mss),
-                tuple(dst.split(",")),
             )
         )
     return packets
 
 
-def _count(n: int, of: int, what: str) -> str:
-    return f"{n} of {of} {what}"
+def _count(n: int, of: int) -> str:
+    return f"{n} of {of}"
 
 
-def _judge_ping(
-    ping: Ping,
-    sent: Sequence[Packet],
-    received: Sequence[Packet],
-) -> dict[str, Any]:
-    def echo(packets: Sequence[Packet], kind: int) -> dict[int, Packet]:
-        return {
-            p.seq: p
+def _own(case: Case, port: int, packets: Sequence[Packet]) -> list[Packet]:
+    """The packets of one set as they left or arrived, one per sequence for ICMP."""
+    if case.protocol == "udp":
+        return [
+            p
             for p in packets
-            if p.icmp[:1] == (kind,) and p.ident == ping.ident and p.seq is not None
-        }
-
-    requests = echo(sent, ECHO_REQUEST)
-    replies = set(echo(sent, ECHO_REPLY))
-    arrived = echo(received, ECHO_REQUEST)
-    refusals = [
-        p
-        for p in sent
-        if p.icmp[:2] == (UNREACHABLE, ECHO_REQUEST)
-        and p.code == FRAGMENTATION_NEEDED
-        and p.ident == ping.ident
-    ]
-    pings = len(requests)
-    row: dict[str, Any] = {
-        "from": ping.source,
-        "to": ping.destination,
-        "size": ping.size,
-        "df": ping.df,
-        "outcome": ping.outcome,
-        "ident": ping.ident,
-        "sent": pings,
-        "replies": len(replies & set(requests)),
-        "arrived_whole": sum(not p.fragments for p in arrived.values()),
-        "arrived_fragmented": sum(p.fragments > 1 for p in arrived.values()),
-        "fragmentation_needed": [
-            {"router": router, "mtu": mtu}
-            for router, mtu in sorted({(p.src[0], p.mtu or 0) for p in refusals})
-        ],
+            if not p.icmp and p.udp_sport == case.ident and p.udp_dport == port
+        ]
+    found = {
+        p.seq: p
+        for p in packets
+        if p.icmp[:1] == (ECHO_REQUEST,) and p.ident == case.ident
     }
-    split = sum(p.fragments > 0 for p in requests.values())
+    return list(found.values())
+
+
+def _refusals(case: Case, packets: Sequence[Packet]) -> list[Packet]:
+    """The ICMP fragmentation needed errors that quote a packet of the set."""
+    if case.protocol == "udp":
+        quotes = [p for p in packets if p.icmp == (UNREACHABLE,)]
+        quotes = [p for p in quotes if p.udp_sport == case.ident]
+    else:
+        quotes = [p for p in packets if p.icmp[:2] == (UNREACHABLE, ECHO_REQUEST)]
+        quotes = [p for p in quotes if p.ident == case.ident]
+    return [p for p in quotes if p.code == FRAGMENTATION_NEEDED]
+
+
+def _judge_case(
+    case: Case, path: Path, sent: Sequence[Packet], received: Sequence[Packet]
+) -> dict[str, Any]:
+    left = _own(case, path.port, sent)
+    arrived = _own(case, path.port, received)
+    refusals = _refusals(case, sent)
+    count = len(left)
+    answered = None
+    if case.protocol == "icmp":
+        seqs = {p.seq for p in left}
+        answered = len(
+            {
+                p.seq
+                for p in sent
+                if p.icmp[:1] == (ECHO_REPLY,) and p.ident == case.ident
+            }
+            & seqs
+        )
+    whole = sum(not p.fragments for p in arrived)
+    fragmented = sum(p.fragments > 1 for p in arrived)
+    icmp = [
+        {"router": router, "mtu": mtu}
+        for router, mtu in sorted({(p.src[0], p.mtu or 0) for p in refusals})
+    ]
+    row: dict[str, Any] = {
+        "protocol": case.protocol,
+        "size": case.size,
+        "df": case.df,
+        "expect": case.expect,
+        "ident": case.ident,
+        "sent": count,
+        "answered": answered,
+        "arrived_whole": whole,
+        "arrived_fragmented": fragmented,
+        "icmp": icmp,
+    }
+    split = sum(p.fragments > 0 for p in left)
     other = sorted(
         {
             (p.length, p.df)
-            for p in requests.values()
-            if not p.fragments and (p.length, p.df) != (ping.size, ping.df)
+            for p in left
+            if not p.fragments and (p.length, p.df) != (case.size, case.df)
         }
     )
-    if not pings:
-        error = f"{ping.source} sent no ping"
+    flag = {True: "set", False: "clear"}
+    if not count:
+        error = f"{path.source} sent none"
     elif split:
-        error = f"{ping.source} fragmented {_count(split, pings, 'pings')} itself"
+        error = f"{path.source} fragmented {_count(split, count)} itself"
     elif other:
         length, df = other[0]
-        error = (
-            f"{ping.source} sent {length} bytes with DF {'set' if df else 'clear'}, "
-            f"not {ping.size} bytes with DF {'set' if ping.df else 'clear'}"
-        )
+        error = f"{path.source} sent {length} bytes with DF {flag[df]}"
     else:
         error = None
     if error:
         return {**row, "verdict": "error", "reason": error}
     problems = []
-    unanswered = pings - row["replies"]
-    whole, fragmented = row["arrived_whole"], row["arrived_fragmented"]
-    if ping.outcome == "fragmentation_needed":
-        if row["replies"]:
-            problems.append(f"{_count(row['replies'], pings, 'pings')} were answered")
+    if case.expect == "fragmentation_needed":
+        if answered:
+            problems.append(f"{_count(answered, count)} were answered")
         if arrived:
-            problems.append(
-                f"{_count(len(arrived), pings, 'pings')} arrived at {ping.destination}"
-            )
-        seen = row["fragmentation_needed"]
+            problems.append(f"{_count(len(arrived), count)} arrived")
+        wanted = f"MTU {path.mtu}" + (f" from {path.router}" if path.router else "")
         wrong = [
-            r
-            for r in seen
-            if r["mtu"] != ping.next_hop_mtu
-            or (ping.router is not None and r["router"] != ping.router)
+            f"MTU {r['mtu']} from {r['router']}"
+            for r in icmp
+            if r["mtu"] != path.mtu or (path.router and r["router"] != path.router)
         ]
-        if not seen:
-            problems.append(f"no ICMP fragmentation needed reached {ping.source}")
+        if not icmp:
+            problems.append(f"no ICMP fragmentation needed reached {path.source}")
         elif wrong:
-            found = ", ".join(f"MTU {r['mtu']} from {r['router']}" for r in wrong)
-            wanted = f"MTU {ping.next_hop_mtu}" + (
-                f" from {ping.router}" if ping.router else ""
-            )
-            problems.append(f"ICMP fragmentation needed gave {found}, not {wanted}")
+            problems.append(f"ICMP gave {', '.join(wrong)}, not {wanted}")
     else:
-        if unanswered:
-            problems.append(f"{_count(unanswered, pings, 'pings')} got no reply")
-        if missing := pings - len(arrived):
+        if answered is not None and answered < count:
+            problems.append(f"{_count(count - answered, count)} got no reply")
+        good = whole if case.expect == "delivered" else fragmented
+        if good < count:
             problems.append(
-                f"{_count(missing, pings, 'pings')} did not arrive at {ping.destination}"
+                f"{_count(count - good, count)} did not {EXPECTED[case.expect]}"
             )
-        if ping.outcome == "delivered" and fragmented:
-            problems.append(
-                f"{_count(fragmented, pings, 'pings')} arrived at {ping.destination} in fragments"
-            )
-        if ping.outcome == "fragmented" and whole:
-            problems.append(
-                f"{_count(whole, pings, 'pings')} arrived at {ping.destination} whole"
-            )
-        if refusals:
-            problems.append(f"ICMP fragmentation needed reached {ping.source}")
+        if icmp:
+            problems.append(f"ICMP fragmentation needed reached {path.source}")
     if problems:
         return {**row, "verdict": "fail", "reason": "; ".join(problems)}
     return {**row, "verdict": "pass"}
 
 
 def _judge_mss(
-    entry: Mss,
+    path: Path,
     event: Mapping[str, Any],
     sent: Sequence[Packet],
     received: Sequence[Packet],
 ) -> dict[str, Any]:
+    limit = path.mss
+
     def syns(packets: Sequence[Packet], ports: set[int] | None) -> list[Packet]:
         return [
             p
@@ -503,52 +502,41 @@ def _judge_mss(
             and not p.ack
             and p.src[:1] == (event["source_address"],)
             and p.dst[:1] == (event["address"],)
-            and p.dport == event["port"]
-            and (ports is None or p.sport in ports)
+            and p.tcp_dport == event["port"]
+            and (ports is None or p.tcp_sport in ports)
         ]
 
     left = syns(sent, None)
-    came = syns(received, {p.sport for p in left if p.sport is not None})
+    came = syns(received, {p.tcp_sport for p in left if p.tcp_sport is not None})
     offered = sorted({p.mss for p in left if p.mss is not None})
     arrived = sorted({p.mss for p in came if p.mss is not None})
     row: dict[str, Any] = {
-        "from": entry.source,
-        "to": entry.destination,
-        "port": entry.port,
-        "max": entry.max,
+        "from": event["source"],
+        "to": event["destination"],
+        "port": event["port"],
+        "mss": limit,
         "offered": offered,
         "arrived": arrived,
-        "syns_sent": len(left),
-        "syns_arrived": len(came),
     }
     if not left:
-        return {**row, "verdict": "error", "reason": f"{entry.source} sent no SYN"}
-    if not offered or max(offered) <= entry.max:
+        return {**row, "verdict": "error", "reason": f"{event['source']} sent no SYN"}
+    if limit is None or not offered or max(offered) <= limit:
         shown = ", ".join(map(str, offered)) or "none"
-        return {
-            **row,
-            "verdict": "error",
-            "reason": (
-                f"{entry.source} offered MSS {shown}, within the limit of {entry.max}, "
-                "so the check cannot show clamping"
-            ),
-        }
+        reason = f"{event['source']} offered MSS {shown}, within {limit}, so clamping cannot show"
+        return {**row, "verdict": "error", "reason": reason}
     if not came:
-        reason = f"no SYN arrived at {entry.destination}"
+        reason = f"no SYN arrived at {event['destination']}"
     elif any(p.mss is None for p in came):
-        reason = f"a SYN arrived at {entry.destination} without an MSS"
-    elif max(arrived) > entry.max:
-        reason = (
-            f"a SYN arrived at {entry.destination} with MSS {max(arrived)}, "
-            f"above {entry.max}"
-        )
+        reason = f"a SYN arrived at {event['destination']} without an MSS"
+    elif max(arrived) > limit:
+        reason = f"a SYN arrived at {event['destination']} with MSS {max(arrived)}, above {limit}"
     else:
         return {**row, "verdict": "pass"}
     return {**row, "verdict": "fail", "reason": reason}
 
 
 def proof(
-    check: MtuCheck,
+    paths: Sequence[Path],
     events: Sequence[Mapping[str, Any]],
     frames: Mapping[str, Sequence[Packet]],
     window: traffic.Window,
@@ -567,47 +555,72 @@ def proof(
             if window.start_ns <= p.time_ns < window.end_ns
         ]
 
-    def unusable(*where: str) -> str | None:
-        reasons = [f"{p}: {invalid[p]}" for p in where if p in invalid]
-        return "; ".join(reasons) or None
-
-    pings = []
-    for ping in check.pings:
-        sent = [e for e in own if e["name"] == "mtu_ping" and e["ident"] == ping.ident]
-        if reason := unusable(ping.source, ping.destination):
-            row = {"from": ping.source, "to": ping.destination, "verdict": "error"}
-            pings.append({**row, "reason": reason})
-        elif not sent:
-            row = {"from": ping.source, "to": ping.destination, "verdict": "error"}
-            pings.append({**row, "reason": f"ping {ping.ident} was not sent"})
-        else:
-            pings.append(
-                _judge_ping(ping, inside(ping.source), inside(ping.destination))
-            )
-    mss = []
-    connects = [e for e in own if e["name"] == "mss_connect"]
-    for n, entry in enumerate(check.mss):
-        row = {"from": entry.source, "to": entry.destination, "verdict": "error"}
-        if reason := unusable(entry.source, entry.destination):
-            mss.append({**row, "reason": reason})
-        elif n >= len(connects):
-            mss.append({**row, "reason": "the connection was not opened"})
-        else:
-            mss.append(
-                _judge_mss(
-                    entry, connects[n], inside(entry.source), inside(entry.destination)
+    rows: list[dict[str, Any]] = []
+    for path in paths:
+        result: dict[str, Any] = {
+            "from": path.source,
+            "to": path.destination,
+            "mtu": path.mtu,
+            "cases": [],
+            "mss": [],
+        }
+        rows.append(result)
+        if unusable := [
+            f"{p}: {invalid[p]}"
+            for p in (path.source, path.destination)
+            if p in invalid
+        ]:
+            result.update(verdict="error", reason="; ".join(unusable))
+            continue
+        sent = inside(path.source)
+        received = inside(path.destination)
+        for case in cases(path):
+            if not any(
+                e["name"] == "mtu_sent" and e["ident"] == case.ident for e in own
+            ):
+                row = {"protocol": case.protocol, "size": case.size, "df": case.df}
+                result["cases"].append(
+                    {**row, "verdict": "error", "reason": "the packets were not sent"}
                 )
+                continue
+            result["cases"].append(_judge_case(case, path, sent, received))
+        connects = [
+            e for e in own if e["name"] == "mtu_connect" and e["ident"] == path.ident
+        ]
+        if path.mss is not None and len(connects) != 2:
+            reason = "the TCP connections were not opened"
+            result["mss"].append({"verdict": "error", "reason": reason})
+        for event in connects:
+            there = event["destination"] == path.destination
+            ends = (sent, received) if there else (received, sent)
+            result["mss"].append(_judge_mss(path, event, *ends))
+        verdicts = [r["verdict"] for r in (*result["cases"], *result["mss"])]
+        result["verdict"] = _worst(verdicts)
+        if result["verdict"] != "pass":
+            result["reason"] = "; ".join(
+                _row_reason(r)
+                for r in (*result["cases"], *result["mss"])
+                if r["verdict"] == result["verdict"]
             )
-    rows = [*pings, *mss]
-    verdicts = {row["verdict"] for row in rows}
-    verdict = (
-        "fail" if "fail" in verdicts else "error" if "error" in verdicts else "pass"
-    )
-    result: dict[str, Any] = {"verdict": verdict, "pings": pings, "mss": mss}
+    verdict = _worst([r["verdict"] for r in rows])
+    out: dict[str, Any] = {"verdict": verdict, "paths": rows}
     if verdict != "pass":
-        result["reason"] = "; ".join(
-            f"{row['from']} → {row['to']}: {row['reason']}"
-            for row in rows
-            if row["verdict"] == verdict
+        out["reason"] = "; ".join(
+            f"{r['from']} → {r['to']}: {r['reason']}"
+            for r in rows
+            if r["verdict"] == verdict
         )
-    return result
+    return out
+
+
+def _worst(verdicts: Sequence[str]) -> str:
+    return "fail" if "fail" in verdicts else "error" if "error" in verdicts else "pass"
+
+
+def _row_reason(row: Mapping[str, Any]) -> str:
+    if "protocol" in row:
+        df = "with DF" if row["df"] else "without DF"
+        return f"{row['protocol'].upper()} {row['size']} bytes {df}: {row['reason']}"
+    if "from" in row:
+        return f"TCP {row['from']} → {row['to']}: {row['reason']}"
+    return str(row["reason"])

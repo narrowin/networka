@@ -11,12 +11,12 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 ### Added
 
 - Prove how a lab path treats packets larger than its MTU with an `mtu`
-  check on an `observe: true` step. It sends pings of a set IP `size` with
-  or without DF and expects them delivered whole, delivered in fragments or
-  refused with ICMP fragmentation needed carrying `next_hop_mtu`, optionally
-  from a `router` address. Its `mss` entries open a TCP connection and fail
-  when the SYN arrives with an MSS above `max`. Keep the hosts at their real
-  MTU, such as 1500.
+  check on an `observe: true` step: give each path its `mtu`, and Networka
+  checks that DF packets of that size arrive whole, one byte more gets ICMP
+  fragmentation needed carrying the MTU, optionally from a `router`, and one
+  byte more without DF arrives in fragments. Add `mss` to check that SYNs
+  arrive clamped in both directions, and `udp: true` to send UDP datagrams as
+  well as echo requests. Keep the hosts at their real MTU, such as 1500.
   [MTU check](https://narrowin.github.io/networka/lab-tests/#mtu-check)
 
 ## [0.9.0] - 2026-12-15

@@ -188,37 +188,29 @@ def _path() -> Schema:
 
 
 def _mtu() -> Schema:
-    size = {"type": "integer", "minimum": lab_mtu.MIN_SIZE, "maximum": lab_mtu.MAX_SIZE}
-    ping = _object(
-        lab_mtu.PING_FIELDS,
+    path = _object(
+        lab_mtu.FIELDS,
         {
             "from": POINT,
             "to": POINT,
-            "size": {**size, "description": "IP packet length in bytes."},
-            "df": {"type": "boolean"},
-            "outcome": {"enum": list(lab_mtu.OUTCOMES)},
-            "next_hop_mtu": {**size, "minimum": 68},
-            "router": IPV4,
-        },
-        description=(
-            "fragmented needs df: false; fragmentation_needed needs df: true and "
-            "next_hop_mtu, and router belongs to it alone."
-        ),
-    )
-    mss = _object(
-        lab_mtu.MSS_FIELDS,
-        {
-            "from": POINT,
-            "to": POINT,
-            "max": {"type": "integer", "minimum": 1, "maximum": lab_mtu.MAX_SIZE},
+            "mtu": {
+                "type": "integer",
+                "minimum": lab_mtu.MIN_MTU,
+                "maximum": lab_mtu.MAX_MTU,
+                "description": "The largest IP packet the path must carry whole.",
+            },
+            "router": {**IPV4, "description": "The address ICMP must come from."},
+            "mss": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": lab_mtu.MAX_MTU,
+                "description": "The highest MSS a SYN may carry on arrival, each way.",
+            },
+            "udp": {"type": "boolean", "description": "Also send UDP datagrams."},
             "port": {"type": "integer", "minimum": 1, "maximum": 65535},
         },
     )
-    return _object(
-        ((), lab_mtu.FIELDS),
-        {"pings": _list(ping), "mss": _list(mss)},
-        minProperties=1,
-    )
+    return _list(path)
 
 
 def _distribution() -> Schema:

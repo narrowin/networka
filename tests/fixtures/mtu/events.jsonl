@@ -1,0 +1,13 @@
+{"name": "capture_started", "epoch_ns": 1797582351118613829, "mono_ns": 1633626219647585, "point": "h1:eth1", "pcap": "captures/h1-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1797582351118687121, "mono_ns": 1633626219720002, "point": "h2:eth1", "pcap": "captures/h2-eth1.pcap"}
+{"name": "step_start", "epoch_ns": 1797582352171194341, "mono_ns": 1633627272227764, "step": "Path MTU"}
+{"name": "mtu_sent", "epoch_ns": 1797582352794957055, "mono_ns": 1633627895990186, "step": "Path MTU", "ident": 61441, "protocol": "icmp", "size": 1370, "df": true, "source": "h1:eth1", "address": "10.0.2.2", "reply": ["sent 1", "sent 2", "sent 3"]}
+{"name": "mtu_sent", "epoch_ns": 1797582353415608300, "mono_ns": 1633628516641473, "step": "Path MTU", "ident": 61442, "protocol": "icmp", "size": 1371, "df": true, "source": "h1:eth1", "address": "10.0.2.2", "reply": ["sent 1", "sent 2", "sent 3"]}
+{"name": "mtu_sent", "epoch_ns": 1797582354041250354, "mono_ns": 1633629142283485, "step": "Path MTU", "ident": 61443, "protocol": "icmp", "size": 1371, "df": false, "source": "h1:eth1", "address": "10.0.2.2", "reply": ["sent 1", "sent 2", "sent 3"]}
+{"name": "mtu_sent", "epoch_ns": 1797582354660605386, "mono_ns": 1633629761638434, "step": "Path MTU", "ident": 61441, "protocol": "udp", "size": 1370, "df": true, "source": "h1:eth1", "address": "10.0.2.2", "reply": ["sent 1", "sent 2", "sent 3"]}
+{"name": "mtu_sent", "epoch_ns": 1797582355279699751, "mono_ns": 1633630380732840, "step": "Path MTU", "ident": 61442, "protocol": "udp", "size": 1371, "df": true, "source": "h1:eth1", "address": "10.0.2.2", "reply": ["sent 1", "sent 2", "sent 3"]}
+{"name": "mtu_sent", "epoch_ns": 1797582355898344114, "mono_ns": 1633630999377412, "step": "Path MTU", "ident": 61443, "protocol": "udp", "size": 1371, "df": false, "source": "h1:eth1", "address": "10.0.2.2", "reply": ["sent 1", "sent 2", "sent 3"]}
+{"name": "mtu_connect", "epoch_ns": 1797582355917202970, "mono_ns": 1633631018236226, "step": "Path MTU", "ident": 61441, "source": "h1:eth1", "destination": "h2:eth1", "source_address": "10.0.1.2", "address": "10.0.2.2", "port": 9, "reply": "[Errno 111] Connection refused"}
+{"name": "mtu_connect", "epoch_ns": 1797582355935419532, "mono_ns": 1633631036452913, "step": "Path MTU", "ident": 61441, "source": "h2:eth1", "destination": "h1:eth1", "source_address": "10.0.2.2", "address": "10.0.1.2", "port": 9, "reply": "[Errno 111] Connection refused"}
+{"name": "steps_end", "epoch_ns": 1797582358174719598, "mono_ns": 1633633275753437}
+{"name": "stopped", "epoch_ns": 1797582358175806727, "mono_ns": 1633633276839608, "early_exits": [], "restore_errors": [], "clock_delta_ns": -708}

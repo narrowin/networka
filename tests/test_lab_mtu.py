@@ -1,21 +1,17 @@
-"""The MTU check of an observe step: its file form and its verdicts from real captures.
+"""The MTU check of an observe step: its file form and its verdicts from a real run.
 
-The captures come from Linux network namespaces h1 - r1 =(MTU 1370)= r2 - h2 with
-both hosts at MTU 1500 and nftables on r1 and r2 setting the MSS of every SYN
-to 1330 (Debian kernel 7.2.12, iputils 20240905, tcpdump, 2026-12-18). h1e is
-10.0.1.2 and h2e 10.0.2.2; r1 is 10.0.1.1 towards h1. h1 sent, in this order:
-
-- ident 61441: 2 pings of 1400 bytes with `-M probe` (DF). r1 answered each with
-  ICMP fragmentation needed, MTU 1370.
-- ident 61442: 2 pings of 1400 bytes with `-M dont` while h1 still held the path
-  MTU of 1370 that ident 61441 taught it, so h1 fragmented them itself.
-- ident 61443: the same after `ip route flush cache`: they left whole, r1
-  fragmented them, h2 answered and r2 fragmented the replies.
-- ident 61444: 2 pings of 1300 bytes with `-M do`, delivered whole.
-- one TCP connection to 10.0.2.2 port 9: the SYN left with MSS 1460 and arrived
-  with 1330, and h2 refused it.
+The fixture is one run of `lab_mtu.run` on a containerlab lab of four Alpine
+nodes, h1 - r1 =(MTU 1370)= r2 - h2, with both hosts at MTU 1500 and nftables
+on r1 and r2 setting the MSS of every SYN to 1330 (Debian kernel 7.2.12,
+2026-12-18). h1:eth1 is 10.0.1.2 and h2:eth1 10.0.2.2; r1 is 10.0.1.1 towards
+h1. The run checked the path h1:eth1 → h2:eth1 with `mtu: 1370`, `mss: 1330`
+and `udp: true`, so it used identifiers 61441 to 61443. After it, h1 sent
+three 1371-byte DF echo requests with identifier 61449, which taught it the path
+MTU, then three without DF with identifier 61450 and without flushing its route
+cache, so h1 fragmented those itself.
 """
 
+import json
 import shutil
 from pathlib import Path
 
@@ -23,281 +19,199 @@ import pytest
 
 from network_toolkit import lab_mtu, labtest, traffic
 
-CAPTURES = Path(__file__).parent / "fixtures" / "mtu"
-RUN = Path(__file__).parent / "fixtures" / "lab-runs" / "cable-delay"
-H1, H2 = "h1:h1e", "h2:h2e"
-EVERYTHING = traffic.Window("Path MTU", 0, 1 << 62)
+RUN = Path(__file__).parent / "fixtures" / "mtu"
+LAB_RUN = Path(__file__).parent / "fixtures" / "lab-runs" / "cable-delay"
+H1, H2 = "h1:eth1", "h2:eth1"
+PATH = {
+    "from": H1,
+    "to": H2,
+    "mtu": 1370,
+    "router": "10.0.1.1",
+    "mss": 1330,
+    "udp": True,
+}
 
 needs_tshark = pytest.mark.skipif(
     shutil.which("tshark") is None, reason="the check decodes captures with TShark"
 )
 
 
-def _ping(ident: int, **fields: object) -> lab_mtu.Ping:
-    raw = {"from": H1, "to": H2, "size": 1400, "df": True, **fields}
-    return lab_mtu.parse({"pings": [raw]}, ident).pings[0]
+def _events() -> list[dict]:
+    return [
+        json.loads(line) for line in (RUN / "events.jsonl").read_text().splitlines()
+    ]
 
 
-def _sent(ping: lab_mtu.Ping) -> dict[str, object]:
-    return {
-        "name": "mtu_ping",
-        "step": EVERYTHING.name,
-        "ident": ping.ident,
-        "source": ping.source,
-        "destination": ping.destination,
-        "address": "10.0.2.2",
-    }
-
-
-def _connected(port: int = 9) -> dict[str, object]:
-    return {
-        "name": "mss_connect",
-        "step": EVERYTHING.name,
-        "source": H1,
-        "destination": H2,
-        "source_address": "10.0.1.2",
-        "address": "10.0.2.2",
-        "port": port,
-    }
+def _window(events: list[dict]) -> traffic.Window:
+    marks = {e["name"]: e["epoch_ns"] for e in events}
+    return traffic.Window("Path MTU", marks["step_start"], marks["steps_end"])
 
 
 @pytest.fixture(scope="module")
 def frames() -> dict[str, list[lab_mtu.Packet]]:
     if shutil.which("tshark") is None:
         pytest.skip("the check decodes captures with TShark")
-    return {
-        point: lab_mtu.decode(CAPTURES / f"{point.replace(':', '-')}.pcap")
-        for point in (H1, H2)
+    return {p: lab_mtu.decode(RUN / f"{p.replace(':', '-')}.pcap") for p in (H1, H2)}
+
+
+def _judge(frames, events=None, invalid=None, first=lab_mtu.FIRST_IDENT, **change):
+    events = _events() if events is None else events
+    raw = {key: value for key, value in {**PATH, **change}.items() if value is not None}
+    paths = lab_mtu.parse([raw], first)
+    return lab_mtu.proof(paths, events, frames, _window(_events()), invalid or {})
+
+
+@needs_tshark
+def test_a_path_with_the_mtu_fragmentation_and_clamping_passes(frames) -> None:
+    result = _judge(frames)
+
+    assert result["verdict"] == "pass"
+    [path] = result["paths"]
+    rows = {(r["protocol"], r["expect"]): r for r in path["cases"]}
+    assert set(rows) == {
+        (protocol, expect)
+        for protocol in ("icmp", "udp")
+        for expect in ("delivered", "fragmentation_needed", "fragmented")
     }
-
-
-def _judge(
-    check: lab_mtu.MtuCheck,
-    frames: dict[str, list[lab_mtu.Packet]],
-    events: list[dict[str, object]],
-    invalid: dict[str, str] | None = None,
-) -> dict:
-    return lab_mtu.proof(check, events, frames, EVERYTHING, invalid or {})
-
-
-@needs_tshark
-def test_a_df_ping_gets_fragmentation_needed_with_the_next_hop_mtu(frames) -> None:
-    ping = _ping(
-        61441,
-        outcome="fragmentation_needed",
-        next_hop_mtu=1370,
-        router="10.0.1.1",
-    )
-    check = lab_mtu.MtuCheck((ping,), ())
-
-    result = _judge(check, frames, [_sent(ping)])
-
-    assert result["verdict"] == "pass"
-    [row] = result["pings"]
-    assert row["sent"] == 2
-    assert row["replies"] == 0
-    assert row["fragmentation_needed"] == [{"router": "10.0.1.1", "mtu": 1370}]
+    needed = rows["icmp", "fragmentation_needed"]
+    assert (needed["size"], needed["sent"], needed["answered"]) == (1371, 3, 0)
+    assert needed["icmp"] == [{"router": "10.0.1.1", "mtu": 1370}]
+    assert rows["udp", "fragmentation_needed"]["icmp"] == needed["icmp"]
+    fragmented = rows["udp", "fragmented"]
+    assert (fragmented["arrived_fragmented"], fragmented["answered"]) == (3, None)
+    assert rows["icmp", "delivered"]["arrived_whole"] == 3
+    assert [(r["from"], r["offered"], r["arrived"]) for r in path["mss"]] == [
+        (H1, [1460], [1330]),
+        (H2, [1460], [1330]),
+    ]
 
 
 @needs_tshark
-def test_fragmentation_needed_fails_on_another_mtu_or_router(frames) -> None:
-    ping = _ping(
-        61441,
-        outcome="fragmentation_needed",
-        next_hop_mtu=1400,
-        router="10.0.2.1",
-    )
-
-    result = _judge(lab_mtu.MtuCheck((ping,), ()), frames, [_sent(ping)])
+def test_icmp_from_another_router_fails(frames) -> None:
+    result = _judge(frames, router="10.0.2.1")
 
     assert result["verdict"] == "fail"
-    assert "MTU 1370 from 10.0.1.1" in result["reason"]
-
-
-@needs_tshark
-def test_a_ping_without_df_is_fragmented_on_the_way_and_answered(frames) -> None:
-    ping = _ping(61443, df=False, outcome="fragmented")
-
-    result = _judge(lab_mtu.MtuCheck((ping,), ()), frames, [_sent(ping)])
-
-    assert result["verdict"] == "pass"
-    [row] = result["pings"]
-    assert (row["sent"], row["replies"], row["arrived_fragmented"]) == (2, 2, 2)
-
-
-@needs_tshark
-def test_a_fragmented_ping_fails_when_it_must_arrive_whole(frames) -> None:
-    ping = _ping(61443, df=False, outcome="delivered")
-
-    result = _judge(lab_mtu.MtuCheck((ping,), ()), frames, [_sent(ping)])
-
-    assert result["verdict"] == "fail"
-    assert "2 of 2 pings arrived at h2:h2e in fragments" in result["reason"]
-
-
-@needs_tshark
-def test_a_ping_the_sender_fragmented_itself_proves_nothing(frames) -> None:
-    ping = _ping(61442, df=False, outcome="fragmented")
-
-    result = _judge(lab_mtu.MtuCheck((ping,), ()), frames, [_sent(ping)])
-
-    assert result["verdict"] == "error"
-    assert "h1:h1e fragmented 2 of 2 pings itself" in result["reason"]
-
-
-@needs_tshark
-def test_a_ping_within_the_mtu_is_delivered_whole(frames) -> None:
-    ping = _ping(61444, size=1300, outcome="delivered")
-
-    result = _judge(lab_mtu.MtuCheck((ping,), ()), frames, [_sent(ping)])
-
-    assert result["verdict"] == "pass"
-
-
-@needs_tshark
-def test_a_ping_of_another_size_than_asked_is_an_error(frames) -> None:
-    ping = _ping(61444, size=1400, outcome="delivered")
-
-    result = _judge(lab_mtu.MtuCheck((ping,), ()), frames, [_sent(ping)])
-
-    assert result["verdict"] == "error"
-    assert "1300 bytes" in result["reason"]
-
-
-@needs_tshark
-def test_the_mss_of_the_arriving_syn_is_clamped(frames) -> None:
-    mss = lab_mtu.parse({"mss": [{"from": H1, "to": H2, "max": 1330}]}, 1).mss
-
-    result = _judge(lab_mtu.MtuCheck((), mss), frames, [_connected()])
-
-    assert result["verdict"] == "pass"
-    [row] = result["mss"]
-    assert (row["offered"], row["arrived"]) == ([1460], [1330])
+    assert (
+        "ICMP gave MTU 1370 from 10.0.1.1, not MTU 1370 from 10.0.2.1"
+        in result["reason"]
+    )
 
 
 @needs_tshark
 def test_an_mss_above_the_limit_fails(frames) -> None:
-    mss = lab_mtu.parse({"mss": [{"from": H1, "to": H2, "max": 1300}]}, 1).mss
-
-    result = _judge(lab_mtu.MtuCheck((), mss), frames, [_connected()])
+    result = _judge(frames, mss=1300)
 
     assert result["verdict"] == "fail"
-    assert "MSS 1330" in result["reason"]
+    assert "a SYN arrived at h2:eth1 with MSS 1330, above 1300" in result["reason"]
 
 
 @needs_tshark
 def test_a_sender_offering_the_limit_cannot_show_clamping(frames) -> None:
-    mss = lab_mtu.parse({"mss": [{"from": H1, "to": H2, "max": 1460}]}, 1).mss
-
-    result = _judge(lab_mtu.MtuCheck((), mss), frames, [_connected()])
+    result = _judge(frames, mss=1460)
 
     assert result["verdict"] == "error"
-    assert "offered MSS 1460" in result["reason"]
+    assert "offered MSS 1460, within 1460" in result["reason"]
+
+
+@needs_tshark
+def test_packets_the_sender_fragmented_itself_prove_nothing(frames) -> None:
+    events = _events()
+    # Identifiers 61449 and 61450 are the second and third set of a path from 61448.
+    for ident in (61449, 61450):
+        events.append({"name": "mtu_sent", "step": "Path MTU", "ident": ident})
+    result = _judge(frames, events, first=61448, udp=None, mss=None)
+
+    [path] = result["paths"]
+    assert [r["verdict"] for r in path["cases"]] == ["error", "pass", "error"]
+    assert (
+        "ICMP 1371 bytes without DF: h1:eth1 fragmented 3 of 3 itself"
+        in result["reason"]
+    )
+
+
+@needs_tshark
+def test_packets_without_their_send_event_are_an_error(frames) -> None:
+    events = [e for e in _events() if e["name"] != "mtu_sent"]
+
+    result = _judge(frames, events)
+
+    assert result["verdict"] == "error"
+    assert "the packets were not sent" in result["reason"]
 
 
 @needs_tshark
 def test_an_unusable_capture_is_an_error(frames) -> None:
-    ping = _ping(61444, size=1300, outcome="delivered")
-    check = lab_mtu.MtuCheck((ping,), ())
-
-    result = _judge(check, frames, [_sent(ping)], {H2: "the capture dropped packets"})
+    result = _judge(frames, invalid={H2: "the capture dropped packets"})
 
     assert result["verdict"] == "error"
-    assert "h2:h2e: the capture dropped packets" in result["reason"]
+    assert "h2:eth1: the capture dropped packets" in result["reason"]
 
 
-def _observe_step(mtu: str) -> str:
-    return f"""
+def _load(tmp_path: Path, mtu: str, action: str = "{observe: true}") -> labtest.LabTest:
+    (tmp_path / "lab").mkdir()
+    (tmp_path / "tests").mkdir()
+    shutil.copy(LAB_RUN / "lab.yaml", tmp_path / "lab" / "lab.yaml")
+    test = tmp_path / "tests" / "mtu.yaml"
+    step = f"""
   - name: Path MTU
-    action: {{observe: true}}
+    action: {action}
     hold_s: 1
     max_outage_s: {{host1-to-host2: 0, host2-to-host3: 0}}
     expected: The tunnel MTU is enforced.
-    mtu:
-{mtu}"""
-
-
-def _load(tmp_path: Path, step: str) -> labtest.LabTest:
-    (tmp_path / "lab").mkdir()
-    (tmp_path / "tests").mkdir()
-    shutil.copy(RUN / "lab.yaml", tmp_path / "lab" / "lab.yaml")
-    test = tmp_path / "tests" / "mtu.yaml"
-    test.write_text((RUN / "test.yaml").read_text() + step)
+    mtu: {mtu}
+"""
+    test.write_text((LAB_RUN / "test.yaml").read_text() + step)
     return labtest.load_test(test)
 
 
-def test_a_step_takes_pings_and_mss_entries_with_their_own_idents(
-    tmp_path: Path,
-) -> None:
-    pings = """      pings:
-        - {from: host1:bond0, to: host2:bond0, size: 1400, df: true,
-           outcome: fragmentation_needed, next_hop_mtu: 1370, router: 10.0.1.1}
-        - {from: host1:bond0, to: host2:bond0, size: 1400, df: false, outcome: fragmented}
-      mss:
-        - {from: host1:bond0, to: host2:bond0, max: 1330}"""
+def test_each_path_takes_three_identifiers(tmp_path: Path) -> None:
+    mtu = "[{from: host1:bond0, to: host2:bond0, mtu: 1370}, {from: host2:bond0, to: host1:bond0, mtu: 1370, udp: true, mss: 1330, port: 502}]"
 
-    test = _load(tmp_path, _observe_step(pings))
+    test = _load(tmp_path, mtu)
 
-    check = test.steps[-1].mtu
-    assert check is not None
-    assert [p.ident for p in check.pings] == [
-        lab_mtu.FIRST_IDENT,
-        lab_mtu.FIRST_IDENT + 1,
-    ]
-    assert check.pings[0] == lab_mtu.Ping(
-        "host1:bond0",
-        "host2:bond0",
-        1400,
-        True,
-        "fragmentation_needed",
-        lab_mtu.FIRST_IDENT,
-        1370,
-        "10.0.1.1",
+    first, second = test.steps[-1].mtu
+    assert first == lab_mtu.Path(
+        "host1:bond0", "host2:bond0", 1370, lab_mtu.FIRST_IDENT
     )
-    assert check.mss == (lab_mtu.Mss("host1:bond0", "host2:bond0", 1330, 9),)
-    assert lab_mtu.points(check) == {"host1:bond0", "host2:bond0"}
+    assert second.ident == lab_mtu.FIRST_IDENT + 3
+    assert (second.mss, second.udp, second.port) == (1330, True, 502)
+    assert [(c.protocol, c.size, c.df) for c in lab_mtu.cases(first)] == [
+        ("icmp", 1370, True),
+        ("icmp", 1371, True),
+        ("icmp", 1371, False),
+    ]
 
 
 @pytest.mark.parametrize(
-    ("entry", "message"),
+    ("mtu", "message"),
     [
         (
-            "{from: a:e1, to: b:e1, size: 1400, df: true, outcome: fragmented}",
-            "fragmented needs df: false",
+            "[{from: a:e1, to: b:e1, mtu: 60}]",
+            "mtu must be a whole number from 68 to 65534",
         ),
+        ("[{from: 5, to: b:e1, mtu: 1370}]", "from must be written node:interface"),
         (
-            "{from: a:e1, to: b:e1, size: 1400, df: false, outcome: fragmentation_needed, next_hop_mtu: 1370}",
-            "fragmentation_needed needs df: true",
+            "[{from: a:e1, to: b:e1, mtu: 1370, udp: yes please}]",
+            "udp must be true or false",
         ),
-        (
-            "{from: a:e1, to: b:e1, size: 1400, df: true, outcome: fragmentation_needed}",
-            "needs next_hop_mtu",
-        ),
-        (
-            "{from: a:e1, to: b:e1, size: 1400, df: true, outcome: delivered, next_hop_mtu: 1370}",
-            "next_hop_mtu belongs to outcome fragmentation_needed",
-        ),
-        (
-            "{from: a:e1, to: b:e1, size: 40, df: true, outcome: delivered}",
-            "size must be a whole number of bytes from 64 to 65535",
-        ),
-        (
-            "{from: a:e1, to: b:e1, size: 1400, df: yes please, outcome: delivered}",
-            "df must be true or false",
-        ),
+        ("[{from: a:e1, to: b:e1, mtu: 1370, size: 1400}]", "unknown keys: size"),
+        ("[]", "mtu needs a nonempty list of paths"),
     ],
 )
-def test_a_ping_entry_is_refused_with_its_reason(
-    tmp_path: Path, entry: str, message: str
+def test_a_path_is_refused_with_its_reason(
+    tmp_path: Path, mtu: str, message: str
 ) -> None:
     with pytest.raises(labtest.LabTestError, match=message):
-        _load(tmp_path, _observe_step(f"      pings:\n        - {entry}"))
+        _load(tmp_path, mtu)
 
 
 def test_mtu_requires_an_observe_step(tmp_path: Path) -> None:
-    step = _observe_step(
-        "      mss:\n        - {from: a:e1, to: b:e1, max: 1330}"
-    ).replace("action: {observe: true}", "cable: host1:eth2\n    state: down")
-
     with pytest.raises(labtest.LabTestError, match="mtu requires an observe step"):
-        _load(tmp_path, step)
+        _load(tmp_path, "[{from: a:e1, to: b:e1, mtu: 1370}]", "{power_off: switch1}")
+
+
+def test_identifiers_beyond_65535_are_refused() -> None:
+    paths = [{"from": "a:e1", "to": "b:e1", "mtu": 1370}] * 2
+
+    with pytest.raises(ValueError, match="at most 1365 MTU paths"):
+        lab_mtu.parse(paths, 65532)

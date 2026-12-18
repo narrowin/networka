@@ -202,7 +202,7 @@ class Step:
     path: tuple[lab_paths.StreamPath, ...] = ()
     # The duplicate limits the step names; a stream it does not name allows none.
     duplicate_limits: tuple[tuple[str, int], ...] = ()
-    mtu: lab_mtu.MtuCheck | None = None
+    mtu: tuple[lab_mtu.Path, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -747,7 +747,7 @@ def load_test(
                 crossed = lab_paths.parse(entry["path"], names)
             except (ValueError, lab.LabError) as error:
                 _fail(f"{where}: path", str(error))
-        mtu = None
+        mtu: tuple[lab_mtu.Path, ...] = ()
         if "mtu" in entry:
             if not isinstance(action, Observe):
                 _fail(where, "mtu requires an observe step")
@@ -755,7 +755,7 @@ def load_test(
                 mtu = lab_mtu.parse(entry["mtu"], mtu_ident)
             except (ValueError, lab.LabError) as error:
                 _fail(f"{where}: mtu", str(error))
-            mtu_ident += len(mtu.pings)
+            mtu_ident += len(mtu) * lab_mtu.IDENTS_PER_PATH
         steps.append(
             Step(
                 step_name,
@@ -1745,33 +1745,36 @@ def _read_switch_log(
 
 def _report_mtu(step: str, proof: Mapping[str, Any]) -> list[str]:
     output = ["", f"## MTU check · {_cell(step)}", "", f"**{_cell(proof['verdict'])}**"]
-    for row in proof["pings"]:
-        where = f"- {_cell(row['from'])} → {_cell(row['to'])}"
-        if "sent" not in row:
-            output.append(f"{where} · {_cell(row['reason'])}.")
-            continue
-        refusals = ", ".join(
-            f"MTU {r['mtu']} from {r['router']}" for r in row["fragmentation_needed"]
-        )
+    for path in proof["paths"]:
         output.append(
-            f"{where} · {row['size']} bytes, DF {'set' if row['df'] else 'clear'}, "
-            f"expected {row['outcome'].replace('_', ' ')}: {row['sent']} sent, "
-            f"{row['replies']} answered, {row['arrived_whole']} arrived whole, "
-            f"{row['arrived_fragmented']} in fragments, "
-            f"fragmentation needed {_cell(refusals or 'none')}."
-            + (f" {row['verdict']}: {_cell(row['reason'])}." if "reason" in row else "")
+            f"- {_cell(path['from'])} → {_cell(path['to'])}, MTU {path['mtu']} · "
+            f"**{_cell(path['verdict'])}**"
+            + (f": {_cell(path['reason'])}." if "reason" in path else ".")
         )
-    for row in proof["mss"]:
-        where = f"- {_cell(row['from'])} → {_cell(row['to'])} TCP"
-        if "offered" not in row:
-            output.append(f"{where} · {_cell(row['reason'])}.")
-            continue
-        output.append(
-            f"{where} {row['port']} · MSS offered "
-            f"{', '.join(map(str, row['offered'])) or 'none'}, arrived "
-            f"{', '.join(map(str, row['arrived'])) or 'none'}, limit {row['max']}."
-            + (f" {row['verdict']}: {_cell(row['reason'])}." if "reason" in row else "")
-        )
+        for row in path["cases"]:
+            if "sent" not in row:
+                continue
+            icmp = ", ".join(f"MTU {r['mtu']} from {r['router']}" for r in row["icmp"])
+            answered = (
+                "" if row["answered"] is None else f"{row['answered']} answered, "
+            )
+            output.append(
+                f"  - {row['protocol'].upper()} {row['size']} bytes, DF "
+                f"{'set' if row['df'] else 'clear'}, must "
+                f"{lab_mtu.EXPECTED[row['expect']]}: {row['sent']} sent, {answered}"
+                f"{row['arrived_whole']} arrived whole, {row['arrived_fragmented']} "
+                f"in fragments, fragmentation needed {_cell(icmp or 'none')} · "
+                f"{row['verdict']}."
+            )
+        for row in path["mss"]:
+            if "offered" not in row:
+                continue
+            output.append(
+                f"  - TCP {_cell(row['from'])} → {_cell(row['to'])} port {row['port']}: "
+                f"MSS offered {', '.join(map(str, row['offered'])) or 'none'}, arrived "
+                f"{', '.join(map(str, row['arrived'])) or 'none'}, limit {row['mss']} · "
+                f"{row['verdict']}."
+            )
     return output
 
 
@@ -1923,18 +1926,19 @@ def _path_points(test: LabTest) -> set[str]:
     return {point for step in test.steps for point in lab_paths.points(step.path)}
 
 
-def _decode_path_points(
-    test: LabTest,
+def _decode_points(
+    points: set[str],
     pcaps: Mapping[str, Path],
-    frames: dict[str, traffic.Frames],
+    frames: dict[str, Any],
     stopped: Mapping[str, Any],
+    decode: Any,
 ) -> dict[str, str]:
-    """Decode the captures at the path check points into `frames`.
+    """Decode with `decode` the capture of each point not yet in `frames`.
 
     Return the points whose capture cannot be used, with the reason.
     """
     invalid: dict[str, str] = {}
-    for point in sorted(_path_points(test) - set(frames)):
+    for point in sorted(points - set(frames)):
         pcap = pcaps.get(point)
         if pcap is None or point in stopped.get("early_exits", []):
             invalid[point] = "no complete capture"
@@ -1942,7 +1946,7 @@ def _decode_path_points(
             invalid[point] = "the capture is missing or dropped packets"
         else:
             try:
-                frames[point] = traffic.decode(pcap)
+                frames[point] = decode(pcap)
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 invalid[point] = f"the capture cannot be decoded ({error})"
     return invalid
@@ -1981,23 +1985,13 @@ def _mtu_checks(
     part: Any,
 ) -> None:
     """Judge each step's MTU check from the captures at its points."""
-    checked = [step for step in test.steps if step.mtu]
+    points = {p for step in test.steps for p in lab_mtu.points(step.mtu)}
     frames: dict[str, list[lab_mtu.Packet]] = {}
-    invalid: dict[str, str] = {}
-    for point in sorted(set().union(*(lab_mtu.points(s.mtu) for s in checked))):
-        pcap = pcaps.get(point)
-        if pcap is None or point in stopped.get("early_exits", []):
-            invalid[point] = "no complete capture"
-        elif not traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]:
-            invalid[point] = "the capture is missing or dropped packets"
-        else:
-            try:
-                frames[point] = lab_mtu.decode(pcap)
-            except (ValueError, OSError, subprocess.SubprocessError) as error:
-                invalid[point] = f"the capture cannot be decoded ({error})"
+    invalid = _decode_points(points, pcaps, frames, stopped, lab_mtu.decode)
     by_name = {w.name: w for w in windows}
-    for step in checked:
-        assert step.mtu is not None
+    for step in test.steps:
+        if not step.mtu:
+            continue
         proof = lab_mtu.proof(step.mtu, events, frames, by_name[step.name], invalid)
         result.setdefault("mtu", {})[step.name] = proof
         part(
@@ -2079,7 +2073,9 @@ def _traffic(
     try:
         frames = traffic.decode_points(pcaps, test.ends())
         # The path check points also locate each outage's lost pings.
-        invalid = _decode_path_points(test, pcaps, frames, stopped)
+        invalid = _decode_points(
+            _path_points(test), pcaps, frames, stopped, traffic.decode
+        )
         along = {
             point: None if point in invalid else frames[point]
             for point in _path_points(test)
@@ -2468,13 +2464,16 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             event["stream"],
             f"started from {event['source']} to {event['destination']} at {event['address']}",
         )
-    if name == "mtu_ping":
-        df = "set" if event["df"] else "clear"
+    if name == "mtu_sent":
+        df = "with" if event["df"] else "without"
         return (
             "MTU check",
-            f"{event['size']}-byte pings with DF {df} from {event['source']} to {event['address']}",
+            (
+                f"{event['protocol'].upper()} {event['size']} bytes {df} DF from "
+                f"{event['source']} to {event['address']}"
+            ),
         )
-    if name == "mss_connect":
+    if name == "mtu_connect":
         return (
             "MTU check",
             f"TCP from {event['source']} to {event['address']} port {event['port']}: {event['reply']}",

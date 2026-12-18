@@ -238,7 +238,7 @@ A check of an observe **step** that every delivered **ping** of a named **stream
 _Avoid_: route check, path probe
 
 **MTU check** (proposed, not yet agreed by the operator):
-A check of an observe **step** that sends pings larger than a path's MTU, with or without "don't fragment", and opens TCP connections, then proves from the captures at both ends that each ping was delivered whole, delivered in fragments or refused with ICMP fragmentation needed, and that each connection's SYN arrived with a clamped MSS.
+A check of an observe **step** that proves from the captures at both ends of a path that packets of the path's MTU arrive whole, one byte larger with "don't fragment" get ICMP fragmentation needed carrying that MTU, and one byte larger without it arrive in fragments, and that SYNs arrive with a clamped MSS. Its echo requests are not **pings**, which belong to a **stream**.
 _Avoid_: PMTU probe, MTU test (for a check)
 
 **Host-entry watch**:
