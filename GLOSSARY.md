@@ -237,6 +237,10 @@ _Avoid_: flood probe, loop check
 A check of an observe **step** that every delivered **ping** of a named **stream** crosses the stated **points**, so a **test** proves which way a stream takes before its **fault**. Points the stream lists under `locate` are only captured, to locate **lost pings**, and are not checked.
 _Avoid_: route check, path probe
 
+**MTU check** (proposed, not yet agreed by the operator):
+A check of an observe **step** that sends pings larger than a path's MTU, with or without "don't fragment", and opens TCP connections, then proves from the captures at both ends that each ping was delivered whole, delivered in fragments or refused with ICMP fragmentation needed, and that each connection's SYN arrived with a clamped MSS.
+_Avoid_: PMTU probe, MTU test (for a check)
+
 **Host-entry watch**:
 Regular sampling of chosen bridge host entries on chosen switches during the **steps**, where every watched entry must stay present.
 _Avoid_: MAC watch, FDB poll

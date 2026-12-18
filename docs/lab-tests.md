@@ -60,6 +60,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `log` | Optional step-specific log rules. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
 | `path` | Optional on an `observe: true` step: a path check of the points that the pings of named streams cross. [Path check](#path-check) |
+| `mtu` | Optional on an `observe: true` step: an MTU check of how the path treats packets larger than its MTU. [MTU check](#mtu-check) |
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
 
@@ -142,6 +143,47 @@ A path check shows points that a stream's pings cross before a fault, so a test 
 Networka captures at every listed point. A ping counts when its reply returned to the source capture within 500 ms and its request was sent in the step. The check gives `fail` when a counted ping's request or reply is absent from a listed point, and `error` when a point's capture is incomplete or dropped packets, or when the stream delivered no ping in the step. The report gives, per stream and point, how many of the delivered pings crossed it. A bond sends each frame on one member, so a request seen at one member of a two-member bond proves that it did not use the other. The check proves presence at the listed points only: it does not show that a ping crossed no other point, such as a peer link between two listed switches. A stream's `locate` list names points that are only captured, such as that peer link: they are not judged, so a stream need not cross them, but they count in `seen_at` like the checked points.
 
 The captures at the points of every path check of a test run for the whole test, so they also locate lost pings. Each outage in `result.json` gets `seen_at`: for every such point except the stream's own two ends, how many of the outage's lost requests (`requests`) and replies (`replies`) the point saw, or `null` for a point whose capture cannot be used. What happened ends the outage's row with the same counts, such as `lost requests seen at access-switch:eth2 2 of 2, host2:eth1 0 of 2, host2:eth2 0 of 2`; it adds the replies when a lost ping's request reached the destination. A point counts a request or reply it saw in either direction, and the replies share the lost-ping count as their denominator, so `1 of 4` replies means one of the four lost pings' replies. A request seen at the cable into a switch and missing at every cable out of it was lost in that node or sent out a cable without a capture point. In a lab the node is more than the network OS: its container interfaces, its emulator and the host's scheduling can lose a frame too, and a point does not tell them apart. A point shows only whether the ping crossed it, not the reason. A test without a path check has no `seen_at`, and a saved run replays with the new field and text, so replay names `result.json` and `report.md` as different for a saved run with a path check and a lost ping.
+
+### MTU check
+
+An MTU check shows how a path treats packets larger than its MTU, such as a tunnel that leaves less room than the hosts' own MTU of 1500 bytes. Add an `mtu` mapping to an `observe: true` step with `pings`, `mss` or both. Leave the hosts at their real MTU: a host set to the tunnel's MTU never sends a packet the check is about. [`path-mtu.yaml`](examples/lab/path-mtu.yaml) proves MSS clamping, ICMP fragmentation needed and fragmentation on a VXLAN-over-WireGuard path with a customer MTU of 1370 bytes.
+
+```yaml
+mtu:
+  pings:
+    - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1400, df: true,
+       outcome: fragmentation_needed, next_hop_mtu: 1370, router: 192.168.50.1}
+    - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1400, df: false, outcome: fragmented}
+  mss:
+    - {from: site1-meter:eth1, to: cc-scada:eth1, max: 1330}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `pings[].from`, `to` | Points on Linux hosts. The pings go to the IPv4 address of `to`. |
+| `size` | The IP packet length in bytes, 64 to 65535. |
+| `df` | `true` sets "don't fragment", `false` clears it. |
+| `outcome` | `delivered`, `fragmented` (needs `df: false`) or `fragmentation_needed` (needs `df: true`). |
+| `next_hop_mtu` | For `fragmentation_needed` only, and required there: the MTU the ICMP must carry. |
+| `router` | Optional for `fragmentation_needed`: the IPv4 address the ICMP must come from, such as the edge router's address in the customer VRF. |
+| `mss[].from`, `to` | Points on Linux hosts. Networka opens one TCP connection from `from` to the IPv4 address of `to`. |
+| `mss[].max` | The highest MSS a SYN may carry when it arrives at `to`. |
+| `mss[].port` | Optional TCP port, 9 by default. A refused connection is fine, because only the SYN counts. |
+
+Networka captures at every `from` and `to` point. Before the hold, it works through the entries in file order. It first flushes the sender's route cache, so a path MTU learnt earlier, also from the test's own DF ping, does not make the sender fragment a ping itself or offer a lower MSS. It sends each ping entry as three echo requests 200 ms apart from a raw socket on the `from` interface. A DF ping uses the Linux mode `IP_PMTUDISC_PROBE`, which sets DF and sends at full size even after the sender learnt a lower path MTU, and a ping without DF uses `IP_PMTUDISC_DONT`. The pings of the check have their own ICMP identifiers from 61441 up, apart from the streams. The replies and ICMP errors count until the step ends. For an MSS entry, Networka connects once with a 1 s timeout.
+
+The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, and when the sender did not send what the entry asks: a ping must leave the sender in one piece, with IP length `size` and the asked DF flag, and a SYN must offer an MSS above `max`, because a sender that already offers `max` or less cannot show clamping. Otherwise each entry gives `pass` or `fail`:
+
+| Entry | Passes when |
+| --- | --- |
+| `delivered` | Every ping arrived at `to` in one piece and its reply returned to the sender. |
+| `fragmented` | Every ping arrived at `to` as two or more IP fragments and its reply returned to the sender. |
+| `fragmentation_needed` | No ping arrived at `to`, none was answered, and at least one ICMP type 3 code 4 quoting a ping reached the sender. Every such ICMP carries `next_hop_mtu` and, with `router`, comes from that address. |
+| `mss` | At least one SYN of the connection arrived at `to`, each with an MSS of `max` or less. |
+
+A failing entry fails the check, and the check counts in the test verdict like a path check. The report lists each entry with what was sent, answered and arrived, the ICMP seen, and the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
+
+In a run on the dual-customer VXLAN-over-WireGuard lab of the mikrotik-mlag-testsuite, RouterOS 7.25.3 with both hosts set to MTU 1500, a 1400-byte ping without DF arrived in fragments and was answered, while a 1400-byte DF ping was dropped without any ICMP reaching the sender, and SYNs arrived with the MSS of 1460 their senders offered.
 
 ### Distribution check
 

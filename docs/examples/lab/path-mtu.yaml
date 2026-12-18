@@ -1,0 +1,30 @@
+# MTU check of a VXLAN-over-WireGuard path whose customer MTU is 1370 bytes:
+# WAN 1500, WireGuard 1420, VXLAN leaves 1370 bytes of customer IP.
+# Both hosts run at MTU 1500, as real control systems do; the lab file must
+# not lower them, or the check shows nothing about the path.
+name: path-mtu
+purpose: Prove that the customer path clamps TCP MSS, refuses oversized DF packets with ICMP and fragments the others.
+lab: ../lab/lab.yaml
+steps:
+  - name: Path MTU
+    action: {observe: true}
+    hold_s: 1
+    max_outage_s: {site1-to-cc: 0}
+    expected: >-
+      The SYNs arrive with MSS 1330 or less in both directions, a 1400-byte
+      DF ping gets ICMP fragmentation needed with MTU 1370 from Site 1's
+      customer gateway, and a 1400-byte ping without DF arrives in fragments.
+    mtu:
+      pings:
+        # The ICMP comes from the site edge's address in the customer VRF.
+        - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1400, df: true,
+           outcome: fragmentation_needed, next_hop_mtu: 1370, router: 192.168.50.1}
+        - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1400, df: false,
+           outcome: fragmented}
+        # The largest packet that fits proves the MTU is not lower than 1370.
+        - {from: site1-meter:eth1, to: cc-scada:eth1, size: 1370, df: true,
+           outcome: delivered}
+      mss:
+        # 1370 minus 40 bytes of IP and TCP headers.
+        - {from: site1-meter:eth1, to: cc-scada:eth1, max: 1330}
+        - {from: cc-scada:eth1, to: site1-meter:eth1, max: 1330}

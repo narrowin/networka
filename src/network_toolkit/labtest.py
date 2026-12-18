@@ -39,6 +39,7 @@ from network_toolkit import (
     lab_faults,
     lab_flood,
     lab_mobile,
+    lab_mtu,
     lab_paths,
     lab_power,
     lab_reboot,
@@ -102,6 +103,7 @@ STEP_FIELDS = (
         "check_state",
         "distribution",
         "path",
+        "mtu",
         "max_duplicates",
     ),
 )
@@ -200,6 +202,7 @@ class Step:
     path: tuple[lab_paths.StreamPath, ...] = ()
     # The duplicate limits the step names; a stream it does not name allows none.
     duplicate_limits: tuple[tuple[str, int], ...] = ()
+    mtu: lab_mtu.MtuCheck | None = None
 
 
 @dataclass(frozen=True)
@@ -695,6 +698,7 @@ def load_test(
     names = [s.name for s in streams]
     test_rules = _rules(raw["log"], f"{path}: log") if "log" in raw else ()
     steps: list[Step] = []
+    mtu_ident = lab_mtu.FIRST_IDENT
     for n, entry in enumerate(_list(raw["steps"], f"{path}: steps"), 1):
         where = f"{path}: step {n}"
         _fields(entry, where, STEP_FIELDS)
@@ -743,6 +747,15 @@ def load_test(
                 crossed = lab_paths.parse(entry["path"], names)
             except (ValueError, lab.LabError) as error:
                 _fail(f"{where}: path", str(error))
+        mtu = None
+        if "mtu" in entry:
+            if not isinstance(action, Observe):
+                _fail(where, "mtu requires an observe step")
+            try:
+                mtu = lab_mtu.parse(entry["mtu"], mtu_ident)
+            except (ValueError, lab.LabError) as error:
+                _fail(f"{where}: mtu", str(error))
+            mtu_ident += len(mtu.pings)
         steps.append(
             Step(
                 step_name,
@@ -765,6 +778,7 @@ def load_test(
                     for s in names
                     if s in duplicates
                 ),
+                mtu,
             )
         )
     _fault_pairs(steps)
@@ -1311,6 +1325,7 @@ def _run_steps(
         if step.distribution:
             extra.update(step.distribution.points())
         extra.update(lab_paths.points(step.path))
+        extra.update(lab_mtu.points(step.mtu))
     flood_members = lab_flood.preflight(session, test.flood) if test.flood else ()
     if test.flood:
         extra.update(
@@ -1418,6 +1433,8 @@ def _run_steps(
                         faults.install(action, number, addresses)
                 if step.distribution:
                     lab_distribution.run(session, step.distribution, number)
+                if step.mtu:
+                    lab_mtu.run(session, step.mtu, step.name)
                 time.sleep(step.hold_s)
                 if step.state_checks:
                     checks = [
@@ -1726,6 +1743,38 @@ def _read_switch_log(
     return SwitchLog(messages, switches, spans), summary
 
 
+def _report_mtu(step: str, proof: Mapping[str, Any]) -> list[str]:
+    output = ["", f"## MTU check · {_cell(step)}", "", f"**{_cell(proof['verdict'])}**"]
+    for row in proof["pings"]:
+        where = f"- {_cell(row['from'])} → {_cell(row['to'])}"
+        if "sent" not in row:
+            output.append(f"{where} · {_cell(row['reason'])}.")
+            continue
+        refusals = ", ".join(
+            f"MTU {r['mtu']} from {r['router']}" for r in row["fragmentation_needed"]
+        )
+        output.append(
+            f"{where} · {row['size']} bytes, DF {'set' if row['df'] else 'clear'}, "
+            f"expected {row['outcome'].replace('_', ' ')}: {row['sent']} sent, "
+            f"{row['replies']} answered, {row['arrived_whole']} arrived whole, "
+            f"{row['arrived_fragmented']} in fragments, "
+            f"fragmentation needed {_cell(refusals or 'none')}."
+            + (f" {row['verdict']}: {_cell(row['reason'])}." if "reason" in row else "")
+        )
+    for row in proof["mss"]:
+        where = f"- {_cell(row['from'])} → {_cell(row['to'])} TCP"
+        if "offered" not in row:
+            output.append(f"{where} · {_cell(row['reason'])}.")
+            continue
+        output.append(
+            f"{where} {row['port']} · MSS offered "
+            f"{', '.join(map(str, row['offered'])) or 'none'}, arrived "
+            f"{', '.join(map(str, row['arrived'])) or 'none'}, limit {row['max']}."
+            + (f" {row['verdict']}: {_cell(row['reason'])}." if "reason" in row else "")
+        )
+    return output
+
+
 def evaluate(folder: str | Path) -> dict[str, Any]:
     """Compute result.json from the files of one evidence folder, without the lab."""
     folder = Path(folder)
@@ -1922,6 +1971,41 @@ def _path_checks(
         )
 
 
+def _mtu_checks(
+    test: LabTest,
+    pcaps: Mapping[str, Path],
+    events: Sequence[Mapping[str, Any]],
+    stopped: Mapping[str, Any],
+    windows: Sequence[traffic.Window],
+    result: dict[str, Any],
+    part: Any,
+) -> None:
+    """Judge each step's MTU check from the captures at its points."""
+    checked = [step for step in test.steps if step.mtu]
+    frames: dict[str, list[lab_mtu.Packet]] = {}
+    invalid: dict[str, str] = {}
+    for point in sorted(set().union(*(lab_mtu.points(s.mtu) for s in checked))):
+        pcap = pcaps.get(point)
+        if pcap is None or point in stopped.get("early_exits", []):
+            invalid[point] = "no complete capture"
+        elif not traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]:
+            invalid[point] = "the capture is missing or dropped packets"
+        else:
+            try:
+                frames[point] = lab_mtu.decode(pcap)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                invalid[point] = f"the capture cannot be decoded ({error})"
+    by_name = {w.name: w for w in windows}
+    for step in checked:
+        assert step.mtu is not None
+        proof = lab_mtu.proof(step.mtu, events, frames, by_name[step.name], invalid)
+        result.setdefault("mtu", {})[step.name] = proof
+        part(
+            proof["verdict"],
+            f"{step.name}: MTU check {proof.get('reason', proof['verdict'])}",
+        )
+
+
 def _traffic(
     test: LabTest,
     folder: Path,
@@ -2088,6 +2172,7 @@ def _traffic(
         part(flood["verdict"], f"Flood check: {flood.get('reason', flood['verdict'])}")
     if completed:
         _path_checks(test, frames, invalid, windows, result, part)
+        _mtu_checks(test, pcaps, events, stopped, windows, result, part)
     quiet = traffic.quiet(measured, QUIET)
     # An unclean quiet window makes the measurement unsound, not the network faulty (ADR 0012).
     clean = all(counts["ok"] for counts in quiet["streams"].values())
@@ -2383,6 +2468,17 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
             event["stream"],
             f"started from {event['source']} to {event['destination']} at {event['address']}",
         )
+    if name == "mtu_ping":
+        df = "set" if event["df"] else "clear"
+        return (
+            "MTU check",
+            f"{event['size']}-byte pings with DF {df} from {event['source']} to {event['address']}",
+        )
+    if name == "mss_connect":
+        return (
+            "MTU check",
+            f"TCP from {event['source']} to {event['address']} port {event['port']}: {event['reply']}",
+        )
     if name == "quiet_checked":
         problems = "; ".join(event["problems"])
         return QUIET, f"not clean: {problems}" if problems else "clean"
@@ -2581,6 +2677,8 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                     f"- {_cell(name)} {row['kind']} at {_cell(row['point'])} · "
                     f"{seen} of {checked['delivered']} delivered pings."
                 )
+    for step, proof in result.get("mtu", {}).items():
+        output += _report_mtu(step, proof)
     if watch := result.get("host_watch"):
         output += ["", "## Bridge host entries", "", f"**{_cell(watch['verdict'])}**"]
         for device, details in watch["devices"].items():

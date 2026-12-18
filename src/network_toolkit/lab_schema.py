@@ -8,6 +8,7 @@ from network_toolkit import (
     lab_distribution,
     lab_flood,
     lab_mobile,
+    lab_mtu,
     lab_paths,
     lab_watch,
     labtest,
@@ -186,6 +187,40 @@ def _path() -> Schema:
     return _stream_map(entry, minProperties=1)
 
 
+def _mtu() -> Schema:
+    size = {"type": "integer", "minimum": lab_mtu.MIN_SIZE, "maximum": lab_mtu.MAX_SIZE}
+    ping = _object(
+        lab_mtu.PING_FIELDS,
+        {
+            "from": POINT,
+            "to": POINT,
+            "size": {**size, "description": "IP packet length in bytes."},
+            "df": {"type": "boolean"},
+            "outcome": {"enum": list(lab_mtu.OUTCOMES)},
+            "next_hop_mtu": {**size, "minimum": 68},
+            "router": IPV4,
+        },
+        description=(
+            "fragmented needs df: false; fragmentation_needed needs df: true and "
+            "next_hop_mtu, and router belongs to it alone."
+        ),
+    )
+    mss = _object(
+        lab_mtu.MSS_FIELDS,
+        {
+            "from": POINT,
+            "to": POINT,
+            "max": {"type": "integer", "minimum": 1, "maximum": lab_mtu.MAX_SIZE},
+            "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        },
+    )
+    return _object(
+        ((), lab_mtu.FIELDS),
+        {"pings": _list(ping), "mss": _list(mss)},
+        minProperties=1,
+    )
+
+
 def _distribution() -> Schema:
     max_flows = lab_distribution.MAX_FLOWS
     group_size = lab_distribution.MEMBER_GROUP_SIZE
@@ -296,7 +331,7 @@ def _step() -> Schema:
     recovery = [actions.pop(kind) for kind in labtest.RECOVERY_ACTION_FIELDS]
     power_off = actions.pop("power_off")
     no_cable = {"cable": False, "state": False}
-    observe_only = {"distribution": False, "path": False}
+    observe_only = {"distribution": False, "path": False, "mtu": False}
     return _object(
         labtest.STEP_FIELDS,
         {
@@ -313,6 +348,7 @@ def _step() -> Schema:
             "check_state": _list(_ref("state_check")),
             "distribution": _ref("distribution"),
             "path": _ref("path"),
+            "mtu": _ref("mtu"),
         },
         oneOf=[
             {
@@ -421,6 +457,7 @@ def test_file_schema() -> Schema:
             "log_rule": rule,
             "flood": flood,
             "path": _path(),
+            "mtu": _mtu(),
             "distribution": _distribution(),
             **_watch_schemas(),
         },
