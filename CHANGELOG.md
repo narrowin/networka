@@ -27,6 +27,13 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Fixed
 
+- A device that rebooted during a test or between two client calls no
+  longer fails the next command with "Device did not acknowledge the
+  command". Before reusing a session that has been idle for 5 s or more,
+  Networka now reads the prompt and opens a new session when the device no
+  longer answers. Before, it sent the command on the dead session, so a
+  state check after an external reboot reported an error although the
+  device was up.
 - A `ping` check on MikroTik RouterOS now counts answered IPv6 pings.
   RouterOS 7.25 marks each answered IPv6 ping `echo reply`, and Networka
   counted every ping with a status as lost, so IPv6 pings failed although
