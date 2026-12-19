@@ -18,6 +18,12 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   arrive clamped in both directions, and `udp: true` to send UDP datagrams as
   well as echo requests. Keep the hosts at their real MTU, such as 1500.
   [MTU check](https://narrowin.github.io/networka/lab-tests/#mtu-check)
+- Send the echo requests of a `ping` check on MikroTik RouterOS faster
+  with `interval_ms`, from 10 to 5000 milliseconds between echo requests.
+  Without it, RouterOS still sends one per second, so `count: 3` takes
+  about 2 s; with `interval_ms: 200` it takes about 0.6 s. Linux and
+  Cisco IOS XE reject `interval_ms`.
+  [Checks](https://narrowin.github.io/networka/intent/#checks)
 
 ### Fixed
 
