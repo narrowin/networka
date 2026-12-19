@@ -525,12 +525,14 @@ def check_ping(
     expected: Mapping[str, Any],
     *,
     vrf: str | None = None,
+    interval_ms: int | None = None,
 ) -> IntentResult:
     """Compare a ping from the device: `received` and `reachable`.
 
     `reachable` means every ping was answered. Only the fields named in
-    `expected` are compared; a loss tolerance is not a field. `interface`
-    and `vrf` are optional.
+    `expected` are compared; a loss tolerance is not a field. `interface`,
+    `vrf` and `interval_ms` are optional; only platforms that declare
+    `interval_ms` accept it.
     """
     params = {
         key: value
@@ -539,15 +541,19 @@ def check_ping(
             "count": count,
             "interface": interface,
             "vrf": vrf,
+            "interval_ms": interval_ms,
         }.items()
         if value is not None
     }
     normalize = _checked_normalizer(device_type, "ping", params, expected)
     wanted = dict(expected)
     what = f"ping {dest}"
+    extra = {} if interval_ms is None else {"interval_ms": interval_ms}
     return compare(
         wanted,
-        lambda: _pick(normalize(evidence, dest, count, interface, vrf), wanted, what),
+        lambda: _pick(
+            normalize(evidence, dest, count, interface, vrf, **extra), wanted, what
+        ),
     )
 
 

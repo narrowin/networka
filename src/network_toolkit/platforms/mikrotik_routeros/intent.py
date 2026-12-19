@@ -12,7 +12,15 @@ cannot decide. `check_property` and `check_version` are RouterOS-only checks.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict, get_args
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    Literal,
+    NotRequired,
+    TypedDict,
+    get_args,
+)
 
 from pydantic import Field, StringConstraints
 
@@ -29,7 +37,8 @@ from network_toolkit.intent_inputs import (
     LacpPartnerMacExpected,
     MacAddress,
     ObjectName,
-    PingInputs,
+    PingExpected,
+    PingParams,
     StpBridgeExpected,
     VersionInputs,
     VlanMembershipInputs,
@@ -48,6 +57,8 @@ RESOURCE = _JSON.format("/system/resource/print as-value")
 INTERFACE_STATS = _JSON.format("/interface/print stats as-value")
 UPTIME = ":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]"
 REBOOT = ":execute {/system reboot}"
+# The `interval` range RouterOS 7.25.3 accepts for `/ping`.
+PING_INTERVAL_MIN_MS, PING_INTERVAL_MAX_MS = 10, 5000
 # The mlag-state words RouterOS 7.26 reports.
 MlagState = Literal[
     "connected",
@@ -235,15 +246,35 @@ def read_version(
     return read_replies(client, device, RESOURCE, **run_options)
 
 
+def ping_interval_ms(value: Any) -> int:
+    """`value` if it is a whole number of milliseconds RouterOS accepts as `interval`."""
+    if (
+        type(value) is not int
+        or not PING_INTERVAL_MIN_MS <= value <= PING_INTERVAL_MAX_MS
+    ):
+        msg = (
+            f"interval_ms must be a whole number from {PING_INTERVAL_MIN_MS} "
+            f"to {PING_INTERVAL_MAX_MS}, not {value!r}"
+        )
+        raise ValueError(msg)
+    return int(value)
+
+
 def ping_command(
-    dest: str, count: int, interface: str | None = None, vrf: str | None = None
+    dest: str,
+    count: int,
+    interface: str | None = None,
+    vrf: str | None = None,
+    interval_ms: int | None = None,
 ) -> str:
-    """`/ping address=<dest> count=<count> [interface=".."] [vrf=".."] as-value`."""
+    """`/ping address=<dest> count=<count> [interface=".."] [vrf=".."] [interval=<n>ms] as-value`."""
     command = f"/ping address={intent.address(dest)} count={intent.ping_count(count)}"
     if interface is not None:
         command += f' interface="{intent.name(interface, "interface")}"'
     if vrf is not None:
         command += f' vrf="{intent.name(vrf, "vrf")}"'
+    if interval_ms is not None:
+        command += f" interval={ping_interval_ms(interval_ms)}ms"
     return _JSON.format(f"{command} as-value")
 
 
@@ -254,10 +285,11 @@ def read_ping(
     count: int,
     interface: str | None = None,
     vrf: str | None = None,
+    interval_ms: int | None = None,
     **run_options: Any,
 ) -> dict[str, Reply]:
     """Ping `dest` from the router; RouterOS returns one row per ping."""
-    command = ping_command(dest, count, interface, vrf)
+    command = ping_command(dest, count, interface, vrf, interval_ms)
     return read_replies(client, device, command, **run_options)
 
 
@@ -267,6 +299,7 @@ def ping(
     count: int,
     interface: str | None = None,
     vrf: str | None = None,
+    interval_ms: int | None = None,
 ) -> dict[str, Any]:
     """`sent`, `received` and `reachable` from the per-ping rows of the reply.
 
@@ -277,7 +310,8 @@ def ping(
     RouterOS 7.25 marks answered IPv6 pings); any other `status`, such as
     `timeout` or `no route to host`, is a lost ping.
     """
-    rows = _rows(evidence, ping_command(dest, count, interface, vrf), "ping")
+    command = ping_command(dest, count, interface, vrf, interval_ms)
+    rows = _rows(evidence, command, "ping")
     seqs = [row.get("seq") for row in rows]
     if seqs != list(range(count)):
         msg = f"the ping of {dest} returned pings {seqs}, not 0 to {count - 1}"
@@ -824,6 +858,24 @@ type PropertyName = Annotated[
 ]
 
 
+class RouterosPingParams(PingParams):
+    interval_ms: NotRequired[
+        Annotated[
+            int,
+            Field(
+                ge=PING_INTERVAL_MIN_MS,
+                le=PING_INTERVAL_MAX_MS,
+                description="Milliseconds between echo requests; RouterOS sends one per second without it",
+            ),
+        ]
+    ]
+
+
+class RouterosPingInputs(CheckInputs):
+    params: RouterosPingParams
+    expected: ExpectedFields[PingExpected]
+
+
 class PropertyParams(TypedDict):
     menu: Annotated[
         str,
@@ -1005,18 +1057,28 @@ CHECKS = {
     "ping": Check(
         reader="read_ping",
         evaluate=lambda ev, dt, p, e: intent.check_ping(
-            ev, dt, p["dest"], p["count"], p.get("interface"), e, vrf=p.get("vrf")
+            ev,
+            dt,
+            p["dest"],
+            p["count"],
+            p.get("interface"),
+            e,
+            vrf=p.get("vrf"),
+            interval_ms=p.get("interval_ms"),
         ),
         normalizer="ping",
-        inputs=PingInputs,
+        inputs=RouterosPingInputs,
         description="Replies to a fixed number of pings from the device",
         example={
             "device": "switch1",
             "check": "ping",
-            "params": {"dest": "192.0.2.1", "count": 3},
+            "params": {"dest": "192.0.2.1", "count": 3, "interval_ms": 200},
             "expected": {"received": 3, "reachable": True},
         },
-        conditions=("RouterOS must report one result per ping.",),
+        conditions=(
+            "RouterOS must report one result per ping.",
+            "Without interval_ms, RouterOS sends one echo request per second.",
+        ),
     ),
     "property": Check(
         reader="read_print",

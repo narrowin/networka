@@ -407,6 +407,11 @@ it cannot parse; here such a reply has not shown a loss. A tolerance for
 partial loss is out of scope, as there are no
 operators: expect `reachable: true`, or the exact `received` count. On
 Linux the `count` echo requests must finish within the device's `command_timeout`.
+RouterOS sends one echo request per second, so a `ping` with `count: 3`
+takes about 2 s. On RouterOS, `interval_ms` sets the time between echo
+requests, from 10 to 5000 ms; with `interval_ms: 200`, RouterOS CHR 7.25.3
+answered 3 echo requests to its loopback in 0.6 s instead of 2.2 s. Linux
+and Cisco IOS XE reject `interval_ms`.
 
 `lacp_member` passes when both the actor and the partner side equal
 `expected`. A member without an LACP partner, such as a member that is
@@ -451,7 +456,7 @@ not one instant.
 | `read_stp_mode` | `/interface/bridge/print as-value where name=<bridge>` | Yes, 7.26beta7 |
 | `read_version` | `/system/resource/print as-value` | Yes, 7.26beta7 |
 | `read_uptime` | `:tonsec [/system/resource/get uptime]` | Yes, 7.26beta7 |
-| `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] as-value` | Yes, 7.26beta7, without `vrf` |
+| `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] [interval=<interval_ms>ms] as-value` | Yes, 7.26beta7, without `vrf`; `interval` on 7.25.3 |
 | `read_vlan_membership` | `/interface/bridge/vlan/print detail as-value` | Yes, 7.26beta7 |
 | `read_print` (params `menu`, `where`, `name`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
 
@@ -738,7 +743,7 @@ where the platform has it, with `intent.load_json`.
 | `read_bond(bond, member)` | `lacp_member`, `bond_members` (without `member`) |
 | `read_host_entry(bridge, mac)` | `host_entry` |
 | `read_interface(interface)` | `interface_up` |
-| `read_ping(dest, count, interface, vrf)` | `ping` |
+| `read_ping(dest, count, interface, vrf)`; RouterOS adds `interval_ms` | `ping` |
 | `read_vlan_membership(port, vlan)` | `vlan_membership` |
 
 ### Normalizers
@@ -767,7 +772,7 @@ empty list must first show from a successful reply that the object exists.
 | `lacp_member(evidence, bond, member)` | `{"actor": {flag: bool}, "partner": {flag: bool}, "partner_system": {"priority": int, "mac": lower-case str}}`, with `partner` and `partner_system` left out when there is no partner. Linux leaves out `priority`, and also `mac` for a member outside the active aggregator. |
 | `host_entry(evidence, bridge, mac)` | The port name, or `None` when the bridge has no entry |
 | `interface_up(evidence, interface)` | `bool` |
-| `ping(evidence, dest, count, interface, vrf)` | `{"sent": int, "received": int, "reachable": bool}`; the reply must name `dest` and account for `count` echo requests |
+| `ping(evidence, dest, count, interface, vrf)`; RouterOS adds `interval_ms` | `{"sent": int, "received": int, "reachable": bool}`; the reply must name `dest` and account for `count` echo requests |
 | `vlan_membership(evidence, port, vlan)` | `"tagged"`, `"untagged"` or `"absent"`; raises when the port has no VLAN entries |
 
 ### Proposed Cumulus command sources
