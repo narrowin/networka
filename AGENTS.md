@@ -118,7 +118,10 @@ release right away, ask the operator whether to release it;
 says which changes and fixes these are. A later change to unreleased work
 updates its entry. A commit users cannot notice ends its
 message with the line `Changelog: none`; a `docs`, `style`, `test`, `chore`,
-`ci` or `build` commit that is not breaking needs neither. Released sections
+`ci` or `build` commit that is not breaking needs neither. When a pushed
+commit lacks both, a later commit carries the line
+`Changelog: none for HASH`, once the change has its entry or when users
+cannot notice it. Released sections
 keep the text their tag shipped; a deliberate correction, such as an entry
 the notes missed, carries the line `Changelog: amends X.Y.Z` and gets the
 same change in that version's GitHub release.

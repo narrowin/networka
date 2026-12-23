@@ -3,7 +3,8 @@
 A commit since the release tag must change CHANGELOG.md or carry a
 ``Changelog: none`` line, unless its type is docs, style, test, chore, ci or
 build and it is not breaking. A commit without a Conventional Commits type
-counts as needing an entry. Each released section
+counts as needing an entry. A later commit accounts for a pushed commit that
+has neither with a ``Changelog: none for HASH`` line. Each released section
 must keep the text its tag shipped, unless a commit since the tag declares the
 correction with a ``Changelog: amends X.Y.Z`` line. A commit marked
 breaking needs an ``[Unreleased]`` entry that is marked ``**Breaking:**`` or
@@ -28,7 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG = "CHANGELOG.md"
 SUBJECT = re.compile(r"(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
 NO_ENTRY_TYPES = {"docs", "style", "test", "chore", "ci", "build"}
-NO_ENTRY = re.compile(r"^Changelog: none\b", re.MULTILINE)
+NO_ENTRY = re.compile(r"^Changelog: none\b(?! for [0-9a-f]{7})", re.MULTILINE)
+NO_ENTRY_FOR = re.compile(r"^Changelog: none for ([0-9a-f]{7,40})\b", re.MULTILINE)
 AMENDS = re.compile(r"^Changelog: amends (\S+)", re.MULTILINE)
 BREAKING_ENTRY = re.compile(r"^\s*- \*\*Breaking(?::\*\*|\*\*:)", re.MULTILINE)
 BREAKING_REASON = "an [Unreleased] entry removes something or is marked **Breaking:**"
@@ -158,6 +160,9 @@ def main() -> int:
     shipped = sections(git("show", f"{since}:{CHANGELOG}"))
     history = commits(since)
     amended = {name for _, message, _ in history for name in AMENDS.findall(message)}
+    declared = {
+        name for _, message, _ in history for name in NO_ENTRY_FOR.findall(message)
+    }
 
     problems = [
         f"{sha} {message.partition('\n')[0]}: "
@@ -166,6 +171,7 @@ def main() -> int:
         if needs_entry(message)
         and CHANGELOG not in files
         and not NO_ENTRY.search(message)
+        and not any(name.startswith(sha) or sha.startswith(name) for name in declared)
     ]
     problems += [
         f"[{name}] differs from the text {since} shipped; put a later change "
