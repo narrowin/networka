@@ -8,10 +8,12 @@ import struct
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 HEADER = struct.Struct("!16sQ")
 POLL_S = 0.05
+POLL_NS = 50_000_000
 
 
 def udp_drops(sock: socket.socket) -> int:
@@ -27,16 +29,30 @@ def udp_drops(sock: socket.socket) -> int:
     raise OSError(msg)
 
 
-def write_record(sock: socket.socket, data: bytes, stop: Path, drain: float) -> None:
+def write_record(
+    sock: socket.socket, data: bytes, stopped: Callable[[], bool], drain: float
+) -> tuple[int | None, int]:
+    """Queue one TCP record on the socket and time the wait for room.
+
+    Gives when the socket had accepted the whole record, or None when the
+    receive drain ended first, and the longest the worker itself ran late
+    between two looks at the socket. A socket without room is backpressure
+    from the path. A worker that looks late was starved by the lab machine.
+    """
     pending = memoryview(data)
     deadline = None
+    late = 0
+    looked = time.monotonic_ns()
     while pending:
-        if stop.exists() and deadline is None:
+        if stopped() and deadline is None:
             deadline = time.monotonic() + drain
         if deadline is not None and time.monotonic() >= deadline:
-            msg = "TCP record could not be queued before receive drain ended"
-            raise TimeoutError(msg)
-        if select.select([], [sock], [], POLL_S)[1]:
+            return None, late
+        writable = select.select([], [sock], [], POLL_S)[1]
+        now = time.monotonic_ns()
+        late = max(late, now - looked - POLL_NS)
+        looked = now
+        if writable:
             try:
                 count = sock.send(pending, socket.MSG_DONTWAIT)
             except BlockingIOError:
@@ -45,6 +61,7 @@ def write_record(sock: socket.socket, data: bytes, stop: Path, drain: float) -> 
                 msg = "TCP socket stopped accepting data"
                 raise ConnectionError(msg)
             pending = pending[count:]
+    return time.monotonic_ns(), late
 
 
 def run(
@@ -82,6 +99,9 @@ def run(
             )
             event_number += 1
 
+    def stopped() -> bool:
+        return stop.exists()
+
     def exchange(sock: socket.socket) -> None:
         record(
             "opened",
@@ -93,15 +113,23 @@ def run(
         def send() -> None:
             sequence = 0
             try:
-                while not stop.exists():
+                while not stopped():
                     data = HEADER.pack(token, sequence) + padding
                     timestamp = time.monotonic_ns()
                     if protocol == "tcp":
-                        write_record(sock, data, stop, drain)
+                        queued, late = write_record(sock, data, stopped, drain)
+                        record(
+                            "sent",
+                            timestamp,
+                            sequence=sequence,
+                            queued_ns=queued,
+                            late_ns=late,
+                        )
                     else:
                         sock.sendto(data, peer)
-                    record("sent", timestamp, sequence=sequence)
+                        record("sent", timestamp, sequence=sequence)
                     sequence += 1
+                    # The next record is due one interval after this one was queued.
                     time.sleep(interval)
                 if protocol == "tcp":
                     sock.shutdown(socket.SHUT_WR)
@@ -116,7 +144,7 @@ def run(
             finally:
                 record("sender_end", count=sequence)
 
-        while not start.exists() and not stop.exists():
+        while not start.exists() and not stopped():
             time.sleep(0.01)
         sock.setblocking(True)
         sender = threading.Thread(target=send, daemon=True)
@@ -125,7 +153,7 @@ def run(
         deadline: float | None = None
         try:
             while not errors:
-                if stop.exists() and deadline is None:
+                if stopped() and deadline is None:
                     deadline = time.monotonic() + drain
                 if deadline is not None and time.monotonic() >= deadline:
                     break
@@ -134,7 +162,7 @@ def run(
                 if protocol == "tcp":
                     data = sock.recv(65536)
                     if not data:
-                        if not stop.exists():
+                        if not stopped():
                             record("unexpected_eof")
                         break
                     buffer.extend(data)
@@ -186,7 +214,7 @@ def run(
                 except OSError as error:
                     record("worker_error", reason=str(error))
             record("receiver_end", partial_bytes=len(buffer))
-            if not stop.exists() and protocol == "tcp":
+            if not stopped() and protocol == "tcp":
                 try:
                     sock.shutdown(socket.SHUT_RDWR)
                 except OSError:

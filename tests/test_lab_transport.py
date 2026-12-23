@@ -54,7 +54,10 @@ def _evidence(
         ]
         for n in range(10):
             stamp = START + n * 50_000_000
-            events.append(_event("sent", stamp, sequence=n))
+            # Only the judge of a TCP transport stream reads the queueing times.
+            events.append(
+                _event("sent", stamp, sequence=n, queued_ns=stamp + 1_000, late_ns=0)
+            )
             if i == 0 or n not in missing:
                 events.append(
                     _event("received", stamp + 2_000_000, sequence=n, identity=IDENTITY)
@@ -163,4 +166,5 @@ def test_tcp_start_coverage_is_required(tmp_path: Path) -> None:
     events[0]["mono_ns"] -= 2_000_000_000
     result = lab_transport.proof([_spec("tcp")], tmp_path, events)["meter"]
     assert result["verdict"] == "error"
-    assert "measurable pace" in result["reason"]
+    assert "measurable pace in quiet window" in result["reason"]
+    assert result["steps"]["Silent cut"] == "pass"

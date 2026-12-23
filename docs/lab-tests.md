@@ -115,10 +115,24 @@ from 1024 to 65535. Use a fresh source port for back-to-back TCP tests if
 the previous connection still occupies the tuple.
 
 The run saves numbered worker records under `transport/`. `nw test replay`
-uses the saved pre-fault check time and step times. Missing worker records,
-UDP socket overflow and incomplete measurements give ERROR for the affected
-steps. A recorded reset of the original TCP socket gives FAIL in the step
-where it happened. Path checks follow pings.
+uses the saved pre-fault check time and step times. Path checks follow pings.
+
+A TCP sender cannot queue its next record while the socket has no room, which
+happens once the path has delivered nothing for longer than the socket
+buffers. That is part of the measurement: the receive interval it causes
+counts against `max_gap_s` in every step it touches. TCP records that are
+still undelivered when the workers stop are no reset of the socket. They
+extend the last receive interval of the closing window, which gives FAIL
+above `max_gap_s` and ERROR below it.
+
+Evidence that cannot decide gives ERROR, in these steps:
+
+- A worker that the lab machine kept from sending on time gives ERROR in
+  the steps where it fell behind, in both directions.
+- Missing or damaged worker records and UDP socket overflow give ERROR in
+  every step of that transport stream.
+- A recorded reset of the original TCP socket gives FAIL in the step where
+  it happened and ERROR in the other steps of that transport stream.
 
 The [four-hub lab replay](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/main/labs/vxlan/pilot/four-hub/dual-customer)
 uses a pinned build and saved runs. In a passing standby restart, expect the
