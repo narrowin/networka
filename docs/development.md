@@ -248,7 +248,7 @@ clean installation check to verify package behavior from the working tree.
 
 For an authorized release, first complete `## [Unreleased]` in
 `CHANGELOG.md` on the intended branch, following the
-[changelog rules](https://github.com/narrowin/networka/blob/main/CLAUDE.md#changelog):
+[changelog rules](https://github.com/narrowin/networka/blob/main/AGENTS.md#changelog):
 GitHub shows that section as the release notes. The changelog check names
 each commit since the last tag that needs an entry and has none, each
 released section that differs from what its tag shipped without a declared

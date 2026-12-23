@@ -13,12 +13,15 @@ We design every page around one goal: help a new user succeed quickly. If a step
 
 ## Page structure
 
-1. Outcome statement: what you’ll achieve in minutes
-2. Prerequisites (brief, verified)
-3. Minimal working example (MWE)
-4. Validate results (what success looks like)
-5. Next steps (2–3 clear paths)
-6. Troubleshooting (top 3 issues)
+For a task guide or overview, walk the reader through one task at a time.
+
+1. Open with the problem the reader faces and the result they want.
+2. State any prerequisites, then give the shortest numbered steps for one real example.
+3. Show the command or input and the result the reader should see.
+4. After that result, link to feature details, other examples and troubleshooting.
+
+For a README, use this sequence where it teaches a task. Reference pages,
+release notes and generated reports follow their own formats.
 
 ## Style
 
@@ -27,9 +30,15 @@ We design every page around one goal: help a new user succeed quickly. If a step
 - Show OS‑specific notes only when needed
 - Avoid decorative prose and jokes in docs
 - Keep code blocks small and purposeful
+- Add a small Mermaid diagram when the reader needs to see a topology, path,
+  or sequence. Place it beside the question it answers. Label the devices,
+  ports, and changed state using the names in the example.
 
 ## Verification
 
+- Check diagram labels against the topology or procedure. Render the exact
+  Markdown diagram with `mkdocs build --strict` and check the built page for
+  readable labels and distinct paths at normal width.
 - Run new or changed examples that can be exercised locally, including
   development commands, and use their real output, trimmed to essentials.
   For device procedures, identify who ran the procedure, on which device
@@ -55,12 +64,12 @@ We design every page around one goal: help a new user succeed quickly. If a step
 ## Templates
 
 - Getting started pages include a 60‑second quickstart
-- Feature pages start with a one‑liner MWE
+- Feature pages use the smallest example that demonstrates the feature
 - Reference pages link back to guides with examples
 
 ## Review checklist
 
-- Does the first code block produce visible success?
+- Read only the proposed Markdown. Does the opening name the reader’s problem and goal? Can the reader follow the steps of one real example, recognize success, then follow a working link in the draft to the feature details?
 - Can a user follow the page without prior context?
 - Are errors anticipated with immediate remedies?
 - Are copy‑paste commands safe and minimal?

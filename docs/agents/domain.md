@@ -8,7 +8,7 @@ Networka has one context: one glossary and one set of decision records.
 └── docs/adr/       why Networka is shaped as it is, one record per decision
 ```
 
-[Words and decisions](https://github.com/narrowin/networka/blob/main/CLAUDE.md#words-and-decisions) in `CLAUDE.md`
+[Words and decisions](https://github.com/narrowin/networka/blob/main/AGENTS.md#words-and-decisions) in `AGENTS.md`
 holds the rules for reading and following both.
 
 - A skill that resolves a term adds it to `GLOSSARY.md` once the operator has

@@ -12,12 +12,13 @@ $networka-review since main
 $networka-review since HEAD~3 using .scratch/<feature>/spec.md
 ```
 
-Read the repository [instructions](../../../CLAUDE.md), [glossary](../../../GLOSSARY.md),
-and [spec convention](../../../docs/agents/issue-tracker.md). Load the installed
-`code-review` skill by Matt Pocock. Use its Standards and Spec process and
-aggregation unchanged; this skill adds an independent Correctness review.
-If `code-review` is unavailable, identify the missing dependency rather than
-silently substituting a different workflow.
+Read the repository [instructions](../../../AGENTS.md), [glossary](../../../GLOSSARY.md),
+and [spec convention](../../../docs/agents/issue-tracker.md). Load Matt Pocock's
+`mattpocock-skills:code-review` skill, not the harness's built-in
+`code-review`. Use its Standards and Spec process and aggregation unchanged;
+this skill adds an independent Correctness review. If
+`mattpocock-skills:code-review` is unavailable, identify the missing dependency
+rather than silently substituting a different workflow.
 
 ## Fix the scope
 

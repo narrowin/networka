@@ -54,7 +54,7 @@ A breaking change carries `!` after the type, as in the `refactor(cli)!` example
 
 ### Changelog
 
-A change users can notice adds its `CHANGELOG.md` entry in the same commit, following the [changelog rules](CLAUDE.md#changelog). `uv run --locked python scripts/check_changelog.py` lists the commits since the last release that miss one.
+A change users can notice adds its `CHANGELOG.md` entry in the same commit, following the [changelog rules](AGENTS.md#changelog). `uv run --locked python scripts/check_changelog.py` lists the commits since the last release that miss one.
 
 ## Pull Request Process
 
