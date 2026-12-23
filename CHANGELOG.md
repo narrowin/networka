@@ -10,6 +10,20 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
+- Prove how a lab path treats packets larger than its MTU with an `mtu`
+  check on an `observe: true` step: give each path its `mtu`, and Networka
+  checks that DF packets of that size arrive whole, one byte more gets ICMP
+  fragmentation needed carrying the MTU, optionally from a `router`, and one
+  byte more without DF arrives in fragments. Add `mss` to check that SYNs
+  arrive clamped in both directions, and `udp: true` to send UDP datagrams as
+  well as echo requests. Keep the hosts at their real MTU, such as 1500.
+  [MTU check](https://narrowin.github.io/networka/lab-tests/#mtu-check)
+- Send the echo requests of a `ping` check on MikroTik RouterOS faster
+  with `interval_ms`, from 10 to 5000 milliseconds between echo requests.
+  Without it, RouterOS still sends one per second, so `count: 3` takes
+  about 2 s; with `interval_ms: 200` it takes about 0.6 s. Linux and
+  Cisco IOS XE reject `interval_ms`.
+  [Checks](https://narrowin.github.io/networka/intent/#checks)
 - Run the packaged `optics_state` and `optics_counters` sequences on RouterOS
   and Cumulus Linux. Use `optics_phy` for additional NVUE PHY counters.
   Replay the saved replies with `nw report optics` for
@@ -48,6 +62,17 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Fixed
 
+- A device that rebooted during a test or between two client calls no
+  longer fails the next command with "Device did not acknowledge the
+  command". Before reusing a session that has been idle for 5 s or more,
+  Networka now reads the prompt and opens a new session when the device no
+  longer answers. Before, it sent the command on the dead session, so a
+  state check after an external reboot reported an error although the
+  device was up.
+- A `ping` check on MikroTik RouterOS now counts answered IPv6 pings.
+  RouterOS 7.25 marks each answered IPv6 ping `echo reply`, and Networka
+  counted every ping with a status as lost, so IPv6 pings failed although
+  the router got its replies.
 - Keep counters without a confirmed module association out of ranked optics
   findings. The inventory still retains the counter values and their sources.
   Capture dated module state before sampling counters.

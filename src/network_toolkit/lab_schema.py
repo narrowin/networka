@@ -8,6 +8,7 @@ from network_toolkit import (
     lab_distribution,
     lab_flood,
     lab_mobile,
+    lab_mtu,
     lab_paths,
     lab_watch,
     labtest,
@@ -186,6 +187,32 @@ def _path() -> Schema:
     return _stream_map(entry, minProperties=1)
 
 
+def _mtu() -> Schema:
+    path = _object(
+        lab_mtu.FIELDS,
+        {
+            "from": POINT,
+            "to": POINT,
+            "mtu": {
+                "type": "integer",
+                "minimum": lab_mtu.MIN_MTU,
+                "maximum": lab_mtu.MAX_MTU,
+                "description": "The largest IP packet the path must carry whole.",
+            },
+            "router": {**IPV4, "description": "The address ICMP must come from."},
+            "mss": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": lab_mtu.MAX_MTU,
+                "description": "The highest MSS a SYN may carry on arrival, each way.",
+            },
+            "udp": {"type": "boolean", "description": "Also send UDP datagrams."},
+            "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        },
+    )
+    return _list(path)
+
+
 def _distribution() -> Schema:
     max_flows = lab_distribution.MAX_FLOWS
     group_size = lab_distribution.MEMBER_GROUP_SIZE
@@ -296,7 +323,7 @@ def _step() -> Schema:
     recovery = [actions.pop(kind) for kind in labtest.RECOVERY_ACTION_FIELDS]
     power_off = actions.pop("power_off")
     no_cable = {"cable": False, "state": False}
-    observe_only = {"distribution": False, "path": False}
+    observe_only = {"distribution": False, "path": False, "mtu": False}
     return _object(
         labtest.STEP_FIELDS,
         {
@@ -313,6 +340,7 @@ def _step() -> Schema:
             "check_state": _list(_ref("state_check")),
             "distribution": _ref("distribution"),
             "path": _ref("path"),
+            "mtu": _ref("mtu"),
         },
         oneOf=[
             {
@@ -421,6 +449,7 @@ def test_file_schema() -> Schema:
             "log_rule": rule,
             "flood": flood,
             "path": _path(),
+            "mtu": _mtu(),
             "distribution": _distribution(),
             **_watch_schemas(),
         },

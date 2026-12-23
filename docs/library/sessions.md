@@ -4,7 +4,7 @@
 
 `NetworkaClient` automatically manages SSH sessions for you. When you run a command, it checks if a connection to that device already exists. If so, it reuses it; if not, it opens a new one.
 
-If a pooled session cannot connect, the client replaces it once. If a session loses its connection during a command, the call reports the error and the client closes that session and removes it from the pool. Networka does not send the command again, because the device may already have run it. The next call to that device opens a new session.
+If a pooled session cannot connect, the client replaces it once. Before reusing a session that has been idle for 5 s or more, the client reads the device prompt without sending a command; if the device no longer answers, for example because it rebooted, the client replaces that session the same way. If a session loses its connection during a command, the call reports the error and the client closes that session and removes it from the pool. Networka does not send the command again, because the device may already have run it. The next call to that device opens a new session.
 
 To ensure these connections are closed properly when you are done, you should use the client as a context manager.
 

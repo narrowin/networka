@@ -92,7 +92,13 @@ how to add an inventory; `nw sync ssh-config` builds one from your SSH config.
 
 ## Check the state you planned
 
-Write down what the network should look like, with exact values.
+List the checks available for `switch1` in your inventory.
+
+```bash
+nw intent checks --device switch1
+```
+
+Save the state you expect as `intent.yaml`.
 
 ```yaml
 - name: MLAG peer up
@@ -108,6 +114,7 @@ Write down what the network should look like, with exact values.
 ```
 
 ```bash
+nw intent check intent.yaml
 nw intent run intent.yaml --save saved
 nw intent replay saved
 ```
@@ -118,12 +125,12 @@ and exits 2 if the results differ from the saved ones.
 
 - Every item is `pass`, `fail` or `error`. A check that could not read the
   state is `error`, never `pass`.
-- There are checks for MLAG, LACP, bonds, bridge ports, VLANs, spanning tree
-  and ping, on MikroTik RouterOS, Linux and Cisco IOS XE. Networka reads the
-  device's own JSON on RouterOS and Linux, and reads the CLI text of Cisco
-  IOS XE through TextFSM templates.
+- The installed platform determines which checks are available. Networka
+  supports intent on MikroTik RouterOS, Linux, Cumulus Linux and Cisco IOS XE.
+  It uses structured replies where available and reads Cisco IOS XE CLI text
+  through TextFSM templates.
 
-[All checks](https://narrowin.github.io/networka/intent/)
+[Write and migrate intent](https://narrowin.github.io/networka/schema-driven-intent/) · [Checks by platform](https://narrowin.github.io/networka/intent-checks/)
 
 ## Upgrade a group
 

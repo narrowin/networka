@@ -55,6 +55,10 @@ logger = logging.getLogger(__name__)
 _ROUTEROS_SUFFIX = "+ct511w4098h"
 _LEGACY_ROUTEROS_SUFFIX = "+cet511w4098h"
 _NS_PER_SECOND = 1_000_000_000
+# A device cannot reboot and accept SSH again within this idle time, so a
+# session used more recently is reused without reading the prompt.
+_IDLE_BEFORE_PROMPT_READ_SECONDS = 5.0
+_PROMPT_READ_TIMEOUT_NS = 5 * _NS_PER_SECOND
 # A fresh RouterOS asks this before its first CLI prompt, so authentication waits.
 _ROUTEROS_LICENCE_PROMPT = "Do you want to see the software license?"
 _ROUTEROS_LICENCE_MESSAGE = (
@@ -290,6 +294,7 @@ class ScrapliSyncTransport:
         self._force_close = False
         self._ssh_resources = ssh_resources
         self._lock = Lock()
+        self._last_answer = monotonic()
 
     @classmethod
     def from_connection_params(cls, params: dict[str, Any]) -> ScrapliSyncTransport:
@@ -394,6 +399,7 @@ class ScrapliSyncTransport:
             try:
                 self._driver.open(cancel=cancel)
                 self._force_close = False
+                self._last_answer = monotonic()
             except Exception as exc:
                 self._close_partial_open()
                 screen = self._open_screen
@@ -449,6 +455,7 @@ class ScrapliSyncTransport:
                 self._force_close = True
                 msg = "Device did not acknowledge the command"
                 raise OperationUnconfirmedError(msg, command=command) from exc
+            self._last_answer = monotonic()
         output = result.result
         failed = result.failed
         if self._routeros:
@@ -460,6 +467,33 @@ class ScrapliSyncTransport:
                 output = remainder
             failed = failed or output.lstrip().startswith(_ROUTEROS_ERROR_PREFIXES)
         return CommandResult(result=output, failed=failed)
+
+    def answers(self) -> bool:
+        """Return whether the session still answers, reading the prompt after idle.
+
+        A device that rebooted since the last command closed its end of the
+        session; reading the prompt finds that out without sending a command.
+        """
+        with self._lock:
+            if monotonic() - self._last_answer < _IDLE_BEFORE_PROMPT_READ_SECONDS:
+                return True
+            cancel = current_cancel()
+            cancel_options: dict[str, Any] = (
+                {"cancel": cancel.native} if cancel is not None else {}
+            )
+            try:
+                self._driver.get_prompt(
+                    operation_timeout_ns=min(
+                        self._command_timeout_ns, _PROMPT_READ_TIMEOUT_NS
+                    ),
+                    **cancel_options,
+                )
+            except (ScrapliException, OSError):
+                # The session state is unknown, so do not wait for a clean logout.
+                self._force_close = True
+                return False
+            self._last_answer = monotonic()
+            return True
 
     def send_interactive(
         self,
@@ -495,6 +529,7 @@ class ScrapliSyncTransport:
             except (ScrapliException, OSError) as exc:
                 msg = "Device did not acknowledge the interactive operation"
                 raise OperationUnconfirmedError(msg, command=command) from exc
+            self._last_answer = monotonic()
         if result.failed:
             msg = "Device rejected the interactive operation"
             raise DeviceExecutionError(

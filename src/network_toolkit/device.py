@@ -205,6 +205,17 @@ class DeviceSession:
             self._connected = False
             self._transport = None
 
+    def ensure_answers(self) -> None:
+        """Raise ``DeviceConnectionError`` when the open session no longer answers.
+
+        A device can reboot between two uses of a pooled session; the session
+        then looks open but fails on the next command.
+        """
+        if self._connected and self._transport is not None:
+            if not self._transport.answers():
+                msg = f"Session to {self.device_name} no longer answers"
+                raise DeviceConnectionError(msg)
+
     def execute_command(self, command: str) -> str:
         """Execute a single command on the device.
 

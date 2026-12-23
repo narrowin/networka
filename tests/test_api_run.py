@@ -56,6 +56,9 @@ class DummyDeviceSession:
         self.commands.append(command)
         return f"{self.device_name}:{command}"
 
+    def ensure_answers(self) -> None:
+        return None
+
 
 @pytest.fixture
 def patch_device_session(

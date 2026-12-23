@@ -81,7 +81,7 @@ class SessionPool:
 
         Setup holds the device's lock, so one device has at most one pooled
         session while other devices do not wait. A pooled session that fails
-        to connect is replaced once; a session created here that fails is not
+        to connect, or no longer answers after idling, is replaced once; a session created here that fails is not
         retried, as ``DeviceSession.connect`` already applies
         ``connection_retries``. An operation that ends with
         ``OperationUnconfirmedError`` removes and closes the session, so the
@@ -97,6 +97,8 @@ class SessionPool:
 
             try:
                 session.connect()
+                if from_pool:
+                    session.ensure_answers()
             except Exception as first_error:
                 self.remove(device_name)
                 try:

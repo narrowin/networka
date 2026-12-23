@@ -16,7 +16,14 @@ sudo nw test run "tests/small/tests/$test_name.yaml" \
 sudo nw test replay "$out/$test_name"
 ```
 
-Check test files before a run with `nw test check`, which needs no lab, no root and no device. It loads each test file and its lab file as `nw test run` does, and checks that every check of every state check names an inventory device whose platform supports the check. It prints one `error: <problem>` line per problem on stderr and exits 1, or exits 0 when every file is valid. Nodes, cables and reboot or power loss targets come from the deployed lab, so only `nw test run` checks them.
+Use `nw test check` to validate test files before deploying a lab. It loads
+each test and its lab file, resolves every state-check item against inventory,
+and validates the fields and values against the selected platform. It
+checks the lab's starting and final state items as well as items in steps.
+An invalid file produces a diagnostic on stderr and exit 1. All valid
+files give exit 0. `nw test run` performs this validation for all supplied
+files before starting the first test. Only a live run resolves deployed
+nodes and cables and measures device state and traffic.
 
 ```sh
 nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml
@@ -53,6 +60,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `log` | Optional step-specific log rules. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
 | `path` | Optional on an `observe: true` step: a path check of the points that the pings of named streams cross. [Path check](#path-check) |
+| `mtu` | Optional on an `observe: true` step: an MTU check of how the path treats packets larger than its MTU. [MTU check](#mtu-check) |
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
 
@@ -135,6 +143,37 @@ A path check shows points that a stream's pings cross before a fault, so a test 
 Networka captures at every listed point. A ping counts when its reply returned to the source capture within 500 ms and its request was sent in the step. The check gives `fail` when a counted ping's request or reply is absent from a listed point, and `error` when a point's capture is incomplete or dropped packets, or when the stream delivered no ping in the step. The report gives, per stream and point, how many of the delivered pings crossed it. A bond sends each frame on one member, so a request seen at one member of a two-member bond proves that it did not use the other. The check proves presence at the listed points only: it does not show that a ping crossed no other point, such as a peer link between two listed switches. A stream's `locate` list names points that are only captured, such as that peer link: they are not judged, so a stream need not cross them, but they count in `seen_at` like the checked points.
 
 The captures at the points of every path check of a test run for the whole test, so they also locate lost pings. Each outage in `result.json` gets `seen_at`: for every such point except the stream's own two ends, how many of the outage's lost requests (`requests`) and replies (`replies`) the point saw, or `null` for a point whose capture cannot be used. What happened ends the outage's row with the same counts, such as `lost requests seen at access-switch:eth2 2 of 2, host2:eth1 0 of 2, host2:eth2 0 of 2`; it adds the replies when a lost ping's request reached the destination. A point counts a request or reply it saw in either direction, and the replies share the lost-ping count as their denominator, so `1 of 4` replies means one of the four lost pings' replies. A request seen at the cable into a switch and missing at every cable out of it was lost in that node or sent out a cable without a capture point. In a lab the node is more than the network OS: its container interfaces, its emulator and the host's scheduling can lose a frame too, and a point does not tell them apart. A point shows only whether the ping crossed it, not the reason. A test without a path check has no `seen_at`, and a saved run replays with the new field and text, so replay names `result.json` and `report.md` as different for a saved run with a path check and a lost ping.
+
+### MTU check
+
+An MTU check proves how a path treats packets larger than its MTU, such as a tunnel that leaves less room than the hosts' own MTU of 1500 bytes. Add an `mtu` list of paths to an `observe: true` step. Leave the hosts at their real MTU: a host set to the tunnel's MTU never sends a packet the check is about. [`path-mtu.yaml`](examples/lab/path-mtu.yaml) is a template for a VXLAN-over-WireGuard path with a customer MTU of 1370 bytes.
+
+```yaml
+mtu:
+  - {from: site1-meter:eth1, to: cc-scada:eth1, mtu: 1370, router: 192.168.50.1, mss: 1330, udp: true}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `from`, `to` | Points on Linux hosts. The packets go to the IPv4 address of `to`. |
+| `mtu` | The largest IP packet in bytes that the path must carry whole, 68 to 65534. |
+| `router` | Optional: the IPv4 address the ICMP fragmentation needed must come from, such as the edge router's address in the customer VRF. |
+| `mss` | Optional: the highest MSS a SYN may carry when it arrives, checked in both directions. |
+| `udp` | Optional, `false` by default: also send each set of packets as UDP datagrams. |
+| `port` | Optional, 9 by default: the destination port of the UDP datagrams and the TCP connections. A refused connection is fine, because only the SYN counts. |
+
+For each path Networka sends three sets of three packets, 200 ms apart, as ICMP echo requests and, with `udp: true`, as UDP datagrams:
+
+| Packets | Pass when |
+| --- | --- |
+| `mtu` bytes with DF | Each arrived at `to` in one piece, each echo request was answered, and no ICMP fragmentation needed quoting them reached the sender. |
+| `mtu` + 1 bytes with DF | None arrived and none was answered, and at least one ICMP type 3 code 4 quoting them reached the sender. Every such ICMP carries `mtu` and, with `router`, comes from that address. |
+| `mtu` + 1 bytes without DF | Each arrived at `to` as two or more IP fragments, each echo request was answered, and no ICMP fragmentation needed quoting them reached the sender. |
+| TCP, with `mss` | One connection from `from` to `to` and one back. Each SYN arrived with an MSS of `mss` or less. |
+
+Before each set and each connection, Networka flushes the sender's route cache. That clears a kernel cache, not configuration: a path MTU learnt earlier, also from the check's own DF packets, would otherwise make the sender fragment a packet itself or offer a lower MSS. It sends from a socket bound to the `from` interface. DF packets use the Linux mode `IP_PMTUDISC_PROBE`, which sets DF and sends at full size even after the sender learnt a lower path MTU, and packets without DF use `IP_PMTUDISC_DONT`. Echo requests use their own ICMP identifiers from 61441 up, three per path, apart from the streams; a UDP datagram uses the same number as its source port. A connection times out after 1 s.
+
+The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, when the run recorded no event for a set or connection, or when the sender did not send what the check asks: all three packets of a set must leave, each in one piece with its size and DF flag, and each SYN must offer an MSS above `mss`, because a sender that already offers `mss` or less cannot show clamping. A failed set or connection fails the check, and the check counts in the test verdict like a path check. The report lists each path and, per set, what was sent, answered and arrived and the ICMP seen, and per connection the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
 
 ### Distribution check
 

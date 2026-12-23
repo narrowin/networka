@@ -36,3 +36,7 @@ class Transport(Protocol):
         *,
         expect_disconnect: bool = False,
     ) -> str: ...
+
+    def answers(self) -> bool:
+        """Return whether the open session still answers."""
+        ...

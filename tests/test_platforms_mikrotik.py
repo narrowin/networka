@@ -516,6 +516,60 @@ def test_ping() -> None:
     assert (result.observed, result.verdict) == ({"received": 1}, "pass")
 
 
+def test_ping_ipv6() -> None:
+    command = ping_command("::1", 3)
+    # As RouterOS 7.25.3 returns them: answered IPv6 pings carry "echo reply".
+    answered = {"host": "::1", "size": 56, "status": "echo reply"}
+    rows = [
+        {"seq": 0, **answered, "time": "00:00:00", "ttl": 64},
+        {"seq": 1, **answered, "time": "00:00:00", "ttl": 64},
+        {"seq": 2, "status": "no route to host"},
+    ]
+    evidence = {
+        command: {"command": command, "output": json.dumps(rows), "error": None}
+    }
+    result = intent.check_ping(evidence, ROS, "::1", 3, None, {"received": 2})
+    assert (result.observed, result.verdict) == ({"received": 2}, "pass")
+
+
+def test_ping_interval() -> None:
+    command = ping_command("10.0.0.1", 3, interval_ms=200)
+    assert "count=3 interval=200ms as-value" in command
+    rows = [
+        {"seq": seq, "host": "10.0.0.1", "size": 56, "time": "00:00:00", "ttl": 64}
+        for seq in range(3)
+    ]
+    evidence = {
+        command: {"command": command, "output": json.dumps(rows), "error": None}
+    }
+    result = intent.check_ping(
+        evidence, ROS, "10.0.0.1", 3, None, {"reachable": True}, interval_ms=200
+    )
+    assert (result.observed, result.verdict) == ({"reachable": True}, "pass")
+
+
+@pytest.mark.parametrize("interval_ms", [9, 5001, 0.2, "200ms"])
+def test_ping_interval_rejected(interval_ms: object) -> None:
+    with pytest.raises(intent.IntentError, match="interval_ms"):
+        intent.validate_check(
+            ROS,
+            "ping",
+            {"dest": "10.0.0.1", "count": 3, "interval_ms": interval_ms},
+            {"reachable": True},
+        )
+
+
+@pytest.mark.parametrize("device_type", ["linux", "cisco_iosxe"])
+def test_ping_interval_routeros_only(device_type: str) -> None:
+    with pytest.raises(intent.IntentError, match=r"Unknown field params\.interval_ms"):
+        intent.validate_check(
+            device_type,
+            "ping",
+            {"dest": "10.0.0.1", "count": 3, "interval_ms": 200},
+            {"reachable": True},
+        )
+
+
 def test_bond_members() -> None:
     result = intent.check_bond_members(STATE, ROS, "client2", ["ether4", "ether3"])
     assert (result.observed, result.verdict) == (["ether3", "ether4"], "pass")

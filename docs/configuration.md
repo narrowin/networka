@@ -54,8 +54,10 @@ commands that read sequences. Delete the `sequences/mikrotik/` and
 no `sequences:` key and now stop loading. The current `nw config init` writes
 `sequences/mikrotik_routeros/` and `sequences/cisco_ios/`.
 
-A group name defined in two files is not an error; the file loaded last wins.
-A device without `device_type` uses `linux`.
+A group name defined in two files uses the definition loaded last.
+For intent items and lab state checks, set `device_type` in the inventory
+or its applicable defaults. Networka uses that platform to validate the
+check and its fields. [Discover and migrate intent checks](schema-driven-intent.md#migrate-existing-items)
 
 ## Common concepts (applies to YAML and CSV)
 
@@ -182,6 +184,11 @@ Use CSV if your source of truth is a spreadsheet. It’s convenient for bulk imp
 Required columns: `name`, `host`
 
 Optional: `device_type`, `description`, `platform`, `model`, `location`, `tags` (semicolon-separated)
+
+If `device_type` is blank or omitted, the row inherits
+`defaults.device_type` from `devices/_defaults.yml` when set. Ordinary
+commands use the `linux` fallback when there is no declared default.
+Intent requires a declared platform in either the row or that defaults file.
 
 ```csv
 name,host,device_type,description,platform,model,location,tags
