@@ -1,0 +1,68 @@
+P7 and P8 lab and test schema verification, 14 December 2026
+
+Starting revision 375f4114c5875215eb8e17dc0243f4d27b289a99 with the
+working tree's P1–P5 and P7–P8 changes. Networka 0.8.2 and Python 3.15.2.
+This record concerns file structure and validation.
+
+Schema CLI and independent validation
+
+- `uv run --locked --no-sync --cache-dir .uv-cache nw test schema lab` and
+  `nw test schema test` through the same launcher exited 0 and printed JSON
+  alone. Both exports matched byte for byte from a directory outside the
+  checkout with no inventory. `nw test schema other` exited 2 with a
+  diagnostic on stderr and empty stdout.
+- JSON Schema 2020-12 checks used jsonschema 4.26.0 with its format checker
+  through `uv run --offline --no-project --cache-dir .uv-cache --with
+  'jsonschema==4.26.0' --with PyYAML`. All local references resolved in both
+  full exports. Both validated the Small lab and
+  peer-bond-member-loss-and-primary-reboot files after CHR_VERSION expansion
+  to 7.26beta7.
+- Seventeen action alternatives passed, including both cable states,
+  scalar and list power targets, traffic faults and their clears, and
+  mobile actions. The samples also covered watches, flood, both limits,
+  logs, path, nullable distribution minimum and nested intent.
+- Twelve malformed lab examples, seven malformed test examples and 29
+  malformed steps failed. They covered bad fields, empty lists, bad
+  address and name forms, required and forbidden fields in actions,
+  ranges, unknown watcher fields and incompatible state items.
+- The two exports contain identical intent item definitions. The bad
+  RouterOS bridge_port item with expected.loop_guard failed in both
+  full schemas. A complete IOS XE variant passed.
+- The Red Hat YAML VS Code extension 2.0.0 completed the four RouterOS
+  bridge_port fields in lab state and step check_state. It offered observe
+  in a step and only reboot and power_on action choices when a positive
+  recovery deadline was present. It accepted loss_percent 0.29 and
+  rejected 0.291. jsonschema agreed with decimal parsing. Its binary
+  floating-point mode rejected the valid 0.29 on multipleOf.
+
+Runtime checks
+
+- `CHR_VERSION=7.26beta7 uv run --locked --no-sync --cache-dir .uv-cache
+  nw test check <Small test> --config <Small inventory>` exited 0.
+- The same invalid RouterOS bridge_port item produced an expected.loop_guard
+  diagnostic on stderr with exit 1 via `nw intent check`, in the lab file
+  at state 6 / check 1, and in step 5 at check_state 1 / check 1.
+- A two-file `nw test run` with the invalid item in the second file's final
+  step exited 2, reported the item's location, and never attempted to use
+  its deliberately missing lab deployment or create the evidence directory.
+- Existing tests in test_lab.py, test_lab_variables.py, test_lab_replay.py,
+  test_lab_outage_above_limit.py, test_lab_start_deadline.py and
+  test_traffic.py passed. The sandbox run passed 49 and denied a loopback
+  socket bind in test_held_monitor_gives_replies_and_events_until_the_connection_is_lost.
+  The same test passed by itself with approval for that local socket bind.
+- Targeted Ruff lint and format, mypy, git diff --check, and the documented
+  offline CLI walkthrough passed. The walkthrough's temporary health_check
+  sequence was selected from the generated config. The user-level
+  mikrotik_routeros/common.yml provided system_info in that environment.
+
+Evidence
+
+The generated JSON, malformed inputs and CLI diagnostics are in
+/private/tmp/networka-lab-schema.IPn4c4.
+
+JSON SHA-256 at capture
+lab   41dd2a3eea001e8cafbacc745dabe3a8d9d03f931df8a3eb824c110d4420194a
+test  068f87257c7d57d109b28cf4f4424feaf13c42f50df3e97019877158fc7b6471
+
+P9 should repeat package and offline checks on the frozen candidate,
+then verify live runs and replay as directed in the implementation plan.

@@ -1,0 +1,223 @@
+Networka correctness review, 14 December 2026
+
+Scope
+
+Base and merge base 375f4114c5875215eb8e17dc0243f4d27b289a99.
+Candidate 2cac63b8905e9b5140ae2ce9acf1742c8bc91a37.
+Commits a0f1a78, 0966ef6, 43f7e30 and 2cac63b. The three-dot diff
+contains 42 paths, all reviewed below. The tracked edits to CLAUDE.md,
+docs/documentation-guidelines.md and the Networka review skill, and the
+untracked working files, are outside the diff. The local origin/main
+reference matches the base. Git fetch could not write .git/FETCH_HEAD
+in the review sandbox, so the recorded references determine scope.
+This review uses the settled requirements in spec.md.
+
+Findings
+
+P3. The partner MAC declaration admits values the comparison cannot match.
+src/network_toolkit/intent_inputs.py:152-155 uses MacAddress for
+expected.mac and describes it as lowercase. The underlying pattern at
+lines 29 and 89-94 accepts uppercase letters. The Linux normalizer
+lowercases the observed MAC at platforms/linux/intent.py:328.
+RouterOS does the same at platforms/mikrotik_routeros/intent.py:575
+and IOS XE uses colon_mac at platforms/cisco_iosxe/intent.py:854.
+The comparison at intent.py:467-477 uses the original expected string.
+With the existing Linux replies from tests/test_intent.py, the
+Draft 2020-12 schema and Networka both accept BE:37:7E:E0:AD:FE,
+but the check gives FAIL for that spelling and PASS for
+be:37:7e:e0:ad:fe from the same reading. An author copying a MAC as
+the device prints it passes file validation and gets a FAIL solely
+because the declaration did not enforce its stated spelling.
+Use a lowercase-only expectation for this field. Keep the current
+case-insensitive pattern for a MAC supplied under params and preserve
+the exact comparison.
+
+P3. IOS XE discovery omits a condition for checking neighbour absence.
+src/network_toolkit/platforms/cisco_iosxe/intent.py:1582 and 1589-1591
+offer null for absence and state that OSPF must run and the requested
+router ID must be absent or listed on one interface. They omit the
+requirement that the device return a readable neighbour table.
+The normalizer at lines 1257-1271 needs the process reply and the
+neighbour reply. Existing coverage at
+tests/test_platforms_cisco_iosxe.py:435-436 gives ERROR when OSPF runs
+and the neighbour reply is empty. I reproduced that result with the
+existing recorded reply helper. The missing condition matters when
+the requested neighbour was the only one. A valid null expectation
+can never decide absence from that empty reply. Add the condition to
+the declaration and keep the existing ERROR verdict.
+
+Changed path coverage
+
+Configuration, CLI and SDK
+
+- src/network_toolkit/__about__.py — PEP 610 installation metadata is
+  optional. Read the error and unavailable-commit paths.
+- src/network_toolkit/cli.py — Shared commit lookup preserves version
+  formatting and command registration. Traced the callback's inventory
+  settings and the logging destinations for machine-readable output.
+- src/network_toolkit/commands/intent.py — Traced standalone check and
+  run, inventory and platform selectors, text and JSON, schema output,
+  interactive credentials after resolution, and replay exit statuses.
+- src/network_toolkit/commands/test.py — Traced both schema commands and
+  all-test validation ahead of deployment, credentials and the first
+  action. The check and run paths use the same all-item traversal.
+- src/network_toolkit/config.py — Traced omitted, defaulted and explicit
+  device_type in inline, YAML, CSV and supplementary inventory cases,
+  following the inventory catalog, selected entries and field history.
+- src/network_toolkit/intent.py — Traced common YAML items, inventory-first
+  resolution, complete definitions, strict SDK values, direct checks,
+  reader argument order, missing replies, verdict rollup, collection
+  ownership and cancellation, format gate and byte comparison.
+- src/network_toolkit/intent_discovery.py — Traced detail and list
+  selection, private inventory values, examples, version, local
+  schema references, rendering and deterministic order.
+- src/network_toolkit/intent_inputs.py — Compared shared strict
+  declarations with validators and their uses. See the MAC finding.
+- src/network_toolkit/intent_schema.py — Traced detail, scoped, mixed
+  and embedded references, required params, same-name alternatives and
+  independent validation.
+- src/network_toolkit/platforms/cisco_iosxe/intent.py — Matched declared
+  readers, argument order, normalizers and reply rules for carrier,
+  ping, LACP and bonds, VLANs, STP, host entries, version, HSRP and OSPF.
+  Checked the IOS XE role and numeric bounds against the normalizers.
+  See the OSPF condition finding.
+- src/network_toolkit/platforms/linux/intent.py — Traced Linux and
+  Cumulus Linux sharing, link and VLAN reads, bond and LACP fields,
+  partner MAC condition, exclusive ping selectors and command inputs.
+- src/network_toolkit/platforms/mikrotik_routeros/intent.py — Traced
+  RouterOS readers and declarations for carrier, bridge and STP,
+  host entries, LACP and bonds, MLAG, ping, property, VLAN and version.
+  Confirmed the bridge port has only its four supported fields.
+
+Lab paths
+
+- src/network_toolkit/labtest.py — Compared file loading, runtime
+  preflight and saved expanded files. Followed event metadata, state
+  and recovery judgement, rendering, and the independent result and
+  report byte comparisons. Checked that items() remains the starting
+  and final state, with all_items() also covering each step.
+- src/network_toolkit/lab_schema.py — Compared the two schemas with
+  loader fields and action variants, restrictions and nested modules.
+  Traced streams, start and recovery deadlines, state, limits, log
+  rules, distribution, path, watches, flood and mobile actions.
+- src/network_toolkit/lab_distribution.py — Followed shared fields and
+  flow and member-group limits into schema and the loader.
+- src/network_toolkit/lab_flood.py — Followed shared field names and
+  the reserved MAC rule into schema and loader.
+- src/network_toolkit/lab_mobile.py — Compared exact field combinations
+  and timing rules in the parser and export.
+- src/network_toolkit/lab_reboot.py — Followed recovery evidence through
+  the intent format gate and the path-bearing diagnostic.
+- src/network_toolkit/lab_summary.py — Summary reads stored measurements
+  and expanded file metadata without re-evaluating intent inputs.
+- src/network_toolkit/lab_watch.py — Matched watch fields, interval,
+  devices, bond, bridge and MAC rules between parser and export.
+
+Upgrade callers
+
+- src/network_toolkit/api/cumulus_preload.py — Followed optional
+  intent, coverage, inventory resolution, bound destinations and the
+  point before the first remote read and before the payload is staged.
+- src/network_toolkit/api/cumulus_ssh_upgrade.py — Followed the saved
+  file digest, validation before dispatch, and validation with a
+  final receipt before management recovery reads and the selected
+  device and forwarding checks. Management-only recovery does not
+  use the intent file.
+- src/network_toolkit/api/cumulus_upgrade.py — Traced VX without intent,
+  console ONIE staging, inventory-free preview, inventory-aware
+  approval and post-reboot verification through the digest and target
+  checks. The intent file is read once for validation and digest.
+- src/network_toolkit/api/routeros_upgrade.py — Followed intent read,
+  digest, platform and group coverage before the reboot schedule, and
+  filtered intent checks after each recovery round.
+
+Documentation and release paths
+
+- .pre-commit-config.yaml — Verified the platform generation hook
+  matches shared intent types, platform declarations and the generator.
+- CHANGELOG.md — Checked user-visible discovery, platform requirements,
+  CSV defaults, scoped destinations and format and replay changes
+  against ADR 0030 and their implemented behavior.
+- docs/.generated/intent_checks.md — Compared the machine-derived
+  fields, types and bounds. Inspected the rendered IOS XE rows with
+  alternation in their input patterns.
+- docs/adding-platforms.md — Traced its intent link to the declaration
+  and generation instructions.
+- docs/development.md — Traced the generator commands and committed
+  output comparison to the verification record.
+- docs/intent-and-lab-tests.md — Compared the Small lab example to the
+  test and saved report at the linked lab repository commit
+  c0c909ccd5c7df70abeec62daa216736e91c90cd. The named cut, limit and
+  observed zero loss match the corresponding report rows. The linked
+  capture note shows the traffic path using the container interface
+  names eth5 before the cut and eth1 before reboot.
+- docs/intent-checks.md — Followed the detail command and the generated
+  reference include.
+- docs/intent.md — Traced the walkthrough, private inventory, editor
+  associations, SDK sample, item formats, older evidence and replay.
+- docs/lab-tests.md — Compared editor command, lab format 4 and nested
+  intent format 2 with the loaders and result comparison.
+- docs/reference/cli.md — Checked affected help sections and
+  environment-neutral config defaults.
+- mkdocs.yml — Checked that both added pages are in navigation and
+  that the check reference includes the generated content.
+- scripts/generate_cli_docs.py — Traced escaped config default
+  replacement and generation in the documentation workflow.
+- scripts/generate_platform_docs.py — Compared data sources and order
+  with the installed discovery objects and rendered check tables.
+
+Existing checks changed
+
+- tests/test_intent.py — Read coverage for direct checks, named
+  pre-reader rejection, current and malformed replay and byte identity.
+- tests/test_lab_replay.py — Read format rejection and recorded lab
+  replay. The isolated copy relabels old evidence to exercise the
+  current judge. Fresh format emission is covered separately by the
+  live record.
+- tests/test_lab_start_deadline.py — Read the format-bearing start
+  evidence and rollup cases that use it.
+- tests/test_platforms_cisco_iosxe.py — Read input bounds, direct check
+  validation and recorded IOS XE reply coverage.
+- tests/test_platforms_mikrotik.py — Read unsupported guard
+  validation and neighboring valid saved reply comparisons.
+
+Executed in this review
+
+- Compared the fixed merge base, log, path list, status and diff.
+  git diff --check for the committed range exited 0.
+- Ran 196 existing intent, IOS XE and RouterOS platform checks and
+  29 existing lab replay, lab variables, start deadline and RouterOS
+  upgrade checks through uv on CPython 3.15.2. All 225 passed.
+- Used the installed discovery detail, existing Linux replies and
+  public intent validation and comparison for the MAC issue. The
+  independent jsonschema 4.26.0 environment accepted the same
+  uppercase value against the fixed candidate's exported schema.
+- Used the existing IOS XE recorded reply helper to confirm the
+  OSPF empty-table ERROR with the process reply present. Compared it
+  with the candidate's installed JSON conditions.
+- Read the rendered reference from the package record and the Small
+  lab's pinned tracked test and report. This review added no test
+  files and made no device requests.
+
+Relied on from the fixed candidate's verification records
+
+- offline-2cac63b.txt covers standalone, lab and late-step check and
+  run, SDK strict values, supplementary inventory and precedence, all
+  schema references and examples, editor completion and recorded IOS
+  XE evidence. Draft and editor cannot infer cross-file names or
+  relationships involving a deployed lab. Decimal validation used
+  exact arithmetic for the loss step's multipleOf rule.
+- package-2cac63b.txt covers 1,260 existing checks, lint, format,
+  mypy, strict MkDocs, two identical generations with distinct config
+  paths, packaging, and wheel execution outside the checkout. I
+  inspected pyproject.toml and the existing install check for the
+  supported Python floor and bundled assets. I did not install on
+  Python 3.12 during this review.
+- live-2cac63b.txt covers RouterOS 7.26beta7 on the Small lab, positive
+  and negative intent, the named lab test including reboot, identical
+  replay bytes and cleanup. It establishes behavior for that run.
+  IOS XE behavior here uses committed IOL-L2 17.18.2 replies.
+- Cumulus upgrade validation and dispatch paths were reviewed from
+  source. No existing focused Cumulus upgrade checks or live Cumulus
+  results were found. No live IOS XE or firmware upgrade was run for
+  this review. Private Cisco links in the guide were not opened.

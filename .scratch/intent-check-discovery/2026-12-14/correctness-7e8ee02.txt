@@ -1,0 +1,97 @@
+Networka correctness review
+
+Candidate 7e8ee02df1721bbc7f55cb693038762152f73562
+Base, merge base, and local origin/main 375f4114c5875215eb8e17dc0243f4d27b289a99
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+No correctness defect in the reviewed range warrants blocking the change.
+
+The upgrade preflights check that direct intent lookup and the group select
+the same inventory entry before resolving items. The console and SSH
+Cumulus paths compare their saved destination bindings, and RouterOS apply
+checks its staged addresses and complete group coverage. The recovery paths
+use the selected entries and a separate session pool. The earlier lookup
+cannot redirect those checks through a different entry or an older session
+held by the original client. Standalone checks retain ordinary inventory
+preference handling. I traced the normal firmware command through stage,
+approval, dispatch and verification, including the paths without intent.
+
+The normal CLI and SDK validate against one installed platform definition
+before device reads. The lab CLI resolves items in every supplied test before
+the first action and the SDK checks all items when it runs one test.
+LabTest.items() still supplies only the state checks before and after the
+test and during recovery. Discovery and generated reference consume the
+exported input types. The package includes the platform modules, built-in
+sequences and TextFSM templates needed by the entry points. Intent format 2
+and lab format 4 reject older evidence. Replay uses saved platforms and
+expanded files. Reading errors and missing evidence fail closed, while a
+confirmed FAIL still takes precedence in a completed intent run.
+
+Coverage
+
+Reviewed all 47 paths in the committed six-commit range. The working edits
+to the review skill, CLAUDE.md and docs/documentation-guidelines.md and the
+untracked work were outside the source comparison. The local spec and the
+three verification records supplied requirements and evidence.
+
+  - Entry points, configuration, and upgrade binding (13):
+    src/network_toolkit/{__about__,cli,client,config}.py,
+    src/network_toolkit/commands/{intent,test}.py,
+    src/network_toolkit/api/{cumulus_preload,cumulus_ssh_upgrade,cumulus_upgrade,routeros_upgrade}.py,
+    src/network_toolkit/inventory/{catalog,resolve}.py,
+    src/network_toolkit/intent_discovery.py.
+  - Intent models, readers, lab validation and replay (14):
+    src/network_toolkit/{intent,intent_inputs,intent_schema,lab_distribution,lab_flood,lab_mobile,lab_reboot,lab_schema,lab_summary,lab_watch,labtest}.py,
+    src/network_toolkit/platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py.
+  - Generators, workflow configuration, and documentation (15):
+    .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml,
+    scripts/{generate_cli_docs,generate_platform_docs}.py,
+    docs/.generated/intent_checks.md,
+    docs/{adding-platforms,cumulus-upgrade,development,intent-and-lab-tests,intent-checks,intent,lab-tests,routeros-upgrade}.md,
+    docs/reference/cli.md.
+  - Changed existing checks (5):
+    tests/{test_intent,test_lab_replay,test_lab_start_deadline,test_platforms_cisco_iosxe,test_platforms_mikrotik}.py.
+
+Surrounding code traced includes commands/cumulus_upgrade.py, api/run.py,
+session_pool.py, the Nornir inventory compiler, the lab action and replay
+callers, the package manifest and relevant project decisions on inventory,
+readings and replay (ADRs 0006, 0014, 0017, 0023, 0026–0029).
+
+Checks performed for this review
+
+  - 230 existing checks passed under uv and Python 3.15.2 across intent,
+    the two recorded switch platforms, lab replay and start deadline,
+    RouterOS upgrade, and Nornir inventory import. git diff --check passed.
+  - The installed wheel, run outside the checkout, returned the four sorted
+    platforms as JSON, and its RouterOS intent and test schemas matched the
+    saved package exports byte for byte. I inspected the built intent
+    reference with the schema patterns rendered in their table cells.
+  - The saved Small lab test replay returned PASS (exit 0). The opposite
+    intent replay returned the recorded FAIL (exit 1). Independent cmp
+    checks matched all five saved live and replay output pairs.
+  - Stock jsonschema with binary floats rejects loss_percent 0.29 against
+    multipleOf 0.01. The guide identifies this validator limitation. The
+    recorded decimal-arithmetic validation and nw test check agreed on
+    0.29 and 0.291.
+
+Checks evidenced by the verification records
+
+  - offline-7e8ee02.txt and the underlying CLI, SDK, binding and editor
+    logs cover platform variants, input diagnostics, the multi-file
+    preflight, supported schema examples and Cumulus/RouterOS inventory
+    selection with duplicate names and competing preferences.
+  - package-7e8ee02.txt and build logs cover 1,260 existing checks, lint,
+    typing, two reference regenerations, strict MkDocs, wheel and source
+    archive installation, and the independently validated installed exports.
+  - live-7e8ee02.txt covers fresh Small lab before, opposite, and restored
+    intent runs on RouterOS 7.26beta7 and the named bonded peer-link test.
+    The saved results, exit statuses and cleanup records support that run.
+
+Limitations
+
+Cumulus upgrades and RouterOS firmware dispatch and recovery were traced in
+source and verified locally at preflight only. The receipt establishes SSH
+SDK preflight and inventory binding, while the real-device verification here
+is the Small lab and does not cover a firmware upgrade. IOS XE evidence in
+the receipts is recorded IOL-L2 17.18.2 evidence. I did not rerun a live lab
+or the package build and did not write a new test artifact or edit sources.

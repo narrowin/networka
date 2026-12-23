@@ -1,0 +1,60 @@
+Networka upgrade inventory binding correction, 14 December 2026
+
+Reviewed candidate 79a3005b4ab6ba25c9640762e941590000bfe877
+Corrected candidate 7e8ee02df1721bbc7f55cb693038762152f73562
+Upstream origin/main 375f4114c5875215eb8e17dc0243f4d27b289a99
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+Disposition
+
+- Correctness P2. Cumulus console ONIE stages and checks the selected
+  group before resolving intent names. A different or ambiguous direct
+  selection now fails without replacing the group entry. Approval and
+  verification both check the approved inventory details before device
+  access. The same guard covers Cumulus SSH preload, dispatch and final
+  verification, and RouterOS apply with recovery intent. A recovery intent
+  reading uses the selected entries and an operation-owned session pool.
+- Standards 1. The shared bridge_port docstring points to the platform
+  declaration for allowed values. The guide distinguishes validation of
+  supported fields from missing evidence during a reading.
+- Standards 2. The two unreleased migration notes were already present in
+  the reviewed tree. Their commit timing is historical. This correction
+  adds its own release note with the implementation.
+- Spec 1. The operator kept explicit CSV device defaults intentional for
+  all consumers. The unreleased notes cover the selected platform and the
+  migration for rows that need Linux.
+- Existing case rules stay as documented. The optional ping expectation
+  bounds and repeated validation changes are outside this correction.
+
+Offline observations
+
+- The frozen 79a3005 wheel moved switch from 192.0.2.11/cumulus_linux to
+  192.0.2.12/cisco_iosxe between group selection and intent validation.
+- The same two inventory entries through the firmware stage CLI now
+  return exit 2 and identify the conflicting name. No upgrade record was
+  written. The standalone intent CLI returns exit 0 and selects cisco_iosxe
+  under the explicit alternate preference.
+- Console ONIE preflight and plan checks pass with the group's Cumulus
+  entry and two independent Linux forwarding devices. The fresh reading
+  client keeps 192.0.2.11/cumulus_linux when direct SDK lookup on the
+  original client selects the other entry. With the conflicting preference,
+  SDK preflight and approve reject and verification records ERROR. The
+  group's entry remains at 192.0.2.11. An unresolved duplicate is also
+  rejected without replacing the entry.
+- Cumulus SSH intent preflight passes under the group's preference. With an
+  alternate same-name Linux entry, apply rejects before dispatch and final
+  verification records ERROR before checking recovery. The original group
+  entry remains selected. Only local OpenSSH configuration inspection ran.
+- RouterOS apply preflight accepts a completed record with its selected
+  RouterOS entry and rejects a same-name Linux entry in the other source.
+  Neither path opens a device session. Fixture addresses use RFC 5737.
+- The offline CLI walkthrough passed. The system_info sequence displayed
+  the configured user-level RouterOS sequence. Python 3.15.2 passed all
+  1260 existing tests when the loopback socket check could bind its local
+  port. Ruff lint, Ruff format, mypy on 122 files, strict MkDocs, Git diff
+  checks and commit hooks passed. The hooks regenerated the CLI and platform
+  pages without producing a committed diff. Fetch confirmed the upstream
+  comparison. Pre-existing local edits and the spec were preserved.
+
+No device dial, upgrade dispatch or live lab work was exercised for this
+correction. Existing approved record fields retain their meaning.

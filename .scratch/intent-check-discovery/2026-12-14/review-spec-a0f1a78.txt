@@ -1,0 +1,85 @@
+Spec review of a0f1a78
+
+Finding 1 (P2, incorrect). The spec says “Valid examples complete and
+validate” (line 214) and “Every action and step uses the correct structure”
+(line 232). The exported test schema rejects valid decimal loss values with
+python-jsonschema 4.26.0. On the frozen wheel, adding loss_percent: 0.29 to
+the existing cable-delay example passed nw test check (exit 0), but Draft
+2020-12 validation rejected it. The otherwise identical 0.01 control passed
+both. src/network_toolkit/lab_schema.py:216 emits multipleOf: 0.01, which
+that validator evaluates using binary floating point. The loader judges the
+two-decimal limit with rounding in src/network_toolkit/labtest.py:540–546.
+Keep the range in the export and document that the CLI enforces decimal
+precision, or use a portable schema representation of the precision.
+
+Acceptance coverage
+
+- Line 210 passes. commands/intent.py:257 and intent.py:1031 share inventory
+  resolution with validation. The package and acceptance records confirm
+  identical lookups, no session, actionable errors and inventory preference.
+- Line 211 passes. intent_inputs.py and the platform declarations supply
+  text and JSON. The package and acceptance records cover the two items,
+  eight flags, both ping expectations and count boundaries.
+- Line 212 passes. IOS XE and RouterOS bridge-port models differ. Linux
+  PingInputs and the Cumulus Linux alias enforce the Linux restrictions.
+  Package and acceptance records demonstrate the expected acceptances and
+  rejections, including Ethernet0/1.
+- Line 213 passes. labtest.py:239 and commands/test.py:175 include late
+  items before work. intent.py:1052 resolves each item independently.
+  CLI and SDK observations cover the three locations and mixed inventory.
+- Line 214 has the decimal-loss mismatch above. intent_schema.py and
+  lab_schema.py share local definitions. Package and acceptance records
+  cover seven file exports, all 45 detail examples, editor completion, and
+  the documented parsed-YAML differences.
+- Line 215 passes on the supplied records. The package record covers 1,260
+  existing checks, stable regeneration and the wheel outside the checkout.
+  The Small lab record covers new RouterOS 7.26beta7 live runs, byte-identical
+  replays and cleanup. IOS XE evidence is from a recorded run.
+
+Simplicity check passes (line 264). IosXeBridgePortExpected.loop_guard
+(platforms/cisco_iosxe/intent.py:1294) declares the input type once.
+intent.py:840 validates it, intent_schema.py:27 exports it, and both
+commands/intent.py:114 and scripts/generate_platform_docs.py:193 render the
+export. RouterOS uses BridgePortExpected directly, with no exclusion list.
+The normalized reply supplies the reading. No separate scope finding.
+
+Review record
+
+Range 375f4114c5875215eb8e17dc0243f4d27b289a99...a0f1a788c3abb75a06cbee346ea7cdcdbf4dc58a.
+One commit, a0f1a78 feat(intent)!: discover and validate platform checks.
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+
+All 38 changed paths inspected, grouped by the requirement they serve.
+- Discovery and definitions (10) — src/network_toolkit/{__about__.py,
+  cli.py,commands/intent.py,config.py,intent.py,intent_discovery.py,
+  intent_inputs.py,platforms/cisco_iosxe/intent.py,platforms/linux/intent.py,
+  platforms/mikrotik_routeros/intent.py}.
+- Intent and lab exports, execution and results (9) —
+  src/network_toolkit/{commands/test.py,intent_schema.py,lab_distribution.py,
+  lab_flood.py,lab_mobile.py,lab_schema.py,lab_summary.py,lab_watch.py,labtest.py}.
+- Upgrade callers (4) — src/network_toolkit/api/{cumulus_preload.py,
+  cumulus_ssh_upgrade.py,cumulus_upgrade.py,routeros_upgrade.py}.
+- Existing checks (3) — tests/{test_intent.py,test_platforms_cisco_iosxe.py,
+  test_platforms_mikrotik.py}.
+- Guides and generation (12) — .pre-commit-config.yaml, CHANGELOG.md,
+  docs/{.generated/intent_checks.md,adding-platforms.md,development.md,
+  intent-and-lab-tests.md,intent-checks.md,intent.md,lab-tests.md,
+  reference/cli.md}, mkdocs.yml, scripts/generate_platform_docs.py.
+
+Evidence read beside the spec — acceptance-discovery-2026-12-14.txt,
+package-verification-2026-12-14-a0f1a78.md and
+p9-live-small-2026-12-14.txt. Also inspected the frozen package's
+independent-schema log and rendered check table, and the named historical
+Small lab report at its pinned lab commit. Independently checked Git
+whitespace and the spec checksum, and used the frozen wheel for Linux ping
+detail and the decimal-loss example. The temporary manual inputs and
+export are /private/tmp/networka-spec-review-a0f1a78.sV6UbH. An additional
+manual check established that the schema describes the jitter/delay
+comparison and the CLI enforces it. Suite, editor and live outcomes
+come from the dated records. No additional device or upgrade runs.
+
+Reviewed the commit only. The modified review skill, CLAUDE.md and
+documentation guidelines informed workflow only where applicable. Those
+local edits and all untracked paths were outside the candidate scope.
+The local spec, verification records and this review remain review
+materials beside the feature.

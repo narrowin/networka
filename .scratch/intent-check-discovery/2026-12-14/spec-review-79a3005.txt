@@ -1,0 +1,99 @@
+Networka Spec review, 14 December 2026
+
+Base and merge base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Candidate 79a3005b4ab6ba25c9640762e941590000bfe877
+Commits a0f1a78, 0966ef6, 43f7e30, 2cac63b, 79a3005
+Requirements .scratch/intent-check-discovery/spec.md
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+Finding
+
+1. Unrequested change to general CSV inventory (config.py:750,1143).
+   The spec says “`--device` uses the same inventory configuration,
+   additional inventories, name resolution and ambiguity handling as
+   intent validation” and “Reject ... a device missing `device_type`”
+   (line 140). The shared loader now applies devices/_defaults.yml
+   device_type to a blank CSV row. With a RouterOS default the frozen
+   wheel selects mikrotik_routeros and marks it declared. The base
+   selects linux because the generic defaults loop only fills None.
+   This changes platform and built-in sequence selection for ordinary
+   commands such as nw run in mixed-format inventories. The intent
+   change needs to distinguish a declared platform from the built-in
+   fallback. Preserve the general CSV selection or explicitly include
+   and document the common inventory change.
+
+Coverage
+
+All 42 changed paths are accounted for below. Paths are relative to
+Networka and code paths omit src/network_toolkit/ for readability.
+Evidence refers to the offline-79a3005.txt, package-79a3005.txt and
+live-79a3005.txt receipts beside the spec. All six acceptance rows have
+passing evidence for the inputs identified in those receipts.
+
+1. Discovery from a clean installation. cli.py, __about__.py,
+   commands/intent.py, intent_discovery.py, config.py. The wheel and
+   source runs agree for switch1 and the RouterOS platform. The source
+   inspection confirms discovery only resolves inventory and check
+   declarations. Unknown choices gave stderr guidance. Offline and
+   package receipts, row 1. See the separate CSV scope finding.
+2. Detail and examples. intent_inputs.py and the three changed
+   platforms/*/intent.py modules, including Linux declarations used
+   by Cumulus Linux. Text and JSON agree on Boolean carrier, all eight
+   LACP flags, ping fields and bounds, and copyable examples. The
+   sample items pass. Offline and package receipts, row 2.
+3. Platform differences. intent.py and the same platform modules.
+   IOS XE accepts loop_guard and Ethernet0/1. RouterOS rejects the
+   field and accepts forwarding. Linux and Cumulus Linux enforce
+   their MAC, parameter and name constraints. Offline and package
+   receipts, row 3. IOS XE device observations use recorded replies.
+4. Preflight and mixed inventory. intent.py, commands/intent.py,
+   commands/test.py, labtest.py, config.py and all four changed API
+   upgrade modules. The inventory-backed paths use the selected
+   definition. Lab validation calls all_items before action and
+   preserves items for starting and final checks. The source and
+   installed evidence include the standalone, lab state, late step,
+   mixed and SDK paths. Offline and package receipts, row 4.
+5. File schemas and editor. intent_schema.py, lab_schema.py,
+   intent_inputs.py, labtest.py, lab_distribution.py, lab_flood.py,
+   lab_mobile.py and lab_watch.py. Seven file schemas and 45 item
+   schemas resolve locally. Draft 2020-12 validation and Red Hat
+   YAML language server 2.0.0 demonstrated the required examples,
+   alternatives, invalid values and local completions. The YAML
+   and cross-field limits were checked against the CLI. Offline
+   and package receipts, row 5.
+6. Existing checks, reference, build and replay. labtest.py,
+   intent.py, lab_reboot.py, lab_summary.py, all five changed tests,
+   .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml, both changed
+   documentation generators, docs/.generated/intent_checks.md,
+   docs/adding-platforms.md, docs/development.md,
+   docs/intent-and-lab-tests.md, docs/intent-checks.md, docs/intent.md,
+   docs/lab-tests.md and docs/reference/cli.md. The package record
+   reports 1,260 passing tests, a strict MkDocs build, reproducible
+   reference bytes and an installed wheel outside the checkout. The
+   live record reports byte-for-byte intent PASS/FAIL and lab PASS
+   replays for the Small lab on RouterOS 7.26beta7 and cleanup. The
+   offline record also covers the CLI walkthrough and recorded IOS XE.
+
+Simplicity trace
+
+The permitted type of loop_guard has one declaration in
+IosXeBridgePortExpected at platforms/cisco_iosxe/intent.py:1304.
+BridgePortInputs reaches _resolve and _validate_inputs, _item_schema
+exports that input model, discover_checks and _print_check render it,
+and generate_intent_checks consumes the same detail output. The
+resulting IOS XE and RouterOS reference rows are at lines 10 and 61.
+RouterOsBridgePortExpected supplies RouterOS's four fields directly
+without an exclusion list. Receipts confirm the platform contrast.
+
+Limits
+
+Tracked local edits and untracked files were excluded from the Git
+comparison. The named spec and verification receipts were read as
+inputs. No new device session or deployment was used for this
+review. Upgrade caller coverage is source inspection with the
+existing full check result. The change does not claim a fresh IOS XE
+run or broad live coverage of every platform. Reconciliation with
+local draft authors and the independent Claude review are outside
+this Spec axis and cannot be established from the candidate diff.
+I checked the spec checksum and frozen diff, examined the three
+receipts, and exercised the installed CSV loader read-only.

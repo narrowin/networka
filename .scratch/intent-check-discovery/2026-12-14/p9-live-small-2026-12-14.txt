@@ -1,0 +1,82 @@
+Small lab live verification, 14 December 2026
+
+Networka a0f1a788c3abb75a06cbee346ea7cdcdbf4dc58a, CLI 0.8.2.
+The VM imported network_toolkit from the candidate checkout at
+src/network_toolkit/__init__.py. All 38 candidate paths matched the
+commit. Git whitespace checks passed. Python 3.15.2, Linux aarch64,
+uv 0.13.10, containerlab b58232c and tshark 4.4.19 ran on mlag-external
+in an isolated Linux virtual environment.
+
+The lab repository was at c0c909ccd5c7df70abeec62daa216736e91c90cd.
+The topology, test, startup files and lab repository pin matched that
+commit. The campaign image was
+mikrotik/chr:7.26beta7@sha256:b68f34a50544f6464d592cdd07ecc1d08017d6ec6837ac42b7dbe701d3c1ca6a.
+Both CHRs reported RouterOS 7.26beta7 and identified themselves as
+switch1 and switch2. The identified MLAG primary and secondary were
+connected, with ether2 and ether6 forwarding on both peers within
+the 120 s start deadline.
+
+Live and replay results
+
+- nw test check for peer-bond-member-loss-and-primary-reboot exited 0.
+  Both standalone intent files also validated with exit 0.
+- Initial intent run and replay each reported PASS and exited 0.
+  switch1 ether2 had carrier. The actor and partner sides of peer-bond
+  member ether2 each reported synchronization, collecting and
+  distributing as true.
+- The opposite expectation changed only the expected carrier to false.
+  Its run and replay each reported FAIL and exited 1, with the same
+  observed carrier value of true. Both LACP sides still passed with the
+  same flags. There were no ERROR verdicts.
+- The named Small lab test and its replay each reported PASS and exited
+  0. State checks passed before and after the test. All five steps
+  passed, including taking eth5 down, rebooting switch1 while that cable
+  was down, and bringing eth5 back. Both switches then reported
+  link-ok on the restored RouterOS ether6.
+- The final intent run and replay each reported PASS and exited 0.
+  The final results.json also matched the initial PASS byte for byte.
+
+Saved evidence
+
+Paths are relative to mikrotik-mlag-testsuite. The private run directory
+is test-results/run.0MYOwG. The three intent runs save their evidence
+under before/, opposite/ and after/. The test saves its evidence
+under peer-bond-member-loss-and-primary-reboot/. The private inventory
+used management addresses from the deployed topology-data.json.
+
+Each replay verified the bytes it regenerated. Before and after each
+replay, copies of the saved files also matched with cmp. The copies are
+under the private run directory. The SHA-256 for each matching pair was
+
+before.{live,replay}.results.json
+e8ff8a48e6799809bc32f16b1eabe0487e735654611f5abeba56c93748c2deaf
+
+opposite.{live,replay}.results.json
+53382fc5b634c6092e56be9dd162513514157be4fc081c545d4127105d13ecbb
+
+after.{live,replay}.results.json
+e8ff8a48e6799809bc32f16b1eabe0487e735654611f5abeba56c93748c2deaf
+
+test.{live,replay}.result.json
+f89f2f017185bdd01bd981a3f6e729e7e853b4adc78d923a767dbbc0029e348f
+
+test.{live,replay}.report.md
+cf294c2c541fa97f158997f6ad296ea43b4e9cbe0bc4cb9bb5f47e94814be6d1
+
+The initial and opposite console tables also matched on replay. The
+live commands printed an additional line naming the saved directory.
+
+Deployment and cleanup
+
+Before deploying, pgrep -af 'nw test' found no active test. The
+containerlab inspection, Docker networks and VM routes showed no
+conflict with small-bonded-peer-link, small-bonded-peer-link-mgmt or
+172.30.119.0/24. The existing chrimage-small deployment used its own
+management network at 172.30.241.0/24.
+
+Containerlab destroyed this run's deployment with
+sudo containerlab destroy -t tests/small-bonded-peer-link/lab/topology.clab.yml --cleanup
+at 09:02:44 CET, exit 0. Its lab directory, nodes and management
+network disappeared. The deployment inspection, Docker node IDs and
+states, network names and ranges, and the shared host image ID matched
+the pre-deploy records. The lab repository pin stayed unchanged.

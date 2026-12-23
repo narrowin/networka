@@ -1,0 +1,92 @@
+Small lab live verification, 14 December 2026
+
+Networka 79a3005b4ab6ba25c9640762e941590000bfe877, CLI 0.8.2.
+The 42 candidate paths matched the commit before deployment and after
+cleanup. A fresh isolated uv environment imported
+src/network_toolkit/__init__.py from the Networka checkout. The
+mlag-external lab machine ran Python 3.15.2, Linux aarch64, uv 0.13.10,
+containerlab b58232c and TShark 4.4.19.
+
+Lab repository c0c909ccd5c7df70abeec62daa216736e91c90cd. The Small lab
+with a bonded peer link, its startup configs, the named test, shared
+lab files and the lab repository pin matched that commit. Both CHR
+nodes used the campaign image
+mikrotik/chr:7.26beta7@sha256:b68f34a50544f6464d592cdd07ecc1d08017d6ec6837ac42b7dbe701d3c1ca6a.
+The starting and final state checks on switch1 and switch2 each
+observed RouterOS 7.26beta7, as expected.
+
+Procedure and verdicts
+
+- Before deployment, nw test check accepted
+  peer-bond-member-loss-and-primary-reboot, nw intent checks selected
+  mikrotik_routeros for switch1, and nw intent check accepted the
+  carrier and LACP items. Expected and observed exit 0 for each.
+- The private inventory assigned distinct management addresses to the
+  two switches after comparing topology-data.json with Docker. It set
+  inventory.discover_local to false. Read-only identity commands
+  returned switch1 and switch2 as expected and exited 0. Discovery and
+  validation from the deployed lab directory accepted both intent
+  files and each exited 0.
+- Initial intent with switch1 ether2 carrier expected true and
+  peer-bond member ether2 expected synchronized, collecting and
+  distributing on both LACP sides. Expected PASS (0) for the run and
+  replay. Both gave PASS (0). The saved reading showed link-ok and
+  ATGSCD-- for both actor and partner. The normalized carrier and all
+  three requested flags were true.
+- Opposite intent with only the carrier expectation changed to false.
+  Expected FAIL (1) for the run and replay. Both gave FAIL (1). The
+  observed carrier stayed true and the same LACP flags were true on
+  both sides. The LACP item still gave PASS.
+- peer-bond-member-loss-and-primary-reboot. Expected PASS (0) for the
+  test and replay. Both gave PASS (0). Every step, the starting and
+  final state checks, the quiet window and the closing window passed.
+  The saved events show switch1:eth5 down, reboot of MLAG primary
+  switch1 and switch1:eth5 up in order. Both peers observed ether6
+  without carrier after withdrawal and during reboot recovery. The
+  first recovery state check gave FAIL and the second gave PASS
+  within the deadline. After restoration, both peers reported
+  link-ok on ether6 and the read-only command exited 0.
+- Final intent with the initial carrier and LACP expectations.
+  Expected PASS (0) for the run and replay. Both gave PASS (0). The
+  final results.json matched the initial PASS result byte for byte.
+
+Saved evidence and replay
+
+Paths are relative to mikrotik-mlag-testsuite. The private directory
+test-results/run.RaXEhX holds the intent files and evidence under
+before/, opposite/ and after/. The named test has its own directory
+with result.json, report.md and events.jsonl. The exits file records
+each command's status. The CLI replays compared fresh result and
+report bytes against the saved files. cmp also confirmed equality of
+the copies taken immediately before and after each replay. The
+paired SHA-256 values are recorded in checksums.
+
+before.{live,replay}.results.json and after.{live,replay}.results.json
+e8ff8a48e6799809bc32f16b1eabe0487e735654611f5abeba56c93748c2deaf
+
+opposite.{live,replay}.results.json
+53382fc5b634c6092e56be9dd162513514157be4fc081c545d4127105d13ecbb
+
+test.{live,replay}.result.json
+c05a84729091c04dff8f409d392268b430d5a792eb9c846496ed6b6796e8d7fe
+
+test.{live,replay}.report.md
+b258480cae5fcd8e903f8dd7f8bd4fcaa802bce50bdf494d795e2a5e16605d74
+
+Deployment and cleanup
+
+Preflight on mlag-external found no active Networka test or conflict
+with the Small lab name, management network or 172.30.119.0/24.
+The pre-existing chrimage-small deployment used 172.30.241.0/24.
+
+The fresh deploy exited 0 at 10:21:13 CET. At 10:21:17 CET the MLAG
+primary and secondary were connected and ether2 and ether6 forwarded
+on both peers, within the 120 s start deadline. The test began at
+10:21:19 CET. Cleanup used
+sudo containerlab destroy -t tests/small-bonded-peer-link/lab/topology.clab.yml --cleanup
+and exited 0 at 10:22:49 CET. The deployment directory, nodes and
+management network were removed. The full containerlab inspection,
+Docker node IDs and states, Docker network IDs, names and subnets,
+IPv4 routes and shared host image ID matched their pre-deploy records.
+The deployment comparison, candidate and pin comparison, and
+git diff --check in both repositories exited 0.

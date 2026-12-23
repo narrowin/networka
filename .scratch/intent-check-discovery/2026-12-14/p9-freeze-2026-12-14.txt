@@ -1,0 +1,92 @@
+P9 integration freeze, 14 December 2026
+
+BASE 375f4114c5875215eb8e17dc0243f4d27b289a99 matched fetched origin/main.
+HEAD_SHA a0f1a788c3abb75a06cbee346ea7cdcdbf4dc58a on local main.
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+Networka 0.8.2. Python 3.15.2. Working evidence is in
+/private/tmp/networka-p9.NpLehm.
+
+Commit scope
+
+The commit contains 38 paths. Inspect them with git diff --name-only BASE
+HEAD_SHA using the revisions above. The reconciled guide dependencies are
+docs/adding-platforms.md, docs/intent.md, docs/intent-and-lab-tests.md,
+docs/intent-checks.md and their two navigation entries in mkdocs.yml.
+docs/.generated/intent_checks.md is tracked alongside the three existing
+generated platform snippets. The other generated snippets and config
+schemas reproduced the files in BASE. No new automated tests were added.
+Existing tests now check the new diagnostics and the earlier rejection
+of unsupported expectations.
+
+The initial patch to .agents/skills/networka-review/SKILL.md, CLAUDE.md
+and docs/documentation-guidelines.md remains outside the commit. Its
+checked diff from HEAD_SHA matches the patch against BASE. Existing
+untracked .claude and .scratch directories, this evidence and the spec
+remain outside the commit.
+
+Integration verification
+
+- Pass, exit 0. The documented offline CLI walkthrough selected its
+  generated health_check sequence and used the user-level RouterOS
+  system_info sequence. Evidence is offline-walkthrough.log. Inventory
+  discovery for Small lab switch1 and direct mikrotik_routeros discovery
+  returned the same 15 checks. The no-selector view listed the four
+  platforms in sorted order.
+- Pass, exit 0. The two carrier and LACP items passed the CLI check.
+  P6's editor and installed-wheel comparisons cover carrier, the eight
+  LACP flags and ping. Independent verification on HEAD_SHA follows.
+- Pass, expected exits 0 and 1. The one input declaration
+  IosXeBridgePortExpected.loop_guard in platforms/cisco_iosxe/intent.py
+  supplies the Boolean type to BridgePortInputs. Validation and the
+  detail and file schemas consume that model. Text discovery and the
+  reference read the same exported type. RouterOS selects
+  BridgePortExpected with four declared fields. It needs no exclusion
+  list. IOS XE accepted loop_guard false for vlan10 and Ethernet0/1.
+  Small lab switch1 rejected loop_guard false before any device work and
+  printed the four accepted fields on stderr. The text, schema and
+  rendered table agree. Changing the allowed type needs one declaration.
+- Pass, exit 0. jsonschema 4.26.0 Draft 2020-12 checked all seven exported
+  schemas. The four platform exports and mixed export accepted all 45
+  declared examples. Malformed and numeric MAC values were rejected
+  after moving the shared regex inside the Pydantic before-validator.
+  Linux and Cumulus Linux rejected a slash in a ping interface, combined
+  interface and VRF, count 101 and a scoped address. Exported detail and
+  file schemas agree on Boolean loop_guard and reject the string false.
+- Pass, exit 0. With CHR_VERSION=7.26beta7, nw test check accepted Small
+  lab peer-bond-member-loss-and-primary-reboot. The earlier P7/P8 record
+  covers the same bad item in all three locations, a late item across
+  multiple test files, the nested schema alternatives and editor output.
+  Independent checks on HEAD_SHA follow.
+- Pass, exit 0. Ruff lint and format, mypy and all 1,260 existing tests
+  passed. Pytest ran outside the command sandbox for the loopback bind.
+  The existing tests replayed recorded IOS XE and RouterOS intent and
+  saved lab evidence. CLI, platform, intent and config schema generation
+  produced equal hashes across two passes. Strict MkDocs built and
+  rendered the check tables. The tracked reference matches HEAD_SHA.
+  Configured commit hooks passed. Git whitespace checks passed.
+- Pass, exit 0. From a clean git archive of HEAD_SHA, a locked dependency
+  setup, reference regeneration and a strict MkDocs build succeeded.
+  SHA-256 checksums matched the archived references and config schemas.
+  Archive evidence is archive-first.sha256, archive-second.sha256 and
+  archive-mkdocs.log.
+- Pass, exit 0. From the clean archive, scripts/test-local-install.sh
+  built a wheel and a source archive, installed each outside the checkout,
+  and checked dependency compatibility, CLI version and help, SDK and
+  Scrapli imports, and the packaged YAML and TextFSM files. It used
+  UV_OFFLINE=1, the system uv cache and the P6 runtime constraints.
+  Evidence is clean-install-default-cache.log.
+  Wheel SHA-256 79b67356a48a7894706555066c4bb90cbd7a621172bdbbbbf2757592a811c7ee.
+  Source SHA-256 d8ac7921ece904971a6dd755e44766bc80669f90ae72f18046b42239334489a3.
+
+Independent verification on HEAD_SHA
+
+The package, offline and live workers use this same revision. Limit
+device claims to the live worker's named run and the existing recorded
+IOS XE replies. The draft package comparison used the runtime cache and
+lock-derived constraints in /private/tmp/networka-p6.6Jgc2e.
+jsonschema 4.26.0 is cached in the Networka checkout's .uv-cache.
+The P6 cache has runtime packages and lacks Hatchling build metadata.
+The system uv cache contains Hatchling and requires execution outside the
+command sandbox for writes. See the existing scripts/test-local-install.sh
+for artifact installation. The clean tracked archive is candidate/ under
+the P9 evidence directory.

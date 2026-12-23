@@ -1,0 +1,123 @@
+Independent Networka offline verification, 14 December 2026
+
+Candidate 79a3005b4ab6ba25c9640762e941590000bfe877
+Base and origin/main 375f4114c5875215eb8e17dc0243f4d27b289a99
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+Networka 0.8.2 and Python 3.15.2 ran through uv run --locked --no-sync.
+The independent validator used Python 3.14.7, jsonschema 4.26.0 and
+PyYAML 6.0.4 through uv run --no-project --offline. Evidence paths below
+are relative to /private/tmp/networka-offline-79a3005.ks0TSw. Both
+git diff --check invocations exited 0, for the frozen range and checkout.
+
+1. Platform and device discovery — PASS from the checkout
+
+An empty directory returned the four installed intent platforms in text
+and JSON. The inventory-free platform lookup, including one with a
+missing config path, and the switch1 inventory lookup returned the
+same 15 sorted RouterOS checks. Four detail lookups agreed in text and
+JSON. Changing the address and access fields left the four details
+byte identical in both output modes. The lookups exited 0. An unknown
+platform, device or check and missing or conflicting selectors exited 2
+with directions to the applicable lookup. The discovery entry point
+only resolves the inventory platform and its declarations.
+Evidence: cli-exits.txt, discovery-comparison.txt and cli/*.
+
+2. Carrier, LACP and RouterOS ping detail — PASS
+
+Text and JSON exposed the same copyable examples, Boolean carrier and
+all eight Boolean LACP flags. RouterOS ping required dest and integer
+count from 1 through 100, offered interface and vrf, and accepted
+integer received and Boolean reachable. The guide's two items and both
+count limits passed check (0). Counts 0, 101, true, 1.0, quoted and
+missing, an unknown sent field, a quoted reachable, empty fields and
+a duplicate YAML key each failed (1).
+Evidence: detail-field-comparison.txt, cli-exits.txt and cli/*.
+
+3. Platform-specific fields and descriptions — PASS
+
+IOS XE accepted Ethernet0/1 and loop_guard (0). RouterOS rejected that
+field (1) and accepted forwarding (0). Linux and Cumulus Linux accepted
+partner MAC and either ping selector alone (0). Both rejected partner
+priority, simultaneous ping interface and VRF, and slashes in bond,
+ping interface and ping VRF names (1).
+
+All four platforms accepted lowercase expected.mac (0) and rejected
+uppercase expected.mac (1) for lacp_partner_system. Error text named the
+field and said to use lower case with colons. RouterOS and IOS XE
+host_entry lookup params.mac still accepted uppercase (0). Invalid IOS
+XE VLAN bridge and port-channel inputs exited 1 and printed the defined
+field descriptions. Installed IOS XE text and JSON described the same
+OSPF and spanning-tree conditions. Committed recorded IOL-L2 17.18.2
+replies yielded PASS for OSPF absence in a readable, nonempty table,
+ERROR for the empty and header-only tables, mstp for an existing VLAN
+in MST and none for a PVST VLAN missing from the summary.
+Evidence: cli-exits.txt, correction-and-guide.txt, sdk-and-details.txt,
+recorded-ios-behavior.txt and exports/cisco_iosxe--*.json.
+
+4. Standalone, lab state, late step and SDK — PASS
+
+The same RouterOS item rejected expected.loop_guard at standalone
+item 1, Small lab state 6/check 1 and step 5/check_state 1/check 1.
+Checks exited 1 and runs exited 2. Each run produced exactly the same
+field diagnostic as its check, left stdout empty and wrote no evidence.
+Both lab commands supplied a valid test first, which checked separately
+with exit 0, and named a deliberately absent deployment. All three
+corrected inputs checked successfully (0). The existing check that
+verifies rejection before reading a device passed.
+
+The mixed file passed (0) and its invalid variant failed (1).
+NetworkaClient resolved RouterOS, IOS XE and Linux independently and
+accepted a lowercase Linux partner MAC. SDK runs rejected the invalid
+mixed item, uppercase expected MAC, IntEnum count and str subclass
+before saving. The offline carrier and LACP guide commands worked (0)
+with the Small lab inventory. An added deployment-style inventory
+produced an ambiguous switch1 diagnostic (1). The guide's private
+config with inventory.discover_local: false restored check and lookup
+(0) and the SDK confirmed the edited address.
+Evidence: gate-exits.txt, standalone-*, early-*, late-*, cli-exits.txt,
+sdk-and-details.txt, correction-and-guide.txt and recorded-and-intent.txt.
+
+5. Draft 2020-12 and YAML editor — PASS
+
+52 CLI exports produced plain JSON (0). An unsupported schema kind
+exited 2. Draft 2020-12 checked seven file and 45 item schemas, resolved
+all references locally and accepted each supplied example in its detail
+schema, scoped file schema and mixed file schema. The validator agreed
+with the CLI on all four expected MAC cases, uppercase lookup MACs,
+Linux selector constraints, wrong types, unknown and empty fields, and
+the two invalid Small lab placements. It accepted nullable expectations
+and labels, a list expectation and scalar and list power_off targets.
+With format checks it rejected an invalid IPv4 address. With decimal
+arithmetic it accepted loss 0.29 and rejected 0.291, agreeing with the
+CLI (0/1). It rejected power_off with a zero hold or null target and
+accepted observe with a zero hold, also agreeing with the CLI (1/0).
+Both locate variants were structurally valid. The CLI applied the
+documented cross-field overlap rule (distinct 0, overlap 1).
+The validator accepted 1.0 as an integer and lost a duplicate YAML
+key during YAML loading. The CLI rejected both as documented.
+
+Red Hat YAML language server 2.0.0 with Schema Store disabled offered
+the actual scoped and mixed RouterOS and IOS XE fields and RouterOS
+fields in lab state and the late step. Action completion included
+observe, reboot, power_off and power_on. The valid variants in all
+three file formats and the lowercase MAC had zero diagnostics. The
+invalid variants and uppercase MAC had one each. The editor's mixed
+lab diagnostics described a mismatched bridge pattern. The CLI
+identified the inventory-selected RouterOS field at its source.
+Evidence: exports/exits.txt, draft-validation.txt, draft-tail.txt,
+draft-final.txt, action-file-cli.txt, limits-cli.txt and
+editor-validation.txt. The editor emitted its protocol responses in
+editor/lsp.json.
+
+Existing checks and verification scope
+
+198 existing intent, IOS XE, RouterOS and lab replay checks passed
+(0), including recorded IOS XE replies and intent and lab replay
+checks. The development CLI walkthrough passed (0). health_check
+came from the temporary generated configuration and system_info from
+a user-level RouterOS sequence. IOS XE observations use recorded
+replies. Package installation, documentation regeneration and the
+live Small lab run and replay have their own P9 records. This work
+opened no device session and deployed no lab.
+Evidence: recorded-and-intent.txt and walkthrough.{stdout,stderr}.

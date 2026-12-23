@@ -1,0 +1,81 @@
+Networka review corrections, 14 December 2026
+
+Base 375f4114c5875215eb8e17dc0243f4d27b289a99.
+Reviewed revision 0966ef62ed3e8a6adb1b590d2981afd66bbbcc80.
+Corrected revision 43f7e30a178d22d63d4b9ad6e6b77b5784584952.
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+
+Dispositions
+
+- IOS XE priority uses a single range for the reader's normalized value and
+  the expected value. CLI and Draft 2020-12 both accepted 0 and 65535 and
+  refused -1 and 65536. The same audit found the IOS XE topology change count
+  had no declared range. The CLI and schema now accept 0 and 4294967295 and
+  reject -1 and 4294967296 for that platform. Discovery and the generated
+  reference show both ranges. RouterOS keeps its own numeric declarations.
+- The test schema models power_off separately and applies its positive hold.
+  nw test check and Draft 2020-12 rejected 0 and accepted 0.1 for power_off.
+  Both accepted an observe step with hold_s: 0. The schema accounts for the
+  action's local structure. The CLI still resolves pairing and cross-file rules.
+- The intent format check now runs in replay_intent for standalone, SDK and
+  lab replay. New saved and in-memory runs already carry format 2. The SDK
+  rejected absent, old, future and non-integer formats and accepted format 2.
+  The lab CLI exited 2 for the older outer format, an older state-before file,
+  and an older recovery file. The recovery verdict included the saved filename
+  and both formats. The temporary fixture copy with all current formats gave
+  PASS and reproduced both saved outputs byte for byte. Nested start-deadline
+  evidence in existing checks now declares its current format. No fixture
+  source files were changed.
+- Anchored patterns for names and MAC addresses use an absolute end in runtime
+  and exported schemas. On all four intent platforms, the CLI and Draft
+  2020-12 agreed on ordinary interface names and rejected a trailing line feed.
+  Node also compiled and exercised the exported Linux pattern as ECMAScript.
+  Host-entry watch MAC uniqueness ignores letter case at runtime. The schema
+  describes the rule and uses JSON Schema's case-sensitive uniqueItems.
+  A case-equivalent duplicate passed JSON Schema and failed nw test check.
+- The Small lab walkthrough requires an installation with discovery and links
+  to the existing checkout installation instructions. Read the pinned lab's
+  inventory symlink and target from c0c909c. Local discovery resolved switch1,
+  and nw intent check accepted both guide items. Corrected the Linux priority
+  and RouterOS guard behavior and used the glossary's platform terminology.
+  Both published section fragments resolve in rendered HTML. Released
+  changelog text, from 0.8.2 through the footer, matches the baseline byte for
+  byte. Both evidence format entries are under Unreleased.
+- The explicitly marked Standards judgment calls remain as reviewed. The CLI
+  and reference are separate renderers of the same definitions. Every installed
+  declaration has a description and complete example. Both observations were
+  checked without adding another renderer abstraction or changing the Check
+  constructor in this correction.
+
+Verification
+
+- Python 3.15.2. Ruff lint and format, mypy across 122 source files, and all
+  1260 existing pytest checks passed with local loopback available. The first
+  run caught older evidence producers and a literal pattern prefix in existing
+  checks. Those checks were updated. The sandbox blocked the existing local
+  socket test and the rerun passed with loopback access. Commit hooks passed.
+- The documented offline CLI walkthrough passed. Two generations produced the
+  same eight outputs by SHA-256: the CLI reference, four generated tables and
+  three config schemas. Strict MkDocs passed, and the rendered page contains
+  both retained fragments. SHA-256 records and rendered site are under
+  /private/tmp/networka-final-verify.zGvGlb.
+- The clean install script completed offline with the existing full uv cache
+  and pinned runtime constraints after the smaller checkout cache did not
+  contain all dependencies. Separate environments installed the working-tree
+  wheel and source archive as Networka 0.8.2. SHA-256 values were
+  7e7346102e2fe999b2c24909836b0b4e6f214d507b22adf2416628311938418c (wheel) and
+  3f4c1e92c33d2e8cd0383fcd5aa354d074a2e8e6188185f7a459acb812be1a59 (source).
+  Fresh installed-wheel and editor verification from this committed revision
+  belongs to the independent P9 run.
+- The prior Small lab run at 0966ef6, using RouterOS 7.26beta7 and lab revision
+  c0c909c, was replayed offline under the correction. Intent before and after
+  exited 0, the opposite carrier check exited 1, and the test replay exited 0.
+  The saved results and report reproduced byte for byte. This is replay of the
+  earlier live evidence. No new device sessions or lab actions were run for
+  these corrections.
+- git diff --check passed across the full frozen range. The 15 paths in the
+  correction commit exclude the three unrelated tracked edits and existing
+  untracked content. The spec checksum is unchanged. The local origin/main
+  remained at 375f4114 and the initial fetch could not write FETCH_HEAD under
+  the sandbox rules. There was no lab pin change, ToFaRev execution, push or
+  publication by this worker.

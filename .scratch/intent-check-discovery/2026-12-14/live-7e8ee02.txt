@@ -1,0 +1,96 @@
+Small lab live verification passed, 14 December 2026
+
+Networka 7e8ee02df1721bbc7f55cb693038762152f73562, CLI 0.8.2.
+All 47 candidate paths matched the frozen commit before deployment
+and after cleanup. A fresh private uv environment imported
+src/network_toolkit/__init__.py from the Networka checkout.
+mlag-external ran Python 3.15.2, Linux aarch64, uv 0.13.10,
+containerlab b58232c and TShark 4.4.19. The spec SHA-256 was
+e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+
+The lab repository was at c0c909ccd5c7df70abeec62daa216736e91c90cd.
+The Small lab with a bonded peer link, its startup configs, the named
+test, shared files and the lab repository pin matched that commit.
+Docker confirmed both CHR nodes ran the campaign image
+mikrotik/chr:7.26beta7@sha256:b68f34a50544f6464d592cdd07ecc1d08017d6ec6837ac42b7dbe701d3c1ca6a.
+Read-only commands identified switch1 and switch2 and returned their
+RouterOS version, 7.26beta7. Each command exited 0. The starting and
+final state checks confirmed the version on both MLAG peers.
+
+Procedure and verdicts
+
+- Before deployment, nw test check accepted
+  peer-bond-member-loss-and-primary-reboot, nw intent checks selected
+  mikrotik_routeros for switch1, and nw intent check accepted the
+  carrier and LACP items. All three commands exited 0 as expected.
+- The private inventory set inventory.discover_local to false.
+  The independently assigned management addresses were distinct and
+  matched both topology-data.json and Docker. From the deployed lab
+  directory, nw intent checks selected mikrotik_routeros and
+  nw intent check accepted both intent files. All three exited 0.
+- Initial intent expected carrier on switch1 ether2 and the
+  peer-bond member's actor and partner to be synchronized, collecting
+  and distributing. The run and replay each gave the expected PASS
+  and exit 0. The saved reading showed link-ok and ATGSCD-- on both
+  LACP sides. The normalized carrier and all requested flags were true.
+- The opposite intent changed only the carrier expectation to false.
+  The run and replay each gave the expected FAIL and exit 1. The
+  observed carrier stayed true. The LACP item passed with all three
+  requested flags true on both sides.
+- peer-bond-member-loss-and-primary-reboot and its replay each gave
+  the expected PASS and exit 0. All five steps, the starting and final
+  state checks, and the quiet and closing windows passed. The saved
+  events show switch1:eth5 down, MLAG primary switch1 rebooting, and
+  switch1:eth5 up in order. Both peers read ether6 without carrier
+  while the cable was down, including during reboot recovery. The
+  first reboot recovery state check gave FAIL and the second passed
+  within the deadline. A read-only command exited 0 and confirmed
+  both peers then reported link-ok on ether6. A separate command
+  exited 0 and confirmed MLAG reconnected on both peers.
+- Restored intent used the initial carrier and LACP expectations.
+  The run and replay each gave the expected PASS and exit 0.
+  The restored PASS result matched the initial PASS byte for byte.
+
+Saved evidence and replay
+
+Paths are relative to mikrotik-mlag-testsuite. The private directory
+test-results/run.nfkVRE holds the intent files and the evidence below.
+The exits file records each command's status. Networka replays compare
+fresh result and report bytes against the saved files. Independent cmp
+checks also matched the files copied immediately before and after each
+replay and the original saved files. SHA-256 pairs are in checksums.
+
+before/ and after/ each hold evidence.json and results.json.
+before.{live,replay}.results.json and after.{live,replay}.results.json
+e8ff8a48e6799809bc32f16b1eabe0487e735654611f5abeba56c93748c2deaf
+
+opposite/ holds evidence.json and results.json.
+opposite.{live,replay}.results.json
+53382fc5b634c6092e56be9dd162513514157be4fc081c545d4127105d13ecbb
+
+peer-bond-member-loss-and-primary-reboot/ holds result.json, report.md
+and events.jsonl, including the cable confirmations and reboot record.
+test.{live,replay}.result.json
+c72f1b2df82ddf9e388e1682d6cff596071723a21e63c4e9940e56384726d63f
+test.{live,replay}.report.md
+4335642d8dfdd0cb7fe2c96942560028cba2c03ef85631184bfe8e86be7a67bc
+
+Deployment and cleanup
+
+Before deployment on mlag-external, no Networka test was active and
+no existing deployment conflicted with small-bonded-peer-link,
+small-bonded-peer-link-mgmt or 172.30.119.0/24. The pre-existing
+chrimage-small deployment used 172.30.241.0/24.
+
+The fresh deployment exited 0 at 10:41:16 CET. At 10:41:35 CET the
+MLAG primary and secondary were connected and ether2 and ether6
+forwarded on both peers. This met the 120 s start deadline. The test
+began at 10:42:11 CET. Cleanup used
+sudo containerlab destroy -t tests/small-bonded-peer-link/lab/topology.clab.yml --cleanup
+and exited 0 at 10:43:42 CET. The deployment directory, nodes and
+management network were removed. The containerlab inspection, Docker
+node IDs and states, network IDs, names and subnets, IPv4 routes and
+shared host image ID matched their pre-deployment records. There was
+no active Networka test after cleanup. The frozen paths, spec, image
+and lab pin matched their starting values. Git whitespace checks in
+both repositories exited 0.

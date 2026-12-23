@@ -1,0 +1,81 @@
+Networka Spec review
+
+Base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Head 7e8ee02df1721bbc7f55cb693038762152f73562
+Spec .scratch/intent-check-discovery/spec.md
+
+One execution mismatch. The spec says “Resolve each item as a complete
+unit” and “Use this path for intent validation, runs, SDK and upgrade
+callers” (lines 172 and 176). With a literal inventory device named
+first,second, the frozen SDK selected its RouterOS definition and found
+zero item problems. The run target resolver instead selected the separate
+Linux devices first and second. intent.read sends the name through that
+resolver and checks for the literal result only after the reads. An item
+can pass validation and send commands to different devices. The target
+parsing predates the candidate and remains reachable through its unified
+validation path. Bind the read to the exact selected inventory entry.
+(intent.py:113,1072,1149, api/run.py:130, inventory/resolve.py:94.)
+
+Acceptance evidence
+
+1. Discovery passed the installed and offline examples. Device and
+   platform lists agree, inventory-free lookup works, and the diagnostic
+   cases give next commands. The handler only resolves configuration and
+   declarations. (commands/intent.py:257, intent_discovery.py:35.)
+2. Text and JSON agree on Boolean carrier, the eight flags, ping inputs,
+   bounds and examples. Both guide items validate. (intent_inputs.py:147,
+   intent_discovery.py:61, docs/intent.md:29, package and offline receipts.)
+3. IOS XE accepts loop_guard with Ethernet0/1. RouterOS rejects it and
+   accepts forwarding. Linux and Cumulus agree on the requested exclusions
+   and ping restrictions. (Platform declarations, package and offline receipts.)
+4. Standalone, lab state, late step and mixed-inventory examples passed.
+   The run gate rejected invalid examples before device work. The literal
+   inventory-name execution mismatch remains. (commands/test.py:172,
+   labtest.py:241,1079, package and offline receipts.)
+5. Draft 2020-12 validation and Red Hat YAML language-server completion
+   passed for the recorded examples and documented limits. (intent_schema.py,
+   lab_schema.py, docs/intent.md:140, package and offline receipts.)
+6. Existing checks passed, package lookups worked from outside the checkout,
+   generation was deterministic, and newly saved intent and lab evidence
+   replayed byte for byte. (intent.py:1023, labtest.py:1729, all three receipts.)
+
+IOS XE declares the Boolean loop_guard input once. Validation, detail,
+schema and the generated reference use that declaration. RouterOS declares
+four fields without an exclusion list. The firmware changes preserve
+upgrade inventory selection, which the spec explicitly includes.
+
+Changed path coverage
+
+All 47 committed paths across six commits, using git diff and git diff
+--name-status on the fixed range. Working-tree edits were excluded. Directory
+prefixes below apply to every path in each group.
+
+- Root — .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml.
+- docs/ — .generated/intent_checks.md, adding-platforms.md,
+  cumulus-upgrade.md, development.md, intent-and-lab-tests.md,
+  intent-checks.md, intent.md, lab-tests.md, reference/cli.md,
+  routeros-upgrade.md.
+- scripts/ — generate_cli_docs.py, generate_platform_docs.py.
+- src/network_toolkit/ — __about__.py, cli.py, client.py, config.py,
+  intent.py, intent_discovery.py, intent_inputs.py, intent_schema.py,
+  lab_distribution.py, lab_flood.py, lab_mobile.py, lab_reboot.py,
+  lab_schema.py, lab_summary.py, lab_watch.py, labtest.py.
+- src/network_toolkit/api/ — cumulus_preload.py, cumulus_ssh_upgrade.py,
+  cumulus_upgrade.py, routeros_upgrade.py.
+- src/network_toolkit/commands/ — intent.py, test.py.
+- src/network_toolkit/inventory/ — catalog.py, resolve.py.
+- src/network_toolkit/platforms/ — cisco_iosxe/intent.py, linux/intent.py,
+  mikrotik_routeros/intent.py.
+- tests/ — test_intent.py, test_lab_replay.py, test_lab_start_deadline.py,
+  test_platforms_cisco_iosxe.py, test_platforms_mikrotik.py.
+
+Verification limits
+
+Read offline-, package- and live-7e8ee02.txt. The reviewer ran the bounded
+git diff --check and reproduced the target mismatch through the frozen
+wheel's offline SDK and execution resolver. No sessions or upgrade
+dispatch ran in this review. IOS XE behavior is supported by recorded
+IOL-L2 replies. The live receipt covers the Small lab on RouterOS
+7.26beta7. Local fetch was blocked from writing .git/FETCH_HEAD.
+The frozen package receipt includes the upstream dry-run and confirms
+the local origin/main matches the base.

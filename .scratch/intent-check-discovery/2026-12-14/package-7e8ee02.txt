@@ -1,0 +1,185 @@
+Networka P9 package verification, 14 December 2026
+
+Candidate 7e8ee02df1721bbc7f55cb693038762152f73562
+Base and local origin/main 375f4114c5875215eb8e17dc0243f4d27b289a99
+Accepted spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+Committed source tar SHA-256 9414865789a53e6397745df641c6eb09a8386d55260200c3c29eb1236c046ee4
+Lockfile SHA-256 606a554157465dc843edfcd7857f0d493d23312cd9f432861a1917514a1a1a4f
+Evidence /private/tmp/networka-package-7e8ee02.DYvnXW
+macOS arm64, uv 0.13.15, CPython 3.15.2, Networka distribution and CLI 0.8.2
+
+Frozen source, development and package checks
+
+- PASS, exit 0. The source tar records the full candidate SHA. The
+  recorded base is an ancestor and matches the local origin/main.
+  git fetch --dry-run origin passed with approved network access after
+  sandbox DNS failed, exit 128. git diff --check passed for the
+  candidate range and the working diff. The development and package
+  checks used separate extractions of the committed tar. Evidence
+  source.tar, logs/freeze.log and logs/upstream-dry-run.log.
+- PASS, exit 0 for each development check. uv sync --locked --group dev
+  --extra docs succeeded from the local cache with downloads disabled.
+  A fresh empty cache with downloads disabled exited 1 at a locked
+  Babel download. uv run --locked --no-sync ruff check . passed.
+  Ruff found all 205 files formatted. Mypy passed on 122 source files.
+  The full existing pytest suite passed 1,260 tests with zero skips
+  or failures, including the local loopback check. Evidence
+  logs/sync.log, logs/sync-fresh-cache.log, logs/sync-fresh-cache.exit,
+  logs/ruff-check.log, logs/ruff-format.log, logs/mypy.log, logs/pytest.log
+  and the check exit files.
+- PASS, exit 0. generate_cli_docs.py, generate_platform_docs.py and
+  write_json_schemas ran twice under distinct XDG_CONFIG_HOME
+  directories. The CLI reference, four generated pages and three
+  configuration schemas matched the committed bytes on both runs.
+  Networka resolved the two expected default configuration paths
+  when queried outside the checkout. The SHA-256 of each identical
+  generated-file hash list is
+  7539699116d25382b783372735732d00d23b563ad8ec456950ffbeb96d7f2183.
+  Strict MkDocs built the site and reported the Material migration
+  notice and seven pages outside its navigation. Evidence
+  logs/generation.log, logs/generation-config-paths.log,
+  logs/generated-committed.sha256, logs/generated-one.sha256,
+  logs/generated-two.sha256 and logs/mkdocs.log.
+- PASS, exit 0, for the Bash block extracted from docs/development.md.
+  The block confirmed no ANSI escapes in redirected output and exit 2
+  for an unknown option. health_check displayed /system resource print
+  and /interface print brief from the temporary sequences/sequences.yml.
+  In the isolated XDG directory, system_info displayed /system resource
+  print, /system identity print and /system clock print from the
+  generated sequences/mikrotik_routeros/system.yml in the temporary
+  configuration. The displayed commands matched the initializer's
+  source. Evidence logs/walkthrough.log, logs/walkthrough.exit,
+  logs/walkthrough-source.log and logs/walkthrough-system-info.commands.
+- PASS, exit 0 for scripts/test-local-install.sh, the second build,
+  hash comparison and Twine. Separate clean wheel and source archive
+  installations each had 30 compatible packages and passed CLI help
+  and version, SDK and Scrapli imports, the typing marker, built-in
+  sequences and installed TextFSM template checks. Both builds used
+  SOURCE_DATE_EPOCH=1797235200 and locked runtime constraints with
+  downloads disabled. The second artifact hashes matched the hashes
+  from the clean installation check. Twine accepted both artifacts.
+  Evidence logs/clean-install.log, logs/artifacts.log,
+  logs/runtime-constraints.requirements, logs/build.log, logs/twine.log
+  and dist/.
+
+  networka-0.8.2-py3-none-any.whl
+  883a399d7ab21fe86b4e17caf179995654cfa19240c33ff4e7cacadc2959ef8f
+  networka-0.8.2.tar.gz
+  235933fd3b5638924cd15bee58f55bcfcc14611bbfdbb16e51480cff6f2c0a6b
+
+Installed-package acceptance
+
+1. PASS. The clean wheel listed the four intent platforms in sorted
+   order. switch1 resolved through the archived Small lab inventory
+   to mikrotik_routeros. Its 15 checks matched the platform lookup
+   from an empty directory with a missing config filename, exit 0.
+   The import path, distribution metadata and CLI identified 0.8.2.
+   An unknown device, check or platform, both selectors, and a missing
+   selector each exited 2 with empty stdout and a follow-up command
+   in stderr. Evidence logs/wheel-environment.log,
+   logs/installed-discovery.status, logs/platforms-json.stdout,
+   logs/switch1-json.stdout, logs/routeros-json.stdout and
+   logs/discovery-diagnostics.log.
+
+2. PASS, exit 0. Text and JSON detail for interface_up, lacp_member
+   and ping agreed between switch1 and mikrotik_routeros. Each YAML
+   example matched its JSON item. Carrier and all eight LACP flags
+   were Boolean. Ping required dest and an integer count from 1
+   through 100, accepted optional interface and vrf, and exposed
+   integer received and Boolean reachable. Both guide items matched
+   the candidate guide and validated against the archived Small lab
+   inventory and a private inventory with discovery disabled and
+   a documentation address. Evidence logs/independent-schema.log,
+   logs/switch1-*-json.stdout, logs/routeros-*-text.stdout,
+   logs/check-guide.stdout and logs/check-guide-private.stdout.
+
+3. PASS. The four-platform intent file, including IOS XE loop_guard
+   on Ethernet0/1, passed installed validation, exit 0. RouterOS
+   rejected the same field, named its four allowed fields and exited 1.
+   Linux and Cumulus each rejected partner priority, simultaneous ping
+   interface and VRF, and slashes in bond, ping interface or VRF names,
+   exit 1. The CLI and schema accepted both endpoints and rejected
+   adjacent values for IOS XE HSRP priority (0 to 255), LACP priority
+   (0 to 65,535) and STP topology changes (0 to 4,294,967,295).
+   Both rejected a final newline in a RouterOS interface name and
+   a scoped IPv6 ping destination on Linux and Cumulus. Each platform
+   accepted lowercase expected.mac for lacp_partner_system, exit 0,
+   and rejected uppercase, exit 1. IOS XE and RouterOS accepted
+   uppercase params.mac for host_entry, exit 0. An invalid IOS XE
+   bridge name exited 1 and the diagnostic gave vlan<N> with N from
+   1 to 4094. Evidence logs/installed-validation.status,
+   logs/installed-exports.status, logs/independent-schema-cases.log,
+   logs/check-mixed.stdout and logs/metadata-iosxe-bridge-diagnostic.stderr.
+
+4. PASS. The peer-bond-member-loss-and-primary-reboot test in the
+   Small lab at c0c909ccd5c7df70abeec62daa216736e91c90cd validated
+   with CHR_VERSION=7.26beta7, exit 0. The unsupported RouterOS
+   field failed at standalone item 1, lab state 1 check 3, and step
+   5 check_state 1 check 1, exit 1 in each validation command.
+   Each diagnostic named switch1, mikrotik_routeros and
+   expected.loop_guard. Changing the same item to forwarding: true
+   passed in all three locations, exit 0. Both embedded inputs failed in
+   nw test run, exit 2. The field diagnostic preceded any need
+   for the absent lab directory and neither save directory appeared.
+   In the installed SDK, resolve_intent accepted an IntentItem with
+   a plain string and rejected the string subclass, naming item 1,
+   switch1, mikrotik_routeros and params.interface. Evidence
+   logs/lab-source.log, logs/check-small-test-campaign.stdout,
+   logs/check-routeros-guard.stderr, logs/embedded-diagnostics.log,
+   logs/forwarding-validation.log,
+   logs/installed-validation.status and logs/installed-sdk.log.
+
+5. PASS for the package and independent validator. Seven file exports
+   passed Draft 2020-12 schema validation, with every reference
+   resolving inside its own document. All 45 advertised examples
+   agreed with the committed reference and passed detail, scoped
+   and mixed schema validation. The same examples passed the installed
+   CLI in four platform batches, exit 0 each. Unknown fields, empty
+   field selections, wrong types and invalid embedded items failed.
+   Nullable labels, Boolean scalar expectations and lists passed.
+   The expanded Small lab and test files passed. The test schema
+   accepted a positive hold for power_off and rejected zero.
+   The installed CLI rejected a duplicate key and a required integer
+   written as 1.0, exit 1 each. The validator accepted the YAML values
+   after parsing, as documented. Sharing a point between requests and
+   replies passed schema and CLI, exit 0. Reuse of the point in locate
+   passed schema validation and the CLI rejected it, exit 1, as
+   documented. The independent validator used CPython 3.14.7,
+   jsonschema 4.26.0 and PyYAML 6.0.4 with no Networka import.
+   Evidence outside/schemas/, outside/detail/, logs/independent-schema.log,
+   logs/independent-schema-cases.log, logs/installed-exports.status,
+   logs/installed-path.status and the duplicate-key and decimal diagnostics.
+
+6. PASS for the package portion. Existing recorded RouterOS and IOS XE
+   intent run and replay tests passed. The existing lab replay test
+   reproduced result and report bytes using a temporary copy in
+   current formats. Installed CLI replay rejected unchanged recorded
+   intent format 1 and lab format 3, exit 2 each, naming formats 2
+   and 4 as current. Both regenerated references matched committed
+   files. Evidence logs/pytest.log, logs/generated-one.sha256,
+   logs/generated-two.sha256, logs/installed-intent-replay-old.stderr
+   and logs/installed-lab-replay-old.stderr.
+
+Simplicity check
+
+IosXeBridgePortExpected declares the Boolean type of loop_guard once.
+BridgePortInputs supplies the declaration to validation, installed
+check detail, schema export and the generated reference. RouterOS's
+declaration and its base directly supply its four allowed fields.
+The installed CLI and independent validator confirmed the platform
+difference. Evidence committed/src/network_toolkit/platforms/cisco_iosxe/intent.py,
+committed/src/network_toolkit/platforms/mikrotik_routeros/intent.py,
+committed/docs/.generated/intent_checks.md, logs/iosxe-bridge-text.stdout
+and logs/routeros-bridge-text.stdout.
+
+Verification notes
+
+The installed CLI produced the expected exit status in all 139
+invocations recorded in the status lists and forwarding validation log.
+The SDK check used
+IntentItem after a preliminary call passed a dictionary and was
+rejected at the item-type boundary. The default configuration path
+check used resolve_config_dir after correcting the name of the helper
+in the preliminary command. The final commands in both checks passed.
+YAML editor completion and fresh live runs are outside this record.
+This record contains no credentials or device replies.

@@ -1,0 +1,14 @@
+Arista EOS intent check onboarding
+Recorded 2026-12-14. Proposed follow-up, pending operator decision after the
+current Networka change passes verification and review.
+
+Question
+How much work does it take to add the first intent check for a new platform?
+
+Suggested exercise
+Use interface_up on one named EOS device and release. Record the declarations,
+reader and normalizer changes needed. Check what discovery, editor completion
+and the generated reference pick up automatically. Save a live run and verify
+its replay. Consult ANTA for the meaning of the operational check. Use the
+observed effort and any missing pieces to decide whether further EOS support
+or AVD/ANTA integration would be worthwhile.

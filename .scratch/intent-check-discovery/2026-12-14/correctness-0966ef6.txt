@@ -1,0 +1,155 @@
+Networka correctness review, 14 December 2026
+
+Base and merge base 375f4114c5875215eb8e17dc0243f4d27b289a99 (origin/main)
+Candidate 0966ef62ed3e8a6adb1b590d2981afd66bbbcc80
+Commits a0f1a78 and 0966ef6. Fixed three-dot diff, 39 changed paths.
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+Working edits in the review skill, CLAUDE.md and documentation guidelines,
+and all untracked directories were excluded from the candidate. Review
+instructions and the originating spec were read separately from the diff.
+
+Findings
+
+P2 · The SDK and lab judge accept state evidence from a format the intent
+replay command rejects. src/network_toolkit/intent.py:1016-1032 reads
+`devices` directly. The version check lives in `replay_directory` at
+1222-1229. The lab judge reads each child intent file through
+`replay_intent` (src/network_toolkit/labtest.py:1456-1465), including the
+reboot and power-on recovery path (src/network_toolkit/lab_reboot.py:444-447).
+The format check in labtest.py:1736-1742 covers only the outer event stream.
+
+I read the existing cable-delay `state-before` evidence from the frozen
+source. `replay_intent` returned PASS, while `replay_directory` refused the
+same evidence as format 1 and named the required format 2. The existing
+lab replay check changes only the outer event format to 4 and still gets
+PASS with byte-identical output (tests/test_lab_replay.py:22-29). A mixed
+folder can therefore get PASS without detection even though format 4 is
+meant to identify a run judged with the newer state-check contract. This
+does not show an incorrect verdict for an intact format-4 run. Validate
+the intent format in the shared replay path, retain the filename in the
+directory diagnostic, and make the current-format replay check use
+current-format state evidence throughout.
+
+P3 · The test export accepts a power-off step with a zero hold.
+src/network_toolkit/lab_schema.py:291-292 permits zero in the general
+`hold_s` field and the action alternative at 343-350 adds no constraint
+for `power_off`. The test loader always calls `_power_pairs`
+(src/network_toolkit/labtest.py:770-771), which refuses that step before
+any action (631-632). Draft 2020-12 validation of the frozen export gave
+zero errors for a paired power-off and power-on with `hold_s: 0` on the
+power-off step. The candidate's pairing code gave `power_off needs a
+positive hold_s`. Add the positive `hold_s` condition to the power-off
+alternative. This is a rule about one step and can be checked independently
+of pairing or the deployed lab.
+
+P3 · The first guide command is unavailable in the named lab's pinned
+installation. docs/intent.md:9-17 tells readers to run `nw intent checks`
+using the lab repository's pinned Networka. The lab startup link at line
+52 names lab revision c0c909ccd5c7df70abeec62daa216736e91c90cd, whose
+uv.lock:261-263 pins Networka 0.7.0 at 74c1bb90d8091607bfe62ff407de6d61506031b3.
+That commit's src/network_toolkit/commands/intent.py registers `run`,
+`check`, and `replay` only. The live receipt used the candidate through its
+own environment and kept the lab pin. Require an installation that
+provides `nw intent checks` in the walkthrough and retain the lab revision
+as the inventory and deployment reference.
+
+P3 · Some exported name patterns accept the newline that file validation
+refuses. For example, src/network_toolkit/platforms/linux/intent.py:40-44
+uses a Rust-backed Pydantic pattern with `$` for `LinuxName`. The export at
+src/network_toolkit/intent_schema.py:27-36 sends that pattern unchanged to
+Draft 2020-12 validators. The independent jsonschema 4.26.0 validator
+accepted the scoped `interface_up` item with `params.interface` equal to
+`eth0` followed by a line feed, and the frozen `validate_check` rejected
+`params.interface`. A YAML double-quoted escape or block scalar can supply
+this value. Export an absolute-end pattern or a line-break exclusion that
+works in the supported schema validators while preserving the runtime rule.
+The loader still blocks device work for this value.
+
+Additional observed editor limitation. The exported host-entry watch uses
+case-sensitive `uniqueItems` (src/network_toolkit/lab_schema.py:150), while
+src/network_toolkit/lab_watch.py:168-171 compares normalized MAC addresses.
+A duplicate with different casing passed Draft 2020-12 and failed the
+candidate parser. JSON Schema's item equality cannot express
+case-insensitive uniqueness directly, so this is a limit to describe along
+with the final `nw test check` requirement.
+
+Coverage for all 39 changed paths
+
+- Configuration, commands and version metadata (5) —
+  src/network_toolkit/config.py, src/network_toolkit/cli.py,
+  src/network_toolkit/__about__.py, src/network_toolkit/commands/intent.py,
+  src/network_toolkit/commands/test.py. Traced lazy NetworkaClient loading,
+  the inventory catalog and named target resolution, preference, inline
+  and split YAML, CSV defaults, Nornir and containerlab platform mapping,
+  subprocess-free discovery, CLI output and exits, option parsing, and the
+  PEP 610 lookup. Traced all-file test validation before credential prompting
+  and the launch of the first test.
+- Intent inputs, declarations and schemas (7) —
+  src/network_toolkit/intent.py, src/network_toolkit/intent_discovery.py,
+  src/network_toolkit/intent_inputs.py, src/network_toolkit/intent_schema.py,
+  src/network_toolkit/platforms/cisco_iosxe/intent.py,
+  src/network_toolkit/platforms/linux/intent.py,
+  src/network_toolkit/platforms/mikrotik_routeros/intent.py. Traced the
+  complete platform declarations, reader argument order, optional ping
+  bindings, reply selection, normalization, exact original SDK types,
+  validation messages, YAML saves, convergence of check and run, fail-first
+  rollup, reader failure and cancellation, byte comparison, and local
+  schema references. Cumulus uses the Linux declarations.
+- Lab, schema and summary (7) — src/network_toolkit/labtest.py,
+  src/network_toolkit/lab_schema.py, src/network_toolkit/lab_distribution.py,
+  src/network_toolkit/lab_flood.py, src/network_toolkit/lab_mobile.py,
+  src/network_toolkit/lab_summary.py, src/network_toolkit/lab_watch.py.
+  Traced lab and late-step intent traversal, direct SDK validation, saved
+  expanded input, nested state and reboot evidence, action shapes and
+  pairing, points, limits, recovery, watches, flood, and distribution.
+  Read the applicable rules in `lab`, `lab_paths`, `lab_power`,
+  `lab_reboot`, and `lab_faults`. The measuring, judging and cleanup logic
+  is largely unchanged. Source review supplies no new device or traffic result.
+- Upgrade callers (4) — src/network_toolkit/api/cumulus_preload.py,
+  src/network_toolkit/api/cumulus_ssh_upgrade.py,
+  src/network_toolkit/api/cumulus_upgrade.py,
+  src/network_toolkit/api/routeros_upgrade.py. Traced loading and digest
+  handling, Cumulus staging, approval, apply and per-device or group
+  verification, the console-only activation plan, and the RouterOS apply
+  validation before reboot. Followed the relevant command entry points and
+  session construction. No upgrade or device session was executed.
+- Documentation, generation and packaging (12) — .pre-commit-config.yaml,
+  CHANGELOG.md, docs/.generated/intent_checks.md, docs/adding-platforms.md,
+  docs/development.md, docs/intent-and-lab-tests.md, docs/intent-checks.md,
+  docs/intent.md, docs/lab-tests.md, docs/reference/cli.md, mkdocs.yml,
+  scripts/generate_platform_docs.py. Traced declarations through schema
+  rendering and the generation hook and docs workflow. Reviewed changed
+  examples, the Small lab test and its actual inventory pin, and new
+  discovery and replay documentation. Inspected the package entry point,
+  Python and Pydantic constraints, wheel package selection and the existing
+  local-install check. Did not open remote links.
+- Existing checks (4) — tests/test_intent.py, tests/test_lab_replay.py,
+  tests/test_platforms_cisco_iosxe.py, tests/test_platforms_mikrotik.py.
+  Read rejection-before-read cases, both saved-reply intent replays,
+  malformed reads, format refusal, byte comparison and platform-specific
+  expectation changes. Checked surrounding inventory, RouterOS upgrade,
+  deadlines and lab variable coverage. No new automated checks or fixtures.
+
+Verification for this review
+
+`git diff --check` exited 0 on the fixed range. Using frozen source and
+existing exports and environments through uv, ran the read-only checks
+reported above. Also rendered the generated reference's IOS XE table
+through Python Markdown and confirmed regex alternation stayed in its
+cells. The first render attempt saw a cache permission refusal, and
+its no-cache retry created an empty virtual environment in the frozen
+archive copy. I removed that environment and rendered through the existing
+checkout interpreter. The final Markdown, independent schema and frozen
+source commands all exited 0.
+
+Read the separate receipts offline-0966ef6.txt, package-0966ef6.txt and
+live-0966ef6.txt. They record 1,260 existing tests, two stable generations,
+strict MkDocs, wheel and source archive installs, independent Draft
+2020-12 and the YAML editor, and live and replay PASS/FAIL with the Small
+lab on RouterOS 7.26beta7. The live result applies to the listed devices,
+image and runs. IOS XE coverage is from recorded replies. Additional
+supported Python versions and live Cumulus or RouterOS firmware operations
+were outside those receipts and this review. No review path skipped. No
+source edits, new test infrastructure, device work, or ToFaRev execution.
+The final Git status also showed concurrent edits to eight candidate paths.
+The fixed commits, archive observations and findings above exclude those edits.

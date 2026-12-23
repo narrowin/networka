@@ -1,0 +1,85 @@
+Small lab live verification, 14 December 2026
+
+Networka 0966ef62ed3e8a6adb1b590d2981afd66bbbcc80, CLI 0.8.2.
+All 39 candidate paths matched the commit. The isolated Linux virtual
+environment imported Networka from the candidate checkout's
+src/network_toolkit/__init__.py. Git whitespace checks passed. The
+lab machine was mlag-external, with Python 3.15.2, Linux aarch64,
+uv 0.13.10, containerlab b58232c and tshark 4.4.19.
+
+Lab repository c0c909ccd5c7df70abeec62daa216736e91c90cd. The topology,
+test, startup files and lab repository pin matched that commit. The
+deployed CHRs used the campaign image
+mikrotik/chr:7.26beta7@sha256:b68f34a50544f6464d592cdd07ecc1d08017d6ec6837ac42b7dbe701d3c1ca6a.
+The devices identified themselves as switch1 and switch2 and reported
+RouterOS 7.26beta7 in the state checks before and after the test.
+The MLAG primary and secondary connected, with ether2 and ether6
+forwarding on both peers within the 120 s start deadline.
+
+Live and replay results
+
+- nw test check on peer-bond-member-loss-and-primary-reboot and
+  nw intent check on each standalone intent file exited 0.
+- Initial intent and replay both reported PASS and exited 0. On
+  switch1, ether2 had carrier, and both actor and partner reported
+  synchronization, collecting and distributing true on peer-bond
+  member ether2.
+- The second intent reverses the expected carrier to false. The run
+  and replay both reported FAIL and exited 1. The carrier reading was
+  still true and the same LACP flags passed on both sides.
+- The named test and its replay both reported PASS and exited 0. The
+  starting and final state checks and all five steps passed. The test
+  took the cable at switch1:eth5 down, rebooted switch1 while it was
+  down, and brought it back. Both peers then reported carrier up on
+  the restored RouterOS ether6.
+- Final intent and replay both reported PASS and exited 0. The final
+  results.json also matched the initial PASS byte for byte.
+
+Saved evidence
+
+Paths are relative to mikrotik-mlag-testsuite. The private run directory
+is test-results/run.SSqYfH. The intent runs are in before/, opposite/
+and after/. The test run is in peer-bond-member-loss-and-primary-reboot/.
+The private inventory used the management addresses in the deployed
+topology-data.json.
+
+Each replay compared the bytes it regenerated with the saved files.
+Copies taken before and after each replay also matched with cmp. The
+SHA-256 for each matching pair was
+
+before.{live,replay}.results.json
+e8ff8a48e6799809bc32f16b1eabe0487e735654611f5abeba56c93748c2deaf
+
+opposite.{live,replay}.results.json
+53382fc5b634c6092e56be9dd162513514157be4fc081c545d4127105d13ecbb
+
+after.{live,replay}.results.json
+e8ff8a48e6799809bc32f16b1eabe0487e735654611f5abeba56c93748c2deaf
+
+test.{live,replay}.result.json
+2746c6b6faba315aa35b653f787f40123b62534bb82bbb62716c53c08cffdc64
+
+test.{live,replay}.report.md
+50b12781a803a98cb35e9b4606c2a5cae13a7e9ba4f73b8128e977dd89b85ba3
+
+Deployment and cleanup
+
+Before deploy, pgrep found no active Networka test. The containerlab
+inspection, Docker networks and lab machine routes showed no conflict
+with small-bonded-peer-link, small-bonded-peer-link-mgmt or
+172.30.119.0/24. The preexisting chrimage-small deployment used
+172.30.241.0/24.
+
+The deploy exited 0. The Small lab was deployed at 09:22:05 CET. On
+completion, sudo containerlab destroy -t
+tests/small-bonded-peer-link/lab/topology.clab.yml --cleanup exited 0
+at 09:23:42 CET. The Small lab directory, nodes and management network
+were removed. The complete deployment inspection, Docker node IDs and
+states, network names and ranges, IPv4 routes and shared host image
+ID matched the pre-deploy records. The lab pin still matched its commit.
+
+An earlier deployment recorded under test-results/run.WpkgmH stopped at
+the supplementary startup read because the manual monitor command used
+positional arguments. Cleanup and the state comparison each exited 0.
+The completed run used the documented named arguments on a fresh
+deployment and supplies all verification evidence above.

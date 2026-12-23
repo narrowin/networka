@@ -1,0 +1,131 @@
+Networka Correctness review, 14 December 2026
+
+Reviewed 375f4114c5875215eb8e17dc0243f4d27b289a99...79a3005b4ab6ba25c9640762e941590000bfe877.
+The merge base is 375f4114c5875215eb8e17dc0243f4d27b289a99, the local
+origin/main. Five commits (a0f1a78, 0966ef6, 43f7e30, 2cac63b, 79a3005)
+change 42 paths. Reviewed the committed comparison and name-status list.
+Tracked edits to CLAUDE.md, docs/documentation-guidelines.md and the
+Networka review skill, plus untracked files, were outside the implementation
+scope. The review instructions, spec and supplied receipts were read as local
+context. The accepted spec SHA-256 is
+e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+
+Confirmed defect
+
+P2. Cumulus ONIE preflight can replace an approved SSH destination before
+approval or recovery. src/network_toolkit/api/cumulus_upgrade.py:786–787,
+with the new inventory validation at lines 385–387. Trigger it with a group
+whose inventory source supplies a switch, a second inventory source with
+the same switch name at a different address, and --inventory-prefer selecting
+the second source for individual names. _targets expands the group using
+member entries from the group's source. It captures those endpoints before
+_stage_items runs intent.resolve_intent, which resolves the switch as an
+individual name and replaces config.devices[name] with the preferred entry
+(src/network_toolkit/intent.py:1074–1087 and
+src/network_toolkit/inventory/resolve.py:62–65,183–188,197–219).
+_check_inventory compares the earlier capture with the approved addresses.
+Approval then opens _linux_session at line 652, and recovery opens it through
+line 750, both from the now-mutated configuration. The resulting SSH session
+can go to the other address. The identity checks normally stop a different
+physical device after the session has been attempted, blocking the intended
+pre-dispatch or recovery work. Before this change, _stage_items validated the
+file without changing the selection for these reads.
+
+The installed 79a3005 wheel's actual SDK resolved a group member to
+192.0.2.11 in a local inventory catalog. Validating an interface_up item for
+the member switched the address returned by get_device_connection_params to
+192.0.2.12. Both entries explicitly declared a supported Linux platform.
+The probe exited 0 and opened no SSH session. Keep the staged switch
+selection bound to the group's approved entries during intent validation,
+the approval and recovery reads, and the later checks. If named resolution
+selects a conflicting entry, diagnose it before opening the device session.
+
+Optional improvement
+
+P4. Consider declaring and enforcing the achievable ping reply count.
+src/network_toolkit/intent_inputs.py:200–207. The installed SDK accepts
+received values -1, 4 and 101 for a count of 3 for all four platform names.
+A negative count or one above the requested number cannot match an ordinary
+successful reading from IOS XE or RouterOS. Linux likewise cannot produce
+negative received from its numeric summary. The former check also accepted
+any integer and the acceptance row specifies an integer here. A bounded
+integer in the published schema and an item-level check against params.count
+would catch input mistakes earlier if that stronger contract is adopted.
+
+Coverage
+
+- Installation and configuration (4 paths). __about__.py, cli.py, config.py
+  and commands/intent.py. Traced installer commit metadata, clean wheel CLI,
+  config discovery, explicit platform versus built-in fallback, defaults
+  for modular YAML and CSV, and named inventory resolution including
+  ambiguity, Nornir declarations and Linux/Cumulus dispatch. The package
+  receipt exercised platform-only selection outside the checkout and
+  compared inventory and platform views. Clean wheel and source archive
+  builds reproduced hashes. The source changes require no new dependency or
+  asset rules. Read pyproject.toml and the locked package receipt.
+- Intent validation, discovery and replay (7 paths). intent.py,
+  intent_discovery.py, intent_inputs.py, intent_schema.py, and the three
+  platform intent.py modules (cisco_iosxe, linux, mikrotik_routeros).
+  Verified complete per-platform definitions, scope of shared input types,
+  reader argument order and optional slots, lookup and reading identity,
+  exact-value comparison, evidence format 2, format mismatch diagnostics and
+  new-run result byte comparison. Missing or ambiguous readings still yield
+  ERROR, and a confirmed FAIL remains first in the overall verdict. Traced
+  IOS XE loop_guard from its one Boolean declaration through validation, CLI
+  detail, export and the generated table, while RouterOS exposes only its
+  own supported fields. The receipts compared examples, types, limits and
+  format errors using the installed CLI and independent Draft 2020-12
+  validation. The documented floating-point validation limit is observable:
+  the default jsonschema 4.26.0 validator rejects loss_percent: 0.29 in the
+  exported test schema with floats and accepts it with Decimal values
+  decoded for both schema and instance, as docs/intent.md:179–181 explains.
+- Lab and test processing (9 paths). commands/test.py, labtest.py,
+  lab_schema.py, lab_distribution.py, lab_flood.py, lab_mobile.py,
+  lab_watch.py, lab_reboot.py and lab_summary.py. Traced inventory preflight
+  across every supplied test and both state locations before lab access,
+  credentials or a save directory. The SDK preflights through run_test.
+  Compared action branches, nested fields and schema alternatives with the
+  existing loaders. Checked replay's format 4, lab state and recovery use of
+  intent format 2, and summary reading without reinterpretation of old item
+  inputs. Reviewed the independent validator and editor records and the
+  Small lab run and cleanup receipt.
+- Upgrade callers (4 paths). api/cumulus_preload.py,
+  api/cumulus_ssh_upgrade.py, api/cumulus_upgrade.py and
+  api/routeros_upgrade.py. Checked optional intent handling, required item
+  coverage, hash binding, validation before device sessions where inventory
+  is available and the Cumulus ONIE source swap above. Traced RouterOS and
+  Cumulus recovery checks through the shared resolution and reader flow.
+- Docs and generation (13 paths). .pre-commit-config.yaml, CHANGELOG.md,
+  mkdocs.yml, scripts/generate_cli_docs.py, scripts/generate_platform_docs.py,
+  docs/.generated/intent_checks.md, docs/adding-platforms.md,
+  docs/development.md, docs/intent-and-lab-tests.md, docs/intent-checks.md,
+  docs/intent.md, docs/lab-tests.md and docs/reference/cli.md. Checked discovery
+  and schema help, reference generation sources, config-independent
+  regeneration, release instructions, editor limits, guide paths and the
+  saved Small lab report cited in the guide. Inspected the built page and
+  confirmed the patterns and expected fields rendered in the right columns
+  even for IOS XE patterns containing literal pipe characters.
+- Existing checks (5 paths). tests/test_intent.py, tests/test_lab_replay.py,
+  tests/test_lab_start_deadline.py, tests/test_platforms_cisco_iosxe.py and
+  tests/test_platforms_mikrotik.py. Covered rejection before a device read,
+  platform-specific fields, diagnostics, recorded IOS XE and RouterOS
+  replies, and incompatible format rejection before current byte-for-byte
+  replay. The amended lab replay test uses a temporary copy with current
+  format tags while leaving the original recorded fixture intact.
+
+Evidence and limits
+
+Read offline-79a3005.txt, package-79a3005.txt and live-79a3005.txt. The
+receipts record 1,260 existing checks passed, strict MkDocs and repeatable
+regeneration, the installed CLI and independent schema/editor observations,
+and the Small lab's matched intent results for PASS/FAIL/PASS plus a matched
+lab result and report. Small lab verification used the CHR image with
+RouterOS 7.26beta7 and recorded cleanup against the previous deployment
+state. IOS XE coverage used recorded replies. I ran the fixed-range
+git diff --check and read the frozen installed wheel's SDK and validator
+outputs through uv, including the in-memory inventory probe. I did not rerun
+the suite or live lab, or verify a live Cumulus ONIE dispatch. Python 3.12
+installation was outside the supplied records and this review. A direct
+upstream fetch could not write .git/FETCH_HEAD in this sandbox, and a
+read-only retry could not resolve github.com. The package receipt records a
+successful upstream dry run with the same frozen base.

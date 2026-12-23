@@ -1,0 +1,70 @@
+Networka Spec review, 14 December 2026
+
+Base and merge base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Candidate 2cac63b8905e9b5140ae2ce9acf1742c8bc91a37
+Commits a0f1a78, 0966ef6, 43f7e30, 2cac63b
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+Findings
+
+1. Missing IOS XE OSPF reading condition. The spec requires detail to show
+   its “conditions that require a device reading” (line 139). Discovery
+   says null means absence and mentions a running OSPF process, but
+   omits that the table must contain a usable row for another neighbour
+   before absence can pass. A running process with an empty or header-only
+   table gives ERROR. Correct the declared condition in
+   src/network_toolkit/platforms/cisco_iosxe/intent.py:1589 to match
+   the normalizer at :1263 and the guide at docs/intent.md:634.
+2. Incorrect IOS XE spanning-tree condition. The spec requires detail to
+   show its “complete input rules, meaning, example and conditions”
+   (line 139). The declared condition says a VLAN without a PVST instance
+   reports none. An existing VLAN on a switch in MST mode reports mstp
+   regardless of whether the summary lists the VLAN, so choosing none
+   from that description yields FAIL. Qualify the condition at
+   src/network_toolkit/platforms/cisco_iosxe/intent.py:1620 to agree with
+   :1152 and the recorded MST case at tests/test_platforms_cisco_iosxe.py:480.
+
+Acceptance and evidence
+
+1. Discovery. Installed and checkout lookups agreed, including inventory
+   ambiguity, inventory-free lookup, privacy and actionable selector errors.
+2. Detail. The requested carrier, LACP and ping examples, constraints and
+   text/JSON outputs agreed. Findings 1–2 affect other detail queries.
+3. Platform differences. RouterOS and IOS XE accepted their own fields.
+   Linux and Cumulus restrictions and IOS XE interface names passed.
+4. Validation and preflight. Standalone, lab state, late step and SDK
+   checks agreed. Mixed inventory resolution and rejection before device
+   work passed, including a valid file followed by an invalid file.
+5. Schema. Independent Draft 2020-12 validation and YAML completion passed,
+   including local references, nullable, list and scalar variants and the
+   documented limits on strict YAML validation.
+6. Verification. Existing checks, repeat generation and clean installation
+   passed. Small lab PASS and deliberate FAIL intent runs, and the lab
+   test, reproduced their saved output bytes on replay.
+
+Simplicity. One IOS XE loop_guard Boolean declaration drives validation,
+discovery, schema and the generated reference. RouterOS declares its own
+fields. The CLI derives field rules from the schema.
+
+Scope. Applying declared CSV defaults also affects ordinary inventory commands.
+That documented migration keeps device execution and intent selection aligned.
+
+Coverage and limits
+
+Inspected the fixed three-dot diff and name-status for all 42 paths.
+
+- Discovery, item validation and exports in src/network_toolkit/{__about__,cli,config,intent,intent_discovery,intent_inputs,intent_schema}.py,
+  commands/{intent,test}.py and platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py.
+- Lab and upgrade integration in src/network_toolkit/{lab_distribution,lab_flood,lab_mobile,lab_reboot,lab_schema,lab_summary,lab_watch,labtest}.py
+  and api/{cumulus_preload,cumulus_ssh_upgrade,cumulus_upgrade,routeros_upgrade}.py.
+- Reference and authoring in .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml,
+  scripts/{generate_cli_docs,generate_platform_docs}.py,
+  docs/{adding-platforms,development,intent-and-lab-tests,intent-checks,intent,lab-tests}.md,
+  docs/.generated/intent_checks.md and docs/reference/cli.md.
+- Existing checks in tests/test_{intent,lab_replay,lab_start_deadline,platforms_cisco_iosxe,platforms_mikrotik}.py.
+
+Candidate evidence comes from offline-2cac63b.txt, package-2cac63b.txt
+and live-2cac63b.txt. Fresh checks during review were git diff --check,
+local CLI discovery for both findings and seven existing IOS XE checks,
+all passing. IOS XE readings are recorded. Live coverage is RouterOS
+7.26beta7 on the Small lab. The fixed comparison excludes working changes.

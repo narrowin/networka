@@ -1,0 +1,34 @@
+P1 verification, 14 December 2026
+
+Networka 0.8.2 from the local checkout with P1 changes. Starting revision
+375f4114c5875215eb8e17dc0243f4d27b289a99. Python 3.15.2.
+
+All four examples used uv run --locked --no-sync nw intent check with an
+explicit inventory. RouterOS used the Small lab inventory. IOS XE used a
+temporary inventory defining switch1 as cisco_iosxe.
+
+Expected and observed results
+- RouterOS, bridge/ether1, loop_guard false: exit 1, stderr identifies item 1,
+  switch1 (mikrotik_routeros), bridge_port and expected.loop_guard. Allowed
+  fields are forwarding, role, edge and bpdu_guard. Pass.
+- RouterOS, bridge/ether1, forwarding true: exit 0, one valid item. Pass.
+- IOS XE, vlan10/Ethernet0/1, loop_guard false: exit 0, one valid item. Pass.
+- The identical IOS XE item with the RouterOS inventory: exit 1 with the
+  same unsupported field diagnostic. Pass.
+
+Inputs, exit statuses, stdout and stderr are under
+/private/tmp/networka-p1.fEmxyh. The SDK rejected the RouterOS item during
+run validation and accepted the IOS XE item during inventory validation.
+The Pydantic schemas show loop_guard as Boolean for IOS XE and omit it for
+RouterOS. The development guide's offline CLI walkthrough exited 0.
+Ruff lint and formatting, mypy and git diff --check passed.
+
+The existing intent, RouterOS and IOS XE pytest selection exited 1 with
+195 passed and one superseded expectation in
+tests/test_platforms_mikrotik.py::test_bridge_port. The check expects to
+reach reply evaluation for an unsupported RouterOS field. P1 now raises
+IntentError for that input. Update the existing expectation at integration.
+
+Draft 2020-12 validation, complete discovery and schema exports, embedded
+item validation, package checks, and live verification remain for later
+packages. P1 checked file acceptance and made no device behavior claim.

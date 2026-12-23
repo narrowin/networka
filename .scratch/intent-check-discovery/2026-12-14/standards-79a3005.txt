@@ -1,0 +1,32 @@
+Standards review of Networka 79a3005
+
+Documented breaches
+
+1. The SDK docstring at src/network_toolkit/intent.py:330–334 presents the five IOS XE bridge port roles as a shared restriction. The RouterOS model accepts a string and its normalizer passes through any nonempty role after removing the suffix (platforms/mikrotik_routeros/intent.py:407–409,735–736). The platform reference correctly says string at docs/.generated/intent_checks.md:61. Also update the retained paragraph at docs/intent.md:741–745 to distinguish unsupported fields, rejected by validation, from supported fields missing in a reading, which give ERROR. Point the SDK reader to the platform declaration for accepted values. The rule is docs/documentation-guidelines.md:33–36 on using observed output and perfect-docs on one home per fact.
+2. CLAUDE.md:35–39 and CONTRIBUTING.md's Changelog section require user-visible changes and their notes in the same commit. The scoped IPv6 change landed in a0f1a78 and the CSV default change in 0966ef6. Both upgrade notes arrived in 2cac63b (CHANGELOG.md:24,26 at HEAD). The final tree has both migration notes and preserves the released sections. This is a history-only breach.
+
+Optional tradeoff
+
+Possible Duplicated Code. An ordinary intent run validates inputs in its inventory plan and again when judging saved readings, then declarations such as bridge_port call “check = validate_check(...)” from _checked_normalizer before comparison (intent.py:297,337,985,1016,1149,1217). Interactive and lab entry points add preflight passes. Reusing the resolved check could save repeated validation if it becomes measurable. The same strict validation for direct SDK calls and replay is valuable. No restructuring is necessary to ship at this threshold.
+
+Simplicity trace
+
+Changing the allowed type of loop_guard takes one declaration at platforms/cisco_iosxe/intent.py:1304. The IOS XE bridge_port entry uses BridgePortInputs, the inventory resolver invokes model_validate, and _item_schema exports that model's validation schema. The detail command and reference generator read its schema properties. The whole-file schemas share the generated definition. RouterOS declares its own expectation with no loop_guard exclusion list. IOS XE's separate normalized Boolean is reading logic. The CLI builds display text from the schema. Per-platform reader and input declarations keep different capabilities explicit.
+
+Coverage
+
+Read the full three-dot diff, name-status and commit metadata. Merge base 375f4114c5875215eb8e17dc0243f4d27b289a99 and candidate 79a3005b4ab6ba25c9640762e941590000bfe877. Commits a0f1a78, 0966ef6, 43f7e30, 2cac63b and 79a3005. Tracked working edits and untracked material were excluded as implementation evidence. The requested untracked spec and review skill were read as guidance.
+
+Every changed path (42), grouped by inspection:
+
+- Generation and wiring: .pre-commit-config.yaml, mkdocs.yml, scripts/generate_cli_docs.py, scripts/generate_platform_docs.py. Checked triggers, CLI guide targets, exported reference inputs and setup.
+- Guides and release notes: CHANGELOG.md, docs/.generated/intent_checks.md, docs/adding-platforms.md, docs/development.md, docs/intent-and-lab-tests.md, docs/intent-checks.md, docs/intent.md, docs/lab-tests.md, docs/reference/cli.md. Checked migrations, changed headings and aliases, model-derived tables, and pinned Small lab examples against their local Git objects.
+- CLI, inventory and intent: src/network_toolkit/{__about__,cli,config,intent,intent_discovery,intent_inputs,intent_schema}.py, src/network_toolkit/commands/{intent,test}.py, src/network_toolkit/platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py. Checked boundaries, platform declarations and supported fields, exact inputs, shared schema rendering, reader parameters and replay paths.
+- Lab and upgrade: src/network_toolkit/{lab_distribution,lab_flood,lab_mobile,lab_reboot,lab_schema,lab_summary,lab_watch,labtest}.py, src/network_toolkit/api/{cumulus_preload,cumulus_ssh_upgrade,cumulus_upgrade,routeros_upgrade}.py. Checked shared field and action declarations, loader and schema boundaries, playback of saved evidence, and inventory checks before device work.
+- Existing cases: tests/{test_intent,test_lab_replay,test_lab_start_deadline,test_platforms_cisco_iosxe,test_platforms_mikrotik}.py. Checked assertions and recorded-evidence version changes.
+
+Screened Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man and Refused Bequest across these paths. The duplicated validation above is the only optional item reported. Shared action keys and number ranges already avoid duplicated declarations across the lab loader and editor schema. Per-platform models, schema adapters and derived views have distinct callers and responsibilities.
+
+git diff --check passed for the frozen range. Source-only review, including local Git source and link-target inspection. No suite, rendered documentation, external links, package, live device or independent replay was executed for this axis.
+
+Summary. Two documented findings, including one current documentation discrepancy and one corrected in the frozen history. One optional duplication. No implementation restructuring required by this review.

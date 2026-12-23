@@ -1,0 +1,27 @@
+Standards
+
+Documented requirements
+
+- CHANGELOG.md:70 installs the format 4 replay change under released 0.8.0. The v0.8.0 tag says format 3. CLAUDE.md:110–123 preserves released notes and places new breaking changes under Unreleased, the release input under ADR 0030. Restore the tagged entry and add the format 4 migration under Unreleased.
+- docs/intent.md:372–378 and :412–415 still describe verdicts from asking Linux for LACP partner priority and RouterOS for root or loop guard. These fields now fail input validation before any reading. CLAUDE.md:35–39 requires affected guides to agree with user-visible changes.
+- docs/intent.md:9–17 tells authors to use the lab's pinned Networka for `nw intent checks`. The linked Small lab revision c0c909c pins 74c1bb9, which has only `intent run`, `check`, and `replay`. State the prerequisite that the pin include discovery and show how to use a compatible installation with the lab inventory. docs/documentation-guidelines.md, Copy-paste fidelity and prerequisites.
+- docs/intent.md:344 uses “device type” in prose for the platform. Use “platform”, per GLOSSARY.md:22–24 and CLAUDE.md:101–106.
+- docs/intent.md:635–651 and :751–766 replace the published `#reuse-the-linux-module` and `#platform-specific-checks` fragments without aliases. Retain those fragments at the current headings. perfect-docs/links.md, URL redirects and aliases.
+
+Judgment calls
+
+- Possible Duplicated Code. `params = schema_node(...)` and `required = params.get("required", [])` are followed by the same optional-field subtraction in commands/intent.py:114–130 and scripts/generate_platform_docs.py:193–207. Share field selection and keep presentation in each caller.
+- Possible Speculative Generality. `Check` defaults `description: str = ""` and `example = field(default_factory=dict)` (intent.py:635–636). Every declaration supplies both, and discovery promises a complete example. Make the metadata required so omission cannot silently publish an empty example.
+
+Simplicity. One Boolean declaration for `loop_guard` (IOS XE intent.py:1302) drives model validation (intent.py:864), item schema (intent_schema.py:24–35), text and JSON discovery (intent_discovery.py:59–68 and commands/intent.py:114–130), and generated reference (generate_platform_docs.py:193–229). RouterOS omits the field by construction. The CLI reads the schema for fields and types.
+
+Coverage
+
+Fixed diff 375f4114c5875215eb8e17dc0243f4d27b289a99...0966ef62ed3e8a6adb1b590d2981afd66bbbcc80. Commits a0f1a78 and 0966ef6. All 39 paths investigated; working tree excluded. Reviewed all 12 smell definitions, the originating spec, repository standards, perfect-docs, and ADRs 0002/0003/0006/0014/0017/0020/0024/0026/0030/0031. `git diff --check` passed. Source review; no tests, link or browser checks, or live work executed. The archived Small lab report and pinned example prerequisites were checked from Git objects.
+
+- Root/docs (11): .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml, docs/.generated/intent_checks.md, docs/{adding-platforms,development,intent-and-lab-tests,intent-checks,intent,lab-tests}.md, docs/reference/cli.md.
+- Generator (1): scripts/generate_platform_docs.py.
+- Application (8 under src/network_toolkit): __about__.py, cli.py, config.py, commands/{intent,test}.py, platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py.
+- Upgrades (4 under src/network_toolkit/api): {cumulus_preload,cumulus_ssh_upgrade,cumulus_upgrade,routeros_upgrade}.py.
+- Intent and lab (11 under src/network_toolkit): {intent,intent_discovery,intent_inputs,intent_schema,lab_distribution,lab_flood,lab_mobile,lab_schema,lab_summary,lab_watch,labtest}.py.
+- Tests (4): tests/test_{intent,lab_replay,platforms_cisco_iosxe,platforms_mikrotik}.py.

@@ -1,0 +1,52 @@
+P5 intent schema verification, 14 December 2026
+
+Starting revision 375f4114c5875215eb8e17dc0243f4d27b289a99 with the
+working tree's P1, P2 and P3 changes. Networka 0.8.2 and Python 3.15.2.
+
+Independent schema validation
+
+Generated JSON with the exporter through uv run --locked --no-sync.
+Validated it with Draft202012Validator and its format checker from
+jsonschema 4.26.0. The independent validator ran through uv run --offline
+--no-project --with jsonschema==4.26.0, using the local .uv-cache.
+
+- Five file schemas and 45 detail schemas passed. Each platform accepted
+  all its declared examples: IOS XE 14, RouterOS 15, Linux 8, and the
+  Cumulus Linux alias 8. One mixed file accepted all 37 canonical examples.
+- The P1 RouterOS forwarding item and the IOS XE loop_guard item passed
+  together. RouterOS rejected the IOS XE loop_guard item. Mixing RouterOS
+  bridge parameters with IOS XE loop_guard failed even in the mixed file.
+  A complete interface_up item accepted by three platforms also passed
+  in the mixed file.
+- Closed mappings and nonempty field selections rejected unknown keys
+  and empty expectations. Booleans, multiple expected fields, arrays,
+  nulls, enums, ranges, addresses and Linux ping parameter exclusivity
+  behaved as declared. The version item allowed params to be omitted or
+  empty. An integer-valued decimal passed as documented.
+- The shared intent item definition accepted the IOS XE item and rejected
+  the cross-platform item at both lab state and test step embedding
+  depths. These checks exercise the exported fragment. The complete lab
+  and test schemas follow in P7 and P8.
+- All references in the 52 schemas above resolved through local pointers.
+  All artifacts matched a fresh export after switching to the final
+  Check API.
+
+Editor completion
+
+The installed Red Hat YAML language server 2.0.0 ran over stdio with
+schema store disabled. It offered only the platform's bridge_port fields
+in each scoped file and each detail item. In the mixed file it offered
+loop_guard and root_guard with IOS XE parameters, and the four RouterOS
+fields with RouterOS parameters. Linux lacp_member completion listed its
+eight fields. The language server exited 0.
+
+Repository checks
+
+Targeted Ruff lint and format, mypy and git diff --check all exited 0.
+The existing intent pytest selection (platform_lookup or load_intent)
+exited 1 with one pass and one old diagnostic expectation pending in P3.
+Actual runtime diagnostics include the file, item, device, platform and
+available checks.
+
+Exported schemas and command output are in
+/private/tmp/networka-intent-p5.qwyZLv. No device behaviour was measured.

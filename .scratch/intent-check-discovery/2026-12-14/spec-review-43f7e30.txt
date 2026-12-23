@@ -1,0 +1,92 @@
+Networka Spec review, 14 December 2026
+
+Base and merge base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Head 43f7e30a178d22d63d4b9ad6e6b77b5784584952
+Commits a0f1a78, 0966ef6, 43f7e30
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+The recorded acceptance examples pass all six rows. Two minor findings
+remain. Both occur outside the recorded examples.
+
+1. Partial nested rule coverage. Spec line 190 says “Include nested rules
+   owned by the existing lab modules before advertising full file coverage.”
+   `lab_schema.py:174` exports the lists under `path`, but provides no
+   guidance that `locate` may not repeat a point in `requests` or `replies`.
+   A Small lab observe step with `host1:eth1` in `requests` and `locate`
+   passed Draft 2020-12 (exit 0) and failed `nw test check` (exit 1) under
+   `lab_paths.py:61`. Describe the restriction in the export and keep the
+   cross-list comparison in the CLI.
+2. Scope extension. Spec line 140 says “--device uses the same inventory
+   configuration, additional inventories, name resolution and ambiguity
+   handling as intent validation.” `config.py:746` also changes ordinary
+   inventory resolution. With a blank CSV `device_type` and `cisco_iosxe`
+   in `devices/_defaults.yml`, `nw list devices` selected `linux` at the base
+   and `cisco_iosxe` in the candidate, both exit 0. Applying a declared
+   default fits the new intent behavior. Record the wider platform change
+   for CSV users in the changelog if it ships with the feature.
+
+Acceptance coverage from candidate records
+
+1. Installed platform and inventory discovery agree, including actionable
+   errors, preferences and an inventory-free platform lookup without sessions.
+2. Carrier, eight LACP flags, ping detail and the two guide items agree across
+   text, JSON, bounds and installed validation.
+3. IOS XE accepts `loop_guard` and `Ethernet0/1`. RouterOS excludes the field.
+   Linux and Cumulus Linux enforce partner and ping restrictions.
+4. Standalone, lab state and late step share validation. Mixed inventory and
+   SDK checks passed. Invalid input stopped execution before device work.
+5. Seven file schemas and 45 details resolve locally. The independent
+   validator and Red Hat YAML language server accepted the positive examples
+   and exercised wrong types, nullable values, lists, scalars and YAML limits.
+   The specific nested `path` rule above remains a CLI check.
+6. Ruff, mypy, 1,260 existing checks, strict MkDocs, double regeneration
+   and clean wheel and source installs passed. RouterOS 7.26beta7 intent
+   PASS and FAIL evidence and the Small lab PASS all replayed byte for byte.
+
+Simplicity. `IosXeBridgePortExpected.loop_guard` is the single Boolean
+input declaration. `BridgePortInputs` feeds selection and validation,
+`intent_schema` feeds export and discovery, and the platform generator
+reads discovery. RouterOS declares its four fields directly. The CLI
+formats the schema's values and does not repeat the field definition.
+
+Receipt and scope
+
+I inspected the fixed Git diff and its name/status list, traced the
+declarations and callers, read the accepted spec and the matching evidence
+records. Personally ran the two manual comparisons above, installed text
+discovery for ping and routing_neighbour, both whitespace checks and the
+spec checksum. The three exact-SHA records supply the recorded suite,
+editor, package and live results. I did not rerun those. The IOS XE device
+evidence is recorded, and no new Cumulus Linux or upgrade device work is
+claimed. This was the Spec axis only. No source files, test infrastructure,
+live labs or ToFaRev were changed or run in this review.
+
+Records beside the spec: offline-43f7e30.txt, package-43f7e30.txt and
+live-43f7e30.txt. The path example used a temporary copy of the verified
+Small test input and exported test schema. The CSV comparison used the
+same existing review input, the candidate wheel, and base source imported
+with the wheel's interpreter for dependency consistency. The local
+origin/main resolved to the pinned base. `git fetch` could not write
+`.git/FETCH_HEAD` in this sandbox. The supplied refs defined the scope.
+
+All 41 paths inspected for spec scope. No committed paths skipped.
+
+- CLI and inventory: src/network_toolkit/{__about__,cli,config}.py and
+  src/network_toolkit/commands/{intent,test}.py.
+- Definitions and exports: src/network_toolkit/{intent,intent_discovery,
+  intent_inputs,intent_schema,lab_schema}.py and the three intent.py modules
+  under platforms/{cisco_iosxe,linux,mikrotik_routeros}.
+- Lab paths: src/network_toolkit/{labtest,lab_distribution,lab_flood,
+  lab_mobile,lab_reboot,lab_summary,lab_watch}.py.
+- Upgrade paths: src/network_toolkit/api/{cumulus_preload,
+  cumulus_ssh_upgrade,cumulus_upgrade,routeros_upgrade}.py.
+- Existing checks: tests/test_{intent,lab_replay,lab_start_deadline,
+  platforms_cisco_iosxe,platforms_mikrotik}.py.
+- Reference and guides: .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml,
+  scripts/generate_platform_docs.py, docs/.generated/intent_checks.md,
+  docs/{adding-platforms,development,intent-and-lab-tests,intent-checks,
+  intent,lab-tests}.md and docs/reference/cli.md.
+
+The working tree was excluded from implementation scope, including the
+review skill, CLAUDE.md, documentation guidelines and untracked work.
+The agreed local spec and evidence were read as review inputs.

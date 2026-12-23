@@ -1,0 +1,86 @@
+Schema-driven intent guide verification · 2026-12-14
+
+Networka 0753e76f44adf90ed68851125ea4169671c60922, CLI 0.8.2,
+installed as a private uv Git package with the commit in PEP 610 metadata.
+Also ran the guide's exact public Git uv command from an empty directory.
+Verified the same prefix with the device-scoped JSON detail and confirmed
+the calibration checkout's locked CLI reports commit 0753e76f44ad.
+Compared Networka 375f4114c5875215eb8e17dc0243f4d27b289a99 (0.8.2) and
+the original lab pin 74c1bb90d8091607bfe62ff407de6d61506031b3 (0.7.0).
+The Small lab inventory and test came from the lab repository at
+fc49673a3b46be4c05d6d8ea76494f3f463a2382. I used separate temporary
+configuration and working directories.
+
+Ran the discovery, inventory, text detail and JSON detail commands.
+The copied carrier and LACP items and the real Small lab test validated.
+The literal RouterOS migration item was accepted at 375f411 and rejected
+at 0753e76 with the diagnostic shown in the guide. The forwarding-only
+correction and the IOS XE variant validated on their selected platforms.
+The old lab pin predates IOS XE intent and already rejected loop_guard
+on RouterOS. The guide correctly assigns its prior behavior to 375f411.
+
+Confirmed discovery and validation reject an undeclared fallback platform.
+A platform declared in devices/_defaults.yml resolves for YAML or a blank
+CSV field. An explicit CSV linux value takes precedence. NW_CONFIG_DIR
+works without --config. A discovered duplicate requires a preference or
+disabled discovery; each remedy validated the copied items. Exercised
+scoped IPv6, non-integer YAML, duplicate keys, a slash in a Linux ping
+interface, mutually exclusive ping arguments and Cumulus partner priority
+as rejected inputs. The guide's corrected ping inputs, Cumulus partner MAC,
+and uppercase MAC inputs for IOS XE and RouterOS host_entry validated.
+
+All four schema commands emitted JSON. Draft 2020-12 validation with
+jsonschema 4.26.0 passed on the copied RouterOS items and the expanded
+lab and test YAML from hosted Small lab run 49314067074. The IOS XE item
+passed the mixed intent schema and failed the scoped RouterOS schema.
+The invalid cross-platform combination failed both. Every local reference
+resolved, including references in the detail schema, and its example passed.
+Editor verification covered the rendered links and the exported files.
+
+Replayed previously saved evidence without a lab session. The candidate
+replayed the format-2 intent PASS (exit 0) and format-4 lab FAIL (exit 1).
+The candidate rejected the untagged old intent as format 1 and the old lab
+as format 3 (exit 2). The original pin replayed its own intent PASS
+(exit 0). Appending a newline to copied results.json made candidate
+intent replay report a difference and exit 2. Verified the Python replay
+return values, exact-name device selection and upgrade preflight by source.
+IOS XE readings and the Cumulus carrier example rely on existing recorded
+verification. I did not repeat live procedures or test editor interaction.
+
+Verified all 111 selected hosted rows against report.md, result.json and
+the workflow's exit-codes.tsv. RouterOS CHR 7.26beta7 gave 72 PASS and
+35 FAIL, including six start-state failures and 29 measured traffic
+limit breaches; VRRP on 7.24.7 gave four PASS. The 111 selected replay
+exits matched. The original capture ERROR and its successful targeted
+retry remained separate. The cited Medium RSTP access-root state and
+Two-pair RSTP reboot figures match the reports. The prior reboot report
+also breaches the limit and both saved YAML files match byte for byte.
+The earlier offline receipt records 111 tracked test paths accepted by
+both pins and schema validation of their expanded YAML.
+
+The strict MkDocs build and Git whitespace check passed. Verified the
+rendered User guide nav, the link from Intent verification, and every local
+link and fragment in the new guide. I made no guide or source edits.
+The final guide at 299dc98bebe2a267b52d5b44a1cddc708e1ab777 changes only
+the lab-checkout wording and the campaign's branch-filtered Actions URL
+from the verified 6f767d32 draft. The exact examples are unchanged. The
+final build rendered the new link, and GitHub listed the pinned branch's
+hosted runs at fc49673.
+
+Evidence
+/private/tmp/networka-intent-guide-verify.rYgDlTCY/outputs
+/private/tmp/networka-intent-guide-verify.rYgDlTCY/site/schema-driven-intent/index.html
+/Users/md/git/narrowin/mikrotik-mlag-testsuite/test-results/adoption-0753e76-hosted.Wk6Rd7
+/Users/md/git/narrowin/mikrotik-mlag-testsuite/test-results/networka-offline-20261214.GQb4pF
+
+SHA-256
+673c88ada27a4b0ecf9420e721b92e03d64ad549815d72698fa51403bd22ced3  docs/schema-driven-intent.md
+d213a51662f53873922e79f7d77181584d6c321bd37a2217c438bc9ef49c1936  /private/tmp/networka-intent-guide-verify.rYgDlTCY/walkthrough/schemas/intent-routeros.schema.json
+7519e4abd0fd7c5335da4d901a900e1f3c14df525fd5d623ba91d549640f51b9  /private/tmp/networka-intent-guide-verify.rYgDlTCY/walkthrough/schemas/intent.schema.json
+417d8ce09dee2ddd68b7e7cfb5a5145532b5a0a7e77156329222f610e49aba1e  /private/tmp/networka-intent-guide-verify.rYgDlTCY/walkthrough/schemas/lab.schema.json
+f9f1acac6863c249f4c058bd353b40ab4e56acce1ac4de8910cbeaf99d669045  /private/tmp/networka-intent-guide-verify.rYgDlTCY/walkthrough/schemas/test.schema.json
+5497b15ebcc465c499948fed2ef69bed120c65e6eadb09cebc18662bbfe9c80e  /private/tmp/networka-intent-guide-verify.rYgDlTCY/outputs/detail.json
+009a979b1d86e8c3a4f76d3f375342db5183f5c4d4733f6f0084fee105b0a867  /Users/md/git/narrowin/mikrotik-mlag-testsuite/test-results/adoption-0753e76-hosted.Wk6Rd7/campaign-analysis.tsv
+3cae7f8cfc84cb3f3609f7a8d47080492fb57a5f2502e094682190d1aac02e86  /Users/md/git/narrowin/mikrotik-mlag-testsuite/test-results/adoption-0753e76-hosted.Wk6Rd7/provenance.tsv
+0ae82021374c7b32062b1c6b30bbc85286caba330c2e676ba3c7724bb6eb3da9  /Users/md/git/narrowin/mikrotik-mlag-testsuite/test-results/networka-offline-20261214.GQb4pF/summary.tsv
+facae4a1207d47f101bca81702d2f9398c0aee0f66104bbb4cd1bc32887b4da7  /Users/md/git/narrowin/mikrotik-mlag-testsuite/test-results/networka-offline-20261214.GQb4pF/schema-validation.txt

@@ -1,0 +1,27 @@
+Standards review of 375f4114c5875215eb8e17dc0243f4d27b289a99...a0f1a788c3abb75a06cbee346ea7cdcdbf4dc58a
+
+Concrete findings
+
+- src/network_toolkit/intent.py:619,952 and src/network_toolkit/labtest.py:59,1462. ADR 0006 promises byte-identical replay. Both evidence format declarations require a bump when older evidence would be judged differently. A saved RouterOS bridge_port item with loop_guard previously reported that the port had no such field. The new judge reports an unknown input field and serializes a different reason while accepting the old format. Lab replay also uses this judge for saved state checks.
+- docs/intent.md:52,59. The walkthrough's adjacent config copy breaks copy-paste fidelity in docs/documentation-guidelines.md. The original pinned devices.yml has general and groups. When the copy becomes the main file, Networka keeps discovering the original and validates it as a companion file, where those keys are forbidden (config.py:884,1526,1576). Put the copy in its own directory.
+- docs/intent-and-lab-tests.md:7. “Compares its reply with that value” conflicts with ADR 0002 and GLOSSARY.md. The reader saves the reply, the normalizer extracts fields, and the check compares the normalized state.
+- CHANGELOG.md:23. CLAUDE.md's Changelog section requires migration steps. The entry covers removed expectation fields, but omits the need to supply device_type for users whose inventory relied on the DeviceConfig or CSV fallback (intent.py:1046 and config.py:756). Apply that guidance only to inventories where omission is now rejected.
+
+Judgment calls
+
+- Possible Duplicated Code. commands/intent.py:114 and scripts/generate_platform_docs.py:193 both take `schema["properties"]`, call `schema_node` on `params`, and calculate required and optional fields. The human-facing views can share that extraction while each renders its own format.
+- Possible Duplicated Code and Middle Man. platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py:1531,628,988 repeat `evaluate=lambda ev, dt, p, e: intent.check_ping(...)` with identical argument plumbing. A shared evaluator can leave each platform's inputs and conditions local.
+
+Simplicity check. One input declaration, cisco_iosxe/intent.py:1294, governs the allowed loop_guard type. Check.inputs drives model_validate, intent_item_schema and discovery. CLI details and the generated reference read the schema. RouterOS uses BridgePortExpected without an exclusion list. The normalizer's Boolean production is a separate observed-state contract.
+
+Coverage and limits
+
+Reviewed the sole commit a0f1a78 from origin/main. Excluded staged, unstaged and untracked changes from the diff. The local standards and instructions applied. Source comparison and git diff --check passed. Read the pinned MikroTik inventory and saved report via Git. Ran the existing offline `nw intent checks --device switch1 --config FILE --json` command with uv. The original and isolated copy worked. The adjacent copy exited 2 with `Unknown top-level key ... general, groups`. No test suite, replay, MkDocs, Mermaid, HTTP or live execution for this axis.
+
+- Docs and config (11): .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml, docs/{.generated/intent_checks,adding-platforms,development,intent-and-lab-tests,intent-checks,intent,lab-tests,reference/cli}.md. Checked changes to generated scope, guidance, examples, navigation, glossary and migration.
+- Generator (1): scripts/generate_platform_docs.py. Followed its discovery input and rows.
+- Entry points and firmware (8): src/network_toolkit/{__about__,cli,commands/intent,commands/test,api/cumulus_preload,api/cumulus_ssh_upgrade,api/cumulus_upgrade,api/routeros_upgrade}.py. Read version metadata, discovery, validation and device-work ordering hunks.
+- Intent and inventory (5): src/network_toolkit/{config,intent,intent_discovery,intent_inputs,intent_schema}.py. Traced declaration use, optional inputs, schema references and evidence selection.
+- Lab (7): src/network_toolkit/{lab_distribution,lab_flood,lab_mobile,lab_schema,lab_summary,lab_watch,labtest}.py. Traced shared fields, state checks and replay.
+- Platforms (3): src/network_toolkit/platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py. Reviewed platform input and normalizer changes.
+- Existing tests (3): tests/{test_intent,test_platforms_cisco_iosxe,test_platforms_mikrotik}.py. Reviewed changed inputs and assertions.

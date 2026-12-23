@@ -1,0 +1,83 @@
+Networka review corrections, 14 December 2026
+
+Baseline 375f4114c5875215eb8e17dc0243f4d27b289a99 (fetched origin/main).
+Reviewed revision a0f1a788c3abb75a06cbee346ea7cdcdbf4dc58a.
+Corrected revision 0966ef62ed3e8a6adb1b590d2981afd66bbbcc80.
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+
+Finding dispositions
+
+- Missing inventory platform. config.py preserves declaration provenance for
+  root and split devices YAML and honors explicit device defaults in CSV as
+  well as devices YAML. CLI discovery, check and run reject omission before
+  reading or saving with exits 2, 1 and 2 for inline config.yml, a main
+  devices.yml, root devices.yaml, split YAML and CSV. Explicit device values
+  pass in all five forms. A declared devices/_defaults.yml value resolves
+  in companion YAML and CSV, and a device value overrides it. Ordinary
+  inline config.yml keeps its existing defaults scope. Config loading still
+  supplies MikroTik RouterOS for inline-only devices and Linux for devices
+  YAML and CSV when used outside intent.
+- IOS XE bridge-port role and HSRP priority. The bridge-port role literals
+  are shared by the declaration and normalizer. HSRP priority bounds are
+  shared by both paths. CLI and Draft 2020-12 accepted root and priorities
+  0 and 255. They rejected root-port, -1 and 300. CLI exits were 0 and 1.
+  Generated reference lists the role literals and priority bounds.
+- SDK values. intent.py rejects non-native values before evidence collection
+  or serialization. SDK probes passing an IntEnum to params.count and
+  expected.received each returned a field-specific IntentError and created
+  no save directory. Plain integers passed. Exact-type judging remains in
+  place. Existing recorded RouterOS and IOS XE intent cases produced fresh
+  saved files and replayed them byte for byte.
+- Evidence version. Intent now records format 2 and lab runs format 4. CLI
+  replay named both formats and exited 2 with intent format 1, omitted
+  intent format and the checked-in lab format 3 recording. The existing
+  lab replay case retains the recording and tests refusal first, then marks
+  its temporary copy current to check the recorded inputs against the judge.
+  The case verified identical saved result and report and kept the historical
+  fixture unchanged. The changelog and replay guides direct operators to the
+  version that recorded an older run. Fresh Small lab verification is part
+  of the independent P9 run on the frozen revision.
+- Walkthrough and glossary. The intent guide uses an isolated inventory
+  directory. Both authoring items validated with the pinned Small lab
+  inventory and the edited isolated copy, and the config API loaded the
+  edited documentation address. No device work was used for that check.
+  The intent overview describes comparison of normalized state, and the
+  changelog explains how to declare device_type if the inventory relied on a
+  built-in fallback.
+- Schema address formats. The guide says to enable JSON Schema format checks.
+  Draft 2020-12 with FormatChecker rejected an invalid Linux ping destination
+  and invalid IOS XE router ID. Annotation-only validation accepted them as
+  expected. The CLI rejected both with exit 1. Existing address formats and
+  the CLI's address validation remain authoritative.
+- Decimal impairment. Keep the standard numeric multipleOf constraint. The
+  existing CLI and Decimal-aware jsonschema 4.26.0 accepted 0.29 and rejected
+  0.291. The Red Hat YAML language server 2.0.0 produced zero diagnostics for
+  0.29 and diagnosed the invalid action with 0.291. The guide explains the
+  validator arithmetic issue and the CLI check. A binary-float validator may
+  still flag a valid 0.29. The YAML language server reports alternatives for
+  the enclosing invalid action rather than a single precision diagnostic.
+- Duplication suggestions. The parameter displays are separate renderers
+  of the same schema. No observed mismatch required a new abstraction.
+  The three platform ping adapters still use the shared evaluator and local
+  inputs. These judgment calls did not require a correction.
+
+Verification
+
+- Python 3.15.2. 307 targeted existing pytest cases passed. The complete suite
+  passed 1,260 cases with no skips, with loopback access for the existing
+  socket case. Ruff lint and format, mypy, strict MkDocs and git diff --check
+  passed. Commit hooks passed, with unrelated unstaged files restored.
+- The documented offline CLI walkthrough passed. Two generations of CLI,
+  platform, intent and config references matched by checksum. The committed
+  generated diff is confined to the affected intent table entries.
+- The local clean-install script built and installed the working tree in
+  fresh wheel and sdist environments, exit 0. Networka 0.8.2 and every resource
+  check passed. Working-tree wheel SHA-256
+  9246d0d6d5437049852da6746d4235e54dacb2853c0ab1975f4faa0a145194ce.
+  Source archive SHA-256
+  ecea71ab0e47ee6c903c4f30580b4b771ba9f5a0c7db3ae73f10e483a99edf03.
+- Temporary inputs and generated outputs are under
+  /private/tmp/networka-review-fixes.yrTzaN. This record includes no device
+  replies or credentials. The follow-up is local, two commits ahead of
+  origin/main. The three pre-existing modified files and unrelated untracked
+  directories remain outside the commit. No push or publication was made.

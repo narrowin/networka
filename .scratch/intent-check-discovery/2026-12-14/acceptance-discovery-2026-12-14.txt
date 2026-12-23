@@ -1,0 +1,154 @@
+Networka intent discovery acceptance record
+14 December 2026
+
+Candidate a0f1a788c3abb75a06cbee346ea7cdcdbf4dc58a
+Base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Networka 0.8.2 from the checkout. Python 3.15.2 on macOS.
+The candidate's changed paths were clean and git diff --check exited 0.
+Unrelated local changes were present. This record covers acceptance rows
+1–5 from the checkout and the recorded IOS XE replay. The clean package
+and live lab checks have separate records.
+
+The CLI and SDK ran through uv run --locked --no-sync --cache-dir
+.uv-cache. CLI evidence below is relative to
+/private/tmp/networka-acceptance-offline.jdkp4J.
+The inventory for validation used documentation addresses. This record
+contains no access details or device replies.
+
+1. Discovery by platform and by device — PASS
+
+Expected the catalog and a RouterOS lookup from an empty directory.
+Expected inventory lookup to select the same check definitions and report
+unknown or ambiguous selections without opening a device session.
+
+Observed exits 0 for the catalog, for mikrotik_routeros with a deliberately
+missing config path and for switch1 with an explicit inventory. The JSON
+lists cisco_iosxe, cumulus_linux, linux and mikrotik_routeros. Both RouterOS
+selectors listed the same 15 sorted checks. Four detail payloads matched
+after accounting for the additional device field on inventory lookup.
+The platform route used no inventory. The device route loaded inventory
+and selected its platform before formatting, without opening a session.
+
+Unknown platform, device and check, a group, a device missing device_type,
+a check without a selector, and conflicting selectors each exited 2 with
+empty stdout and a next command on stderr. A device found only in an
+additional inventory worked. A duplicate across two additional inventories
+exited 2 with both sources and --inventory-prefer in the diagnostic.
+Preference resolved the duplicate with exit 0. Intent file validation used
+the same inputs and diagnostic, with exit 1 without preference and 0 with it.
+Redirected successes had JSON alone or the requested text, no ANSI and no
+stderr. The inventory address and the synthetic access markers were absent
+from output.
+
+Evidence is in discovery-exit-status.txt, discovery-comparison.txt,
+catalog-*, device-*, platform-*, inventory-*, and check-ambiguous.stderr.
+
+2. Carrier, LACP and ping detail — PASS
+
+Expected text, JSON and examples to agree, and the two guide items to pass.
+Observed exit 0 for each text and JSON detail. Parsed text and JSON examples
+matched. Carrier was a Boolean. LACP required bond and member, and offered
+all eight Boolean flags. RouterOS ping required dest and count, allowed
+interface and vrf, and exposed received (integer) and reachable (Boolean).
+Both guide items validated with exit 0. Count 1 and 100 exited 0. Count 0,
+101, 1.0, a quoted integer and a Boolean exited 1, as did an absent count,
+sent, a quoted Boolean for reachable, and an empty expected mapping.
+
+Evidence is in discovery-comparison.txt, platform-{interface_up,lacp_member,
+ping}-*, guide-items.yaml and input-exit-status.txt.
+
+3. Platform-specific fields and names — PASS
+
+Expected RouterOS to reject expected.loop_guard and accept forwarding.
+Expected IOS XE to accept loop_guard and the slash in Ethernet0/1.
+RouterOS bridge/ether1 with loop_guard false exited 1 and reported the
+offending field and four allowed fields. With forwarding true it exited
+0. The IOS XE vlan10/Ethernet0/1 item with loop_guard false exited 0 and
+the same check parameters and expectation on RouterOS exited 1. Linux
+and Cumulus Linux accepted partner MAC and either ping selector alone.
+Both exited 1 for partner priority, a slash in the bond, interface or VRF
+name, or both ping selectors at once.
+
+The IOS XE declaration in platforms/cisco_iosxe/intent.py gives
+loop_guard its Boolean input type once. The normalizer supplies the value.
+File validation, the detail schema, the full schema and the generated
+reference expose the IOS XE field through that declaration. The RouterOS
+declaration supplies its own four fields.
+
+Evidence is in input-exit-status.txt, input-ios-valid.stdout,
+input-ros-ios-fields.stderr, input-{host1,cumulus}-*,
+exports/cisco_iosxe--bridge_port.json and
+exports/mikrotik_routeros--bridge_port.json.
+
+4. Standalone, lab state and late step — PASS
+
+Expected all three locations to validate against the selected platform and
+to report the offending field before any device work. The three check
+commands exited 1 on stderr with expected.loop_guard, naming item 1,
+state 6/check 1, and step 5/check_state 1/check 1 respectively. The run
+commands exited 2 with the same diagnostics. The multi-file invocation
+passed a valid file first and the invalid final step in the second file.
+The deliberately absent deployment path was never reached and no evidence
+directory was created. Changing the expectation to forwarding true
+restored exit 0 in all three locations. The valid originals used the Small
+lab files with CHR_VERSION expanded to 7.26beta7 and a temporary inventory.
+
+The mixed intent file with RouterOS, IOS XE and Linux items exited 0.
+The same file with an added RouterOS item asking for loop_guard exited 1.
+The SDK resolved the three platforms independently and its run entry point
+raised IntentError on the bad RouterOS item before writing evidence.
+The existing test_ios_params_are_checked_before_a_device_is_read passed
+and asserted that the device reader was never called.
+
+Evidence is in exit-status.txt, standalone-{check,run}.stderr,
+{early,late}-{check,run}.stderr, validation-before-run.txt, mixed-*.yaml,
+input-mixed-*, sdk.stdout and existing-tests.txt.
+
+5. Independent schemas and editor — PASS
+
+Expected local Draft 2020-12 schemas and usable editor completion. All
+exports exited 0 with JSON alone. The unknown schema kind exited 2 on
+stderr. jsonschema 4.26.0 checked seven full exports and 45 detail exports,
+accepted their declared examples and found every reference resolved
+locally. The mixed file used complete platform variants. It accepted an
+item that a named platform in the actual inventory rejects, as documented
+for inventory-independent schemas. The corrected Small lab and test
+validated and their unknown fields failed. Scalar Boolean and nullable
+values, nullable labels, list values and scalar/list power_off targets
+worked. The strict CLI rejected YAML 1.0 for an integer and a duplicate
+key. The schema accepted 1.0 and could not see the duplicate after YAML
+loading, as documented.
+
+The installed Red Hat YAML language server 2.0.0 ran with its schema store
+disabled and file-local schema associations. It offered four expected
+fields for RouterOS and six for IOS XE, including both IOS XE guards. It
+made the same distinction in a mixed intent file. It offered the RouterOS
+fields in lab state and in a late step, and action choices in the test.
+Completed examples produced zero errors or warnings. The invalid
+standalone, lab state and step examples each produced a diagnostic.
+The independent validator and language server both exited 0.
+
+Evidence is in exports/, schema-exit-status.txt, schema-sha256.txt,
+draft-validation.txt and editor-validation.txt.
+
+Existing checks and recorded IOS XE evidence — PASS for this scope
+
+The existing intent, IOS XE, RouterOS, lab, replay, variables, outage, start
+deadline and traffic selection passed 245 tests, including existing
+same-revision saved intent and lab replay checks. The separate existing
+loopback-socket test made this 246 passing cases. The development guide
+CLI walkthrough exited 0. health_check came from the generated config.
+The user-level RouterOS sequence file supplied system_info.
+
+The saved Cisco IOS XE probe intent at
+.scratch/cisco-iol-lab/probe/runs-b1/intent-run is recorded evidence from
+IOL-L2 17.18.2 devices sw1 and sw2. nw intent replay exited 0 and reproduced
+the saved results byte for byte. The results.json SHA-256 before and after
+was 0bd2f901950e63dfbaa9e83dce69108ce19e9d912875a9eb73244c04b67b8d0a.
+That replay used existing evidence from the probe. This acceptance check
+contacted no IOS XE devices.
+
+Evidence is in existing-tests.txt, loopback-test.txt, walkthrough.stdout,
+recorded-ios-verdict.txt and recorded-ios-steps.txt. Clean package
+installation, regeneration and new live lab evidence are outside this
+record.

@@ -1,0 +1,29 @@
+Standards
+
+Documented-standard breaches
+
+- P3, actionable input errors. src/network_toolkit/intent.py:821 returns Pydantic's raw regex as the operator's remedy. An offline `nw intent check` of IOS XE `bridge_port` with `params.bridge: bridge` exits 1 with “String should match pattern” and the regex. CLAUDE.md, Code boundaries, requires actionable errors. Use the input description already declared at platforms/cisco_iosxe/intent.py:179, which gives the `vlan<N>` form and usable range.
+- P3, replay recovery instructions. docs/intent.md:322 and docs/lab-tests.md:265 tell the reader to use the recording version. The recovery section of docs/development.md requires the trigger, recovery steps and confirmation, including the exact version and install command for a released build. Give one procedure that locates the stored Networka version or the lab's pinned revision, installs that build and confirms replay matches. Both guides can link to it.
+- P3, reference navigation. The new CLI entries at docs/reference/cli.md:889, :911 and :1063 have no links to worked examples. docs/documentation-guidelines.md, Templates, requires those links. Link discovery to the carrier and LACP walkthrough and both schema entries to the editor association example through the reference generator.
+
+Optional judgments
+
+- Possible Duplicated Code, src/network_toolkit/intent.py:978 and :1009. Replay calls `_resolve(item, saved["device_type"])` and then `check.evaluate(...)`, whose shared comparison calls `validate_check` again via :298. Keep validation at independent entry points and let the replay evaluator consume already-validated inputs.
+- Possible Feature Envy, src/network_toolkit/intent_inputs.py:149. `LACP_FLAGS = tuple(LacpExpected.__annotations__)` lets the order of author-facing fields change how Cisco IOS XE, Linux and RouterOS decode a saved reply. Keep protocol flag positions explicit in the normalizers' shared definition.
+
+Simplicity trace. IOS XE declares `loop_guard: bool` once at platforms/cisco_iosxe/intent.py:1304. The selected model supplies validation, item schema, detail and generated reference. RouterOS has no exclusion list. The normalizer supplies the value from the reply. Offline confirmation accepted it on IOS XE and rejected it on RouterOS. The other baseline smells produced no actionable finding.
+
+Coverage
+
+Compared 375f4114c5875215eb8e17dc0243f4d27b289a99...2cac63b8905e9b5140ae2ce9acf1742c8bc91a37. Commits a0f1a78, 0966ef6, 43f7e30 and 2cac63b. Reviewed every changed path from the committed diff and name-status. Working changes were excluded.
+
+- Root and development (3): .pre-commit-config.yaml, CHANGELOG.md, mkdocs.yml.
+- Docs (8): docs/.generated/intent_checks.md, docs/adding-platforms.md, docs/development.md, docs/intent-and-lab-tests.md, docs/intent-checks.md, docs/intent.md, docs/lab-tests.md, docs/reference/cli.md.
+- Generators (2): scripts/generate_cli_docs.py, scripts/generate_platform_docs.py.
+- Core and commands (9, under src/network_toolkit): __about__.py, cli.py, commands/intent.py, commands/test.py, config.py, intent.py, intent_discovery.py, intent_inputs.py, intent_schema.py.
+- Firmware callers (4, under src/network_toolkit/api): cumulus_preload.py, cumulus_ssh_upgrade.py, cumulus_upgrade.py, routeros_upgrade.py.
+- Lab (8, under src/network_toolkit): lab_distribution.py, lab_flood.py, lab_mobile.py, lab_reboot.py, lab_schema.py, lab_summary.py, lab_watch.py, labtest.py.
+- Platform implementations (3, under src/network_toolkit/platforms): cisco_iosxe/intent.py, linux/intent.py, mikrotik_routeros/intent.py.
+- Tests (5): tests/test_intent.py, tests/test_lab_replay.py, tests/test_lab_start_deadline.py, tests/test_platforms_cisco_iosxe.py, tests/test_platforms_mikrotik.py.
+
+Checked the committed repository guidance, CONTRIBUTING.md, GLOSSARY.md, development and documentation guidance, the shared writing guide, perfect-docs, feature spec and applicable ADRs. Applied all twelve code-review smells as judgments. Ran git diff --check, inspected both installed CLI detail outputs, rendered the generated bridge_port Markdown row, and ran three offline CLI validations. Inspected the pinned Small lab inputs and recorded report locally. The .git/FETCH_HEAD write was denied by the sandbox. Local origin/main and the merge base both resolved to the pinned base. No live run, full test suite, HTTP links, formal verification or publication was performed in this review.

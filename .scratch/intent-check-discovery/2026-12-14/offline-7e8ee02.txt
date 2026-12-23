@@ -1,0 +1,161 @@
+Independent Networka offline verification, 14 December 2026
+
+Candidate 7e8ee02df1721bbc7f55cb693038762152f73562
+Base and origin/main 375f4114c5875215eb8e17dc0243f4d27b289a99
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+Networka 0.8.2 and Python 3.15.2 ran via uv run --locked --no-sync.
+The independent validator ran via uv run --no-project --offline with
+Python 3.14.7, jsonschema 4.26.0 and PyYAML 6.0.3. Evidence paths are
+relative to /private/tmp/networka-offline-7e8ee02.WyakuX. The candidate
+source, checks and scripts matched HEAD. The checkout already had unrelated
+edits to the review skill and writing guides. Both git diff --check
+invocations exited 0, for the frozen range and for the checkout.
+
+1. Platform and device discovery — PASS in the checkout
+
+From a temporary directory, nw intent checks listed four installed
+platforms. Inventory-free mikrotik_routeros, an explicit missing config
+path, and the configured switch1 yielded the same 15 sorted checks.
+Text and JSON agreed. Editing switch1's address and access fields left
+four detail outputs byte identical. The discovery lookups exited 0.
+Unknown platform, device or check and missing or conflicting selectors
+exited 2 and named the relevant selection or list command. The entry
+point resolves only inventory entries and installed declarations.
+Evidence: cli-exits.txt, cli/*, sdk-final.txt.
+
+2. Carrier, LACP and RouterOS ping detail — PASS
+
+For nw intent checks interface_up, lacp_member and ping, text and JSON
+agreed on their examples, Boolean carrier and eight Boolean LACP flags.
+Ping required dest and integer count from 1 through 100, offered
+interface and vrf, and allowed integer received and Boolean reachable.
+The guide items and both count limits passed nw intent check (0).
+Counts 0, 101, true, 1.0, quoted and missing, an unknown sent field, a
+quoted reachable value, empty expected fields and a duplicate YAML key
+each failed (1).
+Evidence: cli-exits.txt, cli/*, sdk-final.txt.
+
+3. Platform differences and recorded IOS XE — PASS
+
+With the first acceptance example, IOS XE accepted Ethernet0/1 and
+loop_guard (0), while RouterOS rejected loop_guard (1) and accepted
+forwarding (0). Linux and Cumulus Linux accepted the partner MAC and
+either ping selector alone (0). They rejected partner priority,
+simultaneous interface and VRF, and slashes in the bond, ping interface
+or VRF (1). The Cumulus variants used the declared cumulus_linux
+platform after an initial lookup rejected cumulus (1).
+
+All four platforms accepted lowercase expected.mac (0) and rejected
+uppercase expected.mac for lacp_partner_system (1). RouterOS and IOS XE
+host_entry lookups accepted uppercase params.mac (0). IOS XE VLAN and
+port-channel diagnostics included the input restrictions (1). Text and
+JSON presented the same OSPF and spanning-tree conditions (0). The
+recorded IOL-L2 17.18.2 replies or their reduced variants gave PASS for
+an absent OSPF neighbour in a readable, nonempty table and ERROR for
+empty and header-only tables. Recorded spanning-tree replies gave mstp
+for an existing VLAN in MST and none for a PVST VLAN missing from the
+summary.
+Evidence: cli-exits.txt, cli/*, sdk-final.txt, recorded-ios-behavior.txt.
+
+Simplicity check. IOS XE declares the allowed Boolean input once, in
+its bridge_port expected type in platforms/cisco_iosxe/intent.py.
+The common validator selects the platform's declaration. The detail
+query gets the exported schema, and generate_platform_docs.py uses
+the same definition for the reference. RouterOS's declaration has
+neither loop_guard nor an exclusion list. The normalizer separately
+supplies the observed value. The platform CLI comparison and the two
+scoped schemas exercised the difference.
+
+4. Standalone, lab state, late step and SDK — PASS
+
+RouterOS rejected the same expected.loop_guard field at standalone
+item 1, Small lab state 6/check 1 and step 5/check_state 1/check 1.
+The checks exited 1 and the runs exited 2. Each run reported the exact
+field diagnostic from its check, kept stdout empty and wrote no run
+evidence. Each lab invocation listed a separately valid test first
+(check 0) and used a deliberately absent deployment directory. The
+corrected versions checked successfully (0). The existing check
+for rejection before device access passed.
+
+The mixed intents checked at 0 and 1 respectively. NetworkaClient
+resolved RouterOS, IOS XE and Linux separately. SDK runs rejected
+the invalid mixed item, uppercase expected MAC, IntEnum count and
+str subclass before saving. The Small lab guide items and inventory
+discovery exited 0. A deployment-style inventory made switch1
+ambiguous (1), and the private config with inventory.discover_local
+set to false restored validation and discovery (0).
+Evidence: gate-exits.txt, standalone-*, early-*, late-*, cli-exits.txt,
+guide-exits.txt, sdk-final.txt, recorded-and-intent.txt.
+
+5. Draft 2020-12 and YAML editor — PASS
+
+Seven file exports and 45 check detail exports returned JSON (0).
+An unsupported schema kind exited 2. All 52 schemas passed the
+independent Draft 2020-12 check, referenced local definitions and
+matched the saved exports from 79a3005 byte for byte. All 45 examples
+validated in detail, scoped and mixed schemas. The validator agreed
+with the CLI on the MAC rules, Linux selector restrictions, wrong
+types, unknown and empty fields, and both invalid lab placements.
+It accepted nullable expected, name and source, a list expectation,
+and scalar and list power_off targets. IPv4 format checking rejected
+an out-of-range address. Decimal arithmetic accepted loss 0.29 and
+rejected 0.291, matching CLI exits 0 and 1. Power off with zero hold
+or a null target was invalid and observe with zero hold was valid.
+Both locate variants were structurally valid. CLI validation applied
+the cross-field overlap condition, with distinct and overlap exits
+0 and 1. As documented, JSON Schema accepted integral 1.0 and a
+standard YAML loader dropped the duplicate key. The CLI rejected both.
+
+Red Hat YAML language server from extension 2.0.0, with local schema
+associations and Schema Store disabled, completed the RouterOS and
+IOS XE fields in scoped and mixed intent, and RouterOS fields in lab
+state and the late step. Action completion included observe, reboot,
+power_off and power_on. Valid examples in all three file formats and
+the lowercase MAC had zero diagnostics. The corresponding invalid
+inputs and uppercase MAC had one diagnostic each. The CLI named the
+inventory-selected RouterOS field where the editor described a mixed
+schema mismatch. The language server exited 0.
+Evidence: exports/exits.txt, export-comparison.txt, draft-validation.txt,
+cli-exits.txt, path/exits.txt, editor-validation.txt and editor/lsp.json.
+
+6. Existing checks and replay — PASS for offline coverage
+
+198 existing checks passed (0) across test_intent.py,
+test_platforms_cisco_iosxe.py, test_platforms_mikrotik.py and
+test_lab_replay.py. Those include the offline intent and lab replay
+checks and recorded IOS XE evidence. The documented offline CLI
+walkthrough exited 0. health_check used the generated configuration
+and system_info came from the user-level RouterOS sequence in
+sequences/mikrotik_routeros/common.yml.
+Evidence: recorded-and-intent.txt and walkthrough.{stdout,stderr}.
+The clean wheel and source archive, documentation regeneration and
+replay of the newly collected Small lab results have separate P9
+verification records.
+
+7. Upgrade inventory binding corrected in 7e8ee02 — PASS offline
+
+Manual Cumulus stage CLI calls with local input files and two inventory
+entries sharing the name switch exited 2 for an unresolved duplicate
+and for an explicit preference that selected a different entry. The
+first diagnostic named both inventory sources. The second named the
+conflict with the upgrade target. Each output directory held only an
+empty lock file. Standalone nw intent checks selected the explicitly
+preferred entry in either source (0), returning Cumulus Linux for the
+group source and IOS XE for the alternate source.
+
+The Cumulus console and SSH SDK preflight functions accepted the group
+source and rejected the conflicting preference. The group-selected
+entry stayed in use. A recovery SDK client kept that entry and owned
+a separate session pool after standalone lookup on the original client
+selected the other source. A previously completed RouterOS record
+returned through SDK apply preflight for the matching source and
+rejected the conflicting source before writing. Configuration loading
+rejected the unresolved duplicate for both platforms.
+Evidence: bindings/exits.txt, bindings/upgrade-*.stderr, bindings/
+standalone-*.stdout and sdk-binding.txt.
+
+No device session, upgrade dispatch or live lab work occurred in this
+offline verification. The upgrade checks covered inventory selection and
+local preflight. IOS XE observations came from recorded replies or
+reduced variants of those replies.

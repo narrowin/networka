@@ -1,0 +1,39 @@
+Standards review of Networka 43f7e30
+
+Documented breaches
+
+- P3, docs/reference/cli.md:907. The new `nw intent checks` entry documents a personal macOS path as the default. The development guide's Documentation section requires regenerated references to match the committed output. Running Typer with another `XDG_CONFIG_HOME` produced that directory in the exact same entry. Use an environment-independent description of the config default. The behavior comes from the existing generator and now affects this command too.
+- P3, CHANGELOG.md:23. The upgrade entry omits a formerly accepted `ping.dest` form. Base `intent.address` accepts an IPv6 scope identifier through `ipaddress.ip_address`. The candidate rejects it at intent_inputs.py:45. CLAUDE.md's Changelog rules and ADR 0030 require the prior behavior and the upgrade step. Tell affected authors to put an unscoped address under `dest` and set `interface` explicitly for a link-local destination.
+
+Judgment calls
+
+- Possible Duplicated Code, lab_schema.py:229 and labtest.py:547. The schema describes `jitter_ms` as "At most the value of delay_ms" and requires positive delay, while the loader checks `jitter > delay`. An editor can accept `delay_ms: 1, jitter_ms: 2`, which the loader rejects. Keep the cross-field comparison in the loader and state this example as a schema limit in the editor guide. Draft 2020-12 has no general comparison between sibling values.
+- Possible Divergent Change, intent_inputs.py:135. `LACP_FLAGS = tuple(LacpExpected.__annotations__)` couples the schema's display order to the order of wire bits and RouterOS letters. An editorial reorder changes what already-recorded flags mean. Give the wire-order constraint a clear maintenance boundary. The existing comment and recorded-reply tests make this an optional improvement.
+
+Simplicity check
+
+One authored input type at platforms/cisco_iosxe/intent.py:1304. `BridgePortInputs` uses it for validation and schema and the CLI and table render the schema. The normalizer produces the observed Boolean separately. RouterOS leaves the field out of its declaration and carries no exclusion list. Offline checks confirmed IOS XE accepts false and exports Boolean, while RouterOS rejects it and omits it.
+
+Coverage
+
+Base and merge base 375f4114c5875215eb8e17dc0243f4d27b289a99. Head 43f7e30a178d22d63d4b9ad6e6b77b5784584952. Commits a0f1a78, 0966ef6, 43f7e30. Inspected the full three-dot diff and its name-status output. Working changes were outside candidate scope. The local spec and skills were review inputs.
+
+41 paths reviewed, zero skipped. Paths are grouped by directory.
+
+Root and generator
+  .pre-commit-config.yaml CHANGELOG.md mkdocs.yml scripts/generate_platform_docs.py
+docs/
+  .generated/intent_checks.md adding-platforms.md development.md intent-and-lab-tests.md
+  intent-checks.md intent.md lab-tests.md reference/cli.md
+src/network_toolkit/
+  __about__.py cli.py config.py intent.py intent_discovery.py intent_inputs.py intent_schema.py
+  lab_distribution.py lab_flood.py lab_mobile.py lab_reboot.py lab_schema.py lab_summary.py
+  lab_watch.py labtest.py
+  api/cumulus_preload.py api/cumulus_ssh_upgrade.py api/cumulus_upgrade.py api/routeros_upgrade.py
+  commands/intent.py commands/test.py
+  platforms/cisco_iosxe/intent.py platforms/linux/intent.py platforms/mikrotik_routeros/intent.py
+tests/
+  test_intent.py test_lab_replay.py test_lab_start_deadline.py test_platforms_cisco_iosxe.py
+  test_platforms_mikrotik.py
+
+Checked repository rules, glossary, the local spec and applicable ADRs against the diff. Applied the twelve-smell baseline as judgment calls and omitted issues enforced by tooling. `git diff --check` passed. Offline spot checks exercised platform validation and the exported detail schema, Typer's generator with another config directory, scope handling and the lab action loader. The installed jsonschema lacked Draft202012Validator, so the jitter schema result follows from the inspected keywords and loader output. The review did not rerun pytest, MkDocs, browser checks, package checks, live work or external link checks. The pinned Small lab inventory, test, workflow and report were checked from the local sibling repository.

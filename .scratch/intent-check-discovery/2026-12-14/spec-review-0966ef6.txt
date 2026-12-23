@@ -1,0 +1,93 @@
+Networka Spec review, 14 December 2026
+
+Base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Candidate 0966ef62ed3e8a6adb1b590d2981afd66bbbcc80
+Commits a0f1a78 and 0966ef6
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+Findings
+
+1. Partial platform limits. The spec says, “Define ranges, choices and
+   patterns once on the input types” and “Check each declaration against
+   its reader and normalizer” (lines 170–171). IOS XE
+   lacp_partner_system allows expected.priority=65536 in the installed
+   CLI (exit 0) and scoped export, but the IOS XE normalizer can only
+   supply 0–65535 (platforms/cisco_iosxe/intent.py:845–851).
+   LacpPartnerSystemInputs uses an unbounded priority declaration
+   (intent_inputs.py:149–150). Use the same IOS XE bounds for the
+   input model and normalizer, so discovery and export pick them up.
+
+2. Partial test action structure. “Every action and step uses the correct
+   structure” (line 232, see also line 190). The exported test schema accepts
+   hold_s: 0 on power_off because it uses the common nonnegative field
+   without a power_off-specific minimum (lab_schema.py:291,343–350).
+   The same file with a matching power_on exits 1 from nw test check
+   with “power_off needs a positive hold_s” (labtest.py:631–632). Apply
+   the positive bound in the schema to power_off steps.
+
+I reproduced both examples offline from the frozen installed wheel and
+independent Draft 2020-12 validator. The inputs are in
+/private/tmp/networka-spec-0966ef6.KYZlLM/. No live work ran in this review.
+
+Acceptance coverage
+
+1. Pass. Installed platform and switch1 discovery matched. Platform lookup
+   worked from an empty directory, device selection required only inventory,
+   and bad choices produced actionable errors. See package and offline rows 1.
+2. Pass. Carrier, all eight LACP flags, and ping bounds and examples agreed
+   in text and JSON. The authoring items validated and passed live on RouterOS.
+   See package and offline rows 2 and the live record.
+3. Pass for the specified platform examples. IOS XE accepted Ethernet0/1
+   and loop_guard. RouterOS rejected that field. Linux and Cumulus Linux
+   rejected the priority request, ping selector conflict and slashes.
+   See package and offline rows 3. The additional IOS XE priority finding above
+   affects the broader P2 declaration requirement.
+4. Pass. Standalone, lab state, later step and SDK validation use the
+   inventory path. The multi-file run stopped before device work. Cumulus
+   Linux and RouterOS upgrade call sites resolve items before device reads
+   on the paths changed here. See package and offline rows 4.
+5. Partial. All references resolved locally. Independent validation and YAML
+   editor completion exercised 45 examples and all seven file exports. The
+   documented YAML limits and scalar, list and nullable examples behaved as
+   specified. The power-off hold counterexample above identifies a structural
+   mismatch. See package and offline rows 5.
+6. Pass. The frozen package record reports all 1,260 existing tests passed,
+   second regeneration matched, and the wheel was checked outside the
+   checkout. The live record confirms byte-identical intent PASS and FAIL
+   replays and lab result and report replays on RouterOS 7.26beta7, with
+   cleanup. IOS XE coverage uses recorded replies.
+
+One-declaration check. IOS XE declares loop_guard's Boolean type once
+on IosXeBridgePortExpected (platforms/cisco_iosxe/intent.py:1302).
+BridgePortInputs uses that model. _validate_inputs uses the selected model,
+intent_schema exports it, and intent_discovery passes the schema to text
+detail and the generator. RouterOS declares its supported fields with no
+exclusion list. The CLI formats the derived rules. Offline row 3 repeats the
+cross-platform example; changing the allowed IOS XE type takes one edit.
+
+Path coverage (39 of 39, paths relative to the Networka checkout)
+
+- Discovery, validation, replay and inventory (9)
+  src/network_toolkit/{__about__,cli,config,intent,intent_discovery,intent_inputs,intent_schema}.py
+  src/network_toolkit/commands/{intent,test}.py
+- Platform declarations and upgrade callers (7)
+  src/network_toolkit/platforms/{cisco_iosxe,linux,mikrotik_routeros}/intent.py
+  src/network_toolkit/api/{cumulus_preload,cumulus_ssh_upgrade,cumulus_upgrade,routeros_upgrade}.py
+- Lab structure and replay (7)
+  src/network_toolkit/{lab_distribution,lab_flood,lab_mobile,lab_schema,lab_summary,lab_watch,labtest}.py
+- Generated reference, guides and documentation workflow (12)
+  .pre-commit-config.yaml CHANGELOG.md mkdocs.yml scripts/generate_platform_docs.py
+  docs/{.generated/intent_checks,adding-platforms,development,intent-and-lab-tests,intent-checks,intent,lab-tests,reference/cli}.md
+- Existing checks (4)
+  tests/{test_intent,test_lab_replay,test_platforms_cisco_iosxe,test_platforms_mikrotik}.py
+
+The offline, package and live records are offline-0966ef6.txt,
+package-0966ef6.txt and live-0966ef6.txt beside this receipt. Git diff --check
+passed for the frozen range. I compared the exact Git diff and name status
+with the spec. The local origin/main ref equaled the supplied base and was
+two commits behind the candidate. The fresh fetch could not update
+.git/FETCH_HEAD under the filesystem policy. Working changes to
+.agents/skills/networka-review/SKILL.md, CLAUDE.md,
+docs/documentation-guidelines.md and untracked directories were outside
+the implementation diff. I inspected the applicable local guidance and
+used the named spec and records as review inputs.

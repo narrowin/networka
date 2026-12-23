@@ -1,0 +1,42 @@
+Networka metadata correction, 14 December 2026
+
+Base and origin/main 375f4114c5875215eb8e17dc0243f4d27b289a99
+Reviewed candidate 2cac63b8905e9b5140ae2ce9acf1742c8bc91a37
+Corrected candidate 79a3005b4ab6ba25c9640762e941590000bfe877
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+
+- Correctness P3. The shared lacp_partner_system expected.mac accepts
+  lowercase hex in colon form. IOS XE and RouterOS host_entry params.mac
+  accept either case. The audit found no other declared MAC-only
+  expectation. Spanning-tree bridge IDs include both priority and MAC.
+- Spec P3. IOS XE routing_neighbour explains the running process and
+  readable table with another neighbour required for null to pass. The
+  stp_mode detail and guide distinguish MST from PVST and Rapid PVST.
+- Standards P3. Regex diagnostics use the declared field description
+  when present. IOS XE bridge_port now names vlan<N> with N from 1 to
+  4094. The two guides link to one replay recovery procedure. The
+  generated reference links intent checks to the carrier and LACP
+  walkthrough and both schema entries to the editor association example.
+- The optional replay validation consolidation and LACP flag bit-order
+  refactor were deferred. No device normalizers or operators changed.
+
+Verification used Python 3.15.2. All 198 existing focused checks, Ruff,
+mypy, strict MkDocs, repeat reference generation and commit hooks passed.
+git diff --check passed. The tracked local edits and frozen spec hashes
+matched before and after the commit.
+
+The CLI and independent Draft 2020-12 validator agreed on all four
+platforms for expected MAC case and on IOS XE and RouterOS for uppercase
+lookup parameters. The CLI rejected the reported bridge value with the
+declared format and range. See /private/tmp/networka-metadata-cases.kVxQfP.
+The direct SDK Linux check rejected the original uppercase expectation
+and passed lowercase against the same replies. Recorded IOS XE IOL-L2
+17.18.2 cases confirmed OSPF empty and header-only ERROR, readable table
+with the requested router ID absent PASS, and the MST and PVST outcomes.
+
+Replaying the existing Small lab RouterOS 7.26beta7 evidence from
+test-results/run.XUX5ZW gave intent PASS (0), FAIL (1), PASS (0) and
+lab-test PASS (0). The intent results, lab result and lab report matched
+byte for byte. See /private/tmp/networka-metadata-replay.2SUO1f. This
+correction did not require a new deployment for the focused verification.
+The PyPI 0.8.2 uvx command confirmed the pinned version and replay help.

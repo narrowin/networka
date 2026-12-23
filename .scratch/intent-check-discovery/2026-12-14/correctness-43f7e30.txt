@@ -1,0 +1,107 @@
+Networka correctness review, 14 December 2026
+
+Base 375f4114c5875215eb8e17dc0243f4d27b289a99
+Head 43f7e30a178d22d63d4b9ad6e6b77b5784584952
+Commits a0f1a78, 0966ef6, 43f7e30
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+Reviewed all 41 paths in the fixed three-dot diff, including its additions.
+There are no deletions or renames. The three tracked working edits in
+.agents/skills/networka-review/SKILL.md, CLAUDE.md and
+docs/documentation-guidelines.md and the untracked worktree and scratch
+content are outside the code review. The assigned skill and spec were read
+as review instructions. No prior review was used.
+
+Finding
+
+P2 — Following the Small lab walkthrough from its documented directory
+makes switch1 ambiguous after deployment (docs/intent.md:55–69).
+
+The walkthrough starts in tests/small-bonded-peer-link/lab and says that
+copying devices.yml to a private directory makes Networka load only that
+copy. The lab startup deploys from that working directory and creates the
+clab-small-bonded-peer-link child directory. Networka discovers a
+nornir-simple-inventory.yml there by default and merges it with the explicit
+configuration. The private configuration path does not change the working
+directory. Configuration loading sees switch1 in both sources and rejects
+the command before platform lookup or a device reading.
+
+The discovery, merge and ambiguity paths are in config.py:1373–1395,
+config.py:1634–1652, config.py:1725–1742 and intent.py:1065–1085. I reproduced
+this on the fixed head without deployment. From a temporary lab working
+directory with a generated-style inventory entry for switch1, I supplied
+a private copy of the Small lab's devices.yml. Discovery exited 2 and
+intent check exited 1. Both named config and clab-small-bonded-peer-link as
+the inventory sources. With inventory.discover_local set to false in the
+private copy, the same intent check exited 0. The unrelated ambiguity
+check in offline-43f7e30.txt exercises the resolver, and its private-copy
+success did not exercise this combination of working directory and files.
+
+Show inventory.discover_local: false in the private copy before the live
+commands, or run those commands from the private directory with absolute
+paths for the intent file and evidence. Keep the existing ambiguity check
+in the shared inventory resolver.
+
+Coverage
+
+- CLI and SDK. __about__.py, cli.py, commands/intent.py, commands/test.py,
+  config.py, intent.py, intent_discovery.py and intent_inputs.py. Traced
+  lazy configuration through client.py, the inventory catalog and target
+  selection, modular YAML and CSV defaults, compiled additional inventories,
+  command output and exits, direct SDK comparisons and shared collection.
+  Checked that validation precedes the readers and, in a multi-file lab
+  invocation, all live work. Checked that device/platform selection and
+  redirection expose no access details. Platform lookups require no device
+  session. Discovery and run use the same inventory selection.
+- Readers and schemas. intent_schema.py, lab_schema.py and the IOS XE,
+  Linux and RouterOS platforms' intent.py files. Traced declared parameters
+  in reader argument order, normalizers, shared evaluation, local $defs
+  references and mixed variants. IOS XE loop_guard is declared in
+  IosXeBridgePortExpected and consumed by validation, detail, schema and
+  generation. Cumulus Linux uses the installed Linux declarations. Checked
+  limits, the optional ping arguments, the platform-specific guards and
+  partner system fields, and scalar, nullable and list expectations.
+- Lab files and evidence. lab_distribution.py, lab_flood.py, lab_mobile.py,
+  lab_reboot.py, lab_summary.py, lab_watch.py and labtest.py. Compared the
+  schemas to the action, stream, watch, limit and state-check loading paths.
+  Followed the recovery evidence through reboot, power and traffic-fault
+  readers, pre-action and late state checks, and the replay and summary
+  entry points. Intent evidence format 2 and lab evidence format 4 use the
+  saved device's platform. Compared old-format rejection, the FAIL and
+  ERROR rules, and the byte comparisons with ADRs 0002, 0003, 0006, 0014,
+  0017 and 0026. Reviewed the affected startup and cleanup boundaries.
+- Upgrades. api/cumulus_preload.py, api/cumulus_ssh_upgrade.py,
+  api/cumulus_upgrade.py and api/routeros_upgrade.py. Traced the unchanged
+  Cumulus command callers, input and approval bindings, inventory use at
+  staging and activation, timing of the new validation, optional intent
+  and selected-device verification. Reviewed the existing RouterOS upgrade
+  checks. Cumulus and RouterOS upgrade intent paths were reviewed in
+  source. The official live record concerns a lab test, so it gives no
+  live upgrade verification.
+- Packaging and documentation. .pre-commit-config.yaml, CHANGELOG.md,
+  docs/.generated/intent_checks.md, docs/adding-platforms.md,
+  docs/development.md, docs/intent-and-lab-tests.md, docs/intent-checks.md,
+  docs/intent.md, docs/lab-tests.md, docs/reference/cli.md, mkdocs.yml and
+  scripts/generate_platform_docs.py. Read dependency and wheel declarations
+  and the package record. Compared the generators, help and docs paths and
+  the breaking entries with ADR 0030. Confirmed the historical Small lab
+  report exists at the named lab commit and gives the stated zero losses
+  and zero outage for the three streams in the cable-down step.
+- Existing checks. tests/test_intent.py, tests/test_lab_replay.py,
+  tests/test_lab_start_deadline.py, tests/test_platforms_cisco_iosxe.py and
+  tests/test_platforms_mikrotik.py. Ran these plus the existing Nornir
+  inventory import and RouterOS upgrade files through uv under CPython
+  3.15.2. All 230 passed. The fixed diff passed git diff --check.
+
+Verification records and limits
+
+Read offline-43f7e30.txt, live-43f7e30.txt and package-43f7e30.txt as evidence
+from the independent verification workers. Their records cover the six
+acceptance rows, including Draft 2020-12 and editor checks, repeatable
+reference generation, the clean package, and byte-identical replay of
+live PASS and FAIL intent runs and a PASS lab test. The recorded Small lab
+ran RouterOS 7.26beta7 and was removed afterward. The IOS XE device evidence
+comes from previously recorded replies. I did not perform independent
+live work or installation. I ran the local checkout checks and the
+working-directory reproduction described above. No automated checks or
+fixtures were added. The existing evidence does not exercise the faulty
+documented post-deployment working directory.

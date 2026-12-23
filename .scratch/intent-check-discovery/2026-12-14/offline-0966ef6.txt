@@ -1,0 +1,180 @@
+Independent Networka offline acceptance, 14 December 2026
+
+Candidate 0966ef62ed3e8a6adb1b590d2981afd66bbbcc80
+Base 375f4114c5875215eb8e17dc0243f4d27b289a99 (origin/main)
+Spec SHA-256 e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac
+The two commits in scope change 39 paths. The checkout reported Networka
+0.8.2 and Python 3.15.2 and imported from the Networka source directory.
+Both git diff --check commands exited 0. The candidate paths were clean.
+Before and after comparisons showed the same status and tracked patch
+hashes in Networka and the lab repository. The existing edits to the
+Networka review skill, CLAUDE.md and documentation guidelines were
+outside the candidate, as were the untracked directories.
+
+Evidence paths below are relative to /private/tmp/networka-offline-0966ef6.9TWzIF.
+The CLI and SDK used uv run --locked --no-sync with the project cache.
+The independent Draft 2020-12 validator used jsonschema 4.26.0 from a
+separate uv environment. The inventory examples used documentation
+addresses. This record contains no access details or device replies.
+
+1. Discovery by platform and by device — PASS (checkout)
+
+Expected platform discovery from an empty directory, equivalent RouterOS
+checks by inventory device, privacy, and actionable selection errors.
+Both catalog formats, the platform route with a nonexistent config path,
+and the explicit inventory route exited 0. The catalog named cisco_iosxe,
+cumulus_linux, linux and mikrotik_routeros. The platform and device lists
+showed the same 15 sorted RouterOS checks. The four scoped detail payloads
+were equal after accounting for the device identifier. The platform route
+used no inventory. The device route loaded the inventory and resolved the
+platform before calling discovery. This path opens no device session.
+
+A missing or conflicting selector, unknown platform, device and check, a
+group, and a device with no device_type all exited 2 with a diagnostic and
+a next command on stderr. One additional Nornir inventory resolved its
+device (0). A duplicate across two sources failed discovery (2) and
+intent validation (1), naming both sources and --inventory-prefer.
+Selecting the preferred source restored exit 0 for both. Redirected output
+had no ANSI or synthetic access markers. Replacing the inventory address
+with a dedicated documentation address yielded identical discovery JSON.
+
+Evidence is discovery/exits.txt, discovery-comparison.txt and the
+discovery stdout/stderr files.
+
+2. Carrier, LACP and ping detail — PASS
+
+Expected text, JSON, and copyable examples to agree, and the two authoring
+items to validate. All scoped detail calls and the two-item intent check
+exited 0. Carrier expected a Boolean and required interface. LACP required
+bond and member and offered all eight Boolean flags. RouterOS ping
+required dest and count, allowed interface and vrf, and exposed received
+(integer) and reachable (Boolean). Ping counts 1 and 100 exited 0.
+Count 0, 101, 1.0, a quoted integer, a Boolean, and absent count exited 1.
+The CLI also exited 1 for unknown sent, a quoted Boolean, empty expected
+fields, or a duplicate YAML key.
+
+Evidence is discovery-comparison.txt, discovery/platform-{interface_up,
+lacp_member,ping}-*, items/input-final-exits.txt and items/input-*.stderr.
+
+3. Platform-specific input rules — PASS
+
+Expected RouterOS to reject expected.loop_guard and accept forwarding.
+Expected IOS XE to accept loop_guard and Ethernet0/1. RouterOS exited 1
+for expected.loop_guard and 0 for forwarding. IOS XE vlan10/Ethernet0/1
+with loop_guard false exited 0. The same IOS XE item on RouterOS exited 1
+at expected.loop_guard. Linux and Cumulus Linux accepted partner MAC and
+either ping selector alone (0). Both rejected partner priority, combined
+ping selectors, and a slash in the bond, ping interface, or ping VRF (1).
+
+The IOS XE Boolean input is declared once on IosXeBridgePortExpected.
+BridgePortInputs uses it, validation calls the declared model, detail and
+file schemas export that model, and the reference reads discovery's
+export. The normalizer supplies the value. RouterOS owns its four fields
+and uses no exclusion list. Detail and file schemas matched on both
+platforms. The IOS XE detail schema rejected a quoted Boolean.
+
+IOS XE role root and HSRP priorities 0 and 255 passed CLI and Draft
+2020-12. The unsupported root-port and priorities -1 and 300 failed both.
+The CLI exits were 0 and 1. The IOS XE role literals and priority bounds
+are shared with the normalizers in the revised source.
+
+Evidence is items/input-final-exits.txt, items/review-final-exits.txt,
+draft-validation.txt, simplicity.txt and both bridge_port detail exports.
+
+4. Standalone, lab state, late step and SDK — PASS
+
+Expected the field diagnostic before device work and a precise location
+at all three entry points. The invalid standalone, Small lab state, and
+late step checks each exited 1. The corresponding run commands each
+exited 2. Each wrote only a diagnostic to stderr naming
+expected.loop_guard and the RouterOS fields. The locations were item 1,
+state 6/check 1 and step 5/check_state 1/check 1. The late invocation
+included a valid file first and the invalid item in the second file.
+It stopped before looking up the deliberately absent deployment. No
+invalid run created an evidence directory. Changing to forwarding true
+restored exit 0 for all three check locations.
+
+The mixed RouterOS, IOS XE and Linux file exited 0. Adding the invalid
+RouterOS item brought exit 1. A real NetworkaClient resolved the valid
+items and rejected the invalid SDK run at item 3 with IntentError before
+creating evidence. The existing test for rejection before a reader is
+called passed. With directly constructed SDK items, native Python values
+validated. An IntEnum in either params.count or expected.received and a
+str subclass in params.interface raised field-specific IntentError in
+the run entry point before saving. The SDK probes exited 0.
+
+An undeclared platform in inline YAML, a main devices.yml, root
+devices.yaml, split YAML, and CSV was rejected by discovery (2), check
+(1), and run (2), each naming device_type. Ordinary inventory listing
+still used the existing fallback (0). Explicit devices validated in
+all five forms (0). A split YAML and CSV devices/_defaults.yml
+declaration selected cisco_iosxe (0), while an explicit device_type
+overrode it (0). Both authoring items checked successfully with the
+Small lab inventory and with the edited copy in its own directory (0).
+The config API confirmed the copy loads the edited address for switch1.
+
+Evidence is gate-exits.txt, {standalone,early,late}-{check,run}.stderr,
+sdk-gate.txt, sdk-native.txt, no-device-existing.txt,
+items/review-final-exits.txt, items/guide-address.txt and items/*.stderr.
+
+5. Independent export validation and YAML editor — PASS
+
+Expected seven file schemas and each detail schema to validate locally,
+with useful completion and diagnostics. All 52 exports exited 0 with
+JSON only. An unknown schema kind exited 2 on stderr. Draft 2020-12
+checked seven file schemas and 45 detail schemas (exit 0), verified
+that every reference resolved locally, and accepted all 45 examples
+in the detail, platform, and mixed file schemas. It accepted nullable
+values and labels, list expectations, Boolean carrier, and scalar or
+list power_off arguments. It rejected unknown fields, empty field
+selections, incorrect types, null power_off, and illegal combinations.
+The valid and corrected Small lab files passed. The invalid items in lab
+state and the late step failed. The mixed file schema validates complete
+platform alternatives and leaves the installed inventory binding to nw.
+The validator accepted integer-valued 1.0 and could not see a duplicate
+key after YAML loading. The CLI rejected both as documented.
+
+FormatChecker rejected an invalid Linux ping destination and an invalid
+IOS XE router ID. Annotation-only validation accepted them. The CLI
+rejected both with field details and exit 1. Decimal arithmetic validated
+loss_percent 0.29 and rejected 0.291 under Draft 2020-12. The CLI agreed
+(0 and 1) and gave the two-decimal-place diagnostic. The independent
+validator exited 0.
+
+The installed Red Hat YAML language server 2.0.0 completed four RouterOS
+bridge_port fields and six IOS XE fields, including both IOS XE guards,
+in scoped and mixed intents. It completed the RouterOS fields at both
+lab locations and offered action choices. The completed intent, lab
+and test examples gave zero errors or warnings. The invalid versions
+each produced a diagnostic. It reported zero errors or warnings for
+0.29 and diagnosed the action with 0.291. Schema Store was disabled
+and each document referenced a local export. The language server exited 0.
+
+Evidence is exports/exits.txt, exports/*.json, draft-validation.txt,
+editor-validation.txt, and items/review-final-exits.txt.
+
+Existing checks, walkthrough, and recorded evidence — PASS within offline scope
+
+The existing intent, IOS XE, MikroTik, lab, replay, variables, deadlines,
+outage and traffic selection gave 245 passes and one sandbox loopback
+bind refusal (exit 1). The existing refused check passed independently
+with permission to bind a loopback socket (exit 0). The development
+guide's offline CLI walkthrough exited 0. health_check came from the
+generated config; system_info used the user-level RouterOS sequence.
+
+The historical Cisco IOS XE probe directory
+.scratch/cisco-iol-lab/probe/runs-b1/intent-run contains recorded IOL-L2
+17.18.2 evidence from sw1 and sw2. The current CLI refused format 1 and
+named its required format 2 (exit 2). The historical cable-delay lab
+recording was likewise refused with formats 3 and 4 (exit 2). Recorded
+files retained their hashes. Independently, 16 existing checks passed
+using the committed, trimmed IOS XE replies from IOL-L2 17.18.2. Three
+existing replay checks also passed for same-implementation intent
+evidence and the lab recording's temporary copy. The combined selection
+exited 0. These results describe recorded replies and offline replay.
+
+Evidence is existing-checks.txt, existing-loopback.txt, walkthrough.stdout,
+replay-exits.txt, legacy-{ios,lab}.stderr, legacy-{ios,lab}-original.sha256,
+recorded-ios-and-replay.txt, revision.txt, commits.txt and scope-check.txt.
+Clean package installation, regenerated references and new live evidence
+have separate verification records.

@@ -1,0 +1,55 @@
+Final Networka review corrections, 14 December 2026
+
+Corrected 43f7e30a178d22d63d4b9ad6e6b77b5784584952 in
+2cac63b8905e9b5140ae2ce9acf1742c8bc91a37. The inspected origin/main
+remained at 375f4114c5875215eb8e17dc0243f4d27b289a99. The sandbox
+prevented git fetch from writing FETCH_HEAD. The spec SHA-256 remains
+e1101992d1233e2231750d8beb97519ba180b193f5d8c8707f1dfb6ffd1ea2ac.
+
+Correctness P2, deployed Small lab inventory. docs/intent.md adds
+inventory.discover_local: false to the private copy and validates with
+it before the run. From a temporary Small lab directory, the guide's
+two exact items checked before deployment. A generated-style duplicate
+switch1 then gave exit 1 and named the config and clab-small-bonded-peer-link
+sources. The guide's exact YAML setting gave exit 0 for both items
+without moving the duplicate. Device discovery selected mikrotik_routeros
+with the same private copy. The initial devices.yml was resolved from
+the pinned lab repository's symlink. Only documentation addresses were
+used. See /private/tmp/networka-guide-cwd.IaPmcI.
+
+Standards P3, generated configuration default. The generator replaces
+Typer's displayed machine-specific configuration path with "automatic
+configuration discovery". The CLI reference documents all 17 affected
+options consistently. Regeneration with an alternate XDG_CONFIG_HOME
+containing an ampersand preserved the file byte for byte.
+
+Standards P3 and Spec scope note, migration. CHANGELOG.md records the
+scoped IPv6 ping migration and the CSV platform selected with and
+without a declared default. The CLI refused fe80::1%eth0 in dest
+(exit 1) and accepted fe80::1 with interface eth0 (exit 0). A blank
+CSV device_type selected cisco_iosxe under the declared default, and
+an explicit linux value kept Linux. With no declared default, the blank
+row still appeared as Linux in nw list devices, and intent discovery
+asked for device_type (exit 2). See
+/private/tmp/networka-docs-migrations.Ke4YCT.
+
+Spec minor, nested path rule. The exported test schema describes the
+disjoint locate points and assigns the comparison to nw test check.
+The schema equals the previous verified export after removing that
+description. Reusing a point across requests and replies passed with
+a separate locate point (exit 0). Reusing that point in locate failed
+with the existing diagnostic (exit 1). See
+/private/tmp/networka-docs-schema.8hYQCC.
+
+The jitter comparison and LACP wire-order judgments retain their
+existing description and validation. No test infrastructure was added.
+
+On Python 3.15.2, Ruff lint and format, mypy, 23 existing intent,
+replay and inventory tests, the commit hooks, strict MkDocs, the
+rendered offline link check (11,314 successful), and git diff --check
+passed. Lychee's rendered HTTP link check could not connect from the
+sandbox. The unchanged pinned Small lab README and Run the test heading
+resolved locally at the named commit. Link records are in
+/private/tmp/networka-docs-finish-links.4lBJzZ. This pass used no live
+devices or deployment and did not modify the lab checkout or the
+pre-existing Networka edits. The correction was committed locally.
