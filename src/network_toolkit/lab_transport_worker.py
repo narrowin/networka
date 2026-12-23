@@ -2,6 +2,7 @@
 """Socket worker executed by Networka inside a Linux network namespace."""
 
 import json
+import os
 import select
 import socket
 import struct
@@ -76,6 +77,7 @@ def run(
     stop: Path,
     start: Path,
     drain: float,
+    max_run: float,
 ) -> None:
     output_lock = threading.Lock()
     errors: list[OSError] = []
@@ -99,8 +101,25 @@ def run(
             )
             event_number += 1
 
+    parent = os.getppid()
+    expires = time.monotonic() + max_run
+    abandoned: list[str] = []
+
     def stopped() -> bool:
-        return stop.exists()
+        return bool(abandoned) or stop.exists()
+
+    def ended() -> bool:
+        """Stop without the stop file once Networka is gone or the run is too long."""
+        if stopped():
+            return True
+        if os.getppid() != parent:
+            abandoned.append("Networka exited before it stopped the worker")
+        elif time.monotonic() >= expires:
+            abandoned.append(f"the worker ran longer than {max_run:g} s")
+        else:
+            return False
+        record("worker_error", reason=abandoned[0])
+        return True
 
     def exchange(sock: socket.socket) -> None:
         record(
@@ -144,7 +163,7 @@ def run(
             finally:
                 record("sender_end", count=sequence)
 
-        while not start.exists() and not stopped():
+        while not start.exists() and not ended():
             time.sleep(0.01)
         sock.setblocking(True)
         sender = threading.Thread(target=send, daemon=True)
@@ -153,7 +172,7 @@ def run(
         deadline: float | None = None
         try:
             while not errors:
-                if stopped() and deadline is None:
+                if ended() and deadline is None:
                     deadline = time.monotonic() + drain
                 if deadline is not None and time.monotonic() >= deadline:
                     break
@@ -273,6 +292,7 @@ def main() -> None:
         Path(cfg["stop"]),
         Path(cfg["start"]),
         cfg["drain"],
+        cfg["max_run"],
     )
 
 

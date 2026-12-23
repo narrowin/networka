@@ -134,6 +134,8 @@ Evidence that cannot decide gives ERROR, in these steps:
 - A recorded reset of the original TCP socket gives FAIL in the step where
   it happened and ERROR in the other steps of that transport stream.
 
+A worker stops by itself when Networka exits, or after one hour.
+
 The [four-hub lab replay](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/main/labs/vxlan/pilot/four-hub/dual-customer)
 uses a pinned build and saved runs. In a passing standby restart, expect the
 terminal to show the original TCP sockets retained, zero UDP loss and a PASS

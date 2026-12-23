@@ -31,6 +31,8 @@ QUIET_S = 3.0
 # record and how late the worker ran while it waited. Version 1 records, which
 # lack both, are still judged.
 EVIDENCE_VERSION = 2
+# A worker stops by itself after this long, in case nothing stops it.
+MAX_RUN_S = 3600.0
 QUIET = "quiet window"
 CLOSING = "after the steps"
 
@@ -223,6 +225,7 @@ def running(session: lab.Session, specs: Sequence[Spec]) -> Iterator[tuple[int, 
                         "stop": str(stop),
                         "start": str(start),
                         "drain": max(spec.arrival_ms / 1000 + 0.2, 2),
+                        "max_run": MAX_RUN_S,
                     },
                 )
             )
