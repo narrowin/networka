@@ -233,8 +233,12 @@ class TrafficActions:
 
     def __init__(self, session: lab.Session) -> None:
         self.session = session
-        self.topology = session.lab
         self.installed: dict[FaultKey, Installed] = {}
+
+    @property
+    def topology(self) -> lab.Lab:
+        """Use the current container PIDs after a power action restarts a node."""
+        return self.session.lab
 
     def __enter__(self) -> TrafficActions:
         return self

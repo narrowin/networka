@@ -62,6 +62,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Fixed
 
+- A traffic fault that follows a power loss of the same node in one test
+  is now applied in the node's current network namespace. Before, the run
+  stopped with `nsenter: cannot open /proc/<pid>/ns/net`, because Networka
+  still used the namespace the node had before it was switched off.
 - A device that rebooted during a test or between two client calls no
   longer fails the next command with "Device did not acknowledge the
   command". Before reusing a session that has been idle for 5 s or more,
