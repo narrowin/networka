@@ -1,5 +1,5 @@
 [tool.uv]
-required-version = ">=0.13.10,<0.14"
+required-version = ">=0.13.10,<0.15"
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/network_toolkit/__about__.py" }]
 
 [build-system]

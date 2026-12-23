@@ -16,7 +16,7 @@ orb -m debian-clab bash -lc '<command>'
 replace the macOS `.venv`. Run Networka in the VM like this:
 
 ```bash
-orb -m debian-clab bash -lc 'cd /Users/md/git/narrowin/networka && UV_PROJECT_ENVIRONMENT=$HOME/tmp/nw-venv uvx --from "uv>=0.13.10,<0.14" uv run --locked nw --version'
+orb -m debian-clab bash -lc 'cd /Users/md/git/narrowin/networka && UV_PROJECT_ENVIRONMENT=$HOME/tmp/nw-venv uvx --from "uv>=0.13.10,<0.15" uv run --locked nw --version'
 ```
 
 Start a stopped lab from its lab
