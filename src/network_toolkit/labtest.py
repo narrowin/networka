@@ -63,7 +63,6 @@ SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
 NS = traffic.NS
-# Three LACP messages at the fast rate of one per second, so a bond still settling loses pings here and not in a step.
 # ARP and the first ping take milliseconds, so a stream without a reply after 5 s has no path.
 FIRST_REPLY_S = 5.0
 # The last pings of a step still get their reply within the late reply limit, plus one interval for the last ping.

@@ -26,6 +26,7 @@ MS = 1_000_000
 MAX_STREAMS = 16
 DIRECTORY = "transport"
 ROLES = ("from", "to")
+# Three LACP messages at the fast rate of one per second, so a bond still settling loses pings here and not in a step.
 QUIET_S = 3.0
 # Version 2 adds to each TCP send record when the socket had taken the whole
 # record and how late the worker ran while it waited. Version 1 records, which

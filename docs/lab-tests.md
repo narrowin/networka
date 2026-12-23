@@ -136,7 +136,7 @@ Evidence that cannot decide gives ERROR, in these steps:
 
 A worker stops by itself when Networka exits, or after one hour.
 
-The [four-hub lab replay](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/main/labs/vxlan/pilot/four-hub/dual-customer)
+The [four-hub lab replay](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/286a72382ec3ccf218dcce05ea2679fb97662b99/labs/vxlan/pilot/four-hub/dual-customer)
 uses a pinned build and saved runs. In a passing standby restart, expect the
 terminal to show the original TCP sockets retained, zero UDP loss and a PASS
 verdict.
