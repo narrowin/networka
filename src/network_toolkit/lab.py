@@ -979,8 +979,12 @@ class Session:
                 self.repairs[end] = started["epoch_ns"]
             except Exception as error:
                 self.restore_errors.append(f"{end}: {error}")
-        early = [p.name for p in self.processes if p.child.poll() is not None]
-        for kind in ("stream", "capture"):
+        early = [
+            p.name
+            for p in self.processes
+            if p.kind != "transport" and p.child.poll() is not None
+        ]
+        for kind in ("transport", "stream", "capture"):
             group = [p for p in self.processes if p.kind == kind]
             if kind == "stream" and group:
                 self.mark("stream_cutoff")

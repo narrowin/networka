@@ -41,6 +41,7 @@ A lab file holds its stream directions, state checks, optional switch log and op
 | Lab field | Meaning |
 | --- | --- |
 | `streams` | Each entry gives a unique `name`, a `from` point and a `to` point. Pings target the destination interface's IPv4 address. A `to` written as an IPv4 address, such as a VRRP address on a router, is the fixed ping target and has no capture point. File order assigns the ICMP identifiers. |
+| `transport_streams` | Optional continuous TCP and UDP traffic between Linux lab points. [Continuous TCP and UDP](#continuous-tcp-and-udp) |
 | `state` | Each entry is a state check with a `name`, optional `source` and device `checks`. [Intent check format](intent.md) |
 | `switch_log` | The file the collector writes, relative to the deployed lab directory. Each line starts with an RFC 3339 receive timestamp and the switch name, followed by the message. Required for log rules. The collector config in [`rsyslog.conf`](examples/lab/rsyslog.conf) writes that format; mount it as `/etc/rsyslog.conf` of an `rsyslog/rsyslog` node, bind the lab's `switch_log` directory to `/logs`, and point each switch's remote logging at that node on UDP port 514. |
 | `start_deadline_s` | The start deadline: the longest time in seconds that `nw test run` retries every lab state check, 5 s apart, before the test starts. Set it for a freshly deployed lab whose bonds and protocols are still forming. A lab that misses it gives `fail` when the devices answered every check of the last finished try and each check that did not pass shows another value than expected, and `error` otherwise ([ADR 0028](adr/0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md)). Without it the starting state check runs once. |
@@ -55,7 +56,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `recovery_deadline_s` | The recovery deadline: a positive number of seconds for every state check to pass again after a reboot or the end of a power loss. Optional when clearing a traffic fault. |
 | `hold_s` | The hold: seconds to keep measuring after the action and, when the action needs them, after the state checks pass again. |
 | `check_state` | Optional state checks, each with a `name` and device checks in the lab file’s `state` format. Read after the hold and judged again on replay. |
-| `max_outage_s` | The limit: the longest allowed outage in seconds. Give a nonnegative limit for every named stream. |
+| `max_outage_s` | The longest allowed ping outage in seconds. Give a nonnegative limit for every entry in `streams`. Transport limits are set in the lab file. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
 | `log` | Optional step-specific log rules. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
@@ -63,6 +64,66 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `mtu` | Optional on an `observe: true` step: an MTU check of how the path treats packets larger than its MTU. [MTU check](#mtu-check) |
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
+
+### Continuous TCP and UDP
+
+Add `transport_streams` to the lab file to run application-level traffic
+through every step. Both ends must be named IPv4 points on Linux lab hosts.
+The transport workers use the same fault actions and run lifecycle as pings.
+To run transport traffic alone, set `streams: []` in the lab file and use
+`max_outage_s: {}` on each step. Existing ping streams can run alongside it.
+
+```yaml
+transport_streams:
+  - name: meter-tcp
+    protocol: tcp
+    from: client:eth1
+    to: meter:eth1
+    from_port: 41061
+    to_port: 41000
+    max_gap_s: 1
+  - name: meter-udp
+    protocol: udp
+    from: client:eth1
+    to: meter:eth1
+    from_port: 41061
+    to_port: 41000
+    arrival_ms: 500
+    max_loss: 20
+```
+
+Both ends send numbered records independently. TCP uses one connected socket
+for both directions, from before the quiet window to the end of measurement.
+The receiving application verifies the identity, order and payload of each
+record. A reset or early close of the original socket fails the test. The
+report compares the longest complete-record receive interval with
+`max_gap_s` in each direction. The interval includes regular sending time.
+
+UDP sends numbered datagrams in both directions without a connection
+handshake. Each successfully submitted datagram counts as lost if it misses
+`arrival_ms`, measured from the sender timestamp. The report shows loss,
+late arrivals, duplicates, reordering and loss outage bounds. `max_loss`
+allows lost datagrams per direction in each step. The quiet and closing
+windows require zero loss. Duplicated datagrams fail the test.
+
+The default interval is 50 ms. Set `interval_ms` from 20 to 1000 ms. The
+default size is 1024 bytes for TCP and 256 bytes for UDP, including the
+record header. Set `size` from 24 to 1200 bytes. TCP defaults to a 1 s
+maximum receive interval. UDP defaults to a 500 ms arrival deadline and
+zero lost datagrams per step. Set the source and destination ports explicitly
+from 1024 to 65535. Use a fresh source port for back-to-back TCP tests if
+the previous connection still occupies the tuple.
+
+The run saves numbered worker records under `transport/`. `nw test replay`
+uses the saved pre-fault check time and step times. Missing worker records,
+UDP socket overflow and incomplete measurements give ERROR for the affected
+steps. A recorded reset of the original TCP socket gives FAIL in the step
+where it happened. Path checks follow pings.
+
+The [four-hub lab replay](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/main/labs/vxlan/pilot/four-hub/dual-customer)
+uses a pinned build and saved runs. In a passing standby restart, expect the
+terminal to show the original TCP sockets retained, zero UDP loss and a PASS
+verdict.
 
 ### Variables
 

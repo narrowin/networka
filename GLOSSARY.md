@@ -144,7 +144,7 @@ One container of a deployed **lab**, such as a switch, a **host** or the **colle
 _Avoid_: container, VM, device (for a lab node)
 
 **Host**:
-A Linux **node** of a **lab** that sends and answers the **pings** of the **streams**.
+A Linux **node** of a **lab** that exchanges **pings** or carries **transport streams**.
 _Avoid_: client, endpoint, end system, probe host
 
 **Lab repository**:
@@ -156,7 +156,7 @@ The Linux machine that runs the containers of a **lab** and on which Networka ru
 _Avoid_: lab host, Docker host, host (for the machine)
 
 **Point**:
-One interface of a **node**, written node:interface, where a **stream** starts or ends or where Networka captures packets.
+One interface of a **node**, written node:interface, where a **stream** or **transport stream** starts or ends or where Networka captures packets.
 _Avoid_: endpoint, port (for a point), tap
 
 **Cable**:
@@ -259,6 +259,11 @@ _Avoid_: bond poll, LACP monitor
 One series of **pings** in one direction from one **point** to another point or to a fixed address, named by its direction, such as host1-to-host2.
 _Avoid_: flow, graded flow, control flow, stream 101
 
+**Transport stream**:
+Continuous numbered TCP records or UDP datagrams sent independently in both
+directions between two Linux lab points. A TCP transport stream uses one
+connected socket.
+
 **Ping**:
 One numbered ICMP echo of a **stream**.
 _Avoid_: probe, packet
@@ -298,7 +303,7 @@ One execution of one **test** on a live **lab**, or of one **intent file** on it
 _Avoid_: attempt, trial, repeat
 
 **Evidence**:
-What a **run** keeps for its **verdict**: the packet captures the **judge** needs, the **replies** of every **state check** or **item**, the timed **actions** and the switch log.
+What a **run** keeps for its **verdict**: the packet captures and transport worker records the **judge** needs, the **replies** of every **state check** or **item**, the timed **actions** and the switch log.
 _Avoid_: proof, archive, recordings
 
 **Judge**:

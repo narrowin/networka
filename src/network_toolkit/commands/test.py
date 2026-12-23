@@ -88,7 +88,8 @@ def _print_result(ctx: CommandContext, result: dict[str, Any]) -> None:
                     "",
                     rule["verdict"],
                 )
-        ctx.console.print(table)
+        if table.row_count:
+            ctx.console.print(table)
     for rule in result["log"]:
         ctx.console.print(
             f"Whole test: {rule['switch']} {rule['kind']} {rule['text']!r}: "
@@ -99,6 +100,30 @@ def _print_result(ctx: CommandContext, result: dict[str, Any]) -> None:
         for name, stream in closing["streams"].items():
             ctx.console.print(
                 f"After the steps, {name}: {stream['summary']}, {stream['duplicates']} duplicates.",
+                markup=False,
+            )
+    for name, stream in result.get("transport", {}).items():
+        protocol = stream["protocol"].upper()
+        verdict = stream["verdict"]
+        if reason := stream.get("reason"):
+            ctx.console.print(f"{name} {protocol}: {verdict} ({reason})", markup=False)
+        for direction, measured in stream.get("directions", {}).items():
+            windows = list(measured["windows"].values())
+            direction_verdict = labtest.rollup([row["verdict"] for row in windows])
+            if protocol == "TCP":
+                gap = max(row["max_receive_gap_s"] for row in windows)
+                continuity = (
+                    "original socket retained"
+                    if measured["continuous"]
+                    else "continuity failed"
+                )
+                detail = f"{continuity}, {gap:g} s maximum receive interval"
+            else:
+                lost = sum(row["lost"] for row in windows)
+                sent = sum(row["sent"] for row in windows)
+                detail = f"{lost}/{sent} datagrams lost in measured windows"
+            ctx.console.print(
+                f"{name} {protocol} {direction}: {direction_verdict} ({detail})",
                 markup=False,
             )
     if result["switch_log"] and result["switch_log"].get("lines") is not None:

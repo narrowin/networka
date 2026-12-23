@@ -1,0 +1,252 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Socket worker executed by Networka inside a Linux network namespace."""
+
+import json
+import select
+import socket
+import struct
+import sys
+import threading
+import time
+from pathlib import Path
+
+HEADER = struct.Struct("!16sQ")
+POLL_S = 0.05
+
+
+def udp_drops(sock: socket.socket) -> int:
+    """Read the final kernel drop count even if no later datagram arrived."""
+    inode = Path(f"/proc/self/fd/{sock.fileno()}").stat().st_ino
+    with Path("/proc/net/udp").open() as sockets:
+        next(sockets)
+        for row in sockets:
+            fields = row.split()
+            if int(fields[9]) == inode:
+                return int(fields[-1])
+    msg = "UDP socket is missing from /proc/net/udp"
+    raise OSError(msg)
+
+
+def write_record(sock: socket.socket, data: bytes, stop: Path, drain: float) -> None:
+    pending = memoryview(data)
+    deadline = None
+    while pending:
+        if stop.exists() and deadline is None:
+            deadline = time.monotonic() + drain
+        if deadline is not None and time.monotonic() >= deadline:
+            msg = "TCP record could not be queued before receive drain ended"
+            raise TimeoutError(msg)
+        if select.select([], [sock], [], POLL_S)[1]:
+            try:
+                count = sock.send(pending, socket.MSG_DONTWAIT)
+            except BlockingIOError:
+                continue
+            if not count:
+                msg = "TCP socket stopped accepting data"
+                raise ConnectionError(msg)
+            pending = pending[count:]
+
+
+def run(
+    protocol: str,
+    role: str,
+    local: tuple[str, int],
+    peer: tuple[str, int],
+    interface: str,
+    token: bytes,
+    size: int,
+    interval: float,
+    stop: Path,
+    start: Path,
+    drain: float,
+) -> None:
+    output_lock = threading.Lock()
+    errors: list[OSError] = []
+    overflow = getattr(socket, "SO_RXQ_OVFL", 40)  # Linux
+    padding = bytes(size - HEADER.size)
+    event_number = 0
+
+    def record(kind: str, now: int | None = None, **fields: object) -> None:
+        nonlocal event_number
+        with output_lock:
+            print(
+                json.dumps(
+                    {
+                        "event": kind,
+                        "ordinal": event_number,
+                        "mono_ns": time.monotonic_ns() if now is None else now,
+                        **fields,
+                    }
+                ),
+                flush=True,
+            )
+            event_number += 1
+
+    def exchange(sock: socket.socket) -> None:
+        record(
+            "opened",
+            local=sock.getsockname(),
+            peer=peer if protocol == "udp" else sock.getpeername(),
+            time_namespace_inode=Path("/proc/self/ns/time").stat().st_ino,
+        )
+
+        def send() -> None:
+            sequence = 0
+            try:
+                while not stop.exists():
+                    data = HEADER.pack(token, sequence) + padding
+                    timestamp = time.monotonic_ns()
+                    if protocol == "tcp":
+                        write_record(sock, data, stop, drain)
+                    else:
+                        sock.sendto(data, peer)
+                    record("sent", timestamp, sequence=sequence)
+                    sequence += 1
+                    time.sleep(interval)
+                if protocol == "tcp":
+                    sock.shutdown(socket.SHUT_WR)
+            except OSError as error:
+                errors.append(error)
+                record(
+                    "socket_error"
+                    if isinstance(error, ConnectionError)
+                    else "worker_error",
+                    reason=str(error),
+                )
+            finally:
+                record("sender_end", count=sequence)
+
+        while not start.exists() and not stop.exists():
+            time.sleep(0.01)
+        sock.setblocking(True)
+        sender = threading.Thread(target=send, daemon=True)
+        sender.start()
+        buffer = bytearray()
+        deadline: float | None = None
+        try:
+            while not errors:
+                if stop.exists() and deadline is None:
+                    deadline = time.monotonic() + drain
+                if deadline is not None and time.monotonic() >= deadline:
+                    break
+                if not select.select([sock], [], [], POLL_S)[0]:
+                    continue
+                if protocol == "tcp":
+                    data = sock.recv(65536)
+                    if not data:
+                        if not stop.exists():
+                            record("unexpected_eof")
+                        break
+                    buffer.extend(data)
+                else:
+                    data, ancillary, flags, remote = sock.recvmsg(
+                        size, socket.CMSG_SPACE(4)
+                    )
+                    for level, kind, value in ancillary:
+                        if (
+                            level == socket.SOL_SOCKET
+                            and kind == overflow
+                            and struct.unpack("=I", value[:4])[0]
+                        ):
+                            record("worker_error", reason="UDP receive queue overflow")
+                    if remote != peer:
+                        continue
+                    if flags & socket.MSG_TRUNC or len(data) != size:
+                        record("invalid_record", reason="invalid UDP length")
+                        continue
+                    buffer = bytearray(data)
+                timestamp = time.monotonic_ns()
+                while len(buffer) >= size:
+                    identity, sequence = HEADER.unpack_from(buffer)
+                    if identity != token or buffer[HEADER.size : size] != padding:
+                        record(
+                            "invalid_record",
+                            reason="stream identity or payload differs",
+                        )
+                    else:
+                        record(
+                            "received",
+                            timestamp,
+                            sequence=sequence,
+                            identity=identity.hex(),
+                        )
+                    del buffer[:size]
+        except OSError as error:
+            record(
+                "socket_error"
+                if isinstance(error, ConnectionError)
+                else "worker_error",
+                reason=str(error),
+            )
+        finally:
+            if protocol == "udp":
+                try:
+                    if udp_drops(sock):
+                        record("worker_error", reason="UDP receive queue overflow")
+                except OSError as error:
+                    record("worker_error", reason=str(error))
+            record("receiver_end", partial_bytes=len(buffer))
+            if not stop.exists() and protocol == "tcp":
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass  # The peer may already have reset the socket.
+            sender.join(timeout=6)
+            if sender.is_alive():
+                record("worker_error", reason="sender did not stop")
+            record("finished")
+
+    try:
+        with socket.socket(
+            type=socket.SOCK_STREAM if protocol == "tcp" else socket.SOCK_DGRAM
+        ) as sock:
+            sock.setsockopt(
+                socket.SOL_SOCKET,
+                getattr(socket, "SO_BINDTODEVICE", 25),
+                interface.encode() + b"\0",
+            )
+            if protocol == "udp":
+                sock.setsockopt(socket.SOL_SOCKET, overflow, 1)
+            else:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(local)
+            sock.settimeout(8)
+            if protocol == "tcp" and role == "to":
+                sock.listen(1)
+                record("ready")
+                connection, address = sock.accept()
+                sock.close()
+                with connection:
+                    if address != peer:
+                        record("invalid_record", reason="unexpected TCP peer")
+                        return
+                    connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    exchange(connection)
+            else:
+                if protocol == "tcp":
+                    sock.connect(peer)
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                exchange(sock)
+    except OSError as error:
+        record("worker_error", reason=str(error))
+
+
+def main() -> None:
+    cfg = json.loads(sys.argv[1])
+    run(
+        cfg["protocol"],
+        cfg["role"],
+        tuple(cfg["local"]),
+        tuple(cfg["peer"]),
+        cfg["interface"],
+        bytes.fromhex(cfg["token"]),
+        cfg["size"],
+        cfg["interval"],
+        Path(cfg["stop"]),
+        Path(cfg["start"]),
+        cfg["drain"],
+    )
+
+
+if __name__ == "__main__":
+    main()

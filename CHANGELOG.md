@@ -24,6 +24,9 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   about 2 s; with `interval_ms: 200` it takes about 0.6 s. Linux and
   Cisco IOS XE reject `interval_ms`.
   [Checks](https://narrowin.github.io/networka/intent/#checks)
+- Run continuous TCP and UDP transport streams through lab faults with
+  `nw test run`. Measure original TCP socket continuity, application receive
+  intervals and UDP loss, then replay the verdict from saved worker records.
 - Run the packaged `optics_state` and `optics_counters` sequences on RouterOS
   and Cumulus Linux. Use `optics_phy` for additional NVUE PHY counters.
   Replay the saved replies with `nw report optics` for

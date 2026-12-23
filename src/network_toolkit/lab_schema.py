@@ -10,6 +10,7 @@ from network_toolkit import (
     lab_mobile,
     lab_mtu,
     lab_paths,
+    lab_transport,
     lab_watch,
     labtest,
 )
@@ -113,6 +114,30 @@ def lab_file_schema() -> Schema:
             },
         },
     )
+    port = {"type": "integer", "minimum": 1024, "maximum": 65535}
+    transport = _object(
+        lab_transport.FIELDS,
+        {
+            "name": NAME,
+            "protocol": {"enum": ["tcp", "udp"]},
+            "from": POINT,
+            "to": POINT,
+            "from_port": port,
+            "to_port": port,
+            "interval_ms": {**WHOLE, "minimum": 20, "maximum": 1000, "default": 50},
+            "size": {**WHOLE, "minimum": 24, "maximum": 1200},
+            "max_gap_s": {**POSITIVE_SECONDS, "maximum": 30, "default": 1},
+            "arrival_ms": {**WHOLE, "minimum": 1, "maximum": 5000, "default": 500},
+            "max_loss": {**WHOLE, "maximum": 1000000, "default": 0},
+        },
+        allOf=[
+            {
+                "if": {"properties": {"protocol": {"const": "tcp"}}},
+                "then": {"properties": {"arrival_ms": False, "max_loss": False}},
+                "else": {"properties": {"max_gap_s": False}},
+            }
+        ],
+    )
     return _file_schema(
         "lab",
         "State checks, streams and switch log shared by a lab's tests.",
@@ -120,7 +145,11 @@ def lab_file_schema() -> Schema:
             labtest.LAB_FIELDS,
             {
                 "state": _list(_ref("state_check")),
-                "streams": _list(_ref("stream")),
+                "streams": {"type": "array", "items": _ref("stream")},
+                "transport_streams": {
+                    **_list(_ref("transport_stream")),
+                    "maxItems": lab_transport.MAX_STREAMS,
+                },
                 "start_deadline_s": {**SECONDS, "default": 0},
                 "switch_log": {
                     "anyOf": [
@@ -133,8 +162,12 @@ def lab_file_schema() -> Schema:
                     ],
                 },
             },
+            anyOf=[
+                {"properties": {"streams": {"minItems": 1}}},
+                {"required": ["transport_streams"]},
+            ],
         ),
-        {"stream": stream},
+        {"stream": stream, "transport_stream": transport},
     )
 
 
@@ -329,7 +362,7 @@ def _step() -> Schema:
         {
             "name": {**TEXT, "not": {"enum": [labtest.QUIET, labtest.CLOSING]}},
             "hold_s": SECONDS,
-            "max_outage_s": _stream_map(SECONDS, minProperties=1),
+            "max_outage_s": _stream_map(SECONDS),
             "max_duplicates": _stream_map(WHOLE),
             "expected": TEXT,
             "cable": POINT,

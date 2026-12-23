@@ -43,6 +43,7 @@ from network_toolkit import (
     lab_paths,
     lab_power,
     lab_reboot,
+    lab_transport,
     lab_watch,
     traffic,
 )
@@ -63,7 +64,6 @@ RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
 NS = traffic.NS
 # Three LACP messages at the fast rate of one per second, so a bond still settling loses pings here and not in a step.
-QUIET_S = 3.0
 # ARP and the first ping take milliseconds, so a stream without a reply after 5 s has no path.
 FIRST_REPLY_S = 5.0
 # The last pings of a step still get their reply within the late reply limit, plus one interval for the last ping.
@@ -90,7 +90,10 @@ TEST_FIELDS = (
         "watch_host_bonds",
     ),
 )
-LAB_FIELDS = (("state", "streams"), ("switch_log", "start_deadline_s"))
+LAB_FIELDS = (
+    ("state", "streams"),
+    ("switch_log", "start_deadline_s", "transport_streams"),
+)
 STREAM_FIELDS = (("name", "from", "to"), ())
 STEP_FIELDS = (
     ("name", "hold_s", "max_outage_s", "expected"),
@@ -232,6 +235,7 @@ class LabTest:
     mlag_watch: lab_watch.MlagSpec | None = None
     bond_watch: lab_watch.BondSpec | None = None
     start_deadline_s: float = 0
+    transport: tuple[lab_transport.Spec, ...] = ()
 
     def diagnostic_watches(self) -> list[Any]:
         """The configured MLAG-state and host-bond watches."""
@@ -693,7 +697,21 @@ def load_test(
     lab_text = read(lab_path)
     lab_raw = _fields(_parse_yaml(lab_text, lab_path), f"{lab_path}", LAB_FIELDS)
     state_checks = _state_checks(lab_raw["state"], f"{lab_path}: state")
-    streams = _streams(lab_raw["streams"], f"{lab_path}: stream")
+    try:
+        transport = (
+            lab_transport.parse(lab_raw["transport_streams"])
+            if "transport_streams" in lab_raw
+            else ()
+        )
+    except (ValueError, lab.LabError) as error:
+        _fail(f"{lab_path}: transport_streams", str(error))
+    streams = (
+        ()
+        if lab_raw["streams"] == [] and transport
+        else _streams(lab_raw["streams"], f"{lab_path}: stream")
+    )
+    if {item.name for item in transport} & {stream.name for stream in streams}:
+        _fail(str(lab_path), "a transport stream and a ping stream cannot share a name")
     switch_log = _switch_log(lab_raw, f"{lab_path}")
     names = [s.name for s in streams]
     test_rules = _rules(raw["log"], f"{path}: log") if "log" in raw else ()
@@ -806,6 +824,7 @@ def load_test(
         _watch(raw, "watch_mlag_state", path, lab_watch.parse_mlag),
         _watch(raw, "watch_host_bonds", path, lab_watch.parse_bonds),
         _seconds(lab_raw.get("start_deadline_s", 0), f"{lab_path}: start_deadline_s"),
+        transport,
     )
     if validate_inputs:
         try:
@@ -890,12 +909,17 @@ def _test_verdict(
         return rollup(parts)
     if (result["state"].get("start") or {}).get("verdict") == "fail":
         return "fail"
-    proven = all(check["ok"] for check in result["validity"]) and any(
+    ping_failed = all(check["ok"] for check in result["validity"]) and any(
         stream["verdict"] == "fail"
         for step in result["steps"]
         for stream in step["streams"].values()
     )
-    return "fail" if proven else "error"
+    transport_failed = any(
+        verdict == "fail"
+        for stream in result.get("transport", {}).values()
+        for verdict in stream.get("steps", {}).values()
+    )
+    return "fail" if ping_failed or transport_failed else "error"
 
 
 def rollup(verdicts: Sequence[Verdict]) -> Verdict:
@@ -1187,15 +1211,17 @@ def run_test(
             )
             session.mark("state_checked", when="before", verdict=before.verdict)
             if before.verdict == "pass":
-                _run_steps(
-                    client,
-                    test,
-                    session,
-                    items,
-                    sorted(cables),
-                    power_layouts,
-                    run_options,
-                )
+                with lab_transport.running(session, test.transport) as transport_start:
+                    _run_steps(
+                        client,
+                        test,
+                        session,
+                        items,
+                        sorted(cables),
+                        power_layouts,
+                        run_options,
+                        transport_start=transport_start,
+                    )
         # The stop signal is held from the end of the steps until the report is written.
         try:
             if session.stopped is None:
@@ -1318,6 +1344,8 @@ def _run_steps(
     cables: list[str],
     power_layouts: Mapping[str, lab_power.Layout],
     run_options: Mapping[str, Any],
+    *,
+    transport_start: tuple[int, int] = (0, 0),
 ) -> None:
     mobile = lab_mobile.Actions(session)
     extra = mobile.points(list(_mobile_actions(test.steps).values()))
@@ -1333,7 +1361,10 @@ def _run_steps(
         )
     capture_points = test.ends() | set(cables) | extra
     stopped_nodes = {node for plan in power_layouts.values() for node in plan.switches}
-    if stopped_nodes & {lab.point(point).node for point in capture_points}:
+    all_points = capture_points | {
+        point for spec in test.transport for point in (spec.source, spec.destination)
+    }
+    if stopped_nodes & {lab.point(point).node for point in all_points}:
         msg = "Power actions need capture points outside the switches they stop"
         raise lab.LabError(msg)
     # The diagnostic watches also sample the quiet window, before any action.
@@ -1351,8 +1382,10 @@ def _run_steps(
         if test.flood:
             lab_flood.start(session, test.flood, len(test.streams) + 1)
         streams = _streams_of(test)
-        start = _first_replies(pcaps, streams)
-        end = start + round(QUIET_S * NS)
+        start = max(
+            _first_replies(pcaps, streams) if streams else 0, transport_start[0]
+        )
+        end = start + round(lab_transport.quiet_seconds(test.transport) * NS)
         time.sleep(max(0.0, (end - time.time_ns()) / NS + SETTLE_S))
         try:
             measured = traffic.measure(
@@ -1373,7 +1406,18 @@ def _run_steps(
                     end,
                 )
             )
-        session.mark("quiet_checked", start_ns=start, problems=problems)
+        transport_mark = {}
+        if test.transport:
+            checked_at = time.monotonic_ns()
+            problems.extend(
+                lab_transport.quiet_problems(
+                    session.directory, test.transport, transport_start[1], checked_at
+                )
+            )
+            transport_mark["transport_checked_at"] = checked_at
+        session.mark(
+            "quiet_checked", start_ns=start, problems=problems, **transport_mark
+        )
         if problems:
             return
         with (
@@ -1455,7 +1499,8 @@ def _run_steps(
                         verdict=evidence.verdict,
                     )
     session.mark("steps_end")
-    time.sleep(SETTLE_S)
+    interval = max((spec.interval_ms for spec in test.transport), default=0)
+    time.sleep(max(SETTLE_S, 2 * interval / 1000))
     after = intent.run_intent(
         client, items, session.directory / "state-after", **run_options
     )
@@ -1885,6 +1930,19 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     )
     if completed or recovery_stopped:
         _traffic(test, folder, events, marks, result, log, part)
+    if test.transport:
+        transport = lab_transport.proof(test.transport, folder, events)
+        result["transport"] = transport
+        for name, observed in transport.items():
+            reason = observed.get("reason", observed["verdict"])
+            part(observed["verdict"], f"Transport stream {name}: {reason}.")
+        for measured_step in result["steps"]:
+            verdicts = [measured_step["verdict"]]
+            for row in transport.values():
+                verdicts.append(
+                    row.get("steps", {}).get(measured_step["name"], "error")
+                )
+            measured_step["verdict"] = rollup(verdicts)
     if completed:
         for number, step in enumerate(test.steps, 1):
             if step.distribution:
@@ -2037,7 +2095,7 @@ def _traffic(
         traffic.Window(step.name, edges[n], edges[n + 1])
         for n, step in enumerate(test.steps)
     ]
-    cutoff = marks.get("stream_cutoff")
+    cutoff = marks.get("stream_cutoff") or marks.get("transport_cutoff")
     if cutoff and completed:
         windows.append(traffic.Window(CLOSING, edges[-1], cutoff["epoch_ns"]))
     pcaps = {
@@ -2651,7 +2709,9 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
             ),
         ]
     measured_steps = {s["name"]: s for s in result["steps"]}
-    output += _report_traffic(test, result, measured_steps)
+    if test.streams:
+        output += _report_traffic(test, result, measured_steps)
+    output += _report_transport(result.get("transport", {}))
     for step, proof in result.get("distribution", {}).items():
         output += ["", f"## {_cell(step)}", "", f"**{_cell(proof['verdict'])}**"]
         if "lost" in proof:
@@ -2704,6 +2764,55 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
     output += _report_rules(test, result, measured_steps, log_lines, zero)
     output += _report_events(result, events, log_lines, zero)
     return "\n".join(output) + "\n"
+
+
+def _report_transport(transport: Mapping[str, Any]) -> list[str]:
+    if not transport:
+        return []
+    output = ["", "## Transport streams"]
+    for name, stream in transport.items():
+        protocol = stream["protocol"].upper()
+        output += ["", f"### {_cell(name)} · {protocol} · {stream['verdict'].upper()}"]
+        if reason := stream.get("reason"):
+            output += ["", _cell(reason)]
+        for direction, observed in stream.get("directions", {}).items():
+            continuity = (
+                " · original socket retained"
+                if observed.get("continuous")
+                else " · continuity failed"
+                if protocol == "TCP"
+                else ""
+            )
+            output += [
+                "",
+                (
+                    f"**{direction}** · {observed['received']} received · "
+                    f"{observed['bytes']} payload bytes{continuity}"
+                ),
+            ]
+            output += [
+                "",
+                "| Step | Sent | Delivered | Measurement | Verdict |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+            for label, row in observed["windows"].items():
+                if protocol == "TCP":
+                    detail = f"{row['max_receive_gap_s']:g} s maximum receive interval (limit {row['limit_s']:g} s)"
+                else:
+                    upper = row["outage_upper_s"]
+                    bound = (
+                        f"{row['outage_lower_s']:g} to {upper:g} s"
+                        if upper is not None
+                        else "upper bound unavailable"
+                    )
+                    detail = (
+                        f"{row['lost']} lost (limit {row['max_loss']}), {row['late']} late, "
+                        f"{row['duplicates']} duplicated, {row['reordered']} reordered · outage {bound}"
+                    )
+                output.append(
+                    _row(label, row["sent"], row["delivered"], detail, row["verdict"])
+                )
+    return output
 
 
 def _watch_lines(watch: Mapping[str, Any]) -> list[str]:
