@@ -18,7 +18,7 @@ A lab repository that publishes only runs without ERROR was blocked by this one 
 
 - **Keep every stopped run ERROR.** Rejected: it hides an outage above the limit that valid pings show.
 - **Use the lower bound even with a send pause inside the outage.** Rejected: the stream may have recovered and failed again during the pause, so the pings around it do not show one outage.
-- **Let any FAIL of a stopped run count, including log rules.** Rejected for now: a required log message may be missing only because the run stopped, so only stream verdicts, which rest on captured pings, decide.
+- **Let any FAIL of a stopped run count, including log rules.** Rejected for now: a required log message may be missing only because the run stopped, so only the verdicts of streams and transport streams decide, which rest on captured pings and worker records.
 
 ## Consequences
 

@@ -663,8 +663,10 @@ def _direction(
         msg = "receive timestamp precedes its send"
         raise ValueError(msg)
     drained = [r for r in receiver if r["event"] == "receiver_end"][-1]
-    # Bytes of a TCP record that is still on its way are no stray bytes.
-    if drained["partial_bytes"] and not (tcp and len(reads) < len(sends)):
+    # Bytes of a TCP record that is still on its way are no stray bytes. Where the
+    # records end early, at a stop or a reset, that record may not be among them.
+    on_its_way = tcp and (end is not None or len(reads) < len(sends))
+    if drained["partial_bytes"] and not on_its_way:
         msg = "the receiver kept bytes that belong to no record"
         raise ValueError(msg)
     if end is None:
