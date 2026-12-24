@@ -125,7 +125,8 @@ jq -r '.cages[] | select(.presence == "present") |
    .identity.serial_number, .classification.standard] | @tsv' ./optics-inventory/inventory.json
 ```
 
-Use a fresh or empty destination. Add saved counter, interface state and PHY
+Use a fresh or empty destination under a directory that other users cannot
+modify. Add saved counter, interface state and PHY
 replies as further inputs. JSONL from `nw run --output-mode json`, JSON command
 results and directories of saved JSON results are supported. Use
 `--output-mode json` to write the inventory object to stdout.
@@ -140,7 +141,7 @@ file or JSONL line and time basis. Keep the original replies so you can
 rebuild the inventory as readers improve.
 
 Use `--metadata` when a saved name needs an alias or a documented part adds
-information the module does not report. Exact part entries use `maker`,
+information the module does not report. Entries under `parts` use `maker`,
 `part`, `source`, and one or more of `assembly_type`, `medium`, or
 `standard`. The source is stored as a citation. An installed module can lack
 power readings. An optical power claim from an identified copper module is
@@ -150,7 +151,7 @@ retained with `applicability: inapplicable`.
 
 Use the packaged `optics_counters` and `optics_state` sequences on a MikroTik
 or Cumulus device or group. Run these commands from the machine where you
-want to keep the evidence. Set `general.results_format: json` in the inventory
+want to keep the evidence. Set `general.results_format: json` in `config.yml`
 so that stored command replies can be replayed. Use a new directory for each run.
 
 ```bash
@@ -215,7 +216,9 @@ installed patch-fiber grade, route and length.
 In `result.json`, `inventory.cages` keeps each module's readings and history.
 Look up their evidence in `inventory.sources`.
 Use the standalone `inventory.json` to audit empty cages or unresolved presence.
-Use a new or empty directory with `--save`.
+Use a new or empty directory with `--save`. Its parent must be a directory that
+other users cannot modify, otherwise the command stops with
+`Unsafe output directory`.
 Use `--output-mode json` to also emit the structured results on stdout.
 
 The qualified replies are RouterOS Ethernet `print terse`, `print stats`

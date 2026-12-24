@@ -139,12 +139,8 @@ NW_USER_DEFAULT=admin
 NW_PASSWORD_DEFAULT=your_password_here
 
 # Device-specific credentials (optional)
-# NW_ROUTER1_USER=admin
-# NW_ROUTER1_PASSWORD=specific_password
-
-# Global settings
-# NW_TIMEOUT=30
-# NW_LOG_LEVEL=INFO
+# NW_USER_ROUTER1=admin
+# NW_PASSWORD_ROUTER1=specific_password
 """
     env_file = target_dir / ".env"
     env_file.write_text(env_content)

@@ -10,69 +10,97 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
-- Prove how a lab path treats packets larger than its MTU with an `mtu`
-  check on an `observe: true` step: give each path its `mtu`, and Networka
-  checks that DF packets of that size arrive whole, one byte more gets ICMP
-  fragmentation needed carrying the MTU, optionally from a `router`, and one
-  byte more without DF arrives in fragments. Add `mss` to check that SYNs
+- **Continuous TCP and UDP through lab faults.** `nw test run` can keep TCP
+  and UDP transport streams running through every step of a lab test. Before,
+  only pings ran through every step. List each one under
+  `transport_streams` in the lab file, with its two points and ports. Every
+  step of that lab's tests then gives it a limit under `max_outage_s`, beside
+  the ping limits. Networka checks that the original TCP socket survives and
+  measures the outage of late TCP records and lost UDP datagrams against that
+  limit; `nw test replay` judges the saved records again. Allow TCP more time
+  than the pings on the same path, because it waits for its next
+  retransmission. So far it has run only on labs with MikroTik CHR, and no
+  qualification run on a quiet lab machine exists: compare a FAIL with the
+  ping streams of the same path.
+  [Continuous TCP and UDP](https://narrowin.github.io/networka/lab-tests/#continuous-tcp-and-udp),
+  [Cover every member of an LACP bond](https://narrowin.github.io/networka/bond-member-coverage/)
+- **MTU check.** Prove how a lab path treats packets larger than its MTU with
+  an `mtu` check on an `observe: true` step: give each path its `mtu`, and
+  Networka checks that DF packets of that size arrive whole, one byte more gets
+  ICMP fragmentation needed carrying the MTU, optionally from a `router`, and
+  one byte more without DF arrives in fragments. Add `mss` to check that SYNs
   arrive clamped in both directions, and `udp: true` to send UDP datagrams as
   well as echo requests. Keep the hosts at their real MTU, such as 1500.
   [MTU check](https://narrowin.github.io/networka/lab-tests/#mtu-check)
+- **Optics collection.** Run the packaged `optics_state` and `optics_counters`
+  sequences on RouterOS and Cumulus Linux, and `optics_phy` for additional
+  NVUE PHY counters. `nw report optics` reads the saved replies for module
+  identity, optical power, available diagnostics and counter changes.
+  [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
+- **Optics inventory.** Write an `inventory.json` from saved replies with
+  `nw report optics-inventory REPLIES --save DIRECTORY`. Look up installed
+  modules by cage, part, serial or media standard, for example with `jq`, and
+  trace each measurement and counter to the reply it came from.
+  [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
+- **Optics comparison.** Compare two saved optics inventories with
+  `nw report optics --compare BEFORE AFTER`: physical module changes, optical
+  power and counter deltas, and changes in findings, with the elapsed time and
+  coverage of both passes. The report lists counter resets and conflicting
+  readings instead of comparing across them.
+  [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
+- See occupied ports grouped by transceiver standard or cable assembly in
+  `report.md` and `details.md`, with a note on how to identify the modules
+  that could not be classified.
+- See whether each optical limit in a finding came from module diagnostics or
+  from receiver metadata you entered.
+- Select the commands of a sequence by Cumulus Linux release with
+  `commands_by_version`, as on RouterOS. `nw run` reads `/etc/os-release` in
+  the same session and saves that reply with the others. Before, such a
+  sequence stopped with `Versioned sequences are not supported on platform
+  'cumulus_linux'`.
+  [Select commands by version](https://narrowin.github.io/networka/configuration/#select-commands-by-routeros-version)
 - Send the echo requests of a `ping` check on MikroTik RouterOS faster
   with `interval_ms`, from 10 to 5000 milliseconds between echo requests.
   Without it, RouterOS still sends one per second, so `count: 3` takes
-  about 2 s; with `interval_ms: 200` it takes about 0.6 s. Linux and
-  Cisco IOS XE reject `interval_ms`.
+  about 2 s; with `interval_ms: 200` it takes about 0.6 s. Linux, Cumulus
+  Linux and Cisco IOS XE reject `interval_ms`.
   [Checks](https://narrowin.github.io/networka/intent/#checks)
-- Run continuous TCP and UDP transport streams through lab faults with
-  `nw test run`. Each step gives a transport stream a limit under
-  `max_outage_s`, beside its ping streams. Networka checks that the original
-  TCP socket survives, measures the outage of late TCP records and of lost
-  UDP datagrams against that limit, and replays the verdict from saved
-  worker records.
-  [Continuous TCP and UDP](https://narrowin.github.io/networka/lab-tests/#continuous-tcp-and-udp)
-- Run the packaged `optics_state` and `optics_counters` sequences on RouterOS
-  and Cumulus Linux. Use `optics_phy` for additional NVUE PHY counters.
-  Replay the saved replies with `nw report optics` for
-  module identity, optical power, available diagnostics and counter changes.
-  [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
-- Build `inventory.json` from saved replies with `nw report optics-inventory`.
-  Query installed modules by cage, part, serial or media standard, and trace
-  measurements, counters and collection gaps to their sources.
-  [Optics inventory guide](https://narrowin.github.io/networka/results/#build-an-optics-inventory-from-saved-replies)
-- Compare two saved optics inventories with `nw report optics --compare BEFORE AFTER`.
-  Review physical module changes, optical power and counter deltas, and changes
-  in findings with the elapsed time and coverage for both passes. Observed
-  counter resets and conflicting readings remain visible as coverage gaps.
-  [Optics comparison guide](https://narrowin.github.io/networka/results/#compare-optics-readings-across-two-collection-passes)
-- See occupied ports grouped by transceiver standard or cable assembly in both
-  optics reports. Coverage notes explain how to resolve identification gaps.
-- See whether each optical limit in a finding came from module diagnostics or
-  operator-entered receiver metadata in both optics reports.
 
 ### Changed
 
-- **Breaking:** Generate `nw report optics` from a stored optics inventory or the original
-  replies. The Markdown and JSON now share directional findings with applicable
-  limits, reported module identity, separate discard intervals, collection
-  coverage and an inventory of installed modules. Use `report.md` for findings
-  and fleet totals, and `details.md` for source readings, module specifications
-  and per-port part and serial numbers. Both files use Markdown headings and
-  tables. Each finding explains its priority and next check. For scripts, use
-  `result.json` and read `findings[].priority`. The numeric link rank has
-  changed and `links[].expected_up` is null when the service intent is
-  unknown. Raw stdout now emits priority, endpoint, finding and readings,
-  one tab-separated row per finding.
+- **Breaking:** `nw report optics` writes a new report and a new `result.json`.
+  `report.md` holds the findings and fleet totals, each finding with its
+  priority, reason and next check. The new `details.md` holds the source
+  readings, module specifications and the part and serial number of each port.
+  To upgrade:
+    - **`result.json`:** read `findings[].priority`, which is `High`, `Medium`
+      or `Low`. `links[].rank` is now 1, 2 or 3 for those and 9 for no finding;
+      before, it ran from 1 to 9 by kind of finding. `links[].expected_up` is
+      `null` instead of `false` when your metadata does not state it. The link
+      speed moved from `module.rate` to `speed_bps` of the same endpoint.
+    - **`--output-mode raw`:** expect one tab-separated row per finding with
+      priority, port and direction, finding and readings. Before, it had one
+      row per link with rank, ports and finding codes.
+    - **`--save`:** choose a directory whose parent other users cannot modify.
+      Any other is now refused with `Unsafe output directory`.
+
   [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
-- Keep successful command replies when a later command in an `nw run`
-  sequence fails, including in saved group results and JSON stdout.
+- **Breaking:** `nw report optics` ranks a counter increase only when an
+  earlier, dated module state reply shows which module was in the port. Run
+  `optics_state` before the first `optics_counters` and pass both to the
+  report. Before, two counter replies alone gave a finding; the same files now
+  give none, and `report.md` says `Module occupancy is unconfirmed`.
+  [Optics report guide](https://narrowin.github.io/networka/results/#rank-optical-links-from-saved-replies)
+- `nw run` keeps the replies of the commands that succeeded when a later
+  command of a sequence fails: in the files of `--store-results`, and in JSON
+  and raw stdout. Before, one device saved nothing and printed no reply,
+  and a group saved only the error of that device. The exit status stays 1.
 
 ### Fixed
 
-- A traffic fault that follows a power loss of the same node in one test
-  is now applied in the node's current network namespace. Before, the run
-  stopped with `nsenter: cannot open /proc/<pid>/ns/net`, because Networka
-  still used the namespace the node had before it was switched off.
+- `nw firmware apply` now works for a RouterOS group with a device that has
+  `ssh_config_host`, which `nw sync ssh-config` writes. Before, it stopped
+  before any reboot with `too many values to unpack`.
 - A device that rebooted during a test or between two client calls no
   longer fails the next command with "Device did not acknowledge the
   command". Before reusing a session that has been idle for 5 s or more,
@@ -80,16 +108,24 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   longer answers. Before, it sent the command on the dead session, so a
   state check after an external reboot reported an error although the
   device was up.
-- A `ping` check on MikroTik RouterOS now counts answered IPv6 pings.
-  RouterOS 7.25 marks each answered IPv6 ping `echo reply`, and Networka
-  counted every ping with a status as lost, so IPv6 pings failed although
-  the router got its replies.
-- Keep counters without a confirmed module association out of ranked optics
-  findings. The inventory still retains the counter values and their sources.
-  Capture dated module state before sampling counters.
-- Report unreadable optics replies as collection issues. Retain configured
-  FEC and supported breakout readings on RouterOS. Rebuild the inventory
-  from saved replies to recover newly read fields.
+- A `ping` check on MikroTik RouterOS now counts answered IPv6 echo requests.
+  RouterOS 7.25 marks each of them `echo reply`, and Networka counted every
+  echo request with a status as lost, so an IPv6 check failed although the
+  router got its replies.
+- A traffic fault that follows a power loss of the same node in one test
+  is now applied in the node's current network namespace. Before, the run
+  stopped with `nsenter: cannot open /proc/<pid>/ns/net`, because Networka
+  still used the namespace the node had before it was switched off.
+- The `.env` file that `nw config init` writes now names the variables for one
+  device as Networka reads them, `NW_USER_ROUTER1` and `NW_PASSWORD_ROUTER1`.
+  Before, it suggested `NW_ROUTER1_USER` and `NW_ROUTER1_PASSWORD`, which
+  Networka ignores. Rename them if you filled in that template.
+- `nw report optics` reads the result directories that `nw run` saves for a
+  sequence with `--store-results`. Before, it stopped at the sequence summary
+  with `saved reply requires a command and output`.
+- `nw report optics` lists a reply it cannot read as a collection issue. Before,
+  it skipped some without a message, such as an error text in place of the
+  `ip -br link show` rows.
 
 ## [0.9.0] - 2026-12-15
 

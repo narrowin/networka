@@ -477,10 +477,9 @@ def apply(
             excluded = routeros_upgrade.excluded_ports(
                 exclude_port or [], staged["members"]
             )
-            addresses = {}
-            for name in staged["members"]:
-                address, _port = staged["inventory"][name]
-                addresses[name] = address
+            addresses = {
+                name: staged["inventory"][name][0] for name in staged["members"]
+            }
             typer.echo(f"Group {staged['group']}  RouterOS {staged['release']}")
             for line in _device_lines(staged):
                 typer.echo(line)
