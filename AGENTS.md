@@ -103,8 +103,9 @@ for checking links and recordings.
   and evidence fields, report text and code names alike. Name a new flag, key,
   field or identifier with the glossary term, and keep no alias for an old one.
   The Python package `network_toolkit`, the `device_type` key, `--vendor` of
-  `nw platforms list` and the inventory `host` address keep their names, as
-  they are not the avoided sense.
+  `nw platforms list`, the inventory `host` address and the `calibration`
+  field of the optics inventory keep their names, as they are not the avoided
+  sense.
 
 ## Changelog
 
