@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
 ### Added
 
 - **Continuous TCP and UDP through lab faults.** `nw test run` can keep TCP
