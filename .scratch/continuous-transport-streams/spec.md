@@ -300,5 +300,4 @@ each expiry.
   as it stands. A TCP limit has to leave room for the next retransmission.
   Treat it and the arrival deadline as explicit choices.
 
-The audit used live CLI validation and the saved lab evidence. This spec adds
-no Networka implementation and makes no change to the running lab.
+The audit used live CLI validation and the saved lab evidence.

@@ -259,9 +259,9 @@ _Avoid_: bond poll, LACP monitor
 One series of **pings** in one direction from one **point** to another point or to a fixed address, named by its direction, such as host1-to-host2.
 _Avoid_: flow, graded flow, control flow, stream 101
 
-**Transport stream**:
+**Transport stream** (proposed, not yet agreed by the operator):
 Continuous numbered TCP records or UDP datagrams sent independently in both
-directions between two Linux lab points. A TCP transport stream uses one
+directions between **points** on two **hosts**. A TCP transport stream uses one
 connected socket.
 
 **Late record**:
@@ -334,7 +334,7 @@ _Avoid_: runner, Containerlab tests, toolkit
 
 - An **intent file** has **items**; each **item** names one **check** on one **device**, and the **readers** and **normalizers** of the device's **platform** give that check its fields.
 - A **lab** has one **lab file**, when it keeps switch logs one **collector**, several **streams** and many **tests**; a **node** that Networka checks is also a **device** in the **inventory**.
-- A **test** has ordered **steps**; each **step** has one **action** and one **limit** per **stream**.
+- A **test** has ordered **steps**; each **step** has one **action** and one **limit** per **stream** and per **transport stream**.
 - A **fault** is down in one **step** and back in a later one; each **step** measures its own **outages**.
 - A **run** of a **test** produces **evidence**; the **judge** turns it into one **verdict** and a **report**; a **replay** repeats that from the **evidence** alone.
 

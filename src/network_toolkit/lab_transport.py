@@ -180,7 +180,7 @@ def running(session: lab.Session, specs: Sequence[Spec]) -> Iterator[tuple[int, 
         addresses = [lab.point(spec.source), lab.point(spec.destination)]
         for point in addresses:
             if session.lab.node(point.node).kind != "linux":
-                msg = f"{point}: transport streams require a Linux lab host"
+                msg = f"{point}: transport streams require a Linux host"
                 raise lab.LabError(msg)
         sockets = [
             (session.lab.ipv4(point), port)
@@ -697,7 +697,7 @@ def _direction(
                     reason += f", more than the {allowed} allowed"
         if verdict == "pass" and not inside and not own:
             verdict, reason = "error", f"no {unit} was offered"
-        # Allow a 10 percent longer send interval on a busy host, less one at the edges.
+        # Allow a 10 percent longer send interval on a busy lab machine, less one at the edges.
         minimum = (stop - start) // (spec.interval_ms * MS * 11 // 10) - 1
         if verdict == "pass" and not step and delivered < minimum:
             verdict = "error"

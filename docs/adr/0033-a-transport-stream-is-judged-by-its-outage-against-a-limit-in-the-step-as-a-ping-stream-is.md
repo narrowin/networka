@@ -4,12 +4,12 @@ A record or datagram of a transport stream is delivered in time when the receivi
 An outage is a run of consecutive records or datagrams that were not, with a lower and an upper bound as a ping outage has.
 For UDP the run is of lost datagrams. For TCP it is of late records, and the outage ends when the last of them is read.
 Each step gives the transport stream one limit under `max_outage_s`, for both directions, and the quiet and closing windows allow no outage.
-The verdict reads the worker's own stamps alone, not the kernel's socket counters or the capture time stamps.
+The bounds come from the worker's own stamps alone, not from the kernel's socket counters or the capture time stamps.
 
 ## Why
 
 The first version judged TCP by the longest receive interval and UDP by a count of lost datagrams, each against a limit in the lab file.
-The four saved runs of the four-hub lab, on MikroTik CHR 7.25.3, show what that cost.
+The four runs of the four-hub lab saved on 17 December 2026, on MikroTik CHR 7.25.3, show what that cost.
 Every TCP transport stream of the two active-hub runs ended in ERROR because its sender was not sending on time, and each of those senders was waiting on a full socket, which is the outage itself.
 The receive interval understated 8 of 224 TCP direction windows, the worst as 16.8 s for an outage of 25.7 s, and 2 of them fell on the other side of their limit.
 A count of lost datagrams says nothing about time: 20 lost in a row are a 1 s outage, and 20 spread over a step are none.
