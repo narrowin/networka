@@ -7,10 +7,11 @@ import secrets
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +56,43 @@ class Spec:
     interval_ms: int
     size: int
     arrival_ms: int
+
+
+@dataclass(frozen=True)
+class _Window:
+    """One stretch of a run and what it allows the transport stream.
+
+    The quiet and closing windows must be clean, as for ping streams.
+    """
+
+    name: str
+    start: int
+    stop: int
+    limit: float = 0.0
+    duplicates: int = 0
+
+    @property
+    def step(self) -> bool:
+        return self.name not in (QUIET, CLOSING)
+
+
+@dataclass(frozen=True)
+class _Stretch:
+    """Consecutive late records: what an outage is proven by."""
+
+    begin: int
+    stop: int
+    count: int
+    length: int
+
+
+@dataclass(frozen=True)
+class _Outage:
+    start: int
+    stop: int
+    proven: list[_Stretch]
+    upper: int | None
+    hidden: list[str]
 
 
 def parse(raw: Any) -> tuple[Spec, ...]:
@@ -396,7 +434,7 @@ def _outages(
     end: int,
     cutoff: int,
     stalls: Sequence[tuple[int, int]],
-) -> list[dict[str, Any]]:
+) -> list[_Outage]:
     """The outages of one direction: runs of records not delivered in time.
 
     An outage has two extents. What is proven are its stretches of late
@@ -407,7 +445,7 @@ def _outages(
     or at `end` when it never is. An unsure record ends a stretch, and so does
     a pause of the sender.
 
-    What is possible runs from `from` to `to` and gives the `upper` bound,
+    What is possible runs from `start` to `stop` and gives the `upper` bound,
     which starts at the last record delivered in time before the run. It also
     covers what `hidden` names: an unsure record, and a pause of the sender,
     in which nothing was on its way. A pause with no run beside it is an
@@ -447,8 +485,8 @@ def _outages(
         late = until - free > interval + STALL_NS
         return late and read - free - interval > deadline
 
-    def stretches(run: Sequence[int]) -> list[tuple[int, int, int, int]]:
-        """The stretches of late records in a run: begin, end, records and length."""
+    def stretches(run: Sequence[int]) -> list[_Stretch]:
+        """The stretches of late records in a run."""
         found = []
         stretch: list[int] = []
         for m in [*run, None]:
@@ -458,13 +496,15 @@ def _outages(
                 unseen = _unseen(stalls, begin, stop) if tcp else 0
                 # A record read as a worker woke may have arrived when it stopped looking.
                 shown = max(begin, _since(stalls, stop, deadline)) if tcp else stop
-                found.append((begin, shown, len(stretch), stop - begin - unseen))
+                found.append(
+                    _Stretch(begin, shown, len(stretch), stop - begin - unseen)
+                )
                 stretch = []
             if late and m is not None:
                 stretch.append(m)
         return found
 
-    outages: list[dict[str, Any]] = []
+    outages: list[_Outage] = []
     before: int | None = None
     run: list[int] = []
     for n in [*offers, None]:
@@ -472,53 +512,40 @@ def _outages(
             run.append(n)
             continue
         # `n` was delivered in time or is pending, or the records ended.
-        after = cutoff if n is None else offers[n]
-        # Only a record delivered in time bounds an outage from above.
-        bounded = before is not None and states[before] == IN_TIME
-        closed = n is not None and states[n] == IN_TIME
-        # Where a pause before `n` stops hiding anything: at the last slot the
-        # sender skipped, or for TCP when `n` is read.
-        resumed = after if n is None else after - interval
-        if tcp and n is not None and closed:
-            resumed = reads[n]
-        if run:
-            first, last = run[0], run[-1]
-            lead = before is not None and paused(before, first)
-            trail = paused(last, n)
-            hidden = []
-            if lead or trail or any(paused(a, b) for a, b in pairwise(run)):
-                hidden.append("sending paused")
+        chain = run if before is None else [before, *run]
+        pauses = [paused(a, b) for a, b in pairwise([*chain, n]) if a is not None]
+        if run or any(pauses):
+            last = chain[-1]
+            lead, trail = before is not None and pauses[0], pauses[-1]
+            hidden = ["sending paused"] if any(pauses) else []
             if any(states[m] == UNSURE for m in run):
                 hidden.append("a worker ran late")
+            after = cutoff if n is None else offers[n]
+            closed = n is not None and states[n] == IN_TIME
+            # Where a pause before `n` stops hiding anything: at the last slot the
+            # sender skipped, or for TCP when `n` is read.
+            resumed = after if n is None else after - interval
+            if tcp and n is not None and closed:
+                resumed = reads[n]
             upper: int | None = None
-            if before is None or not bounded:
+            # Only a record delivered in time bounds an outage from above.
+            if before is None or states[before] != IN_TIME:
                 pass
             elif not tcp:
                 upper = after - offers[before] if closed else None
             elif last in reads and (closed or not trail):
                 upper = (resumed if trail else reads[last]) - offers[before]
             outages.append(
-                {
+                _Outage(
                     # From the first slot of the schedule that a leading pause covers.
-                    "from": offers[before] + interval
+                    offers[before] + interval
                     if before is not None and lead
-                    else offers[first],
-                    "to": max(arrival(last), resumed) if trail else arrival(last),
-                    "proven": stretches(run),
-                    "upper": upper,
-                    "hidden": hidden,
-                }
-            )
-        elif before is not None and paused(before, n):
-            end_of = resumed if tcp else after
-            outages.append(
-                {
-                    "from": offers[before] + interval,
-                    "to": resumed,
-                    "proven": [],
-                    "upper": end_of - offers[before] if bounded and closed else None,
-                    "hidden": ["sending paused"],
-                }
+                    else offers[run[0]],
+                    max(arrival(last), resumed) if trail else arrival(last),
+                    stretches(run),
+                    upper,
+                    hidden,
+                )
             )
         before, run = n, []
     return outages
@@ -561,15 +588,61 @@ def _judge(
     )
 
 
+def _within(
+    spec: Spec,
+    outages: Sequence[_Outage],
+    window: _Window,
+    stalls: Sequence[tuple[int, int]],
+) -> dict[str, Any] | None:
+    """What the outages that overlap a window add up to, or None without one.
+
+    An outage counts in every window it overlaps, with its whole length: as
+    proven where a stretch of its late records overlaps the window, and as
+    possible where only what it hides does.
+    """
+
+    def proven(stretch: _Stretch) -> bool:
+        if spec.protocol == "udp":
+            return stretch.begin < window.stop and stretch.stop >= window.start
+        # What a late record waited while a worker ran late proves nothing.
+        low, high = max(stretch.begin, window.start), min(stretch.stop, window.stop)
+        return high - low > _unseen(stalls, low, high)
+
+    own = []
+    here: list[_Stretch] = []
+    causes: set[str] = set()
+    for o in outages:
+        if not (o.start < window.stop and o.stop >= window.start):
+            continue
+        found = [s for s in o.proven if proven(s)]
+        if not found and not o.hidden:
+            # Its late records touch this window only while a worker ran late.
+            if not _unseen(
+                stalls, max(o.start, window.start), min(o.stop, window.stop)
+            ):
+                continue
+            causes.add("a worker ran late")
+        own.append(o)
+        here += found
+        causes.update(o.hidden)
+    if not own:
+        return None
+    uppers = [o.upper for o in own if o.upper is not None]
+    return {
+        "lost": sum(s.count for s in here),
+        "lower_s": traffic.seconds(max((s.length for s in here), default=0)),
+        "upper_s": traffic.seconds(max(uppers)) if len(uppers) == len(own) else None,
+        "hidden": sorted(causes, reverse=True),
+    }
+
+
 def _direction(
     spec: Spec,
     sender: Sequence[Mapping[str, Any]],
     receiver: Sequence[Mapping[str, Any]],
-    windows: Sequence[tuple[str, int, int]],
+    windows: Sequence[_Window],
     cutoff: int,
     end: int | None,
-    limits: Mapping[str, Mapping[str, float]],
-    duplicates: Mapping[str, Mapping[str, int]],
     stalls: Sequence[tuple[int, int]],
 ) -> tuple[dict[str, Any], list[str]]:
     """One direction of a transport stream: its counts and verdict per window.
@@ -603,132 +676,84 @@ def _direction(
     ]
     # A datagram that the sending host refused never left, whatever a worker missed.
     states |= {e["sequence"]: LATE for e in refused if e["sequence"] in offers}
-    on_time = {n for n in offers if states[n] == IN_TIME}
     outages = _outages(spec, offers, reads, states, end, cutoff, stalls)
-
-    def proven(stretch: tuple[int, int, int, int], start: int, stop: int) -> bool:
-        """Whether a stretch of late records shows the path out inside a window."""
-        begin, last = stretch[:2]
-        if not tcp:
-            return begin < stop and last >= start
-        # What a late record waited while a worker ran late proves nothing.
-        low, high = max(begin, start), min(last, stop)
-        return high - low > _unseen(stalls, low, high)
-
-    latest = -1
-    reordered: set[int] = set()
-    seen: set[int] = set()
-    copies: dict[int, int] = {}
-    for event in received:
-        n = event["sequence"]
-        copies[n] = copies.get(n, 0) + 1
-        if n not in seen:
-            if n < latest:
-                reordered.add(n)
-            latest = max(latest, n)
-            seen.add(n)
+    copies = Counter(event["sequence"] for event in received)
+    # `reads` holds the first arrivals in their order.
+    reordered = {
+        n for n, top in zip(reads, accumulate(reads, max), strict=True) if n < top
+    }
 
     rows: dict[str, Any] = {}
     notes = []
-    for name, start, stop in windows:
+    for window in windows:
         # A pending record proves nothing yet and is not judged.
-        inside = {
+        inside = [
             n
             for n, stamp in offers.items()
-            if start <= stamp < stop and states[n] != PENDING
-        }
-        delivered = len(inside & on_time)
-        # The quiet and closing windows must be clean, as for ping streams.
-        step = name not in (QUIET, CLOSING)
-        limit = float(limits[name][spec.name]) if step else 0.0
-        # An outage counts in every window it overlaps, with its whole length:
-        # as proven where a stretch of its late records overlaps the window,
-        # and as possible where only what it hides does.
-        own = []
-        here = []
-        causes = set()
-        for o in outages:
-            if not (o["from"] < stop and o["to"] >= start):
-                continue
-            found = [s for s in o["proven"] if proven(s, start, stop)]
-            if not found and not o["hidden"]:
-                # Its late records touch this window only while a worker ran late.
-                if not _unseen(stalls, max(o["from"], start), min(o["to"], stop)):
-                    continue
-                causes.add("a worker ran late")
-            own.append(o)
-            here += found
-            causes.update(o["hidden"])
-        uppers = [o["upper"] for o in own]
-        outage = (
-            {
-                "lost": sum(stretch[2] for stretch in here),
-                "lower_s": round(max((s[3] for s in here), default=0) / NS, 6),
-                "upper_s": None if None in uppers else round(max(uppers) / NS, 6),
-                "hidden": sorted(causes, reverse=True),
-            }
-            if own
-            else None
-        )
-        verdict, reason = _judge(spec, outage, limit)
+            if window.start <= stamp < window.stop and states[n] != PENDING
+        ]
+        on_time = {n for n in inside if states[n] == IN_TIME}
         late = {n for n in inside if states[n] == LATE}
+        outage = _within(spec, outages, window, stalls)
+        verdict, reason = _judge(spec, outage, window.limit)
         row: dict[str, Any] = {
             "sent": len(inside),
-            "delivered": delivered,
+            "delivered": len(on_time),
             # Records that are late or unread only with the time a worker ran late.
-            "unobserved": sum(states[n] == UNSURE for n in inside),
+            "unobserved": len(inside) - len(on_time) - len(late),
         }
         if tcp:
             row["late"] = len(late)
         else:
-            repeated = sum(copies.get(n, 1) - 1 for n in inside)
-            allowed = duplicates.get(name, {}).get(spec.name, 0) if step else 0
+            repeated = sum(copies[n] - 1 for n in inside if n in copies)
             variation = [
                 abs((reads[n] - reads[n - 1]) - (sends[n] - sends[n - 1])) / NS
-                for n in sorted(inside & on_time)
-                if n - 1 in on_time and n not in reordered and n - 1 not in reordered
+                for n in on_time - reordered
+                if n - 1 in offers
+                and states[n - 1] == IN_TIME
+                and n - 1 not in reordered
             ]
             row |= {
                 "lost": len(late),
                 "late": len(late & reads.keys()),
                 "duplicates": repeated,
-                "reordered": len(inside & reordered),
+                "reordered": len(reordered.intersection(inside)),
                 "max_abs_ipdv_s": round(max(variation), 6) if variation else None,
                 "ipdv_pairs": len(variation),
             }
-            if allowed:
-                row["duplicate_limit"] = allowed
-            if repeated > allowed and verdict != "fail":
+            if window.duplicates:
+                row["duplicate_limit"] = window.duplicates
+            if repeated > window.duplicates and verdict != "fail":
                 verdict, reason = "fail", f"{repeated} duplicated datagrams"
-                if allowed:
-                    reason += f", more than the {allowed} allowed"
-        if verdict == "pass" and not inside and not own:
+                if window.duplicates:
+                    reason += f", more than the {window.duplicates} allowed"
+        if verdict == "pass" and not inside and not outage:
             verdict, reason = "error", f"no {unit} was offered"
         # Allow a 10 percent longer send interval on a busy lab machine, less one at the edges.
-        minimum = (stop - start) // (spec.interval_ms * MS * 11 // 10) - 1
-        if verdict == "pass" and not step and delivered < minimum:
+        minimum = (window.stop - window.start) // (spec.interval_ms * MS * 11 // 10) - 1
+        if verdict == "pass" and not window.step and len(on_time) < minimum:
             verdict = "error"
-            reason = f"{delivered} of at least {minimum} {unit}s delivered"
-        if name == QUIET and verdict == "fail":
+            reason = f"{len(on_time)} of at least {minimum} {unit}s delivered"
+        if window.name == QUIET and verdict == "fail":
             # An unclean quiet window makes the measurement unsound, not the network faulty.
             verdict = "error"
-        if stop <= start:
+        if window.stop <= window.start:
             # A run that stopped early has no closing window to measure.
             verdict, reason = "error", "nothing was measured"
-        if verdict == "pass" and step and stop >= cutoff:
+        if verdict == "pass" and window.step and window.stop >= cutoff:
             # The measurement ended inside this step, so its rest is unknown.
             verdict = "error"
             reason += ", but the step stopped before it completed"
-        rows[name] = {
+        rows[window.name] = {
             **row,
             "lower_s": outage["lower_s"] if outage else 0.0,
             "upper_s": outage["upper_s"] if outage else 0.0,
-            "limit_s": limit,
+            "limit_s": window.limit,
             "verdict": verdict,
             "reason": reason,
         }
         if verdict != "pass":
-            notes.append(f"{name}: {reason}")
+            notes.append(f"{window.name}: {reason}")
     if refused:
         notes.append(
             f"the sending host refused {len(refused)} datagrams "
@@ -747,222 +772,190 @@ def _direction(
 def _directions(
     spec: Spec,
     workers: Sequence[Sequence[Mapping[str, Any]]],
-    windows: Sequence[tuple[str, int, int]],
+    windows: Sequence[_Window],
     cutoff: int,
     end: int | None,
-    limits: Mapping[str, Mapping[str, float]],
-    duplicates: Mapping[str, Mapping[str, int]],
-) -> tuple[dict[str, Any], list[str]]:
-    """Both directions of a transport stream, judged from its records up to `cutoff`."""
-    directions = {}
-    notes = []
+) -> tuple[dict[str, Any], dict[str, str], list[str]]:
+    """Both directions of a transport stream, and the verdict of each window."""
     stalls = _stalls(workers)
-    for i, direction in enumerate(("forward", "reverse")):
-        directions[direction], found = _direction(
-            spec,
-            workers[i],
-            workers[1 - i],
-            windows,
-            cutoff,
-            end,
-            limits,
-            duplicates,
-            stalls,
+    first, second = workers
+    forward, notes = _direction(spec, first, second, windows, cutoff, end, stalls)
+    reverse, more = _direction(spec, second, first, windows, cutoff, end, stalls)
+    verdicts = {
+        w.name: _rollup([d["windows"][w.name]["verdict"] for d in (forward, reverse)])
+        for w in windows
+    }
+    return (
+        {"forward": forward, "reverse": reverse},
+        verdicts,
+        [f"forward, {note}" for note in notes] + [f"reverse, {note}" for note in more],
+    )
+
+
+def _check_opened(
+    events: Sequence[Mapping[str, Any]],
+    sockets: Sequence[Any],
+    namespace: int,
+) -> None:
+    """Refuse the records of a worker that are cut or from another socket or clock."""
+    if (
+        not events
+        or any(
+            event["ordinal"] != number or type(event["mono_ns"]) is not int
+            for number, event in enumerate(events)
         )
-        notes += [f"{direction}, {note}" for note in found]
-    return directions, notes
+        or events[-1]["event"] != "finished"
+    ):
+        msg = "worker event sequence is incomplete"
+        raise ValueError(msg)
+    opened = [event for event in events if event["event"] == "opened"]
+    if len(opened) != 1 or opened[0]["time_namespace_inode"] != namespace:
+        msg = "socket identity or lab clock is missing"
+        raise ValueError(msg)
+    if [opened[0]["local"], opened[0]["peer"]] != sockets:
+        msg = "socket addresses differ from the run's binding"
+        raise ValueError(msg)
+    for event in events:
+        if event["event"] == "worker_error":
+            msg = f"worker reported: {event['reason']}"
+            raise ValueError(msg)
+
+
+def _check_ended(
+    spec: Spec, events: Sequence[Mapping[str, Any]], cutoff: int, *, stopped: bool
+) -> None:
+    """Refuse the records of a worker that do not cover the measurement."""
+    endings = [event for event in events if event["event"] == "sender_end"]
+    drained = [e["mono_ns"] for e in events if e["event"] == "receiver_end"]
+    if (
+        len(endings) != 1
+        or endings[0]["count"] != len(_stamps(events, "sent"))
+        or endings[0]["mono_ns"] < cutoff
+        or not drained
+        # A reset after a stopped run's `cutoff` comes from its cleanup.
+        or (not stopped and any(e["event"] == "socket_error" for e in events))
+    ):
+        msg = "worker records are incomplete or the worker reported an error"
+        raise ValueError(msg)
+    if spec.protocol == "udp" and max(drained) < cutoff + spec.arrival_ms * MS:
+        msg = "UDP receiver did not cover the arrival deadline"
+        raise ValueError(msg)
+
+
+def _failures(
+    spec: Spec, events: Sequence[Mapping[str, Any]], identity: str, cutoff: int
+) -> Iterator[tuple[int, int, str, bool]]:
+    """What a worker recorded that no outage explains.
+
+    When it was recorded, since when the worker had not looked, what it was,
+    and whether the records end with it. A worker that ran late sees a failure
+    when it wakes, so the failure happened somewhere in that stretch.
+    """
+    stalls = _stalls([events])
+    read = 0
+    for event in events:
+        kind, at = event["event"], event["mono_ns"]
+        since = _since(stalls, at, STALL_NS)
+        if kind == "invalid_record" or (
+            kind == "received" and event.get("identity") != identity
+        ):
+            yield at, since, "wrong application identity or payload", False
+        if spec.protocol == "udp":
+            continue
+        if kind in ("unexpected_eof", "socket_error") and at < cutoff:
+            yield at, since, "the original TCP socket closed before cutoff", True
+        if kind == "received":
+            # One socket delivers its records in the order they were sent.
+            if event["sequence"] != read:
+                yield at, since, "TCP records arrived out of order", False
+            read += 1
+
+
+def _failed(
+    spec: Spec,
+    workers: Sequence[Sequence[Mapping[str, Any]]],
+    windows: Sequence[_Window],
+    failure: tuple[int, int, str, bool],
+    end: int | None,
+) -> dict[str, Any]:
+    """The result of a transport stream that a failure ended.
+
+    The records end at `end`, or with the failure when that ends them.
+    """
+    time_ns, since, reason, ended = failure
+
+    def window(stamp: int) -> int | None:
+        found = (n for n, w in enumerate(windows) if w.start <= stamp < w.stop)
+        return next(found, None)
+
+    at, first = window(time_ns), window(since)
+    # The step of the failure, when it is known.
+    step = windows[at].name if at is not None and at == first else None
+    verdict = "error" if step in (None, QUIET) else "fail"
+    if at != first:
+        reason += ", seen when a worker that ran late woke, so its step is unknown"
+    # Nothing was measured after the failure, so the later steps stay error.
+    steps = {w.name: "error" for w in windows if w.step}
+    if first and at is not None:
+        # The records up to the failure still decide the steps before it.
+        try:
+            _, judged, _ = _directions(
+                spec, workers, windows, time_ns, time_ns if ended else end
+            )
+            steps |= {w.name: judged[w.name] for w in windows[1:first]}
+        except (TypeError, KeyError, ValueError, IndexError):
+            pass
+    if step in steps:
+        steps[step] = verdict
+    return {
+        "verdict": verdict,
+        "reason": reason,
+        "steps": steps,
+        **({"continuous": False} if spec.protocol == "tcp" else {}),
+    }
 
 
 def _proof(
     spec: Spec,
     folder: Path,
     started: Mapping[str, Any],
-    windows: Sequence[tuple[str, int, int]],
+    windows: Sequence[_Window],
     cutoff: int,
-    limits: Mapping[str, Mapping[str, float]],
-    duplicates: Mapping[str, Mapping[str, int]],
     *,
     stopped: bool,
 ) -> dict[str, Any]:
     """Judge a transport stream; the measurement of a `stopped` run ends at `cutoff`."""
     manifest = started["streams"][spec.name]
+    sockets, identity = manifest["sockets"], manifest["identity"]
     workers = [_read(_log(folder, spec.name, role)) for role in ROLES]
-    # When a failure was recorded, since when the worker that recorded it had
-    # not looked, what it was, and whether the records end with it.
-    failures: list[tuple[int, int, str, bool]] = []
-
-    def failed(
-        events: Sequence[Mapping[str, Any]], at: int, what: str, *, ended: bool
-    ) -> None:
-        # A worker that ran late sees a failure when it wakes, so the failure
-        # happened somewhere in that stretch.
-        failures.append((at, _since(_stalls([events]), at, STALL_NS), what, ended))
-
-    for i, events in enumerate(workers):
-        if (
-            not events
-            or any(
-                event["ordinal"] != number or type(event["mono_ns"]) is not int
-                for number, event in enumerate(events)
-            )
-            or events[-1]["event"] != "finished"
-        ):
-            msg = "worker event sequence is incomplete"
-            raise ValueError(msg)
-        opened = [event for event in events if event["event"] == "opened"]
-        if (
-            len(opened) != 1
-            or opened[0]["time_namespace_inode"] != started["time_namespace_inode"]
-        ):
-            msg = "socket identity or lab clock is missing"
-            raise ValueError(msg)
-        if (
-            opened[0]["local"] != manifest["sockets"][i]
-            or opened[0]["peer"] != manifest["sockets"][1 - i]
-        ):
-            msg = "socket addresses differ from the run's binding"
-            raise ValueError(msg)
-        if any(event["event"] == "worker_error" for event in events):
-            reason = next(e["reason"] for e in events if e["event"] == "worker_error")
-            msg_0 = f"worker reported: {reason}"
-            raise ValueError(msg_0)
-        for event in events:
-            if event["event"] == "invalid_record" or (
-                event["event"] == "received"
-                and event.get("identity") != manifest["identity"]
-            ):
-                failed(
-                    events,
-                    event["mono_ns"],
-                    "wrong application identity or payload",
-                    ended=False,
-                )
-        if spec.protocol == "tcp":
-            for event in events:
-                if (
-                    event["event"] in ("unexpected_eof", "socket_error")
-                    and event["mono_ns"] < cutoff
-                ):
-                    failed(
-                        events,
-                        event["mono_ns"],
-                        "the original TCP socket closed before cutoff",
-                        ended=True,
-                    )
-            # One socket delivers its records in the order they were sent.
-            read = [event for event in events if event["event"] == "received"]
-            for number, event in enumerate(read):
-                if event["sequence"] != number:
-                    failed(
-                        events,
-                        event["mono_ns"],
-                        "TCP records arrived out of order",
-                        ended=False,
-                    )
-    # What a stopped run sent and read after `cutoff` may show its cleanup.
-    judged_workers = [
-        [
-            event
-            for event in events
-            if not stopped
-            or event["event"] not in ("sent", "received")
-            or event["mono_ns"] < cutoff
+    for events, ends in zip(workers, (sockets, sockets[::-1]), strict=True):
+        _check_opened(events, ends, started["time_namespace_inode"])
+    failures = [f for w in workers for f in _failures(spec, w, identity, cutoff)]
+    if not failures:
+        for events in workers:
+            _check_ended(spec, events, cutoff, stopped=stopped)
+    end = None
+    if stopped:
+        # What was sent or read after `cutoff` may show the cleanup of the run.
+        end = cutoff
+        workers = [
+            [
+                event
+                for event in events
+                if event["event"] not in ("sent", "received")
+                or event["mono_ns"] < cutoff
+            ]
+            for events in workers
         ]
-        for events in workers
-    ]
-    measured_to = cutoff if stopped else None
     if failures:
-        time_ns, since, reason, ended = min(failures)
-
-        def window(stamp: int) -> int | None:
-            return next(
-                (
-                    n
-                    for n, (_, start, end) in enumerate(windows)
-                    if start <= stamp < end
-                ),
-                None,
-            )
-
-        at, first = window(time_ns), window(since)
-        step = windows[at][0] if at is not None else None
-        verdict = "fail" if at == first and step not in (None, QUIET) else "error"
-        if at != first:
-            reason += ", seen when a worker that ran late woke, so its step is unknown"
-        earlier: dict[str, str] = {}
-        if first and at is not None:
-            # The records up to the failure still decide the steps before it.
-            # Nothing was measured after it, so the later steps stay error.
-            try:
-                judged, _ = _directions(
-                    spec,
-                    judged_workers,
-                    windows,
-                    time_ns,
-                    time_ns if ended else measured_to,
-                    limits,
-                    duplicates,
-                )
-                earlier = {
-                    name: _rollup(
-                        [side["windows"][name]["verdict"] for side in judged.values()]
-                    )
-                    for name, _, _ in windows[:first]
-                }
-            except (TypeError, KeyError, ValueError, IndexError):
-                pass
-        return {
-            "verdict": verdict,
-            "reason": reason,
-            "steps": {
-                name: "fail"
-                if name == step and verdict == "fail"
-                else earlier.get(name, "error")
-                for name, _, _ in windows
-                if name not in (QUIET, CLOSING)
-            },
-            **({"continuous": False} if spec.protocol == "tcp" else {}),
-        }
-    for events in workers:
-        endings = [event for event in events if event["event"] == "sender_end"]
-        if (
-            len(endings) != 1
-            or endings[0]["count"] != len(_stamps(events, "sent"))
-            or endings[0]["mono_ns"] < cutoff
-            or not any(event["event"] == "receiver_end" for event in events)
-            # A reset after a stopped run's `cutoff` comes from its cleanup.
-            or (not stopped and any(e["event"] == "socket_error" for e in events))
-        ):
-            msg = "worker records are incomplete or the worker reported an error"
-            raise ValueError(msg)
-        if spec.protocol == "udp" and not any(
-            event["event"] == "receiver_end"
-            and event["mono_ns"] >= cutoff + spec.arrival_ms * MS
-            for event in events
-        ):
-            msg = "UDP receiver did not cover the arrival deadline"
-            raise ValueError(msg)
-    directions, notes = _directions(
-        spec, judged_workers, windows, cutoff, measured_to, limits, duplicates
-    )
-    verdicts = [
-        row["verdict"] for d in directions.values() for row in d["windows"].values()
-    ]
+        return _failed(spec, workers, windows, min(failures), end)
+    directions, verdicts, notes = _directions(spec, workers, windows, cutoff, end)
     return {
-        "verdict": _rollup(verdicts),
+        "verdict": _rollup(list(verdicts.values())),
         **({"reason": "; ".join(notes)} if notes else {}),
         "directions": directions,
-        "sockets": manifest["sockets"],
-        "steps": {
-            name: _rollup(
-                [
-                    direction["windows"][name]["verdict"]
-                    for direction in directions.values()
-                ]
-            )
-            for name, _, _ in windows
-            if name not in (QUIET, CLOSING)
-        },
+        "sockets": sockets,
+        "steps": {w.name: verdicts[w.name] for w in windows if w.step},
     }
 
 
@@ -1013,25 +1006,22 @@ def proof(
                 msg_0 = "transport measurement windows do not cover the steps"
                 raise ValueError(msg_0)
             windows = [
-                (QUIET, quiet_from, steps[0][1]),
+                _Window(QUIET, quiet_from, steps[0][1]),
                 *(
-                    (name, time_ns, next_ns)
+                    _Window(
+                        name,
+                        time_ns,
+                        next_ns,
+                        float(limits[name][spec.name]),
+                        duplicates.get(name, {}).get(spec.name, 0),
+                    )
                     for (name, time_ns), (_, next_ns) in pairwise(
                         [*steps, (CLOSING, end)]
                     )
                 ),
-                (CLOSING, end, cutoff),
+                _Window(CLOSING, end, cutoff),
             ]
-            row = _proof(
-                spec,
-                folder,
-                start,
-                windows,
-                cutoff,
-                limits,
-                duplicates,
-                stopped=stopped,
-            )
+            row = _proof(spec, folder, start, windows, cutoff, stopped=stopped)
         except (OSError, TypeError, KeyError, ValueError, IndexError) as error:
             row = {
                 "verdict": "error",
