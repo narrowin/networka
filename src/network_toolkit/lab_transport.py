@@ -715,6 +715,10 @@ def _direction(
         if stop <= start:
             # A run that stopped early has no closing window to measure.
             verdict, reason = "error", "nothing was measured"
+        if verdict == "pass" and step and stop >= cutoff:
+            # The measurement ended inside this step, so its rest is unknown.
+            verdict = "error"
+            reason += ", but the step stopped before it completed"
         rows[name] = {
             **row,
             "lower_s": outage["lower_s"] if outage else 0.0,
@@ -777,7 +781,10 @@ def _proof(
     cutoff: int,
     limits: Mapping[str, Mapping[str, float]],
     duplicates: Mapping[str, Mapping[str, int]],
+    *,
+    stopped: bool,
 ) -> dict[str, Any]:
+    """Judge a transport stream; the measurement of a `stopped` run ends at `cutoff`."""
     manifest = started["streams"][spec.name]
     workers = [_read(_log(folder, spec.name, role)) for role in ROLES]
     # When a failure was recorded, since when the worker that recorded it had
@@ -852,6 +859,18 @@ def _proof(
                         "TCP records arrived out of order",
                         ended=False,
                     )
+    # What a stopped run sent and read after `cutoff` may show its cleanup.
+    judged_workers = [
+        [
+            event
+            for event in events
+            if not stopped
+            or event["event"] not in ("sent", "received")
+            or event["mono_ns"] < cutoff
+        ]
+        for events in workers
+    ]
+    measured_to = cutoff if stopped else None
     if failures:
         time_ns, since, reason, ended = min(failures)
 
@@ -877,10 +896,10 @@ def _proof(
             try:
                 judged, _ = _directions(
                     spec,
-                    workers,
+                    judged_workers,
                     windows,
                     time_ns,
-                    time_ns if ended else None,
+                    time_ns if ended else measured_to,
                     limits,
                     duplicates,
                 )
@@ -911,7 +930,8 @@ def _proof(
             or endings[0]["count"] != len(_stamps(events, "sent"))
             or endings[0]["mono_ns"] < cutoff
             or not any(event["event"] == "receiver_end" for event in events)
-            or any(event["event"] == "socket_error" for event in events)
+            # A reset after a stopped run's `cutoff` comes from its cleanup.
+            or (not stopped and any(e["event"] == "socket_error" for e in events))
         ):
             msg = "worker records are incomplete or the worker reported an error"
             raise ValueError(msg)
@@ -923,7 +943,7 @@ def _proof(
             msg = "UDP receiver did not cover the arrival deadline"
             raise ValueError(msg)
     directions, notes = _directions(
-        spec, workers, windows, cutoff, None, limits, duplicates
+        spec, judged_workers, windows, cutoff, measured_to, limits, duplicates
     )
     verdicts = [
         row["verdict"] for d in directions.values() for row in d["windows"].values()
@@ -966,7 +986,11 @@ def proof(
             if not 1 <= start["version"] <= EVIDENCE_VERSION:
                 msg = "unsupported transport evidence version"
                 raise ValueError(msg)
+            stopped = "steps_end" not in marks
             cutoff = marks["transport_cutoff"]["mono_ns"]
+            if stopped and "actions_end" in marks:
+                # The cleanup of a stopped run undoes its changes after this mark.
+                cutoff = marks["actions_end"]["mono_ns"]
             quiet_at = marks["quiet_checked"]["transport_checked_at"]
             if any(
                 event["name"] == "transport_worker_error"
@@ -981,7 +1005,7 @@ def proof(
             if not steps:
                 msg = "no measured steps started"
                 raise ValueError(msg)
-            end = marks["steps_end"]["mono_ns"] if "steps_end" in marks else cutoff
+            end = cutoff if stopped else marks["steps_end"]["mono_ns"]
             quiet_from = max(
                 start["mono_ns"], quiet_at - round(quiet_seconds([spec]) * NS)
             )
@@ -998,9 +1022,16 @@ def proof(
                 ),
                 (CLOSING, end, cutoff),
             ]
-            row = _proof(spec, folder, start, windows, cutoff, limits, duplicates)
-            if "steps_end" not in marks and row["verdict"] == "pass":
-                row = {**row, "verdict": "error", "reason": "the steps did not finish"}
+            row = _proof(
+                spec,
+                folder,
+                start,
+                windows,
+                cutoff,
+                limits,
+                duplicates,
+                stopped=stopped,
+            )
         except (OSError, TypeError, KeyError, ValueError, IndexError) as error:
             row = {
                 "verdict": "error",

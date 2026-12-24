@@ -886,10 +886,12 @@ def _test_verdict(
     """The verdict of the whole test from its parts.
 
     A run error or a starting state that does not pass leaves the test
-    untried, which is error, unless a step's traffic already proves an outage
-    above its limit and every validity check passed, or the devices showed a
-    wrong state on the last try before the start deadline. Such a failure
-    stands however the run ended.
+    untried, which is error, unless a step's pings already prove an outage
+    above its limit and every validity check passed, a transport stream
+    already failed a step, or the devices showed a wrong state on the last try
+    before the start deadline. Such a failure stands however the run ended.
+    The validity checks prove the captures, which no transport stream uses:
+    the judge of a transport stream checks its worker records itself.
     """
     if not untried:
         return rollup(parts)
@@ -1249,6 +1251,15 @@ def _hold_stop_signal_on_exit() -> Iterator[None]:
         lab.hold_stop_signal()
 
 
+@contextmanager
+def _mark_actions_end(session: lab.Session) -> Iterator[None]:
+    """Mark the end of the actions, before the contexts around it undo them."""
+    try:
+        yield
+    finally:
+        session.mark("actions_end")
+
+
 def _streams_of(test: LabTest) -> list[traffic.Stream]:
     return [
         traffic.Stream(
@@ -1415,6 +1426,7 @@ def _run_steps(
             lab_watch.sample(
                 client, session, [test.watch] if test.watch else [], run_options
             ),
+            _mark_actions_end(session),
         ):
             for number, step in enumerate(test.steps, 1):
                 session.mark("step_start", step=step.name)

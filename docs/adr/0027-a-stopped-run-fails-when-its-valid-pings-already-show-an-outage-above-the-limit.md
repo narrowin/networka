@@ -4,6 +4,7 @@ A step whose traffic is otherwise diagnostic only, because the sender paused lon
 The step reports that lower bound, such as `at least 37.0774 s` against 4 s.
 A run stopped by a run error, such as a recovery deadline that passed, is FAIL when such an outage, or any other stream FAIL of its judged steps, exists and every validity check passed; otherwise it stays ERROR.
 A send pause inside the outage, no captured ping or a failed validity check keeps ERROR.
+A transport stream that failed a step also makes a stopped run FAIL, without the validity checks: they prove the captures, and [ADR 0033](0033-a-transport-stream-is-judged-by-its-outage-against-a-limit-in-the-step-as-a-ping-stream-is.md) says what proves a transport stream.
 
 ## Why
 

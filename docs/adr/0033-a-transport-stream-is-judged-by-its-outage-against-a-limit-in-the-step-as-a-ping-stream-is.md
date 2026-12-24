@@ -30,4 +30,7 @@ The operator chose this on 2026-12-24.
 A test file names every transport stream in each step's `max_outage_s`, and a lab file that still carries `max_gap_s` or `max_loss` is refused.
 A TCP limit needs room for the next retransmission, so it is larger than the ping limit of the same fault.
 A run saved by the first version no longer replays to its saved result.
+In a stopped run the measurement ends with the last action, before Networka undoes the changes, because an outage that the cleanup makes says nothing about the step.
+The step it stopped in is FAIL when the records up to there show it, and otherwise ERROR.
+Such a FAIL stands without the validity checks of the ping streams, which prove captures and the wall clock: a transport stream uses neither, and its own evidence checks give ERROR.
 How the bounds work and what gives ERROR is in the [lab test guide](../lab-tests.md#continuous-tcp-and-udp).

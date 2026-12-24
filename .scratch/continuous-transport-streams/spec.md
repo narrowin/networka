@@ -281,6 +281,13 @@ implementation against the four saved runs of the four-hub lab.
 - **A record read after its arrival deadline is a late record.** Outage and
   limit now cover transport streams as well as ping streams.
 
+The operator then decided how a stopped run is judged.
+
+- **A stopped run is measured up to the end of its actions, not of its
+  cleanup.** The step it stopped in is FAIL when the records up to there show
+  it, and otherwise ERROR. A power, fault or guest change that Networka undoes
+  after the stop can interrupt the path, and that says nothing about the step.
+
 Ping streams, TCP records and UDP datagrams share one judge. A TCP limit
 cannot be the ping limit of the same path: after the path returns, TCP sends
 nothing until its retransmission timeout expires, and that timeout doubles after
