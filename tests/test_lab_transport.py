@@ -105,10 +105,12 @@ def test_tcp_uses_complete_socket_evidence(tmp_path: Path) -> None:
 
 def test_tcp_reset_is_fail(tmp_path: Path) -> None:
     events = _evidence(tmp_path, reset=True)
+    before = {"name": "step_start", "step": "Before", "mono_ns": STEP - 50_000_000}
+    events.insert(2, before)
     result = lab_transport.proof([_spec("tcp")], tmp_path, events)["meter"]
     assert result["verdict"] == "fail"
     assert result["continuous"] is False
-    assert result["steps"]["Silent cut"] == "fail"
+    assert result["steps"] == {"Before": "pass", "Silent cut": "fail"}
 
 
 @pytest.mark.parametrize(("missing", "expected"), [((3,), "pass"), ((4, 5), "fail")])

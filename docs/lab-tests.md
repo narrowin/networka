@@ -134,7 +134,8 @@ Evidence that cannot decide gives ERROR, in these steps:
 - Missing or damaged worker records and UDP socket overflow give ERROR in
   every step of that transport stream.
 - A recorded reset of the original TCP socket gives FAIL in the step where
-  it happened and ERROR in the other steps of that transport stream.
+  it happened. The steps before it keep their own verdict. The steps after
+  it are ERROR for that transport stream, because it measured nothing there.
 
 A worker stops by itself when Networka exits, or after one hour.
 

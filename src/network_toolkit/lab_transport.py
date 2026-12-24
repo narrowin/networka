@@ -600,6 +600,44 @@ def _direction(
     return observed, notes
 
 
+def _directions(
+    spec: Spec,
+    endpoints: Sequence[Sequence[Mapping[str, Any]]],
+    windows: Sequence[tuple[str, int, int]],
+    cutoff: int,
+    started: Mapping[str, Any],
+    quiet_at: int,
+) -> tuple[dict[str, Any], list[str]]:
+    """Both directions of a transport stream, judged from its records up to `cutoff`."""
+    behind = [
+        _unpaced(
+            spec,
+            started["version"],
+            endpoints[i],
+            endpoints[1 - i],
+            started["mono_ns"],
+            cutoff,
+        )
+        for i in range(len(ROLES))
+    ]
+    directions = {}
+    notes = []
+    for i, direction in enumerate(("forward", "reverse")):
+        directions[direction], found = _direction(
+            spec,
+            endpoints[i],
+            endpoints[1 - i],
+            windows,
+            cutoff,
+            started["mono_ns"],
+            quiet_at,
+            behind[i],
+            behind[1 - i],
+        )
+        notes += [f"{direction}: {note}" for note in found]
+    return directions, notes
+
+
 def _proof(
     spec: Spec,
     folder: Path,
@@ -657,15 +695,35 @@ def _proof(
         )
     if failures:
         time_ns, reason = min(failures)
-        step = next(
-            (name for name, start, end in windows if start <= time_ns < end), None
+        at = next(
+            (n for n, (_, start, end) in enumerate(windows) if start <= time_ns < end),
+            None,
         )
+        step = windows[at][0] if at is not None else None
         verdict = "fail" if step is not None and step != QUIET else "error"
+        earlier: dict[str, str] = {}
+        if at and verdict == "fail":
+            # The records up to the failure still decide the steps before it.
+            # Nothing was measured after it, so the later steps stay error.
+            try:
+                judged, _ = _directions(
+                    spec, endpoints, windows, time_ns, started, quiet_at
+                )
+                earlier = {
+                    name: _rollup(
+                        [side["windows"][name]["verdict"] for side in judged.values()]
+                    )
+                    for name, _, _ in windows[:at]
+                }
+            except (TypeError, KeyError, ValueError, IndexError):
+                pass
         return {
             "verdict": verdict,
             "reason": reason,
             "steps": {
-                name: "fail" if name == step and verdict == "fail" else "error"
+                name: "fail"
+                if name == step and verdict == "fail"
+                else earlier.get(name, "error")
                 for name, _, _ in windows
                 if name not in (QUIET, CLOSING)
             },
@@ -693,32 +751,7 @@ def _proof(
         ):
             msg = "UDP receiver did not cover the arrival deadline"
             raise ValueError(msg)
-    behind = [
-        _unpaced(
-            spec,
-            started["version"],
-            endpoints[i],
-            endpoints[1 - i],
-            started["mono_ns"],
-            cutoff,
-        )
-        for i in range(len(ROLES))
-    ]
-    directions = {}
-    notes = []
-    for i, direction in enumerate(("forward", "reverse")):
-        directions[direction], found = _direction(
-            spec,
-            endpoints[i],
-            endpoints[1 - i],
-            windows,
-            cutoff,
-            started["mono_ns"],
-            quiet_at,
-            behind[i],
-            behind[1 - i],
-        )
-        notes += [f"{direction}: {note}" for note in found]
+    directions, notes = _directions(spec, endpoints, windows, cutoff, started, quiet_at)
     verdicts = [
         row["verdict"] for d in directions.values() for row in d["windows"].values()
     ]
