@@ -196,7 +196,7 @@ Give the streams on the faulted cable a limit. Give the others 0, because a stre
     max_outage_s:
       host1-to-host2-via-switch1: 4
       udp-via-switch1: 4
-      tcp-via-switch1: 6.7
+      tcp-via-switch1: 7.3   # The fifth retransmission, about 6.8 s after the first lost segment.
       host1-to-host2-via-switch2: 0
       udp-via-switch2: 0
       tcp-via-switch2: 0
