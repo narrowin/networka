@@ -273,27 +273,34 @@ def running(session: lab.Session, specs: Sequence[Spec]) -> Iterator[tuple[int, 
     finally:
         with lab.holding_stop_signal(raise_held=False):
             session.mark("transport_cutoff")
-            stop.touch()
-            deadline = time.monotonic() + 7
-            for process in processes:
-                try:
-                    status = process.child.wait(
-                        timeout=max(0, deadline - time.monotonic())
-                    )
-                    if status:
+            try:
+                # The ping senders stop first, so that the closing window of the
+                # pings ends here and does not cover the drain of the workers.
+                session.stop_streams()
+            finally:
+                stop.touch()
+                deadline = time.monotonic() + 7
+                for process in processes:
+                    try:
+                        status = process.child.wait(
+                            timeout=max(0, deadline - time.monotonic())
+                        )
+                        if status:
+                            session.mark(
+                                "transport_worker_error",
+                                worker=process.name,
+                                reason=f"exit status {status}",
+                            )
+                    except subprocess.TimeoutExpired as error:
+                        # Only this run's worker is reaped.
+                        if process.child.poll() is None:
+                            process.child.kill()
+                            process.child.wait()
                         session.mark(
                             "transport_worker_error",
                             worker=process.name,
-                            reason=f"exit status {status}",
+                            reason=str(error),
                         )
-                except subprocess.TimeoutExpired as error:
-                    # Only this run's worker is reaped.
-                    if process.child.poll() is None:
-                        process.child.kill()
-                        process.child.wait()
-                    session.mark(
-                        "transport_worker_error", worker=process.name, reason=str(error)
-                    )
 
 
 def _stamps(events: Sequence[Mapping[str, Any]], kind: str) -> dict[int, int]:

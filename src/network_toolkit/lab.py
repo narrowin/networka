@@ -713,6 +713,9 @@ class Session:
         self.repairs: dict[Point, int] = {}
         self.restore_errors: list[str] = []
         self.stopped: dict[str, Any] | None = None
+        # Set by stop_streams: the processes that ended before it, and when the senders ended.
+        self.early: list[str] | None = None
+        self.senders_ended: float | None = None
         self.monitor: Monitor | None = None
         # Cables of a rebooting switch change at once, each marking from its own thread.
         self.marking = threading.Lock()
@@ -965,6 +968,42 @@ class Session:
             self.down.discard(first)
         return observed
 
+    def _end(self, kind: str) -> None:
+        """Interrupt the processes of one kind that still run and reap them."""
+        group = [p for p in self.processes if p.kind == kind]
+        for process in group:
+            if process.child.poll() is None:
+                process.child.send_signal(signal.SIGINT)
+        for process in group:
+            try:
+                process.child.wait(timeout=LOCAL_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                process.child.kill()
+                process.child.wait()
+
+    def stop_streams(self) -> None:
+        """Mark the sender cutoff and stop the ping senders.
+
+        `stop` does this after it set the cables up again. A run with transport
+        streams calls it before the transport workers drain, so that the closing
+        window of the pings ends before the workers stop and not after; the
+        cables then come up after the drain, which leaves an outage that a
+        stopped run was still in without an upper bound. A second call does
+        nothing.
+        """
+        if self.early is not None:
+            return
+        early = [
+            p.name
+            for p in self.processes
+            if p.kind != "transport" and p.child.poll() is not None
+        ]
+        if any(p.kind == "stream" for p in self.processes):
+            self.mark("stream_cutoff")
+        self.early = early
+        self._end("stream")
+        self.senders_ended = time.monotonic()
+
     def stop(self) -> dict[str, Any]:
         """Stop every process and record any cable that could not be set up again.
 
@@ -979,27 +1018,15 @@ class Session:
                 self.repairs[end] = started["epoch_ns"]
             except Exception as error:
                 self.restore_errors.append(f"{end}: {error}")
-        early = [
-            p.name
-            for p in self.processes
-            if p.kind != "transport" and p.child.poll() is not None
-        ]
+        self.stop_streams()
+        early = self.early or []
         for kind in ("transport", "stream", "capture"):
-            group = [p for p in self.processes if p.kind == kind]
-            if kind == "stream" and group:
-                self.mark("stream_cutoff")
-            for process in group:
-                if process.child.poll() is None:
-                    process.child.send_signal(signal.SIGINT)
-            for process in group:
-                try:
-                    process.child.wait(timeout=LOCAL_TIMEOUT_S)
-                except subprocess.TimeoutExpired:
-                    process.child.kill()
-                    process.child.wait()
-            if kind == "stream" and group:
+            if kind == "capture" and any(p.kind == "stream" for p in self.processes):
                 # Capture replies for the final requests through their delivery deadline.
-                time.sleep(traffic.LATE_REPLY_NS / traffic.NS)
+                ended = self.senders_ended or time.monotonic()
+                allowance = traffic.LATE_REPLY_NS / traffic.NS
+                time.sleep(max(0.0, allowance - (time.monotonic() - ended)))
+            self._end(kind)
         epoch, mono = self.start_clock
         self.stopped = self.mark(
             "stopped",
