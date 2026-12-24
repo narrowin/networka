@@ -1171,7 +1171,10 @@ def run_test(
         try:
             yield
         except BaseException as error:
-            session.mark("run_error", reason=str(error) or type(error).__name__)
+            # A cleanup that failed after the error adds a note to it.
+            notes = getattr(error, "__notes__", [])
+            reason = "; ".join([str(error) or type(error).__name__, *notes])
+            session.mark("run_error", reason=reason)
             if not isinstance(error, Exception):
                 interrupted = error
 

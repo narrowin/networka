@@ -315,38 +315,41 @@ def running(session: lab.Session, specs: Sequence[Spec]) -> Iterator[tuple[int, 
     finally:
         with lab.holding_stop_signal(raise_held=False):
             try:
-                session.mark("transport_cutoff")
-                # The ping senders stop first, so that the closing window of the
-                # pings ends here and does not cover the drain of the workers.
-                session.stop_streams()
+                try:
+                    session.mark("transport_cutoff")
+                    # The ping senders stop first, so that the closing window of the
+                    # pings ends here and does not cover the drain of the workers.
+                    session.stop_streams()
+                finally:
+                    stop.touch()
+                    _reap(session, processes)
             except Exception as error:
-                session.record_restore_errors(
-                    [f"ending the traffic measurement: {error}"], original
+                if original is None:
+                    raise
+                # The error that stopped the run stands, and names this one too.
+                original.add_note(f"ending the traffic measurement: {error}")
+
+
+def _reap(session: lab.Session, processes: Sequence[lab.Process]) -> None:
+    """Wait for the workers to drain and end, and mark each that did not end well."""
+    deadline = time.monotonic() + 7
+    for process in processes:
+        try:
+            status = process.child.wait(timeout=max(0, deadline - time.monotonic()))
+            if status:
+                session.mark(
+                    "transport_worker_error",
+                    worker=process.name,
+                    reason=f"exit status {status}",
                 )
-            finally:
-                stop.touch()
-                deadline = time.monotonic() + 7
-                for process in processes:
-                    try:
-                        status = process.child.wait(
-                            timeout=max(0, deadline - time.monotonic())
-                        )
-                        if status:
-                            session.mark(
-                                "transport_worker_error",
-                                worker=process.name,
-                                reason=f"exit status {status}",
-                            )
-                    except subprocess.TimeoutExpired as error:
-                        # Only this run's worker is reaped.
-                        if process.child.poll() is None:
-                            process.child.kill()
-                            process.child.wait()
-                        session.mark(
-                            "transport_worker_error",
-                            worker=process.name,
-                            reason=str(error),
-                        )
+        except subprocess.TimeoutExpired as error:
+            # Only this run's worker is reaped.
+            if process.child.poll() is None:
+                process.child.kill()
+                process.child.wait()
+            session.mark(
+                "transport_worker_error", worker=process.name, reason=str(error)
+            )
 
 
 def _stamps(events: Sequence[Mapping[str, Any]], kind: str) -> dict[int, int]:
@@ -696,12 +699,9 @@ def _direction(
     rows: dict[str, Any] = {}
     notes = []
     for window in windows:
+        offered = [n for n, at in offers.items() if window.start <= at < window.stop]
         # A pending record proves nothing yet and is not judged.
-        inside = [
-            n
-            for n, stamp in offers.items()
-            if window.start <= stamp < window.stop and states[n] != PENDING
-        ]
+        inside = [n for n in offered if states[n] != PENDING]
         on_time = {n for n in inside if states[n] == IN_TIME}
         late = {n for n in inside if states[n] == LATE}
         outage = _within(spec, outages, window, stalls)
@@ -750,10 +750,15 @@ def _direction(
         if window.stop <= window.start:
             # A run that stopped early has no closing window to measure.
             verdict, reason = "error", "nothing was measured"
-        if verdict == "pass" and window.step and window.stop >= cutoff:
-            # The measurement ended inside this step, so its rest is unknown.
-            verdict = "error"
-            reason += ", but the step stopped before it completed"
+        if verdict == "pass" and window.step:
+            if window.stop >= cutoff:
+                # The measurement ended inside this step, so its rest is unknown.
+                verdict = "error"
+                reason += ", but the step stopped before it completed"
+            elif pending := len(offered) - len(inside):
+                # A stop or a reset soon after the step cut its last records off.
+                verdict = "error"
+                reason += f", but the measurement ended with {pending} on the way"
         rows[window.name] = {
             **row,
             "lower_s": outage["lower_s"] if outage else 0.0,
