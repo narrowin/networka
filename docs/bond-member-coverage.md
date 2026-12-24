@@ -218,6 +218,22 @@ narrowin ran the tests of steps 4 and 5 on 24 December 2026 in a copy of the Sma
 
 Next, repeat step 5 for `host1:eth2` and for both cables of host2, so every member has its own fault. [Typed actions](lab-tests.md#typed-actions) lists the other faults.
 
+## What the coverage shows
+
+The Small lab and this setup ran the same faults on MikroTik CHR 7.26rc4 on 24 December 2026. In the Small lab, every ping between host1 and host2 uses the cables to switch2.
+
+| Fault on a cable of host1 | Small lab, pings between host1 and host2 | This setup, streams between host1 and host2 on the faulted cable |
+| --- | --- | --- |
+| Cable to switch1 down | No ping lost: none used the cable | Ping at most 0.21 s, UDP towards host1 0.05 to 0.15 s, TCP no late record |
+| Cable to switch1 back | No ping lost: none used the cable | Ping 2.40 to 2.60 s, UDP towards host1 2.45 to 2.55 s, TCP 2.88 to 3.17 s |
+| Every frame from host1 to switch2 lost, carrier kept | Ping at least 23.2 s | Ping 39.5 to 39.7 s, UDP from host1 8.6 to 8.7 s, UDP towards host1 30.9 to 31.0 s, TCP from host1 53.3 s, TCP towards host1 at least 67.9 s |
+
+- **The fault meets traffic.** The Small lab reports 0 s for this host pair when the cable to switch1 fails. That is true and says nothing about the cable.
+- **The direction is visible.** A ping needs both directions, so it cannot say which one stopped. UDP can.
+- **The effect on an application is visible.** In the last row one TCP direction waited at least 28 s longer than the pings, because TCP sends again only at growing intervals.
+
+Each number comes from one run. The Small lab ran on a GitHub-hosted runner and this setup in a VM without KVM, so compare what each run can see and not the times.
+
 ## How a bond picks the member
 
 A bond with two members reduces its hash to one bit. Take bit 1, the bit with value 2, of every byte the sender hashes, and XOR them. 0 selects the first member that joined the bond, and 1 the second.
