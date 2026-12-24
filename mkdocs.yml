@@ -25,6 +25,7 @@ nav:
     - Intent verification: intent.md
     - Schema-driven intent: schema-driven-intent.md
     - Lab tests: lab-tests.md
+    - Cover every member of an LACP bond: bond-member-coverage.md
     - Using nw from another repository: other-repositories.md
     - Output modes: output-modes.md
     - Backups: backups.md

@@ -112,7 +112,7 @@ UDP sends numbered datagrams in both directions without a connection handshake. 
 
 The default interval is 50 ms. Set `interval_ms` from 20 to 1000 ms. The default size is 1024 bytes for TCP and 256 bytes for UDP, including the record header. Set `size` from 24 to 1200 bytes. The default arrival deadline is 500 ms, the reply deadline of a ping. Set `arrival_ms` from 1 to 5000 ms. Set the source and destination ports explicitly from 1024 to 65535. Use a fresh source port for back-to-back TCP tests if the previous connection still occupies the tuple.
 
-The run saves numbered worker records under `transport/`. The verdict of a transport stream comes from these records and not from the captures, so a capture that dropped packets does not change it. `nw test replay` judges the records again with the saved times of the quiet window and the steps. A path check covers pings only.
+The run saves numbered worker records under `transport/`. The verdict of a transport stream comes from these records and not from the captures, so a capture that dropped packets does not change it. `nw test replay` judges the records again with the saved times of the quiet window and the steps. A path check covers pings only. [Cover every member of an LACP bond](bond-member-coverage.md) shows how to place transport streams on chosen bond members and prove it.
 
 The report has one table for each direction of a transport stream: `forward` is `from` to `to`, and `reverse` is the way back. In the same Hub C run, `s2-acme-udp` forward stayed within its limit when the hub lost power and exceeded it when the hub returned:
 
