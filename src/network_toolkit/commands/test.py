@@ -117,6 +117,8 @@ def _print_result(ctx: CommandContext, result: dict[str, Any]) -> None:
             else:
                 lost = sum(row["lost"] for row in windows)
                 detail = f"{lost}/{sent} datagrams lost"
+            if unobserved := sum(row.get("unobserved", 0) for row in windows):
+                detail += f", {unobserved} unobserved"
             uppers = [row["upper_s"] for row in windows]
             lower = max(row["lower_s"] for row in windows)
             if None in uppers:

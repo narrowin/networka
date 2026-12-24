@@ -41,17 +41,18 @@ def write_record(
     data: bytes,
     stopped: Callable[[], bool],
     drain: float,
-    awake: Callable[[int, int], int],
+    awake: Callable[..., int],
+    looked: int,
 ) -> None:
     """Write one TCP record, waiting for room in the socket until the drain ends.
 
     A socket without room is backpressure from the path and part of the
-    outage. A worker that looks at the socket late was kept from running by
-    the lab machine, which `awake` records.
+    outage. A worker that looks at the socket late, counted from the record's
+    stamp `looked`, or whose send returns late, was kept from running by the
+    lab machine, which `awake` records.
     """
     pending = memoryview(data)
     deadline = None
-    looked = time.monotonic_ns()
     while pending:
         if stopped() and deadline is None:
             deadline = time.monotonic() + drain
@@ -68,6 +69,7 @@ def write_record(
                 msg = "TCP socket stopped accepting data"
                 raise ConnectionError(msg)
             pending = pending[count:]
+            looked = awake(looked)
 
 
 def run(
@@ -155,7 +157,7 @@ def run(
                     refused = {}
                     timestamp = time.monotonic_ns()
                     if protocol == "tcp":
-                        write_record(sock, data, stopped, drain, awake)
+                        write_record(sock, data, stopped, drain, awake, timestamp)
                     else:
                         try:
                             sock.sendto(data, peer)
@@ -198,10 +200,14 @@ def run(
             while not errors:
                 if ended() and deadline is None:
                     deadline = time.monotonic() + drain
-                if deadline is not None and time.monotonic() >= deadline:
-                    break
                 readable = select.select([sock], [], [], POLL_S)[0]
                 looked = awake(looked, POLL_NS)
+                # A worker that woke after the drain still reads what waits in
+                # the socket, for one more drain at most.
+                if deadline is not None and (
+                    time.monotonic() >= deadline + (drain if readable else 0)
+                ):
+                    break
                 if not readable:
                     continue
                 if protocol == "tcp":
@@ -252,6 +258,8 @@ def run(
                 reason=str(error),
             )
         finally:
+            # The records end here, so a worker that got here late says so.
+            awake(looked)
             if protocol == "udp":
                 try:
                     if udp_drops(sock):

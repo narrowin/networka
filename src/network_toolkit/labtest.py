@@ -2794,6 +2794,8 @@ def _report_transport(transport: Mapping[str, Any]) -> list[str]:
                         f" · {row['late']} late, {row['duplicates']} duplicated, "
                         f"{row['reordered']} reordered"
                     )
+                if unobserved := row.get("unobserved"):
+                    detail += f" · {unobserved} unobserved"
                 output.append(
                     _row(
                         label,

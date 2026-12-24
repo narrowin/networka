@@ -126,9 +126,19 @@ stamps a record before it offers it to the socket, so the delay of
 a record that waits for room in the socket counts from its offer.
 Backpressure is then part of the outage and needs no rule of its own. A
 sender that paused with no record late leaves an upper bound and no lower
-bound. A worker records each time it ran later than it asked to, and that
-time comes off the lower bound of an outage it touches. Use bounded buffering
-and a documented send and drain policy.
+bound, and a pause beside late records raises the upper bound of their
+outage. TCP delivers in order, so a pause hides something only when the next
+record is read too late for the first slot the sender skipped. A worker records each stretch in which it woke more than 50 ms later
+than it asked to. Nothing was observed in that stretch: it comes off the
+lower bound of a TCP outage it touches, and a record that is late or unread
+only with that time, or with up to one more arrival deadline in which the
+records queued up behind the worker arrive, counts as neither delivered nor
+late. Time that was not
+observed may turn a FAIL into an ERROR. It gives no PASS that the observed
+records do not support, and no FAIL to a path that delivered in time. A hold
+under about 100 ms can leave no record, so a record delivered within about
+100 ms of its arrival deadline can count as late. Use bounded buffering and a
+documented send and drain policy.
 Leave long application and TCP timeout tuning to the test's explicit
 requirements so measurement itself does not terminate the socket prematurely.
 
@@ -153,8 +163,9 @@ sequence's first arrival when it is lower than the highest first-arrival
 sequence already seen in that direction. Use the first eligible arrival for
 delivery timing. Bound an outage below by the first and last missed send times
 in a consecutive run and above by the delivered sends on either side when
-present. Count outages in overlapping steps and include send and receipt
-counts. Keep receive and capture coverage through the last arrival deadline.
+present. A send pause or a datagram that is lost only with the time a worker
+ran late ends the run that the lower bound measures. Count outages in
+overlapping steps and include send and receipt counts. Keep receive and capture coverage through the last arrival deadline.
 [One-way loss](https://www.rfc-editor.org/rfc/rfc7680.html#section-2) ·
 [Reordering metrics](https://www.rfc-editor.org/rfc/rfc4737.html#section-3)
 
@@ -259,7 +270,7 @@ The operator changed three decisions of this spec after a review of the first
 implementation against the four saved runs of the four-hub lab.
 
 - **TCP is judged on outages with bounds, not on the largest receive
-  interval.** The receive interval is only the upper bound of an outage. In 8
+  interval.** The longest receive interval is no bound of an outage. In 8
   of 224 direction-windows of the saved runs a record took more than 0.1 s
   longer to arrive than the longest receive interval showed, and in 2 the two
   measures fell on different sides of the limit.
