@@ -96,6 +96,7 @@ nav:
     - adr/0030-the-operator-decides-when-to-release-and-the-changelog-decides-the-version.md
     - adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md
     - adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md
+    - adr/0033-a-transport-stream-is-judged-by-its-outage-against-a-limit-in-the-step-as-a-ping-stream-is.md
 
 theme:
   name: material

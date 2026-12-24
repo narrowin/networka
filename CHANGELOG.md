@@ -25,8 +25,12 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
   Cisco IOS XE reject `interval_ms`.
   [Checks](https://narrowin.github.io/networka/intent/#checks)
 - Run continuous TCP and UDP transport streams through lab faults with
-  `nw test run`. Measure original TCP socket continuity, application receive
-  intervals and UDP loss, then replay the verdict from saved worker records.
+  `nw test run`. Each step gives a transport stream a limit under
+  `max_outage_s`, beside its ping streams. Networka checks that the original
+  TCP socket survives, measures the outage of late TCP records and of lost
+  UDP datagrams against that limit, and replays the verdict from saved
+  worker records.
+  [Continuous TCP and UDP](https://narrowin.github.io/networka/lab-tests/#continuous-tcp-and-udp)
 - Run the packaged `optics_state` and `optics_counters` sequences on RouterOS
   and Cumulus Linux. Use `optics_phy` for additional NVUE PHY counters.
   Replay the saved replies with `nw report optics` for

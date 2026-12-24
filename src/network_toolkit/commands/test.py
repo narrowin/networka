@@ -110,18 +110,19 @@ def _print_result(ctx: CommandContext, result: dict[str, Any]) -> None:
         for direction, measured in stream.get("directions", {}).items():
             windows = list(measured["windows"].values())
             direction_verdict = labtest.rollup([row["verdict"] for row in windows])
+            sent = sum(row["sent"] for row in windows)
             if protocol == "TCP":
-                gap = max(row["max_receive_gap_s"] for row in windows)
-                continuity = (
-                    "original socket retained"
-                    if measured["continuous"]
-                    else "continuity failed"
-                )
-                detail = f"{continuity}, {gap:g} s maximum receive interval"
+                late = sum(row["late"] for row in windows)
+                detail = f"original socket retained, {late}/{sent} records late"
             else:
                 lost = sum(row["lost"] for row in windows)
-                sent = sum(row["sent"] for row in windows)
-                detail = f"{lost}/{sent} datagrams lost in measured windows"
+                detail = f"{lost}/{sent} datagrams lost"
+            uppers = [row["upper_s"] for row in windows]
+            lower = max(row["lower_s"] for row in windows)
+            if None in uppers:
+                detail += f", longest outage at least {lower:g} s"
+            elif max(uppers):
+                detail += f", longest outage {lower:g} to {max(uppers):g} s"
             ctx.console.print(
                 f"{name} {protocol} {direction}: {direction_verdict} ({detail})",
                 markup=False,

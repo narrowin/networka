@@ -2,7 +2,6 @@
 """Run and judge continuous TCP records and UDP datagrams in a lab."""
 
 import json
-import math
 import re
 import secrets
 import subprocess
@@ -15,11 +14,11 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from network_toolkit import lab
+from network_toolkit import lab, traffic
 
 FIELDS = (
     ("name", "protocol", "from", "to", "from_port", "to_port"),
-    ("interval_ms", "size", "max_gap_s", "arrival_ms", "max_loss"),
+    ("interval_ms", "size", "arrival_ms"),
 )
 NS = 1_000_000_000
 MS = 1_000_000
@@ -28,10 +27,9 @@ DIRECTORY = "transport"
 ROLES = ("from", "to")
 # Three LACP messages at the fast rate of one per second, so a bond still settling loses pings here and not in a step.
 QUIET_S = 3.0
-# Version 2 adds to each TCP send record when the socket had taken the whole
-# record and how late the worker ran while it waited, and to a UDP send record
-# why the host refused the datagram. Version 1 records, which lack these, are
-# still judged.
+# Version 2 adds to a UDP send record why the host refused the datagram, and to
+# a TCP send record queueing times that the judge does not read. Version 1
+# records are judged the same way.
 EVIDENCE_VERSION = 2
 # A worker stops by itself after this long, in case nothing stops it.
 MAX_RUN_S = 3600.0
@@ -49,9 +47,7 @@ class Spec:
     destination_port: int
     interval_ms: int
     size: int
-    max_gap_s: float
     arrival_ms: int
-    max_loss: int
 
 
 def parse(raw: Any) -> tuple[Spec, ...]:
@@ -65,7 +61,9 @@ def parse(raw: Any) -> tuple[Spec, ...]:
             not isinstance(item, dict)
             or not required <= item.keys() <= required | optional
         ):
-            msg = "transport stream fields must match its protocol"
+            msg = "a transport stream takes its required fields, interval_ms, size and arrival_ms"
+            if isinstance(item, dict) and item.keys() - required - optional:
+                msg += f", not {', '.join(sorted(item.keys() - required - optional))}"
             raise ValueError(msg)
         name, protocol = item["name"], item["protocol"]
         if not isinstance(name, str) or not re.fullmatch(
@@ -87,14 +85,6 @@ def parse(raw: Any) -> tuple[Spec, ...]:
         if item["from"] == item["to"]:
             msg = f"{name}: the two points must be distinct"
             raise ValueError(msg)
-        unused = {"arrival_ms", "max_loss"} if protocol == "tcp" else {"max_gap_s"}
-        if unused & item.keys():
-            msg = f"{name}: fields for the other protocol are not allowed"
-            raise ValueError(msg)
-        gap = item.get("max_gap_s", 1)
-        if type(gap) not in (int, float) or not math.isfinite(gap) or not 0 < gap <= 30:
-            msg = f"{name}: max_gap_s must be greater than 0 and at most 30"
-            raise ValueError(msg)
         result.append(
             Spec(
                 name,
@@ -105,9 +95,7 @@ def parse(raw: Any) -> tuple[Spec, ...]:
                 _integer(item, "to_port", 1024, 65535),
                 _integer(item, "interval_ms", 20, 1000, 50),
                 _integer(item, "size", 24, 1200, 1024 if protocol == "tcp" else 256),
-                float(gap),
                 _integer(item, "arrival_ms", 1, 5000, 500),
-                _integer(item, "max_loss", 0, 1_000_000, 0),
             )
         )
     return tuple(result)
@@ -134,12 +122,6 @@ def _read(path: Path, *, live: bool = False) -> list[dict[str, Any]]:
     return [json.loads(row) for row in content.splitlines()]
 
 
-def _arrival_allowance(spec: Spec) -> int:
-    if spec.protocol == "udp":
-        return spec.arrival_ms * MS
-    return round(spec.max_gap_s * NS)
-
-
 def _rollup(verdicts: Sequence[str]) -> str:
     return "fail" if "fail" in verdicts else "error" if "error" in verdicts else "pass"
 
@@ -149,10 +131,7 @@ def quiet_seconds(specs: Sequence[Spec]) -> float:
     return max(
         QUIET_S,
         max(
-            (
-                (_arrival_allowance(spec) + 3 * spec.interval_ms * MS) / NS
-                for spec in specs
-            ),
+            ((spec.arrival_ms + 3 * spec.interval_ms) * MS / NS for spec in specs),
             default=0,
         ),
     )
@@ -318,97 +297,100 @@ def _stamps(events: Sequence[Mapping[str, Any]], kind: str) -> dict[int, int]:
     return stamps
 
 
-def _udp_outages(
-    sends: Mapping[int, int],
-    missing: set[int],
-) -> list[tuple[int, int, int | None, int | None]]:
-    """Bounds use the surrounding delivered sends, even across adjacent steps."""
-    sequences = list(sends)
-    outages: list[tuple[int, int, int | None, int | None]] = []
-    i = 0
-    while i < len(sequences):
-        if sequences[i] not in missing:
-            i += 1
+def _outages(
+    spec: Spec,
+    offers: Mapping[int, int],
+    reads: Mapping[int, int],
+    end: int,
+) -> list[dict[str, Any]]:
+    """The outages of one direction: runs of records not delivered in time.
+
+    A record or datagram is delivered in time when it is read within the
+    arrival deadline of its offer. A lower bound covers the run itself, an
+    upper bound starts at the last one delivered in time before it.
+
+    A lost datagram is gone, so a UDP outage ends with its last lost send and
+    is bounded above by the next send that was delivered, as a ping outage is.
+    TCP holds a record and delivers it late, so a TCP outage ends when its
+    last late record is read. One still unread at `end` has no upper bound.
+
+    A sender that paused while nothing was late hides what happened in the
+    pause. That leaves an outage with no loss and only an upper bound, as the
+    send pause of a ping stream does.
+    """
+    deadline = spec.arrival_ms * MS
+    # A spacing is a pause from half an interval below the deadline, as for
+    # ping streams, and never below two intervals.
+    interval = spec.interval_ms * MS
+    pause = max(deadline - interval // 2, 2 * interval)
+    outages: list[dict[str, Any]] = []
+    before: int | None = None
+    run: list[int] = []
+    for n in [*offers, None]:
+        if n is not None and (n not in reads or reads[n] - offers[n] > deadline):
+            run.append(n)
             continue
-        start = i
-        while i < len(sequences) and sequences[i] in missing:
-            i += 1
-        outages.append(
-            (
-                sends[sequences[start]],
-                sends[sequences[i - 1]],
-                sends[sequences[start - 1]] if start else None,
-                sends[sequences[i]] if i < len(sequences) else None,
+        # `n` was delivered in time, or the records ended.
+        start = None if before is None else offers[before]
+        if run:
+            begins = offers[run[0]]
+            if spec.protocol == "tcp":
+                read = reads.get(run[-1])
+                ends = end if read is None else read
+                upper = None if read is None or start is None else read - start
+            else:
+                ends = offers[run[-1]]
+                upper = None if n is None or start is None else offers[n] - start
+            outages.append(
+                {
+                    "begins": begins,
+                    "ends": ends,
+                    "lost": len(run),
+                    "lower": ends - begins,
+                    "upper": upper,
+                }
             )
-        )
+        elif n is not None and start is not None and offers[n] - start > pause:
+            outages.append(
+                {
+                    "begins": start,
+                    "ends": offers[n],
+                    "lost": 0,
+                    "lower": 0,
+                    "upper": offers[n] - start,
+                }
+            )
+        before, run = n, []
     return outages
 
 
-def _unpaced(
-    spec: Spec,
-    version: int,
-    sender: Sequence[Mapping[str, Any]],
-    receiver: Sequence[Mapping[str, Any]],
-    started: int,
-    cutoff: int,
-) -> list[tuple[int, int]]:
-    """The times in which a worker fell behind its pace for a reason of its own.
-
-    A sender offers each record one interval after the socket took the record
-    before. A TCP socket without room makes the sender wait for the path. That
-    wait is backpressure: it leaves the worker's records valid, and the receive
-    interval it causes is a measurement. Version 2 records give when the
-    socket had taken each record and how late the worker itself ran while it
-    waited. Version 1 records give neither, so a pause counts as backpressure
-    for as long as the peer had not read the record offered before it.
-    """
-    pacing = max(250 * MS, 5 * spec.interval_ms * MS)
-    arrivals = _stamps(receiver, "received")
-    stamps = list(_stamps(sender, "sent").items())
-    if (
-        len(stamps) < 2
-        or stamps[0][1] < started
-        or any(b < a for (_, a), (_, b) in pairwise(stamps))
-    ):
-        msg = "sender did not maintain a measurable pace"
-        raise ValueError(msg)
-    rows: dict[int, Mapping[str, Any]] = {}
-    if spec.protocol == "tcp" and version > 1:
-        for event in sender:
-            if event["event"] == "sent":
-                rows.setdefault(event["sequence"], event)
-        if any(
-            type(row.get("late_ns")) is not int
-            or type(row.get("queued_ns")) not in (int, type(None))
-            for row in rows.values()
-        ):
-            msg = "TCP send records lack their queueing times"
-            raise ValueError(msg)
-
-    def released(n: int, offered: int) -> int | None:
-        """When the sender was free of record `n`; None if it never was."""
-        if spec.protocol == "udp":
-            return offered
-        moment = rows[n]["queued_ns"] if rows else arrivals.get(n)
-        return None if moment is None else max(moment, offered)
-
-    def late(n: int) -> bool:
-        return bool(rows) and rows[n]["late_ns"] > pacing
-
-    spans = [(started, stamps[0][1])] if stamps[0][1] > started + pacing else []
-    for (n, a), (following, b) in pairwise(stamps):
-        free = released(n, a)
-        if rows and (free is None or free > b):
-            msg = "TCP send records contradict their queueing times"
-            raise ValueError(msg)
-        if late(n) or (free is not None and b - free > pacing):
-            # The receive interval this pause causes ends with the next record.
-            spans.append((a, max(b, arrivals.get(following, b))))
-    n, a = stamps[-1]
-    free = released(n, a)
-    if late(n) or (free is not None and free + pacing < cutoff):
-        spans.append((a if free is None else free, cutoff))
-    return spans
+def _judge(
+    spec: Spec, outage: Mapping[str, Any] | None, limit: float
+) -> tuple[str, str]:
+    """The verdict of one direction in one window from its outages."""
+    tcp = spec.protocol == "tcp"
+    unit = "record" if tcp else "datagram"
+    if outage is None:
+        return "pass", f"no {unit} {'late' if tcp else 'lost'}"
+    lost, lower, upper = outage["lost"], outage["lower_s"], outage["upper_s"]
+    span = (
+        f"at least {round(lower, 3):g} s"
+        if upper is None
+        else f"{round(lower, 3):g} to {round(upper, 3):g} s"
+    )
+    if not lost:
+        text = f"sending paused for {round(upper, 3):g} s"
+        if not limit:
+            # Nothing was lost, and the pause may hide what a 0 s limit forbids.
+            return "error", f"{text}, which a 0 s limit cannot judge"
+    elif tcp:
+        text = f"{lost} record{'' if lost == 1 else 's'} late, an outage of {span}"
+    else:
+        text = (
+            f"{lost} datagram{'' if lost == 1 else 's'} lost at one every "
+            f"{spec.interval_ms} ms, an outage of {span}"
+        )
+    return traffic.judge(outage, limit, summary=text, unit=unit)
 
 
 def _direction(
@@ -417,165 +399,114 @@ def _direction(
     receiver: Sequence[Mapping[str, Any]],
     windows: Sequence[tuple[str, int, int]],
     cutoff: int,
-    started: int,
-    quiet_at: int,
-    sender_behind: Sequence[tuple[int, int]],
-    receiver_behind: Sequence[tuple[int, int]],
+    end: int | None,
+    limits: Mapping[str, Mapping[str, float]],
+    duplicates: Mapping[str, Mapping[str, int]],
 ) -> tuple[dict[str, Any], list[str]]:
+    """One direction of a transport stream: its counts and verdict per window.
+
+    Only records offered before `cutoff` count. An outage still open at `end`,
+    or else when the receive drain ended, has no upper bound.
+    """
+    tcp = spec.protocol == "tcp"
+    unit = "record" if tcp else "datagram"
     sends = _stamps(sender, "sent")
     received = [r for r in receiver if r["event"] == "received"]
-    arrivals = _stamps(receiver, "received")
-    if list(sends) != list(range(len(sends))) or not arrivals.keys() <= sends.keys():
+    reads = _stamps(receiver, "received")
+    if list(sends) != list(range(len(sends))) or not reads.keys() <= sends.keys():
         msg = "send and receive sequence records do not match"
         raise ValueError(msg)
     if any(event["mono_ns"] < sends[event["sequence"]] for event in received):
         msg = "receive timestamp precedes its send"
         raise ValueError(msg)
-    measured_sends = {n: stamp for n, stamp in sends.items() if stamp < cutoff}
+    drained = [r for r in receiver if r["event"] == "receiver_end"][-1]
+    # Bytes of a TCP record that is still on its way are no stray bytes.
+    if drained["partial_bytes"] and not (tcp and len(reads) < len(sends)):
+        msg = "the receiver kept bytes that belong to no record"
+        raise ValueError(msg)
+    offers = {n: stamp for n, stamp in sends.items() if stamp < cutoff}
     deadline = spec.arrival_ms * MS
-    on_time = {
-        n
-        for n, stamp in arrivals.items()
-        if n in measured_sends and stamp <= measured_sends[n] + deadline
-    }
-    missing = set(measured_sends) - on_time
-    outages = _udp_outages(measured_sends, missing) if spec.protocol == "udp" else []
+    on_time = {n for n in offers if n in reads and reads[n] - offers[n] <= deadline}
+    outages = _outages(spec, offers, reads, drained["mono_ns"] if end is None else end)
     latest = -1
     reordered: set[int] = set()
     seen: set[int] = set()
     copies: dict[int, int] = {}
-    for row in received:
-        n = row["sequence"]
+    for event in received:
+        n = event["sequence"]
         copies[n] = copies.get(n, 0) + 1
         if n not in seen:
             if n < latest:
                 reordered.add(n)
             latest = max(latest, n)
             seen.add(n)
-    # One socket delivers records in the order sent. A record that no reset or
-    # close cut off and that had not arrived when the receive drain ended is
-    # still on its way: it lengthens the last receive interval.
-    order = [r["sequence"] for r in received]
-    continuity = order == list(range(len(order)))
-    drained = [r for r in receiver if r["event"] == "receiver_end"][-1]
-    undelivered = len(sends) - len(arrivals) if spec.protocol == "tcp" else 0
-    if drained["partial_bytes"] and not undelivered:
-        msg = "the receiver kept bytes that belong to no record"
-        raise ValueError(msg)
-    receive_times = sorted(arrivals.values())
-    gaps = list(pairwise(receive_times))
-    # A worker the lab machine held up neither sends nor reads on time.
-    unpaced = [*sender_behind, *receiver_behind]
-    behind: list[str] = []
 
     rows: dict[str, Any] = {}
-    for name, start, end in windows:
-        inside = {n for n, stamp in measured_sends.items() if start <= stamp < end}
-        open_at_end = bool(undelivered) and name == windows[-1][0]
-        paused = any(low < end and high > start for low, high in unpaced)
-        if spec.protocol == "tcp":
-            intervals = [(a, b) for a, b in gaps if a < end and b > start]
-            no_receive = not any(start <= t < end for t in receive_times)
-            if not receive_times or receive_times[-1] < end:
-                # No later record ends this interval, so its length is a lower bound.
-                intervals.append(
-                    (
-                        receive_times[-1] if receive_times else start,
-                        max(end, drained["mono_ns"]) if open_at_end else end,
-                    )
-                )
-            lengths = [
-                (min(b, end) - max(a, start) if name == QUIET else b - a) / NS
-                for a, b in intervals
-            ]
-            gap = max(lengths, default=0)
-            # A receive interval proves an outage only where the sender kept its pace.
-            proven = any(
-                length > spec.max_gap_s
-                and not any(low < b and high > a for low, high in unpaced)
-                for length, (a, b) in zip(lengths, intervals, strict=True)
-            )
-            verdict = "fail" if not continuity or proven else "pass"
-            # A longer interval that a sender pause may have caused decides nothing.
-            paused = paused or (gap > spec.max_gap_s and not proven)
-            if ((no_receive and not inside) or open_at_end) and verdict == "pass":
-                verdict = "error"
-            rows[name] = {
-                "sent": len(inside),
-                "delivered": len(inside & arrivals.keys()),
-                "max_receive_gap_s": round(gap, 6),
-                "limit_s": spec.max_gap_s,
-                "verdict": verdict,
+    notes = []
+    for name, start, stop in windows:
+        inside = {n for n, stamp in offers.items() if start <= stamp < stop}
+        delivered = len(inside & on_time)
+        # The quiet and closing windows must be clean, as for ping streams.
+        step = name not in (QUIET, CLOSING)
+        limit = float(limits[name][spec.name]) if step else 0.0
+        # An outage counts in every window it overlaps, with its whole length.
+        own = [o for o in outages if o["begins"] < stop and o["ends"] >= start]
+        uppers = [o["upper"] for o in own]
+        outage = (
+            {
+                "lost": sum(o["lost"] for o in own),
+                "lower_s": round(max(o["lower"] for o in own) / NS, 6),
+                "upper_s": None if None in uppers else round(max(uppers) / NS, 6),
             }
+            if own
+            else None
+        )
+        verdict, reason = _judge(spec, outage, limit)
+        row: dict[str, Any] = {"sent": len(inside), "delivered": delivered}
+        if tcp:
+            row["late"] = len(inside) - delivered
         else:
-            lost = len(inside & missing)
-            duplicates = sum(copies.get(n, 1) - 1 for n in inside)
-            late = len(inside & missing & arrivals.keys())
-            delivered = len(inside & on_time)
-            overlaps = [
-                o
-                for o in outages
-                if o[0] < end
-                and (o[3] or o[1]) >= start
-                and (o[1] >= start or (o[3] is not None and o[3] > start))
-            ]
-            lower = (
-                max((last - first for first, last, _, _ in overlaps), default=0) / NS
-            )
-            upper = (
-                None
-                if any(a is None or b is None for _, _, a, b in overlaps)
-                else max(
-                    (
-                        b - a
-                        for _, _, a, b in overlaps
-                        if a is not None and b is not None
-                    ),
-                    default=0,
-                )
-                / NS
-            )
+            repeated = sum(copies.get(n, 1) - 1 for n in inside)
+            allowed = duplicates.get(name, {}).get(spec.name, 0) if step else 0
             variation = [
-                abs((arrivals[n] - arrivals[n - 1]) - (sends[n] - sends[n - 1])) / NS
+                abs((reads[n] - reads[n - 1]) - (sends[n] - sends[n - 1])) / NS
                 for n in sorted(inside & on_time)
                 if n - 1 in on_time and n not in reordered and n - 1 not in reordered
             ]
-            allowance = 0 if name in (QUIET, CLOSING) else spec.max_loss
-            verdict = "fail" if lost > allowance or duplicates else "pass"
-            if not inside and verdict == "pass":
-                verdict = "error"
-            rows[name] = {
-                "sent": len(inside),
-                "delivered": delivered,
-                "lost": lost,
-                "late": late,
-                "duplicates": duplicates,
+            row |= {
+                "lost": len(inside) - delivered,
+                "late": len(inside & reads.keys()) - delivered,
+                "duplicates": repeated,
                 "reordered": len(inside & reordered),
                 "max_abs_ipdv_s": round(max(variation), 6) if variation else None,
                 "ipdv_pairs": len(variation),
-                "outage_lower_s": round(lower, 6),
-                "outage_upper_s": round(upper, 6) if upper is not None else None,
-                "max_loss": allowance,
-                "verdict": verdict,
             }
-        if name == QUIET:
-            rows[name]["verdict"] = (
-                "pass"
-                if _quiet_direction(spec, sender, receiver, started, quiet_at)
-                else "error"
-            )
-        # Lost datagrams stay proven when only their sender fell behind.
-        unread = spec.protocol == "udp" and any(
-            low < end and high > start for low, high in receiver_behind
-        )
-        if (paused and rows[name]["verdict"] != "fail") or unread:
-            rows[name]["verdict"] = "error"
-            behind.append(name)
-    notes = []
-    if behind:
-        notes.append(
-            f"a worker did not maintain a measurable pace in {', '.join(behind)}"
-        )
+            if allowed:
+                row["duplicate_limit"] = allowed
+            if repeated > allowed and verdict != "fail":
+                verdict, reason = "fail", f"{repeated} duplicated datagrams"
+                if allowed:
+                    reason += f", more than the {allowed} allowed"
+        if verdict == "pass" and not inside:
+            verdict, reason = "error", f"no {unit} was offered"
+        # Allow a 10 percent longer send interval on a busy host, less one at the edges.
+        minimum = (stop - start) // (spec.interval_ms * MS * 11 // 10) - 1
+        if verdict == "pass" and not step and delivered < minimum:
+            verdict = "error"
+            reason = f"{delivered} of at least {minimum} {unit}s delivered"
+        if name == QUIET and verdict == "fail":
+            # An unclean quiet window makes the measurement unsound, not the network faulty.
+            verdict = "error"
+        rows[name] = {
+            **row,
+            "lower_s": outage["lower_s"] if outage else 0.0,
+            "upper_s": outage["upper_s"] if outage else 0.0,
+            "limit_s": limit,
+            "verdict": verdict,
+            "reason": reason,
+        }
+        if verdict != "pass":
+            notes.append(f"{name}: {reason}")
     refused = [
         event["refused"]
         for event in sender
@@ -586,15 +517,11 @@ def _direction(
             f"the sending host refused {len(refused)} datagrams ({refused[0]}), "
             "which count as lost"
         )
-    if undelivered:
-        notes.append(
-            f"{undelivered} TCP records were still undelivered when the receive drain ended"
-        )
     observed = {
         "sent": len(sends),
         "received": len(received),
         "bytes": len(received) * spec.size,
-        **({"continuous": continuity} if spec.protocol == "tcp" else {}),
+        **({"continuous": True} if tcp else {}),
         "windows": rows,
     }
     return observed, notes
@@ -605,21 +532,11 @@ def _directions(
     endpoints: Sequence[Sequence[Mapping[str, Any]]],
     windows: Sequence[tuple[str, int, int]],
     cutoff: int,
-    started: Mapping[str, Any],
-    quiet_at: int,
+    end: int | None,
+    limits: Mapping[str, Mapping[str, float]],
+    duplicates: Mapping[str, Mapping[str, int]],
 ) -> tuple[dict[str, Any], list[str]]:
     """Both directions of a transport stream, judged from its records up to `cutoff`."""
-    behind = [
-        _unpaced(
-            spec,
-            started["version"],
-            endpoints[i],
-            endpoints[1 - i],
-            started["mono_ns"],
-            cutoff,
-        )
-        for i in range(len(ROLES))
-    ]
     directions = {}
     notes = []
     for i, direction in enumerate(("forward", "reverse")):
@@ -629,12 +546,11 @@ def _directions(
             endpoints[1 - i],
             windows,
             cutoff,
-            started["mono_ns"],
-            quiet_at,
-            behind[i],
-            behind[1 - i],
+            end,
+            limits,
+            duplicates,
         )
-        notes += [f"{direction}: {note}" for note in found]
+        notes += [f"{direction}, {note}" for note in found]
     return directions, notes
 
 
@@ -644,7 +560,8 @@ def _proof(
     started: Mapping[str, Any],
     windows: Sequence[tuple[str, int, int]],
     cutoff: int,
-    quiet_at: int,
+    limits: Mapping[str, Mapping[str, float]],
+    duplicates: Mapping[str, Mapping[str, int]],
 ) -> dict[str, Any]:
     manifest = started["streams"][spec.name]
     endpoints = [_read(_log(folder, spec.name, role)) for role in ROLES]
@@ -686,13 +603,20 @@ def _proof(
                 and event.get("identity") != manifest["identity"]
             )
         )
-        failures.extend(
-            (event["mono_ns"], "the original TCP socket closed before cutoff")
-            for event in events
-            if spec.protocol == "tcp"
-            and event["event"] in ("unexpected_eof", "socket_error")
-            and event["mono_ns"] < cutoff
-        )
+        if spec.protocol == "tcp":
+            failures.extend(
+                (event["mono_ns"], "the original TCP socket closed before cutoff")
+                for event in events
+                if event["event"] in ("unexpected_eof", "socket_error")
+                and event["mono_ns"] < cutoff
+            )
+            # One socket delivers its records in the order they were sent.
+            read = [event for event in events if event["event"] == "received"]
+            failures.extend(
+                (event["mono_ns"], "TCP records arrived out of order")
+                for number, event in enumerate(read)
+                if event["sequence"] != number
+            )
     if failures:
         time_ns, reason = min(failures)
         at = next(
@@ -707,7 +631,7 @@ def _proof(
             # Nothing was measured after it, so the later steps stay error.
             try:
                 judged, _ = _directions(
-                    spec, endpoints, windows, time_ns, started, quiet_at
+                    spec, endpoints, windows, time_ns, time_ns, limits, duplicates
                 )
                 earlier = {
                     name: _rollup(
@@ -735,12 +659,8 @@ def _proof(
             len(endings) != 1
             or endings[0]["count"] != len(_stamps(events, "sent"))
             or endings[0]["mono_ns"] < cutoff
-            or not events
-            or events[-1]["event"] != "finished"
             or not any(event["event"] == "receiver_end" for event in events)
-            or any(
-                event["event"] in ("worker_error", "socket_error") for event in events
-            )
+            or any(event["event"] == "socket_error" for event in events)
         ):
             msg = "endpoint records are incomplete or the worker reported an error"
             raise ValueError(msg)
@@ -751,7 +671,9 @@ def _proof(
         ):
             msg = "UDP receiver did not cover the arrival deadline"
             raise ValueError(msg)
-    directions, notes = _directions(spec, endpoints, windows, cutoff, started, quiet_at)
+    directions, notes = _directions(
+        spec, endpoints, windows, cutoff, None, limits, duplicates
+    )
     verdicts = [
         row["verdict"] for d in directions.values() for row in d["windows"].values()
     ]
@@ -777,13 +699,20 @@ def proof(
     specs: Sequence[Spec],
     folder: Path,
     events: Sequence[Mapping[str, Any]],
+    limits: Mapping[str, Mapping[str, float]],
+    duplicates: Mapping[str, Mapping[str, int]],
 ) -> dict[str, Any]:
+    """Judge every transport stream of a run from its saved worker records.
+
+    `limits` gives, per step, the longest outage each transport stream may
+    have, and `duplicates` the duplicated datagrams a step allows.
+    """
     marks = {event["name"]: event for event in events}
     output = {}
     for spec in specs:
         try:
             start = marks["transport_started"]
-            if start["version"] not in (1, EVIDENCE_VERSION):
+            if not 1 <= start["version"] <= EVIDENCE_VERSION:
                 msg = "unsupported transport evidence version"
                 raise ValueError(msg)
             cutoff = marks["transport_cutoff"]["mono_ns"]
@@ -805,21 +734,20 @@ def proof(
             quiet_from = max(
                 start["mono_ns"], quiet_at - round(quiet_seconds([spec]) * NS)
             )
-            quiet_end = quiet_at - _arrival_allowance(spec)
-            if not quiet_from < quiet_end <= steps[0][1] <= end <= cutoff:
+            if not quiet_from < steps[0][1] <= end <= cutoff:
                 msg_0 = "transport measurement windows do not cover the steps"
                 raise ValueError(msg_0)
             windows = [
-                (QUIET, quiet_from, quiet_end),
+                (QUIET, quiet_from, steps[0][1]),
                 *(
                     (name, time_ns, next_ns)
                     for (name, time_ns), (_, next_ns) in pairwise(
-                        [(steps[0][0], quiet_end), *steps[1:], (CLOSING, end)]
+                        [*steps, (CLOSING, end)]
                     )
                 ),
                 (CLOSING, end, cutoff),
             ]
-            row = _proof(spec, folder, start, windows, cutoff, quiet_at)
+            row = _proof(spec, folder, start, windows, cutoff, limits, duplicates)
             if "steps_end" not in marks and row["verdict"] == "pass":
                 row = {**row, "verdict": "error", "reason": "the steps did not finish"}
         except (OSError, TypeError, KeyError, ValueError, IndexError) as error:
@@ -838,7 +766,7 @@ def _quiet_direction(
     started: int,
     checked_at: int,
 ) -> bool:
-    allowance = _arrival_allowance(spec)
+    allowance = spec.arrival_ms * MS
     quiet_from = max(started, checked_at - round(quiet_seconds([spec]) * NS))
     sends = {
         seq: stamp

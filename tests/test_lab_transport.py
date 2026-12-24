@@ -1,4 +1,4 @@
-"""Transport verdicts keep socket continuity, loss and evidence quality distinct."""
+"""Transport verdicts keep socket continuity, outages and evidence quality distinct."""
 
 import json
 from pathlib import Path
@@ -14,10 +14,14 @@ POINTS = [["198.51.100.20", 41061], ["192.0.2.20", 41000]]
 IDENTITY = "1234567890abcdef1234567890abcdef"
 
 
+def _proof(protocol: str, folder: Path, events: list[dict]) -> dict:
+    """Judge the one transport stream with a 0.1 s limit in every step."""
+    steps = [event["step"] for event in events if event["name"] == "step_start"]
+    limits = {step: {"meter": 0.1} for step in steps}
+    return lab_transport.proof([_spec(protocol)], folder, events, limits, {})["meter"]
+
+
 def _spec(protocol: str) -> lab_transport.Spec:
-    fields = (
-        {"max_loss": 1, "arrival_ms": 60} if protocol == "udp" else {"max_gap_s": 0.06}
-    )
     return lab_transport.parse(
         [
             {
@@ -27,7 +31,7 @@ def _spec(protocol: str) -> lab_transport.Spec:
                 "to": "meter:eth1",
                 "from_port": 41061,
                 "to_port": 41000,
-                **fields,
+                "arrival_ms": 60,
             }
         ]
     )[0]
@@ -94,36 +98,35 @@ def _evidence(
 
 def test_tcp_uses_complete_socket_evidence(tmp_path: Path) -> None:
     events = _evidence(tmp_path)
-    result = lab_transport.proof([_spec("tcp")], tmp_path, events)["meter"]
+    result = _proof("tcp", tmp_path, events)
     assert result["verdict"] == "pass"
     assert result["directions"]["forward"]["continuous"] is True
-    assert (
-        result["directions"]["forward"]["windows"]["Silent cut"]["max_receive_gap_s"]
-        == 0.05
-    )
+    step = result["directions"]["forward"]["windows"]["Silent cut"]
+    assert (step["sent"], step["late"], step["upper_s"]) == (5, 0, 0.0)
 
 
 def test_tcp_reset_is_fail(tmp_path: Path) -> None:
     events = _evidence(tmp_path, reset=True)
     before = {"name": "step_start", "step": "Before", "mono_ns": STEP - 50_000_000}
     events.insert(2, before)
-    result = lab_transport.proof([_spec("tcp")], tmp_path, events)["meter"]
+    result = _proof("tcp", tmp_path, events)
     assert result["verdict"] == "fail"
     assert result["continuous"] is False
     assert result["steps"] == {"Before": "pass", "Silent cut": "fail"}
 
 
-@pytest.mark.parametrize(("missing", "expected"), [((3,), "pass"), ((4, 5), "fail")])
-def test_udp_loss_counts_receiver_sequences(
+@pytest.mark.parametrize(("missing", "expected"), [((5,), "pass"), ((5, 6, 7), "fail")])
+def test_udp_outage_is_bounded_by_the_delivered_sends(
     tmp_path: Path, missing: tuple[int, ...], expected: str
 ) -> None:
     events = _evidence(tmp_path, missing=missing)
-    result = lab_transport.proof([_spec("udp")], tmp_path, events)["meter"]
+    result = _proof("udp", tmp_path, events)
     step = result["directions"]["forward"]["windows"]["Silent cut"]
     assert result["verdict"] == expected
     assert step["lost"] == len(missing)
     assert step["duplicates"] == 0
-    assert step["outage_upper_s"] == pytest.approx((len(missing) + 1) * 0.05)
+    assert step["lower_s"] == pytest.approx((len(missing) - 1) * 0.05)
+    assert step["upper_s"] == pytest.approx((len(missing) + 1) * 0.05)
     reverse = result["directions"]["reverse"]
     assert reverse["windows"]["Silent cut"]["lost"] == 0
 
@@ -131,7 +134,7 @@ def test_udp_loss_counts_receiver_sequences(
 def test_missing_udp_evidence_is_error(tmp_path: Path) -> None:
     events = _evidence(tmp_path)
     (tmp_path / "transport" / "meter-to.jsonl").unlink()
-    result = lab_transport.proof([_spec("udp")], tmp_path, events)["meter"]
+    result = _proof("udp", tmp_path, events)
     assert result["verdict"] == "error"
 
 
@@ -150,13 +153,13 @@ def test_invalid_udp_measurement_is_error(tmp_path: Path, defect: str) -> None:
     else:
         row.update(event="worker_error", reason="UDP receive queue overflow")
     path.write_text("".join(f"{json.dumps(record)}\n" for record in records))
-    result = lab_transport.proof([_spec("udp")], tmp_path, events)["meter"]
+    result = _proof("udp", tmp_path, events)
     assert result["verdict"] == "error"
 
 
 def test_udp_loss_in_settled_quiet_window_is_error(tmp_path: Path) -> None:
     events = _evidence(tmp_path, missing=(1,))
-    result = lab_transport.proof([_spec("udp")], tmp_path, events)["meter"]
+    result = _proof("udp", tmp_path, events)
     assert result["verdict"] == "error"
     assert (
         result["directions"]["forward"]["windows"]["quiet window"]["verdict"] == "error"
@@ -166,7 +169,7 @@ def test_udp_loss_in_settled_quiet_window_is_error(tmp_path: Path) -> None:
 def test_tcp_start_coverage_is_required(tmp_path: Path) -> None:
     events = _evidence(tmp_path)
     events[0]["mono_ns"] -= 2_000_000_000
-    result = lab_transport.proof([_spec("tcp")], tmp_path, events)["meter"]
+    result = _proof("tcp", tmp_path, events)
     assert result["verdict"] == "error"
-    assert "measurable pace in quiet window" in result["reason"]
+    assert "quiet window: 4 of at least 38 records delivered" in result["reason"]
     assert result["steps"]["Silent cut"] == "pass"

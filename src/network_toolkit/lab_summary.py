@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from network_toolkit import labtest
+from network_toolkit.traffic import judge
 
 START = "<!-- results:start -->"
 END = "<!-- results:end -->"
@@ -132,7 +133,7 @@ def _test(folder: Path) -> tuple[str, float | None, Outage | None]:
                     step["name"],
                     _node(source),
                     _node(destination),
-                    labtest.judge(
+                    judge(
                         stream if stream["lost"] or stream["upper_s"] else None,
                         stream["limit_s"],
                     )[0]

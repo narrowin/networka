@@ -264,6 +264,10 @@ Continuous numbered TCP records or UDP datagrams sent independently in both
 directions between two Linux lab points. A TCP transport stream uses one
 connected socket.
 
+**Late record**:
+A numbered TCP record of a **transport stream** that the receiving application read after its arrival deadline.
+_Avoid_: lost record, delayed record
+
 **Ping**:
 One numbered ICMP echo of a **stream**.
 _Avoid_: probe, packet
@@ -273,15 +277,15 @@ A **ping** whose reply did not arrive in time.
 _Avoid_: drop, packet loss (for pings)
 
 **Outage**:
-The measured interruption of one **stream**: consecutive **lost pings**, given as a lower and an upper bound, such as 24 lost pings at one every 100 ms, an outage of 2.4 to 2.6 s.
+The measured interruption of one **stream** or of one direction of a **transport stream**: consecutive **lost pings**, lost datagrams or **late records**, given as a lower and an upper bound, such as 24 lost pings at one every 100 ms, an outage of 2.4 to 2.6 s.
 _Avoid_: stop (as a noun), gap, convergence time, withdrawal bound, restoration bound
 
 **Limit**:
-The longest **outage** a **stream** may have in a **step**, written with its reason and source; 0 means no **lost ping**.
+The longest **outage** a **stream** or a **transport stream** may have in a **step**, written with its reason and source; 0 means no **lost ping**, no lost datagram and no **late record**.
 _Avoid_: loss limit, timer, threshold, target, SLA
 
 **Duplicate limit**:
-The most duplicated **pings** a **stream** may have in a **step**, written with its reason; a stream the step does not name allows none.
+The most duplicated **pings** a **stream**, or duplicated datagrams a UDP **transport stream**, may have in a **step**, written with its reason; a stream the step does not name allows none.
 _Avoid_: duplicate allowance, tolerance
 
 **Quiet window**:

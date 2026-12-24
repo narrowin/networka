@@ -126,17 +126,8 @@ def lab_file_schema() -> Schema:
             "to_port": port,
             "interval_ms": {**WHOLE, "minimum": 20, "maximum": 1000, "default": 50},
             "size": {**WHOLE, "minimum": 24, "maximum": 1200},
-            "max_gap_s": {**POSITIVE_SECONDS, "maximum": 30, "default": 1},
             "arrival_ms": {**WHOLE, "minimum": 1, "maximum": 5000, "default": 500},
-            "max_loss": {**WHOLE, "maximum": 1000000, "default": 0},
         },
-        allOf=[
-            {
-                "if": {"properties": {"protocol": {"const": "tcp"}}},
-                "then": {"properties": {"arrival_ms": False, "max_loss": False}},
-                "else": {"properties": {"max_gap_s": False}},
-            }
-        ],
     )
     return _file_schema(
         "lab",

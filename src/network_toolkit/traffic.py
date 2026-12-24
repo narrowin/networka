@@ -31,7 +31,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from network_toolkit.intent import Verdict
 
 NS = 1_000_000_000
 # One ping every 100 ms resolves an outage to 0.1 s, ten times finer than a 1 s limit.
@@ -463,6 +466,35 @@ def _longest(outages: list[dict[str, Any]]) -> dict[str, Any] | None:
         "upper_s": None if None in uppers else max(uppers),
         "lost": sum(outage["lost"] for outage in outages),
     }
+
+
+def judge(
+    outage: Mapping[str, Any] | None,
+    limit: float,
+    *,
+    summary: str | None = None,
+    unit: str = "ping",
+) -> tuple[Verdict, str]:
+    """The verdict of one stream's outage in one step against its limit.
+
+    `unit` names what the stream carries: a ping, a datagram or a record.
+    A 0 s limit allows no lost and no late ping. Otherwise pass when the upper
+    bound is at most the limit, and fail when the lower bound is above it. A
+    lost ping makes the outage longer than its lower bound, so a lower bound
+    equal to the limit also fails. Bounds that straddle the limit cannot
+    decide, which is error.
+    """
+    if outage is None:
+        return "pass", summary or lost_text(0, None, None)
+    lower, upper = outage["lower_s"], outage["upper_s"]
+    text = summary or lost_text(outage["lost"], lower, upper)
+    if limit == 0:
+        return "fail", f"{text}, and a 0 s limit allows no lost or late {unit}"
+    if lower > limit or (outage["lost"] and lower >= limit):
+        return "fail", f"{text}, above {limit:g} s"
+    if upper is not None and upper <= limit:
+        return "pass", f"{text}, within {limit:g} s"
+    return "error", f"{text}, which straddles {limit:g} s"
 
 
 def quiet(result: Mapping[str, Any], window: str) -> dict[str, Any]:

@@ -205,6 +205,8 @@ class Step:
     # The duplicate limits the step names; a stream it does not name allows none.
     duplicate_limits: tuple[tuple[str, int], ...] = ()
     mtu: tuple[lab_mtu.Path, ...] = ()
+    # One limit per transport stream, for both of its directions.
+    transport_limits: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -713,6 +715,8 @@ def load_test(
         _fail(str(lab_path), "a transport stream and a ping stream cannot share a name")
     switch_log = _switch_log(lab_raw, f"{lab_path}")
     names = [s.name for s in streams]
+    carried = [spec.name for spec in transport]
+    datagrams = [spec.name for spec in transport if spec.protocol == "udp"]
     test_rules = _rules(raw["log"], f"{path}: log") if "log" in raw else ()
     steps: list[Step] = []
     mtu_ident = lab_mtu.FIRST_IDENT
@@ -723,17 +727,20 @@ def load_test(
         if step_name in (QUIET, CLOSING) or step_name in (s.name for s in steps):
             _fail(f"{where}: name", f"{step_name!r} is taken")
         limits = entry["max_outage_s"]
-        if not isinstance(limits, dict) or sorted(limits) != sorted(names):
+        if not isinstance(limits, dict) or sorted(limits) != sorted(names + carried):
             _fail(
                 f"{where}: max_outage_s",
-                f"must give a limit for each stream of {lab_path}: {', '.join(names)}",
+                f"must give a limit for each stream and transport stream of "
+                f"{lab_path}: {', '.join(names + carried)}",
             )
         duplicates = entry.get("max_duplicates", {})
-        if not isinstance(duplicates, dict) or not set(duplicates) <= set(names):
+        if not isinstance(duplicates, dict) or not set(duplicates) <= set(
+            names + datagrams
+        ):
             _fail(
                 f"{where}: max_duplicates",
-                f"must map streams of {lab_path} to a number of pings: "
-                f"{', '.join(names)}",
+                f"must map streams or UDP transport streams of {lab_path} to a "
+                f"number of pings or datagrams: {', '.join(names + datagrams)}",
             )
         deadline = _seconds(
             entry.get("recovery_deadline_s", 0), f"{where}: recovery_deadline_s"
@@ -792,10 +799,14 @@ def load_test(
                 crossed,
                 tuple(
                     (s, _pings(duplicates[s], f"{where}: max_duplicates: {s}"))
-                    for s in names
+                    for s in names + datagrams
                     if s in duplicates
                 ),
                 mtu,
+                tuple(
+                    (s, _seconds(limits[s], f"{where}: max_outage_s: {s}"))
+                    for s in carried
+                ),
             )
         )
     _fault_pairs(steps)
@@ -833,30 +844,6 @@ def load_test(
     return test
 
 
-def judge(
-    outage: Mapping[str, Any] | None, limit: float, *, summary: str | None = None
-) -> tuple[Verdict, str]:
-    """The verdict of one stream's outage in one step against its limit.
-
-    A 0 s limit allows no lost and no late ping. Otherwise pass when the upper
-    bound is at most the limit, and fail when the lower bound is above it. A
-    lost ping makes the outage longer than its lower bound, so a lower bound
-    equal to the limit also fails. Bounds that straddle the limit cannot
-    decide, which is error.
-    """
-    if outage is None:
-        return "pass", summary or traffic.lost_text(0, None, None)
-    lower, upper = outage["lower_s"], outage["upper_s"]
-    text = summary or traffic.lost_text(outage["lost"], lower, upper)
-    if limit == 0:
-        return "fail", f"{text}, and a 0 s limit allows no lost or late ping"
-    if lower > limit or (outage["lost"] and lower >= limit):
-        return "fail", f"{text}, above {limit:g} s"
-    if upper is not None and upper <= limit:
-        return "pass", f"{text}, within {limit:g} s"
-    return "error", f"{text}, which straddles {limit:g} s"
-
-
 # Why a step's traffic is diagnostic only, and which pings before it still count.
 CADENCE_INVALID = "Sender cadence was invalid in this step."
 STEP_STOPPED = "The step stopped before it completed."
@@ -889,7 +876,7 @@ def _outage_above_limit(
             for pause in pauses
         )
     ]
-    proven = [bound for bound in bounds if judge(bound, limit)[0] == "fail"]
+    proven = [bound for bound in bounds if traffic.judge(bound, limit)[0] == "fail"]
     return max(proven, key=lambda outage: outage["lower_s"], default=None)
 
 
@@ -1930,7 +1917,13 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     if completed or recovery_stopped:
         _traffic(test, folder, events, marks, result, log, part)
     if test.transport:
-        transport = lab_transport.proof(test.transport, folder, events)
+        transport = lab_transport.proof(
+            test.transport,
+            folder,
+            events,
+            {step.name: dict(step.transport_limits) for step in test.steps},
+            {step.name: dict(step.duplicate_limits) for step in test.steps},
+        )
         result["transport"] = transport
         for name, observed in transport.items():
             reason = observed.get("reason", observed["verdict"])
@@ -2344,7 +2337,7 @@ def _traffic(
                     f"{traffic.INTERVAL_NS // 1_000_000} ms, longest measured outage "
                     f"{_outage_text(above['lower_s'], None)}"
                 )
-                verdict, reason = judge(above, limit, summary=summary)
+                verdict, reason = traffic.judge(above, limit, summary=summary)
                 reason += f", proven by the pings sent {steady}"
                 diagnostic_reason = None
             elif diagnostic_reason:
@@ -2381,7 +2374,7 @@ def _traffic(
                         f"{traffic.lost_text(counts['lost'], lower, paused)}, "
                         f"sending paused for {paused:g} s"
                     )
-                verdict, reason = judge(
+                verdict, reason = traffic.judge(
                     outage,
                     limit,
                     summary=summary if outage is None or cutoff or hidden else None,
@@ -2791,25 +2784,25 @@ def _report_transport(transport: Mapping[str, Any]) -> list[str]:
             ]
             output += [
                 "",
-                "| Step | Sent | Delivered | Measurement | Verdict |",
-                "| --- | --- | --- | --- | --- |",
+                "| Step | Limit | Sent | Delivered | Measured | Verdict |",
+                "| --- | --- | --- | --- | --- | --- |",
             ]
             for label, row in observed["windows"].items():
-                if protocol == "TCP":
-                    detail = f"{row['max_receive_gap_s']:g} s maximum receive interval (limit {row['limit_s']:g} s)"
-                else:
-                    upper = row["outage_upper_s"]
-                    bound = (
-                        f"{row['outage_lower_s']:g} to {upper:g} s"
-                        if upper is not None
-                        else "upper bound unavailable"
-                    )
-                    detail = (
-                        f"{row['lost']} lost (limit {row['max_loss']}), {row['late']} late, "
-                        f"{row['duplicates']} duplicated, {row['reordered']} reordered · outage {bound}"
+                detail = row["reason"]
+                if protocol == "UDP":
+                    detail += (
+                        f" · {row['late']} late, {row['duplicates']} duplicated, "
+                        f"{row['reordered']} reordered"
                     )
                 output.append(
-                    _row(label, row["sent"], row["delivered"], detail, row["verdict"])
+                    _row(
+                        label,
+                        f"{row['limit_s']:g} s",
+                        row["sent"],
+                        row["delivered"],
+                        detail,
+                        row["verdict"],
+                    )
                 )
     return output
 

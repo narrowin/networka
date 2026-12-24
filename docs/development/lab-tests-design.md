@@ -39,7 +39,10 @@ and command usage.
   delivery, flow placement and member shares.
 - `traffic.py` matches each ping across both captures by identifier, sequence
   and echoed payload. The send timestamp in the payload distinguishes retries
-  that reuse a sequence. Measured send times bound each outage.
+  that reuse a sequence. Measured send times bound each outage. Its `judge`
+  compares an outage with a limit, for pings and for transport streams.
+- `lab_transport.py` starts the transport workers and turns their saved
+  records into outages of late TCP records and lost UDP datagrams.
 - `lab_summary.py` reads saved results and their `lab.yaml` stream
   directions and renders the results table and worst-outage chart for a lab
   repository README.

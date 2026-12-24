@@ -56,8 +56,8 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `recovery_deadline_s` | The recovery deadline: a positive number of seconds for every state check to pass again after a reboot or the end of a power loss. Optional when clearing a traffic fault. |
 | `hold_s` | The hold: seconds to keep measuring after the action and, when the action needs them, after the state checks pass again. |
 | `check_state` | Optional state checks, each with a `name` and device checks in the lab file’s `state` format. Read after the hold and judged again on replay. |
-| `max_outage_s` | The longest allowed ping outage in seconds. Give a nonnegative limit for every entry in `streams`. Transport limits are set in the lab file. |
-| `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
+| `max_outage_s` | The longest allowed outage in seconds. Give a nonnegative limit for every entry in `streams` and in `transport_streams`. |
+| `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
 | `log` | Optional step-specific log rules. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
 | `path` | Optional on an `observe: true` step: a path check of the points that the pings of named streams cross. [Path check](#path-check) |
@@ -67,11 +67,7 @@ If the final state requires a cable to be up, add an explicit `up` step to measu
 
 ### Continuous TCP and UDP
 
-Add `transport_streams` to the lab file to run application-level traffic
-through every step. Both ends must be named IPv4 points on Linux lab hosts.
-The transport workers use the same fault actions and run lifecycle as pings.
-To run transport traffic alone, set `streams: []` in the lab file and use
-`max_outage_s: {}` on each step. Existing ping streams can run alongside it.
+A ping shows that a path forwards. A transport stream shows what an application on that path sees. Add `transport_streams` to the lab file to send numbered TCP records and UDP datagrams in both directions through every step. Both ends must be named IPv4 points on hosts. The transport workers use the same fault actions and run lifecycle as pings. To run transport streams alone, set `streams: []` in the lab file. Ping streams can run alongside them.
 
 ```yaml
 transport_streams:
@@ -81,68 +77,58 @@ transport_streams:
     to: meter:eth1
     from_port: 41061
     to_port: 41000
-    max_gap_s: 1
   - name: meter-udp
     protocol: udp
     from: client:eth1
     to: meter:eth1
     from_port: 41061
     to_port: 41000
-    arrival_ms: 500
-    max_loss: 20
 ```
 
-Both ends send numbered records independently. TCP uses one connected socket
-for both directions, from before the quiet window to the end of measurement.
-The receiving application verifies the identity, order and payload of each
-record. A reset or early close of the original socket fails the test. The
-report compares the longest complete-record receive interval with
-`max_gap_s` in each direction. The interval includes regular sending time.
+Each step of the test file gives every transport stream a limit under `max_outage_s`, beside the limits of the ping streams. One limit covers both directions of the transport stream.
 
-UDP sends numbered datagrams in both directions without a connection
-handshake. Each datagram counts as lost if it misses `arrival_ms`, measured
-from the sender timestamp. A datagram that the sending host refuses, because
-its interface is down or it has no route, counts as lost too, and the report
-gives the number and the reason. The report shows loss,
-late arrivals, duplicates, reordering and loss outage bounds. `max_loss`
-allows lost datagrams per direction in each step. The quiet and closing
-windows require zero loss. Duplicated datagrams fail the test.
+```yaml
+steps:
+  - name: Take the active uplink down
+    expected: Traffic recovers on the standby uplink.
+    cable: hub-a:eth2
+    state: down
+    hold_s: 8
+    max_outage_s:
+      client-to-meter: 0.99
+      meter-to-client: 0.99
+      meter-udp: 0.99
+      # TCP delivers again at its first retransmission after the path returns.
+      meter-tcp: 1.5
+```
 
-The default interval is 50 ms. Set `interval_ms` from 20 to 1000 ms. The
-default size is 1024 bytes for TCP and 256 bytes for UDP, including the
-record header. Set `size` from 24 to 1200 bytes. TCP defaults to a 1 s
-maximum receive interval. UDP defaults to a 500 ms arrival deadline and
-zero lost datagrams per step. Set the source and destination ports explicitly
-from 1024 to 65535. Use a fresh source port for back-to-back TCP tests if
-the previous connection still occupies the tuple.
+Both ends send one record or datagram every `interval_ms` and stamp it before the write. It is delivered in time when the receiving application reads it within `arrival_ms` of that stamp. An outage is a run of consecutive records or datagrams that were not delivered in time. It has a lower and an upper bound, counts in every step it overlaps and is judged against the limit [as a ping outage is](#verdict). The quiet window and the closing window allow none.
 
-The run saves numbered worker records under `transport/`. `nw test replay`
-uses the saved pre-fault check time and step times. Path checks follow pings.
+TCP uses one connected socket for both directions, from before the quiet window to the end of measurement. The receiving application verifies the identity, order and payload of each record. A reset or early close of the original socket fails the test. TCP loses no record. It delivers the record late, and a record read after its arrival deadline is a late record. The lower bound of a TCP outage runs from the stamp of its first late record to the read of its last one. The upper bound starts at the stamp of the last record delivered in time before it. A sender cannot write its next record while the socket has no room, so a long outage holds fewer late records than its length suggests. Records still unread when the workers stop leave the outage without an upper bound: it fails once its lower bound reaches the limit and gives ERROR below it.
 
-A TCP sender cannot queue its next record while the socket has no room, which
-happens once the path has delivered nothing for longer than the socket
-buffers. That is part of the measurement: the receive interval it causes
-counts against `max_gap_s` in every step it touches. TCP records that are
-still undelivered when the workers stop are no reset of the socket. They
-extend the last receive interval of the closing window, which gives FAIL
-above `max_gap_s` and ERROR below it.
+A TCP outage outlasts the fault behind it. TCP sends an unacknowledged record again at intervals that double, and the queued records arrive only when one retransmission gets through. In the saved Hub C run of the four-hub lab, on MikroTik CHR 7.25.3, the power-off that cost the UDP transport streams 0.46 to 0.86 s cost the TCP transport streams 1.12 to 1.34 s. The power-on that cost `s2-acme-udp` 12.3 to 12.6 s cost `s2-acme-tcp` 39.0 to 39.8 s. Give a TCP transport stream a limit with room for the next retransmission.
 
-Evidence that cannot decide gives ERROR, in these steps:
+UDP sends numbered datagrams in both directions without a connection handshake. A datagram that misses its arrival deadline counts as lost. A datagram that the sending host refuses, because its interface is down or it has no route, counts as lost too, and the report gives the number and the reason. The lower bound of a UDP outage runs from the first to the last lost send. The upper bound runs between the delivered sends before and after it. The report also counts the datagrams that arrived late, duplicated or reordered. A duplicated datagram fails the step unless `max_duplicates` allows it.
 
-- A worker that the lab machine kept from sending on time gives ERROR in
-  the steps where it fell behind, in both directions.
-- Missing or damaged worker records and UDP socket overflow give ERROR in
-  every step of that transport stream.
-- A recorded reset of the original TCP socket gives FAIL in the step where
-  it happened. The steps before it keep their own verdict. The steps after
-  it are ERROR for that transport stream, because it measured nothing there.
+The default interval is 50 ms. Set `interval_ms` from 20 to 1000 ms. The default size is 1024 bytes for TCP and 256 bytes for UDP, including the record header. Set `size` from 24 to 1200 bytes. The default arrival deadline is 500 ms, the reply deadline of a ping. Set `arrival_ms` from 1 to 5000 ms. Set the source and destination ports explicitly from 1024 to 65535. Use a fresh source port for back-to-back TCP tests if the previous connection still occupies the tuple.
+
+The run saves numbered worker records under `transport/`. `nw test replay` uses the saved pre-fault check time and step times. Path checks follow pings.
+
+Evidence that cannot decide gives ERROR:
+
+- A sender that paused with nothing late may hide an outage as long as the pause. A pause longer than the arrival deadline less half an interval is an outage with an upper bound alone. It passes a limit that the pause fits within and gives ERROR under a smaller one, including 0.
+- A late record or a lost datagram in the quiet window gives ERROR, because the lab was not clean before the first action.
+- A quiet or closing window that delivered fewer records than its length calls for gives ERROR.
+- Missing or damaged worker records and UDP socket overflow give ERROR in every step of that transport stream.
+- A recorded reset of the original TCP socket gives FAIL in the step where it happened. The steps before it keep their own verdict. The steps after it are ERROR for that transport stream, because it measured nothing there.
 
 A worker stops by itself when Networka exits, or after one hour.
 
 The [four-hub lab replay](https://github.com/narrowin/mikrotik-mlag-testsuite/tree/286a72382ec3ccf218dcce05ea2679fb97662b99/labs/vxlan/pilot/four-hub/dual-customer)
 uses a pinned build and saved runs. In a passing standby restart, expect the
 terminal to show the original TCP sockets retained, zero UDP loss and a PASS
-verdict.
+verdict. That lab pins an earlier build, which read the transport limits
+from the lab file.
 
 ### Variables
 

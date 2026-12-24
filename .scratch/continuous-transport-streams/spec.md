@@ -104,12 +104,16 @@ connection.
 [TCP byte stream and connection establishment](https://www.rfc-editor.org/rfc/rfc9293.html#section-3)
 · [Linux TCP behavior](https://man7.org/linux/man-pages/man7/tcp.7.html)
 
-For each direction and step, report records sent and received, delivered
-payload bytes, largest interval between completed receive records, and whether
-all sent records arrived by the drain deadline. The application receive
-interval includes normal pacing. Count an interval that spans a step boundary
-in each affected step, including the start and end of an action. Use the
-step's receive-interval limit independently of its socket-continuity verdict.
+For each direction and step, report records sent and delivered and the
+longest outage with its lower and upper bound. A record is late when the
+application reads it more than the arrival deadline after the sender offered
+it. An outage is a run of consecutive late or undelivered records. Its lower
+bound runs from the offer of the first late record to the read of the last
+one. Its upper bound starts at the offer of the last record delivered in time
+before it. An outage still open when the receive drain ends has no upper
+bound. Count an outage in every step it overlaps from that first offer to its
+end. Judge it against the step's limit independently of the
+socket-continuity verdict.
 Packets retransmitted by TCP may affect timing, and their number can be
 diagnostic when supported. Connection continuity and application delivery are
 checked at the hosts. A capture of the same tuple provides supporting
@@ -117,10 +121,13 @@ transport or path evidence.
 [Linux send semantics](https://man7.org/linux/man-pages/man2/send.2.html) ·
 [Linux TCP diagnostics](https://github.com/torvalds/linux/blob/master/include/uapi/linux/tcp.h)
 
-The worker records the intended schedule, delay in being scheduled, and socket
-backpressure separately. Backpressure with a healthy worker is a transport
-observation. A worker starved by the lab machine can make a timing verdict
-undecidable. Use bounded buffering and a documented send and drain policy.
+The worker stamps a record before it offers it to the socket, so the delay of
+a record that waits for room in the socket counts from its offer.
+Backpressure is then part of the outage and needs no rule of its own. A
+sender that paused with no record late leaves an upper bound and no lower
+bound. A worker records each time it ran later than it asked to, and that
+time comes off the lower bound of an outage it touches. Use bounded buffering
+and a documented send and drain policy.
 Leave long application and TCP timeout tuning to the test's explicit
 requirements so measurement itself does not terminate the socket prematurely.
 
@@ -167,12 +174,12 @@ monotonic timeline with measured uncertainty. Record the mapping in evidence.
 ## Run, evidence and replay
 
 1. Extend lab and test validation and generate the editor schemas. Keep the
-   existing ping-stream fields and limits unchanged. Give transport
-   measurements stable names for per-direction limits. Require an explicit
-   application receive interval limit where timing matters, and separate UDP
-   outage, loss, duplicate and reorder limits. Confirm terminology before
-   freezing YAML keys because the current glossary defines a stream
-   specifically as pings.
+   existing ping-stream fields and limits unchanged. A step names the limit
+   of each transport stream under `max_outage_s`, beside the ping streams,
+   and one limit covers both directions. A step may allow duplicated
+   datagrams of a UDP transport stream under `max_duplicates`. The lab file
+   keeps what describes the traffic: points, ports, interval, size and the
+   arrival deadline.
 2. Start bounded TCP and UDP workers using the existing namespace and lab
    ownership checks. Attach their lifecycle to Networka's test process and
    quiet window. Keep them alive through step actions, holds, the closing
@@ -215,8 +222,8 @@ Use a disposable fixture for development. For end-to-end acceptance, use a
 separately deployed copy of the one-pair lab under a distinct deployment name
 and management network. That test keeps Acme and Northstar's identical tuples
 without mutating the running lab. Run three repetitions and replay each saved
-result. Keep UDP sender cadence, Networka ICMP outage bounds and the TCP
-receive interval visible as separate values.
+result. Keep UDP sender cadence, the ping outage bounds and the TCP outage
+bounds visible as separate values.
 
 - **Baseline and namespace identity.** Both customers exchange the expected
   data in each direction with identical tuples across isolated namespaces.
@@ -224,7 +231,8 @@ receive interval visible as separate values.
   sequences issued for its own direction during the quiet window.
 - **Preferred hub power cut, silent tunnel path cut with carrier up, and
   failback.** TCP retains both original sockets and delivers correct numbered
-  records through the surviving path. Record the largest receive interval. UDP
+  records through the surviving path. Record the longest outage of each
+  direction. UDP
   continues sending independently and regains delivery on the surviving path,
   with measured loss, duplicates, reordering, delay variation and the outage
   bounds. Check the declared limit for each protocol separately.
@@ -244,20 +252,41 @@ receive interval visible as separate values.
   retain their verdicts and replay behavior. Verify the new CLI schema, result
   and report contracts with the repo's existing checks.
 
+## Decisions changed on 24 December 2026
+
+The operator changed three decisions of this spec after a review of the first
+implementation against the four saved runs of the four-hub lab.
+
+- **TCP is judged on outages with bounds, not on the largest receive
+  interval.** The receive interval is only the upper bound of an outage. In 8
+  of 224 direction-windows of the saved runs a record took more than 0.1 s
+  longer to arrive than the longest receive interval showed, and in 2 the two
+  measures fell on different sides of the limit.
+- **Transport limits are per step, under `max_outage_s` in the test file.**
+  One limit covers both directions of a transport stream. UDP is judged on
+  its outage, not on a count of lost datagrams. `max_gap_s` and `max_loss`
+  are removed.
+- **A record read after its arrival deadline is a late record.** Outage and
+  limit now cover transport streams as well as ping streams.
+
+Ping streams, TCP records and UDP datagrams share one judge. A TCP limit
+cannot be the ping limit of the same path: after the path returns, TCP sends
+nothing until its retransmission timeout expires, and that timeout doubles after
+each expiry.
+
 ## Open decisions
 
-- Approve the proposed glossary extension before naming public fields for
-  transport traffic. Keep TCP socket continuity distinct from Networka's
-  management sessions and from a UDP datagram measurement.
+- The glossary term "transport stream" still needs the operator's word. Keep
+  TCP socket continuity distinct from Networka's management sessions and from
+  a UDP datagram measurement.
 - Decide whether the first release needs **native transport path verdicts** at
   intermediate points. Host records plus the existing ICMP path check measure
   the immediate failover requirements. Native transport path checks add
   capture correlation for identical tuples and encrypted transit.
-- Confirm the **application receive-interval and UDP loss limits** for the
-  first live demonstration. The previous lab's 0.99 s limit applied to ICMP
-  outage bounds. Use it as a starting reference only. Treat a TCP
-  receive-interval limit and the UDP datagram arrival deadline as explicit
-  choices.
+- Confirm the **TCP and UDP limits** for the first live demonstration. The
+  previous lab's 0.99 s limit applied to ping outage bounds and can serve UDP
+  as it stands. A TCP limit has to leave room for the next retransmission.
+  Treat it and the arrival deadline as explicit choices.
 
 The audit used live CLI validation and the saved lab evidence. This spec adds
 no Networka implementation and makes no change to the running lab.
