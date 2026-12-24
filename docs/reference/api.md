@@ -47,6 +47,7 @@ One SSH session to one device.
         - send_prompted
         - reboot
         - upload_file
+        - upload_file_to_devices
         - download_file
 
 ### Credentials and confirmations
@@ -96,6 +97,10 @@ All Networka exceptions inherit from `NetworkToolkitError`.
       show_source: false
 
 ::: network_toolkit.exceptions.DeviceExecutionError
+    options:
+      show_source: false
+
+::: network_toolkit.exceptions.OperationUnconfirmedError
     options:
       show_source: false
 

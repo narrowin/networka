@@ -54,7 +54,7 @@ The device command must itself produce valid JSON.
 For example, collect a RouterOS interface table twice:
 
 ```bash
-uv run nw run switch1 \
+nw run switch1 \
   ':put [:serialize to=json options=json.no-string-conversion [/interface/print detail as-value]]' \
   --store-results
 ```
@@ -63,7 +63,7 @@ With the default terminal output, each invocation prints its saved results
 directory. Use those paths when comparing the runs:
 
 ```bash
-uv run nw diff ./results/run-001 ./results/run-002 --structured --key name
+nw diff ./results/run-001 ./results/run-002 --structured --key name
 ```
 
 The two directory names above are examples, with no special before/after
@@ -86,7 +86,7 @@ separately from replies with another shape.
 Exclude specific payload paths explicitly with repeatable `--exclude-path`:
 
 ```bash
-uv run nw diff ./results/run-001 ./results/run-002 --structured --key name \
+nw diff ./results/run-001 ./results/run-002 --structured --key name \
   --exclude-path "root['demo-bridge']['link-downs']"
 ```
 
@@ -104,8 +104,11 @@ structured changes and a comparison summary as JSONL.
 Output says **Changes found** or **No differences found**. Exit status is
 1 for differences, 0 for no differences and 2 for invalid inputs or unusable
 evidence. Differences do not by themselves judge whether an upgrade succeeded.
-Use intent checks separately for requirements such as a link being up.
-The existing text and heuristic comparison modes keep their behavior.
+Use [intent checks](intent.md) for requirements such as a link being up.
+
+For a verified whole-group example, see the
+[three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).
+It includes the colored comparison output and downloadable saved bundles.
 
 ## Build an optics inventory from saved replies
 
@@ -116,7 +119,7 @@ to list modules. Use the `./optics-state` directory created in the
 reads local files and opens no sessions.
 
 ```bash
-uv run nw report optics-inventory ./optics-state --save ./optics-inventory
+nw report optics-inventory ./optics-state --save ./optics-inventory
 jq -r '.cages[] | select(.presence == "present") |
   [.device, .cage, .identity.vendor_name, .identity.part_number,
    .identity.serial_number, .classification.standard] | @tsv' ./optics-inventory/inventory.json
@@ -151,12 +154,12 @@ want to keep the evidence. Set `general.results_format: json` in the inventory
 so that stored command replies can be replayed. Use a new directory for each run.
 
 ```bash
-uv run nw run switches optics_state --store-results --results-dir ./optics-state
-uv run nw run switches optics_counters --store-results --results-dir ./optics-before
+nw run switches optics_state --store-results --results-dir ./optics-state
+nw run switches optics_counters --store-results --results-dir ./optics-before
 sleep 60
-uv run nw run switches optics_counters --store-results --results-dir ./optics-after
-uv run nw report optics-inventory ./optics-before ./optics-state ./optics-after --save ./optics-inventory
-uv run nw report optics ./optics-inventory/inventory.json --save ./optics-report
+nw run switches optics_counters --store-results --results-dir ./optics-after
+nw report optics-inventory ./optics-before ./optics-state ./optics-after --save ./optics-inventory
+nw report optics ./optics-inventory/inventory.json --save ./optics-report
 ```
 
 Open `optics-report/result.json` for the field values, units, module serials,
@@ -189,7 +192,7 @@ references needed to generate a report after the original files move. When
 given saved replies directly, the command builds the same inventory in memory.
 
 ```bash
-uv run nw report optics ./before ./after ./optics.jsonl \
+nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
 
@@ -277,10 +280,6 @@ coverage in the coverage section.
 Exit 0 means the report was generated, including when it contains collection
 issues. Invalid input or an unsuccessful save produces exit 2.
 
-For a verified whole-group example, see the
-[three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).
-It includes the actual colored comparison output and downloadable saved bundles.
-
 ## Compare optics readings across two collection passes
 
 To see what changed since an earlier pass, save each pass as its own
@@ -289,7 +288,7 @@ To see what changed since an earlier pass, save each pass as its own
 it, for example the following day.
 
 ```bash
-uv run nw report optics --compare ./first/inventory.json ./second/inventory.json \
+nw report optics --compare ./first/inventory.json ./second/inventory.json \
   --save ./optics-comparison
 ```
 
@@ -330,7 +329,7 @@ nwosctl --network 1 logs search "link down" \
 Then rank the saved replies against a metadata file of log rules:
 
 ```bash
-uv run nw report logs ./evidence --metadata ./log-report.yml
+nw report logs ./evidence --metadata ./log-report.yml
 ```
 
 ```text
@@ -353,7 +352,7 @@ A saved file that holds no log rows is named in a warning after the table.
 Add `--save` to write the full report instead of the table:
 
 ```bash
-uv run nw report logs ./evidence --metadata ./log-report.yml --save ./log-review
+nw report logs ./evidence --metadata ./log-report.yml --save ./log-review
 ```
 
 ```text

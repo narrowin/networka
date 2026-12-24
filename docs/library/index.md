@@ -1,6 +1,6 @@
 # Library API Overview
 
-Networka provides both a CLI and a Python library. Use the library when you need custom automation logic, parallel operations, or integration with existing Python applications.
+Use the Python library when a program has to act on device replies, and the `nw` command for everything you run by hand.
 
 ## CLI vs Library
 
@@ -14,9 +14,8 @@ Networka provides both a CLI and a Python library. Use the library when you need
 
 - Building custom automation workflows
 - Integrating with existing Python applications
-- Implementing custom business logic or validation
-- Running parallel operations across devices
-- Parsing and processing command output programmatically
+- Validating replies with your own logic
+- Processing command output in code
 
 ## Feature Support
 
@@ -43,9 +42,9 @@ marked CLI only has no Python entry point.
 | `nw cli` | CLI only (interactive) |
 | `nw config ...` | CLI only |
 | `nw sync ssh-config`, `nw sync explorer` | CLI only |
-| `nw intent run`, `nw intent check`, `nw intent replay` | CLI only |
-| `nw test run`, `nw test check`, `nw test replay`, `nw test summary` | CLI only |
-| `nw report optics` | CLI only |
+| `nw intent ...` | CLI only |
+| `nw test ...` | CLI only |
+| `nw report ...` | CLI only |
 
 ## Key Classes
 
@@ -66,7 +65,7 @@ See [NetworkaClient API reference](../reference/api.md#network_toolkit.client.Ne
 
 ### DeviceSession
 
-Low-level persistent connection manager. Generally you should use `NetworkaClient` as a context manager instead, as it handles session pooling automatically.
+Low-level persistent connection manager. Prefer `NetworkaClient` as a context manager, which reuses sessions for you.
 
 ```python
 from network_toolkit import NetworkaClient, DeviceSession
@@ -88,7 +87,16 @@ See [DeviceSession API reference](../reference/api.md#network_toolkit.device.Dev
 
 ## Installation
 
-For installation instructions, please refer to the [Getting Started Guide](../getting-started.md#installation).
+Add Networka to the uv project of your program:
+
+```bash
+uv add networka
+```
+
+`uv tool install networka` installs only the `nw` command; your own programs
+cannot import the library from there. The
+[installation guide](../getting-started.md#installation) lists the Python
+releases and how to install from a checkout.
 
 ## Next Steps
 

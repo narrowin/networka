@@ -12,9 +12,14 @@ installed from the checkout with `uv sync --locked`, use
 Set `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT`, or prompt on `nw run` with
 `--interactive-auth`. Use `NW_USER_<DEVICE>` and `NW_PASSWORD_<DEVICE>` for
 per-device values. See [environment variables](environment-variables.md) for
-precedence and naming.
+precedence and naming. Once they are set, `nw info router1` shows which source
+supplies the username and the password of a device.
 
 ## SSH host key verification failures
+
+`host key verification failed` on the first run means OpenSSH does not know
+the device yet, and Networka cannot answer its question. Log in once with
+`ssh admin@192.0.2.10`, compare the fingerprint and accept the key.
 
 OpenSSH uses its own host-key policy when
 `general.ssh_strict_host_key_checking` is omitted. Set it to `true` to
@@ -25,7 +30,8 @@ independently before updating the corresponding known-hosts entry.
 
 ## Timeouts and connectivity
 
-Check that the host and port are reachable, then inspect the chosen platform.
+Check that the device's address and port are reachable, then inspect its
+settings and platform.
 
 ```bash
 nw info router1 --trace
@@ -43,7 +49,8 @@ WSL2 remains untested. See [platform compatibility](platform-compatibility.md).
 ## Configuration loading
 
 Point the command's `--config` at the directory containing `config.yml` or
-at that file. Use `nw config validate` for the default configuration. See
+at that file. Use `nw config validate` to check the default configuration, or
+`nw config validate --config <directory>` for another one. See
 [configuration](configuration.md) for file layout and CSV columns.
 
 ## Output formatting and results

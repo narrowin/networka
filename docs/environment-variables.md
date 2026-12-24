@@ -1,51 +1,24 @@
 # Environment Variable Configuration
 
-TL;DR
-
-- Prefer interactive auth with `--interactive-auth` for ad‑hoc runs
-- Set `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` for shared defaults
-- Override per device/group with `NW_USER_*` and `NW_PASSWORD_*`
-
-This document describes how to set up secure credential management using environment variables for Networka.
-
-Example precedence
-
-1. Run with interactive auth (highest):
-
-```bash
-nw run router1 system_info --interactive-auth
-```
-
-2. Use device-specific overrides when set (e.g., `NW_USER_ROUTER1`, `NW_PASSWORD_ROUTER1`)
-
-3. Fall back to defaults when no overrides exist:
+Set the username and password `nw` uses for your devices without writing them
+into YAML files.
 
 ```bash
 export NW_USER_DEFAULT=admin
-export NW_PASSWORD_DEFAULT=secret
+export NW_PASSWORD_DEFAULT=your_secure_password_here
 nw run router1 system_info
 ```
 
-## Overview
-
-For security best practices, all device credentials should be managed via environment variables rather than YAML files. This prevents sensitive information from being stored in version control.
-
-The Networka now supports multiple levels of credential management:
-
-- **Device-specific credentials** - For individual devices
-- **Group-level credentials** - For entire device groups
-- **Default credentials** - Fallback for all devices
+- Set one login for all devices as above, or in a [`.env` file](#option-1-environment-file-env-recommended).
+- Override it for one device or one group with the variables below.
+- For a single run, `--interactive-auth` prompts instead and [takes precedence over every variable](#credential-resolution-order).
 
 ## Required Environment Variables
 
 ### Default Credentials
 
-Set these environment variables for the default credentials used by devices that don't have specific overrides:
-
-```bash
-export NW_USER_DEFAULT=admin
-export NW_PASSWORD_DEFAULT=your_secure_password_here
-```
+`NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` apply to every device that has no
+credentials of its own.
 
 ### Device-Specific Credentials (Optional)
 
@@ -90,7 +63,7 @@ groups:
     credentials: {}
 ```
 
-Group names should match those in `groups.yml`:
+Write the group name in uppercase, with hyphens replaced by underscores:
 
 ```bash
 # For group 'access_switches' in groups.yml
@@ -106,24 +79,34 @@ export NW_PASSWORD_CRITICAL_INFRASTRUCTURE=critical_systems_password
 
 ### Option 1: Environment File (.env) - Recommended
 
-Networka automatically loads environment variables from `.env` files, making credential management simple and secure.
+Networka loads variables from `.env` files.
 
-1. Copy the example environment file:
+1. Create the configuration directory. `nw config init` writes an example
+    `.env` into it and prints the path. If the directory exists already, create
+    `.env` in it yourself.
 
-   ```bash
-   cp .env.example .env
-   ```
+    ```bash
+    nw config init
+    ```
 
-2. Edit `.env` with your actual credentials:
+2. Replace the example values in `.env` with your credentials:
 
-   ```bash
-   nano .env
-   ```
+    ```text
+    NW_USER_DEFAULT=admin
+    NW_PASSWORD_DEFAULT=your_secure_password_here
+    ```
 
-3. Run the tool directly - the `.env` file is loaded automatically:
-   ```bash
-   nw run sw-acc1 system_info
-   ```
+3. Let only your account read the file, for example on Linux:
+
+    ```bash
+    chmod 600 ~/.config/networka/.env
+    ```
+
+4. Run a command:
+
+    ```bash
+    nw run sw-acc1 system_info
+    ```
 
 #### .env File Locations
 
@@ -133,11 +116,7 @@ Networka automatically looks for `.env` files in the following order (highest to
 2. **Config Directory** - `.env` file in the same directory as your config files
 3. **Current Working Directory** (Lowest priority) - `.env` file in your current directory
 
-This allows for flexible credential management:
-
-- Place `.env` in your project/config directory for project-specific credentials
-- Place `.env` in your working directory for global defaults
-- Use shell environment variables for runtime overrides
+A value from a source higher in the list replaces the same variable from a lower one.
 
 ### Option 2: Export in Shell
 
@@ -162,12 +141,12 @@ source ~/.bashrc
 
 ### Option 3: Runtime Export
 
-Set variables directly before running commands:
+Set variables for the current shell only:
 
 ```bash
 export NW_USER_DEFAULT=admin
 export NW_PASSWORD_DEFAULT=your_password
-uv run nw run sw-acc1 system_info
+nw run sw-acc1 system_info
 ```
 
 ## Other variables
@@ -183,15 +162,11 @@ uv run nw run sw-acc1 system_info
 
 ## Security Best Practices
 
-1. **Never commit `.env` files**: The `.env` file is already in `.gitignore` - keep it that way
+1. **Never commit `.env` files**: If your configuration directory is in a Git repository, add `.env` to its `.gitignore`
 2. **Use strong passwords**: Generate unique, complex passwords for each device
 3. **Limit environment access**: Only set these variables in environments where the tool runs
 4. **Regular rotation**: Change passwords regularly and update environment variables accordingly
 5. **Least privilege**: Create device-specific users with minimal required permissions
-
-For Cisco IOS and IOS-XE, set `NW_ENABLE_PASSWORD_<DEVICE>` or
-`NW_ENABLE_PASSWORD_DEFAULT` when your device requires a separate enable
-password. See [transport settings](transport.md).
 
 ## Credential Resolution Order
 
@@ -203,22 +178,15 @@ Networka resolves credentials in this priority order:
 4. **Group-level credentials** - From the group's `credentials` in its group file, or `NW_USER_GROUPNAME` and `NW_PASSWORD_GROUPNAME` for a group that has a `credentials` key
 5. **Default environment variables** (Lowest) - `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT`
 
-This precedence allows you to:
-
-- Set global defaults with `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT`
-- Override entire groups with group-level credentials
-- Override specific devices with device-specific credentials
-- Override everything with interactive authentication
-
 ## Troubleshooting
 
 ### "Default username not found in environment"
 
-This error means `NW_USER_DEFAULT` is not set in any of the credential sources. Set it using one of the methods above.
+No source gives a username for the device, and `NW_USER_DEFAULT` is not set. Set it using one of the methods above.
 
 ### "Default password not found in environment"
 
-This error means `NW_PASSWORD_DEFAULT` is not set in any of the credential sources. Set it using one of the methods above.
+No source gives a password for the device, and `NW_PASSWORD_DEFAULT` is not set. Set it using one of the methods above.
 
 ### Device-specific credentials not working
 
@@ -227,44 +195,32 @@ Check that:
 1. The environment variable name matches the device name in your config
 2. Hyphens in device names become underscores in environment variables
 3. Device names are converted to uppercase for environment variables
-4. The variables are exported in your current shell session
-5. Use the new `NW_` prefix, not the old `NT_` prefix
+4. The variables are exported in your current shell session or set in a `.env` file that Networka loads
 
 ### Group credentials not being applied
 
 Check that:
 
 1. The group has a `credentials` key in its group file; `credentials: {}` is enough
-2. The group name in the environment variable matches exactly the group name in `groups.yml`
+2. The group name in the environment variable matches the group name in uppercase, with underscores for hyphens
 3. The device is actually a member of the group (check with `nw list groups`)
 4. Use the correct format: `NW_USER_GROUPNAME` and `NW_PASSWORD_GROUPNAME`
 5. Group credentials have lower priority than device-specific credentials
 
 ### Verification
 
-You can verify your environment variables are set correctly:
+`nw info` shows which source supplies the username and the password of a device. It opens no session and masks the password.
 
 ```bash
-# Check if default credentials are set
-echo "Default user: $NW_USER_DEFAULT"
-echo "Default password set: $(if [ -n "$NW_PASSWORD_DEFAULT" ]; then echo "Yes"; else echo "No"; fi)"
-
-# Check device-specific credentials
-echo "SW-ACC1 user: $NW_USER_SW_ACC1"
-echo "SW-ACC1 password set: $(if [ -n "$NW_PASSWORD_SW_ACC1" ]; then echo "Yes"; else echo "No"; fi)"
-
-# Check group credentials
-echo "Access switches user: $NW_USER_ACCESS_SWITCHES"
-echo "Access switches password set: $(if [ -n "$NW_PASSWORD_ACCESS_SWITCHES" ]; then echo "Yes"; else echo "No"; fi)"
+nw info sw-acc1
 ```
 
-## Migration from Old Configuration
+The `Source` column names the variable, such as `env: NW_USER_DEFAULT`, for values from the shell and from `.env` files alike.
 
-If you have an existing legacy single-file config with hardcoded credentials:
+## Move credentials out of YAML files
 
-1. Extract all `user` and `password` values from the file
-2. Set them as environment variables using the patterns above
-3. Remove or comment out the `user` and `password` lines from your config files
-4. Test the configuration to ensure devices can still connect
+If your device files contain `user` and `password`:
 
-The updated configuration will automatically fall back to environment variables when device-specific credentials are not found in the YAML file.
+1. Set the values as environment variables, using the patterns above.
+2. Remove the `user` and `password` lines from the device files. Values in a device file win over the environment variables.
+3. Run `nw info <device>` to see the new source, then run a command to check the login.

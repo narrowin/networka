@@ -4,18 +4,22 @@ Networka can use an existing Nornir **SimpleInventory** as its device/group inve
 
 ## Containerlab workflow (recommended)
 
-1) Deploy your lab (Containerlab auto-generates a Nornir inventory in the lab directory):
+1) Deploy your lab. Containerlab then writes:
 
-- Lab directory contains `nornir-simple-inventory.yml`
-- `/etc/hosts` contains `clab-<lab>-<node>` hostnames
+- `nornir-simple-inventory.yml` in the lab directory `clab-<lab>`
+- the `clab-<lab>-<node>` names in `/etc/hosts`
 
-2) Create a small Networka config directory **outside** the lab directory (Containerlab recreates the lab dir on redeploy):
+2) Create a small Networka config directory **outside** the lab directory (Containerlab recreates the lab dir on redeploy). It needs only this `config.yml`:
 
 ```yaml
 # config.yml
 inventory:
   source: nornir_simple
-  nornir_inventory_dir: /path/to/clab-<lab-dir>
+  nornir_inventory_dir: /path/to/clab-<lab>
+
+  # Networka also loads clab-* directories it finds where you run nw. Turn
+  # that off, or a run beside the lab directory loads the lab twice and stops.
+  discover_local: false
 
   # The three options below are the defaults for a Containerlab lab
   # directory; set them only to choose something else.
@@ -29,17 +33,17 @@ inventory:
   connect_host: containerlab_longname
 ```
 
-3) Run commands using the generated inventory:
+3) Run commands using the generated inventory. Each node is a device under its node name, here `sw-acc1`:
 
 ```bash
 nw list devices --config /path/to/networka-config-dir
 nw list groups --config /path/to/networka-config-dir
-nw run mikrotik "/system/identity/print" --config /path/to/networka-config-dir
+nw run sw-acc1 "/system/identity/print" --config /path/to/networka-config-dir
 ```
 
 The imported device type selects its definition and sequences. Use
 `nw platforms list` to look up the active definition names and
-`nw info mikrotik --config /path/to/networka-config-dir` to inspect the
+`nw info sw-acc1 --config /path/to/networka-config-dir` to inspect the
 imported device.
 
 ## Adding groups via Containerlab labels
@@ -55,9 +59,7 @@ topology:
         nornir-group-2: access
 ```
 
-After redeploy (or `containerlab deploy -c`), Containerlab will emit:
-
-- `groups: [lab_s3n, access]` on the host entry, and Networka will compile that into Networka groups so you can target `lab_s3n` or `access` on the CLI.
+After a redeploy (`containerlab deploy -c`), Containerlab writes `groups: [lab_s3n, access]` for the node. Networka turns these into its own groups, so `nw run access "/system/identity/print"` runs on every device in `access`.
 
 ## SSH ProxyJump tip (local runs via jump host)
 
@@ -66,20 +68,20 @@ If the lab mgmt network is only reachable through a jump host, combine `connect_
 ```sshconfig
 Host debian-clab
   HostName debian-clab.orb.local
-  User md
+  User labuser
 
 Host clab-s3n-*
   ProxyJump debian-clab
 ```
 
-With Scrapli’s default `system` transport, Networka will use your local OpenSSH configuration.
+With the default `system` [transport](transport.md), Networka uses your local OpenSSH configuration.
 
 ## Inventory options (summary)
 
 - `inventory.source`: `nornir_simple`
 - `inventory.nornir_inventory_dir`: directory containing `hosts.(yml|yaml)` (and optional `groups/defaults`), **or** a Containerlab lab directory, **or** a direct path to a `*.yml`/`*.yaml` hosts inventory file.
 - `inventory.nornir_inventory_dirs`: a list of such paths, loaded together with `nornir_inventory_dir`.
-- `inventory.discover_local`: `true` (default) also loads `nornir-simple-inventory.yml` from the current directory and from each `clab-*` directory in it; `false` turns this off.
+- `inventory.discover_local`: `true` (default) also loads `nornir-simple-inventory.yml` from the current directory and from each `clab-*` directory in it; `false` turns this off. A lab that is both configured and discovered loads twice, and Networka stops with `exists in multiple inventory sources`.
 - `inventory.credentials_mode`: `env` or `inventory`. Default: `inventory` for a Containerlab inventory, `env` otherwise.
 - `inventory.group_membership`: `extended` (default) or `direct` (nested group inheritance only applies when `groups.(yml|yaml)` exists)
 - `inventory.platform_mapping`: `none` or `netmiko_to_networka`. Default: `netmiko_to_networka` for a Containerlab inventory, `none` otherwise. `netmiko_to_networka` maps Containerlab's `mikrotik_ros` and `mikrotik_chr` to `mikrotik_routeros`, `nokia_srl` to `nokia_srlinux`, `cisco_xe` and `cisco_iol` to `cisco_iosxe`, and `cisco_xr` to `cisco_iosxr`.

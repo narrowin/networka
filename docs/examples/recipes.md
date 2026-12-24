@@ -29,7 +29,11 @@ nw upload router1 firmware.npk
 This copies the file to the device. Firmware installation is a separate
 operation. See the [RouterOS guide](../vendors/mikrotik/index.md#firmware-management).
 
-## Check device state against saved replies
+## Check device state against an intent file
 
-The [intent verification guide](../intent.md) shows how to declare expected
-state and compare it with saved device replies.
+```bash
+nw intent run intent.yaml --save saved
+```
+
+The [intent verification guide](../intent.md) shows how to write the file, and
+how to judge the saved replies again with `nw intent replay`.

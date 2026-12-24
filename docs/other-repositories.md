@@ -20,11 +20,17 @@ A lab repository pins Networka to `main` in its `pyproject.toml`, and `uv.lock` 
 
 ```toml
 [project]
+name = "my-labs"
+version = "0.1.0"
+requires-python = ">=3.12"
 dependencies = ["networka"]
 
 [tool.uv.sources]
 networka = { git = "https://github.com/narrowin/networka", branch = "main" }
 ```
+
+In a new repository, run `uv lock` once and commit the `uv.lock` it writes.
+Then install the pinned commit and run it:
 
 ```bash
 uv sync --locked
@@ -42,7 +48,9 @@ To move to the newest `main`, run `uv lock --upgrade-package networka`, run the 
 3. a `config/` directory in the current directory or one of its parents;
 4. the default directory, `~/.config/networka` on Linux and `~/Library/Application Support/networka` on macOS.
 
-A containerlab inventory in the current directory or in a `clab-*` directory below it is added on its own, and `--inventory <path>` adds another one.
+A containerlab inventory in the current directory or in a `clab-*` directory below it is added on its own.
+The global option `--inventory <path>`, written before the command as in `nw --inventory <path> list devices`, adds another one.
+A device found in two inventories stops the command; [inventory options](nornir-inventory.md#inventory-options-summary) says how to choose one.
 `nw list devices` and `nw list groups` show what was loaded.
 See [configuration](configuration.md), [Nornir & Containerlab inventory](nornir-inventory.md) and [Explorer inventory](explorer-inventory.md).
 
@@ -54,7 +62,7 @@ See [configuration](configuration.md), [Nornir & Containerlab inventory](nornir-
 | Run a command or a sequence | `nw run <device-or-group> "<command or sequence>"` |
 | Check test or intent files without a device | `nw test check <tests>... --config <inventory>`, `nw intent check <file>` |
 | Check device state against an intent file | `nw intent run <file> --save <dir>` ([intent](intent.md)) |
-| Run lab tests | `sudo nw test run <tests>... --lab clab-<name> --save <dir>` ([lab tests](lab-tests.md)) |
+| Run lab tests | `sudo nw test run <tests>... --lab <lab folder>/clab-<name> --config <inventory> --save <dir>` ([lab tests](lab-tests.md)) |
 | Judge a saved run again | `nw test replay <dir>`, `nw intent replay <dir>` |
 | Rank optical links using saved replies | `nw report optics <evidence>...` ([optics report](results.md#rank-optical-links-from-saved-replies)) |
 | Write the README results table | `nw test summary <summary.yaml>` |

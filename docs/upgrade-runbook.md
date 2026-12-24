@@ -12,7 +12,8 @@ and exercise collection and comparison with a controlled configuration change.
 
 ## Define the group once
 
-Use your existing Networka inventory and SSH credentials. Merge these settings
+The collection commands need RouterOS 7.17 or later on every switch. Use your
+existing Networka inventory and SSH credentials. Merge these settings
 into its configuration, keeping the existing device and credential entries:
 
 ```yaml
@@ -57,8 +58,8 @@ comparison.
 
 The Ethernet monitor query returns one row for each Ethernet port, with link
 state and, where the port reports them, speed and duplex. A physical switch
-adds the SFP module of each SFP port, and an optical module adds `sfp-rx-power` and `sfp-tx-power` as integers
-in thousandths of a dBm: `-3473` is -3.473 dBm.
+adds the SFP module of each SFP port. An optical module adds `sfp-rx-power`
+and `sfp-tx-power` as integers in thousandths of a dBm: `-3473` is -3.473 dBm.
 
 ## Collect before the upgrade
 
@@ -96,7 +97,8 @@ collection time and native JSON output.
 
 Use your approved upgrade procedure, for example
 [`nw firmware stage` and `apply`](routeros-upgrade.md). Once SSH access returns
-on every group member, collect the same sequence for the whole group with a new destination:
+on every group member, collect the same sequence for the whole group with a
+new destination:
 
 ```bash
 uv run --locked nw run "$TARGET" upgrade_state \

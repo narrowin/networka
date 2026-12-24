@@ -1,8 +1,8 @@
 # Configuration
 
-This guide explains how to define devices, groups, and sequences for Networka. YAML is the preferred and most expressive format. CSV is supported mainly for users who manage inventories in spreadsheets on Windows. You can mix formats; use YAML by default and add CSV where it makes workflow sense.
+Define your devices, groups and sequences once, then run commands by name. Use YAML by default. CSV works for devices and groups that you keep in a spreadsheet, and both formats can sit side by side.
 
-See [environment variables](environment-variables.md) for credential defaults and overrides.
+Create the directory with `nw config init`, and check it after each change with `nw config validate`. Set credentials with [environment variables](environment-variables.md).
 
 ## Directory layout
 
@@ -30,7 +30,7 @@ networka/
 Networka loads all files in these folders. A YAML file directly under
 `sequences/` holds sequences for every platform. A platform's own sequences go
 in `sequences/<platform>/`, named after the `device_type`, as `nw config init`
-writes them.
+writes them. Networka does not read CSV files under `sequences/`.
 
 Networka stops loading and names the problem when:
 
@@ -62,7 +62,7 @@ check and its fields. [Discover and migrate intent checks](schema-driven-intent.
 ## Common concepts (applies to YAML and CSV)
 
 - Device name: unique identifier used on the CLI (e.g., `nw run router1 ...`). Define each device in one devices file.
-- Host: IP or DNS name to connect to.
+- `host`: IP address or DNS name to connect to.
 - `ssh_config_host`: the device's entry in your SSH config. Where your own
   SSH config states that entry, every SSH command reaches the device through
   the name, so its route and key come from the SSH config and a jump host set
@@ -72,7 +72,7 @@ check and its fields. [Discover and migrate intent checks](schema-driven-intent.
   VX sessions of `nw firmware stage` and `nw firmware apply` dial.
   `nw sync ssh-config` writes both.
 - `device_type` is the logical network OS used for definition and sequence selection, for example `mikrotik_routeros`.
-- `platform` in inventory is an optional hardware architecture such as `arm` for firmware selection.
+- `platform` in inventory is an optional label, such as the hardware architecture `arm`. `nw info` shows it, and no command acts on it.
 - Groups: explicit member lists and/or tag-based membership. A device must have every tag in `match_tags` to match a group; explicitly listed members remain included.
 - Sequences: named sets of commands to run consistently.
 
@@ -94,7 +94,7 @@ See [Nornir & Containerlab inventory](nornir-inventory.md) for the full workflow
 
 ## Syncing from SSH config {#ssh-config-sync}
 
-Already have hosts in `~/.ssh/config`? Sync them to a YAML inventory:
+Copy the entries of `~/.ssh/config` into a YAML inventory:
 
 ```bash
 nw sync ssh-config
@@ -104,7 +104,7 @@ See [SSH config sync](ssh-config-sync.md) for filtering, updates, and advanced u
 
 ## YAML (preferred) {#yaml}
 
-YAML gives you clarity, comments, nesting, and future-proofing. Prefer it for everything beyond one-off imports.
+YAML allows comments, nesting and sequences, and shows readable diffs in version control.
 
 ### Minimal device
 
@@ -143,8 +143,10 @@ sequences:
       - /interface/print stats
 ```
 
-Global definitions are a fallback after platform and device-local sequences.
-See the [resolution order](multi-vendor-support.md#sequence-resolution-order).
+Global definitions are a fallback after platform and device-local sequences:
+a sequence here with the name of a packaged one, such as `health_check`, is
+not used on a platform that ships that name. Put it in
+`sequences/<platform>/` to replace the packaged one. See the [resolution order](multi-vendor-support.md#sequence-resolution-order).
 
 ### Select commands by RouterOS version
 
@@ -177,7 +179,7 @@ different commands.
 
 ## CSV {#csv}
 
-Use CSV if your source of truth is a spreadsheet. It’s convenient for bulk imports. Keep it simple and map columns to the same concepts as YAML.
+Use CSV if you keep the inventory in a spreadsheet. The columns have the same meaning as the YAML keys.
 
 ### Devices CSV
 
@@ -204,29 +206,20 @@ Optional: `description`, `members` (semicolon-separated), `match_tags` (semicolo
 
 ```csv
 name,description,members,match_tags
-core_switches,Core network switches,sw-01;sw-02,switch;core
-edge_devices,Edge routers and firewalls,,edge;firewall
+core_switches,Core network switches,sw-01,switch;core
+edge_routers,Edge routers,,router;edge
 ```
 
-## YAML vs CSV: differences at a glance
+## YAML and CSV compared
 
-- Scope: Use YAML for sequences. Device and group inventories also support CSV.
-- Expressiveness: YAML supports comments, nesting, and complex structures; CSV is flat.
-- Multi-valued fields: In YAML, use lists; in CSV, use semicolon-separated values.
-- Duplicate names: a device name in two files stops loading; a group name in two files takes the file loaded last.
-- Editing: YAML with version control vs. CSV with spreadsheets—choose per team.
+| | YAML | CSV |
+| --- | --- | --- |
+| Devices and groups | Yes | Yes |
+| Sequences | Yes | No |
+| Several values in one field | List | Values separated by semicolons |
+| Comments and nesting | Yes | No |
 
-Recommendation: Use YAML for long-term, reviewable configuration. Use CSV for quick imports or where spreadsheets are mandated.
-
-## Mixing formats
-
-Device and group inventories can mix YAML and CSV. A device name must appear in only one file, whatever its format.
-
-## Next steps
-
-- Set credentials and defaults → Environment variables
-- Run common tasks → Running commands
-- Inspect outputs and control formatting → Results and Output modes
+You can mix both formats. A device name must appear in only one file, whatever its format.
 
 ## Global settings (config.yml)
 
@@ -256,10 +249,9 @@ general:
   ssh_known_hosts_file: ~/lab/known_hosts
 ```
 
-## Bootstrap configuration (CLI)
+## Inspect and validate the configuration
 
-Use the built-in `config` commands to inspect and manage configuration from the CLI. See the CLI reference for the full command set and options.
-
+- Check the files: `nw config validate`
 - List known devices/groups: `nw list devices` / `nw list groups`
 - Write editor schemas: `nw config init --install-schemas` writes
   `schemas/` and `.vscode/settings.json` into the configuration directory,
@@ -268,4 +260,10 @@ Use the built-in `config` commands to inspect and manage configuration from the 
   VS Code with the YAML extension to validate `config.yml`, `devices/` and
   `groups/`.
 
-More: CLI reference → Configuration-related commands
+See the [CLI reference](reference/cli.md) for all options.
+
+## Next steps
+
+- [Set credentials](environment-variables.md)
+- [Run commands and sequences](running-commands.md)
+- [Save results](results.md) and [choose an output mode](output-modes.md)

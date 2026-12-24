@@ -14,7 +14,7 @@ flowchart LR
 
 ## Before you start
 
-- You can [run and replay a lab test](lab-tests.md#run-and-replay).
+- You can [run and replay a lab test](lab-tests.md#run-and-replay), with a Networka newer than 0.9.0 for the transport streams.
 - Both hosts are Linux nodes with a two-member 802.3ad bond, and you know their IPv4 addresses.
 - The lab machine runs Linux 5.5 or newer. An older kernel places a ping by its two addresses only, as [a RouterOS bond does](#when-a-routeros-bond-sends-the-pings).
 

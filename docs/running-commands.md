@@ -1,5 +1,7 @@
 # Running commands
 
+Run one command or a named sequence on a device, a group or a list of both. The examples use the devices `device1` and `router1` and groups from your [inventory](configuration.md). To run without an inventory, use an [IP address](ip-address-support.md).
+
 ## Inspect targets
 
 ```bash
@@ -11,15 +13,7 @@ nw info access_switches
 nw info system_info --device router1
 ```
 
-Expected output (device):
-
-```text
-Device: device1
-Host: 192.0.2.10
-Port: 22
-Credentials: default or interactive
-Groups: access_switches
-```
+`nw info` opens no session. For a device it prints a table with the address, the platform, the groups and the source of the credentials, and it stops with an error when no source gives a username or password. For a sequence it lists the commands that would run.
 
 ## Run commands
 
@@ -34,13 +28,20 @@ nw run access_switches "show version"
 nw run device1,access_switches "/system/identity/print"
 ```
 
-Expected output (trimmed):
+Expected output for one device, with the reply left out:
 
 ```text
-Executing on device1: /system/resource/print
-uptime=...
-free-memory=...
-Command completed successfully
+Executing command on device device1
+Command: /system/resource/print
+
+Device: device1
+OK [device1] Success
+...
+Run Summary
+  Target: device1
+  Type: Command
+  Operation: /system/resource/print
+  Status: Success
 ```
 
 ## Run sequences
@@ -53,13 +54,22 @@ nw run device1 health_check
 nw run core_switches security_audit
 ```
 
-Expected output (trimmed):
+`nw list sequences` shows the names you can use. Expected output, with the replies left out:
 
 ```text
-device1: step 1/3 ... ok
-device1: step 2/3 ... ok
-device1: step 3/3 ... ok
-Sequence completed successfully
+Executing sequence 'health_check' on device device1
+
+Device: device1
+OK [device1] Success
+[device1] Commands executed: 4
+
+Command 1: /system/resource/print
+...
+Run Summary
+  Target: device1
+  Type: Sequence
+  Operation: health_check
+  Status: Success
 ```
 
 ## Exit status
@@ -87,18 +97,14 @@ nw run device1 system_info --store-results
 # Override the target directory for this run (format comes from config)
 nw run device1 system_info --store-results --results-dir ./maintenance
 
-# Adjust output styling for help/readability
-nw info device1 --output-mode raw
+# Print plain text for scripts
+nw run device1 system_info --output-mode raw
 ```
 
 Notes:
 
 - The results directory defaults to the value in `general.results_dir`; override per run with `--results-dir`.
 - Choose the serialization format via `general.results_format` in `config.yml` (txt/json/yaml).
-
-When running a command or sequence on a group or device list, `nw run` exits
-with status `1` if any resolved device fails. Use the per-device outcomes and
-summary to identify which devices failed.
 
 ## Next steps
 

@@ -1,8 +1,10 @@
 # Python library quickstart
 
+Run a command on one device from Python and print its reply.
+
 ## Prerequisites
 
-Install Networka and create a [configuration](../configuration.md) for the
+[Add Networka to your project](index.md#installation) and create a [configuration](../configuration.md) for the
 device. This example uses a RouterOS device with the configuration name
 `router1`.
 
@@ -30,8 +32,9 @@ with NetworkaClient() as client:
         print(command.output if command.error is None else command.error)
 ```
 
-From the checkout after `uv sync --locked`, use
-`uv run --locked python example.py`. The client can reuse a connection
+Run it with `uv run python example.py`. In a Networka checkout, run
+`uv sync --locked` once and use `uv run --locked python example.py`. The script
+prints the device's reply, or the reason of the failure. The client can reuse a connection
 between operations in the same context. Leaving the context closes its pool.
 
 ## Run a packaged sequence

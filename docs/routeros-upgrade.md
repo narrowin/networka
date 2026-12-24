@@ -42,8 +42,14 @@ cannot downgrade; use `downgrade` for that. `downgrade` installs one package
 file and does not check the device's extra packages, which stay at their
 installed release; remove or downgrade them yourself.
 
+`downgrade` and `bios` reboot without asking for approval. On a group they
+change one device after another and go on to the next device after a failure.
+Run them on one device first.
+
 ## Prerequisites
 
+- Networka [installed](getting-started.md). From a checkout, prefix the
+  commands with `uv run --locked`.
 - A named inventory group that contains only the RouterOS devices to upgrade.
 - The NPK file for each installed package of each device, with its published
   SHA-256.
@@ -51,10 +57,12 @@ installed release; remove or downgrade them yourself.
   (7.17 or later) on every device.
 - Optional: an [intent file](intent.md) with the management and forwarding
   checks for every member.
-- An account that may use RouterOS Scheduler and reboot the device.
+- An account that may use RouterOS Scheduler and reboot the device, and a
+  device mode that allows Scheduler (`/system/device-mode/print`).
 - Off-device backups and a confirmed
   [configuration restore procedure](backups.md#restore-a-routeros-configuration),
   following your approved maintenance procedure.
+- The NPK file of the installed release, in case a device must return to it.
 
 ## Write the package plan
 
@@ -96,12 +104,12 @@ value.
   RouterBOOT itself at a later reboot. Networka does not read or change that
   setting.
 - `stage` refuses a release that is already installed, so after a run with
-  `"keep"` the only way to upgrade RouterBOOT is `nw firmware bios`.
+  `"keep"` use `nw firmware bios` to upgrade RouterBOOT on that release.
 
 ## Stage the packages
 
 ```bash
-uv run --locked nw firmware stage upgrade_group packages.json upgrade.json --config devices.yml
+nw firmware stage upgrade_group packages.json upgrade.json --config devices.yml
 ```
 
 Staging leaves the devices running. RouterOS installs the staged packages at
@@ -109,7 +117,8 @@ its next reboot. Every file is read back against the SHA-256 in the plan.
 `stage` prints one line per device: its address, the RouterOS change and
 `RouterBOOT <current>: upgrade after RouterOS`, `RouterBOOT <current>: keep`
 or, as for this CHR, `no RouterBOOT`. A device that could not be staged shows
-its verdict and error instead.
+its verdict and error instead. This output comes from a lab run with the group
+`keep_group` and the record `keep.json`:
 
 ```text
 Group keep_group  RouterOS 7.25.2
@@ -132,18 +141,19 @@ Staging refuses a device when:
 
 - the plan's release is not newer than the installed release;
 - the plan omits a package the device has installed;
+- the device holds an NPK file that the plan does not name;
 - the device already has pending package changes.
 
 With an intent file, check it against the inventory before `apply`:
 
 ```bash
-uv run --locked nw intent check recovery.yml --config devices.yml
+nw intent check recovery.yml --config devices.yml
 ```
 
 ## Apply the upgrade
 
 ```bash
-uv run --locked nw firmware apply upgrade.json --config devices.yml \
+nw firmware apply upgrade.json --config devices.yml \
   --lead 120 --max-clock-skew 5 --recovery-deadline 600
 ```
 
@@ -154,15 +164,16 @@ record: a rerun needs the same intent file, or none, and a different choice
 needs a new staging record.
 
 Each recovery check must select the same inventory entry as the group.
-If a device name occurs in several inventories, use unique names or set
-`--inventory-prefer` to the group's source before applying.
+If a device name occurs in several inventories, use unique names or name the
+group's source before the command:
+`nw --inventory-prefer <source> firmware apply ...`.
 
 | Option | Meaning | Choose |
 |---|---|---|
 | `--lead` | Seconds from now until the reboot | At least 35, and more than 20 above `--max-clock-skew` |
 | `--max-clock-skew` | Largest accepted difference between a device clock and this machine, in seconds | What your time source guarantees |
 | `--recovery-deadline` | Seconds allowed for each reboot recovery, intent window and RouterBOOT clock window | The measured boot time of your slowest model, plus the time its ports need |
-| `--intent` | Recovery intent file, optional | Checks for every member |
+| `--intent` | Recovery intent file, optional | Checks for every member and for no other device |
 | `--exclude-port` | A port the port comparison does not judge, as `DEVICE:PORT`; repeatable | Ports whose state may change during the window, such as a powered device that restarts with the switch |
 | `--yes` | Approve the reboot of exactly the recorded group without a prompt | Unattended runs whose group was reviewed beforehand |
 
@@ -176,8 +187,9 @@ prints it, and then:
    `--max-clock-skew`.
 3. Schedules one reboot of all devices for a common instant. If any device
    cannot be scheduled in time, or holds a reboot from another record, the
-   reboot is removed from every device. Interrupting `apply` before the
-   reboot time does the same.
+   reboot is removed from every device. Pressing Ctrl-C does the same until
+   `--max-clock-skew` seconds before the reboot time. Later, the devices
+   reboot.
 4. Checks each device after the reboot.
 5. Runs the applicable items from a supplied intent file on devices that
    pass RouterOS recovery. Each device gets an intent window of
@@ -202,6 +214,13 @@ stderr gets timestamped progress lines. Each FAIL and ERROR is printed with
 the device and its address.
 
 Declining the approval ends the command with exit `1` and reboots nothing.
+
+!!! warning "Stop `apply` only with Ctrl-C"
+
+    Closing the terminal or killing the process leaves the scheduled reboots
+    on the devices. Run `apply` in a session that survives a disconnect, such
+    as tmux. If the process is gone, run `apply` again with the same record:
+    it continues with the scheduled reboot, and Ctrl-C can still cancel it.
 
 ## Check the result
 
@@ -242,7 +261,7 @@ are not judged.
 To leave a port out of the comparison, name it with its device:
 
 ```bash
-uv run --locked nw firmware apply upgrade.json --config devices.yml \
+nw firmware apply upgrade.json --config devices.yml \
   --lead 120 --max-clock-skew 5 --recovery-deadline 600 \
   --exclude-port switch1:ether5 --exclude-port switch2:ether5
 ```
@@ -301,9 +320,19 @@ membership of their intent checks.
 - **`apply` was interrupted or a device stopped answering while scheduling.**
   `apply` removes the reboot from every device before the reboot time and
   prints `Reboot ... canceled on every device`; run `apply` again with the
-  same record to schedule a new one. If the output says `reboot unknown`,
-  check the Scheduler of each device for entries named `nwupgrade` before
-  approving another reboot.
+  same record to schedule a new one.
+- **The output says `reboot unknown`.** Networka could not confirm the removal
+  on every device, so a device may still reboot. On each device, list the
+  entries with `/system/scheduler/print detail where name~"^nwupgrade"` and
+  remove them with `/system/scheduler/remove [find where name~"^nwupgrade"]`.
+  Then read the running release of each device. This record schedules no
+  further reboot: stage the devices that still run the old release again, as a
+  group of their own and with a new record path.
+- **A device must return to its earlier release.** Run `nw firmware downgrade`
+  with the NPK file of that release while the device answers SSH. It does not
+  restore the configuration. If the configuration changed, follow the
+  [restore procedure](backups.md#restore-a-routeros-configuration) on the
+  release that created the backup.
 - **"Another upgrade has a reboot scheduled".** A device still holds a reboot
   from another record. Finish or cancel that upgrade first.
 - **A fresh CHR in a lab stops answering SSH after its first upgrade.** A

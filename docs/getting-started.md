@@ -40,6 +40,14 @@ nw platforms list
 nw info system_info --platform mikrotik_routeros
 ```
 
+If this machine has never connected to the device, log in once with OpenSSH
+and accept its host key. Networka refuses a key OpenSSH does not know and
+reports `host key verification failed`.
+
+```bash
+ssh admin@192.0.2.10
+```
+
 Replace the example IP with a RouterOS device you can access. Enter the
 username and password when prompted.
 
@@ -47,19 +55,31 @@ username and password when prompted.
 nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
-The inspection shows the commands and source. The run displays their output.
+The inspection shows the commands and source. The run prints the reply to each
+command and ends with a summary.
+
+```text
+Run Summary
+  Target: ip_192_0_2_10
+  Type: Sequence
+  Operation: system_info
+  Status: Success
+```
+
 Learn more about [IP targets](ip-address-support.md) and [stored results](results.md).
 
 ## Add inventory for recurring work
 
-Initialize a modular configuration to reuse named devices or groups.
+Create a configuration directory to reuse named devices or groups.
 
 ```bash
 nw config init
 ```
 
-Within the configuration directory, add the device under `devices/`,
-in a file such as `devices/router1.yml`.
+The command asks which extras to install and prints the directory it created:
+`~/.config/networka` on Linux, `~/Library/Application Support/networka` on
+macOS. In that directory, add the device under `devices/`, in a file such as
+`devices/router1.yml`.
 
 ```yaml
 devices:
@@ -74,8 +94,12 @@ Then run the sequence by name. The inventory supplies the platform.
 nw run router1 system_info --interactive-auth
 ```
 
+To run without the prompt, replace the example `NW_USER_DEFAULT` and
+`NW_PASSWORD_DEFAULT` in the `.env` file of the same directory.
+
 See [configuration](configuration.md) for file locations and inventory sources
-and [environment variables](environment-variables.md) for setting credentials.
+and [environment variables](environment-variables.md) for credentials per
+device or group.
 
 ## Next steps
 

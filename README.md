@@ -73,7 +73,8 @@ has none.
 ## Run a command
 
 No inventory and no files. Give the address and the platform, and enter the
-credentials when prompted.
+credentials when prompted. If this machine has never connected to the device,
+run `ssh admin@192.0.2.10` once first and accept its host key.
 
 ```bash
 nw run 192.0.2.10 "/system/identity/print" --platform mikrotik_routeros --interactive-auth
@@ -88,7 +89,8 @@ nw run access_switches system_info --store-results
 ```
 
 [Getting started](https://narrowin.github.io/networka/getting-started/) shows
-how to add an inventory; `nw sync ssh-config` builds one from your SSH config.
+how to add an inventory and credentials; `nw sync ssh-config` builds an
+inventory from your SSH config.
 
 ## Check the state you planned
 
@@ -119,9 +121,10 @@ nw intent run intent.yaml --save saved
 nw intent replay saved
 ```
 
-`run` reads the devices, judges every item and saves what the devices
-returned. `replay` judges that saved evidence again, without the devices,
-and exits 2 if the results differ from the saved ones.
+`check` validates the file against your inventory without connecting. `run`
+reads the devices, judges every item and saves what the devices returned.
+`replay` judges that saved evidence again, without the devices, and exits 2 if
+the results differ from the saved ones.
 
 - Every item is `pass`, `fail` or `error`. A check that could not read the
   state is `error`, never `pass`.
@@ -154,8 +157,9 @@ nw firmware apply upgrade.json --intent recovery.yml \
 
 [Watch two CHR devices upgrade from RouterOS 7.24.7 to 7.25.2 (1:19, captioned)](https://narrowin.github.io/networka/routeros-upgrade/#watch).
 
-For [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/) and
-[Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/).
+The guides for [RouterOS](https://narrowin.github.io/networka/routeros-upgrade/)
+and [Cumulus Linux](https://narrowin.github.io/networka/cumulus-upgrade/) list
+the prerequisites and show how to write the plan, `packages.json` here.
 
 ## Try the change in a lab first
 
@@ -185,7 +189,8 @@ fails, on RouterOS itself, release by release.
 
 - **Checks and staged upgrades:** MikroTik RouterOS; Linux and Cumulus Linux
   are experimental.
-- **Commands, sequences and backup:** MikroTik RouterOS, Cisco IOS and IOS-XE.
+- **Checks without staged upgrades:** Cisco IOS XE.
+- **Commands, sequences and backup:** MikroTik RouterOS, Cisco IOS and IOS XE.
 - **Commands and sequences:** Arista EOS, Cisco NX-OS, Juniper Junos.
 
 `nw platforms list` shows the platforms of your installed version.

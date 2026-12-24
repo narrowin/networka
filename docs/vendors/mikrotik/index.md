@@ -14,12 +14,18 @@ nw run --platform mikrotik_routeros 192.0.2.10 "/system/identity/print" --intera
 
 ```
 Interactive authentication mode enabled
-Username: admin
-Password: ********
-Executing on 192.0.2.10: /system/identity/print
-name="MikroTik"
-Command completed successfully
+Enter username for devices [admin]: admin
+Enter password for devices:
+OK Will use username: admin
+...
+Run Summary
+  Target: ip_192_0_2_10
+  Type: Command
+  Operation: /system/identity/print
+  Status: Success
 ```
+
+The reply of the device stands above the summary.
 
 ### Sequence example
 
@@ -30,24 +36,28 @@ nw run router1 system_info
 Expected output (trimmed):
 
 ```
-router1: step 1/3 ... ok
-router1: step 2/3 ... ok
-router1: step 3/3 ... ok
-Sequence completed successfully
+[router1] Commands executed: 5
+...
+Run Summary
+  Target: router1
+  Type: Sequence
+  Operation: system_info
+  Status: Success
 ```
 
 ### Next steps
 
-- Learn more commands → Running commands
-- Store outputs → Results and Output modes
-- Backups and firmware → Backups
-- Credentials → Environment variables
+- [Running commands](../../running-commands.md)
+- [Results](../../results.md) and [output modes](../../output-modes.md)
+- [Backups](../../backups.md)
+- [RouterOS upgrade](../../routeros-upgrade.md)
+- [Credentials](../../environment-variables.md)
 
 ### Troubleshooting
 
 - Use `--interactive-auth` for ad-hoc credentials
 - Verify `device_type: mikrotik_routeros` when using named devices
-- Increase timeouts if devices are slow
+- Raise `general.timeout` for slow logins and `general.command_timeout` for slow commands
 
 ## Platform identifiers
 
@@ -56,8 +66,8 @@ Sequence completed successfully
 
 ## Supported operations
 
-- Group upgrade with checks after the reboot: yes (`nw firmware stage`, then `nw firmware apply`) — see [RouterOS upgrade](../../routeros-upgrade.md)
-- Firmware downgrade: yes (`nw firmware downgrade`) — file extension: `.npk`
+- Group upgrade with checks after the reboot: yes (`nw firmware stage`, then `nw firmware apply`); see [RouterOS upgrade](../../routeros-upgrade.md)
+- Firmware downgrade: yes (`nw firmware downgrade`) with an `.npk` file
 - RouterBOOT upgrade: yes (`nw firmware bios`)
 - Configuration backup: yes (`nw backup config`)
 - A named RouterOS CHR switch can be rebooted as a [containerlab test step](../../lab-tests.md#files-that-define-a-test).
@@ -92,24 +102,26 @@ can pass `recovery_timeout` to the RouterOS platform operations. Devices are
 handled one after another. Unlike `apply`, these commands compare no port
 state and keep no record.
 
-Before firmware actions, Networka runs the `pre_maintenance` sequence by default. Override with `--precheck-sequence` or skip via `--skip-precheck`.
+Both commands run the `pre_maintenance` sequence first. Choose another one with `--precheck-sequence` or skip it with `--skip-precheck`.
 
 ## Backups
 
-Use `nw backup config router1` to run the selected backup sequence and
-download its generated files. Configure storage with `general.backup_dir`.
+`nw backup config router1` creates a binary backup and an export on the device
+and downloads them as `nw-backup.backup` and `nw-export.rsc`. Configure storage
+with `general.backup_dir`.
 With `--delete-remote`, Networka removes generated files after download.
 See [backups](../../backups.md) for options.
 
 ## Built-in command sequences
 
-RouterOS includes built-in sequences you can reference via `nw run <device> <sequence-name>` or include in your configuration. Examples include:
+Networka ships these RouterOS sequences, among others. Run one with `nw run <device> <sequence-name>`:
 
 - `system_info`, `health_check`, `interface_status`, `routing_info`, `security_audit`
 
-See file: `src/network_toolkit/builtin_sequences/mikrotik_routeros/common.yml`
-
-Project configuration examples for global or device-level sequences live under: `config/sequences/mikrotik_routeros/common.yml`.
+List all of them with `nw platforms info mikrotik_routeros`, and show the commands
+of one with `nw info system_info --platform mikrotik_routeros`. Add your own under
+`sequences/mikrotik_routeros/` in your configuration directory; see the
+[user sequence examples](../../examples/user_sequences/README.md).
 
 ## Examples
 
@@ -130,8 +142,7 @@ nw backup config router1 --download --delete-remote
 
 ## Notes and tips
 
-- Transport: SSH is recommended; interactive confirmations are handled by Networka.
-- Results and logs can be stored under `results/` and `logs/` if enabled.
+- `nw run ... --store-results` saves the output; see [results](../../results.md) for the directory.
 - To check which platforms support an operation, run:
 
 ```bash

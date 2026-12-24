@@ -1,25 +1,31 @@
 # Experimental operational intent comparison
 
-Start with the [intent verification guide](../../intent.md) for the workflow
-and the Cumulus mapping. This example provides the replay and
-supporting evidence.
+This example checks archived MikroTik replies and one published Junos reply
+against expected values, once in each platform's own words and once in shared
+words. To check your own devices, use the
+[intent verification guide](../../intent.md).
 
-Run this example from the Networka repository root; it needs no devices. It reads selected
-records from the MLAG lab checkout and uses the lab's existing RouterOS text-parsing code.
+The example needs no devices. It needs a Networka checkout and the MLAG lab
+repository at commit `59299681efd9089e6bba5a008cb1e220bb94d19e`,
+because later commits no longer contain the archive's parsing code. Run it from the
+Networka repository root.
+
+```bash
+MLAG=$(mktemp -d)/mlag
+git clone https://github.com/narrowin/mikrotik-mlag-testsuite "$MLAG"
+git -C "$MLAG" checkout 59299681efd9089e6bba5a008cb1e220bb94d19e
+PYTHONPATH="$MLAG/src" uv run --locked python docs/examples/intent/compare.py "$MLAG"
+```
+
+It reads selected records from the MLAG lab checkout and uses the lab's
+existing RouterOS text-parsing code.
 It also reads a projection of one published Junos interface row embedded in
 the script. The example prints the source, command, expected and actual values,
 and verdict for each check. The verdicts are in the report, and the process
 exit status indicates whether the example ran. [Example script](compare.py).
 
-```bash
-MLAG=/path/to/mikrotik-mlag-testsuite
-PYTHONPATH="$MLAG/src" uv run --locked python docs/examples/intent/compare.py "$MLAG"
-```
-
 The command uses the lab's parsing code from source and Networka's RouterOS
 bridge-port check from the project environment.
-Use an MLAG checkout at commit
-`59299681efd9089e6bba5a008cb1e220bb94d19e` to reproduce the archive results.
 The power-loss test is
 `2026-11-24-power-loss / small-stp-off / 01-primary-power-loss`.
 The archive's JSONL is the lab's envelope around raw RouterOS command text or
@@ -35,10 +41,9 @@ contains one interface row for this example. [Published Junos sample, pp. 58–5
 
 ## Native JSON for spanning-tree intent
 
-To check whether a RouterOS bridge port is forwarding, save the evidence
-from `read_bridge_port` as JSON, as shown in the
-[intent guide](../../intent.md#routeros-commands). It reads these two
-read-only replies from the same device in one read. The `.id`
+To check whether a RouterOS bridge port is forwarding, write one `bridge_port`
+item for it and [run it with `--save`](../../intent.md#run-save-and-replay).
+Its reader, `read_bridge_port`, sends these two read-only commands. The `.id`
 in the monitor command comes from the statistics row whose `bridge` and
 `interface` match, and only joins the two replies.
 
@@ -47,7 +52,14 @@ in the monitor command comes from the statistics row whose `bridge` and
 :put [:serialize to=json options=json.no-string-conversion [/interface/bridge/port/monitor *4 once as-value]]
 ```
 
-Replay the saved evidence with the example. It calls
+Take the replies of that reading out of the saved `evidence.json`, with your
+device name in place of `switch1`.
+
+```bash
+jq '.devices["switch1"].readings[0].replies' saved/evidence.json > ether2-evidence.json
+```
+
+Judge the saved replies with the example. It calls
 `intent.check_bridge_port` with the expected `{"forwarding": true}`.
 [Example implementation](compare.py) · [RouterOS scripting reference][routeros-scripting].
 
@@ -116,7 +128,7 @@ the comparison.
 | [RouterOS p1/ether2, during][p1-timeout] | `link-ok` → `error` | `up` → `error` | `error`. SSH timed out. |
 | [Junos vMX-1/ge-0/0/0][juniper] | `up` → `up` | `up` → `up` | Match against the published row |
 
-The bridge checks stay vendor-specific in both paths. Both peers report
+The bridge checks stay platform-specific in both paths. Both peers report
 `mlag-state=connected` before power loss, with `primary` on p1 and
 `secondary` on p2. During power loss, p2 reports `peer port not running`
 and omits the active role. Both values are missing on p1 after the SSH
@@ -130,7 +142,7 @@ before the fault. During power loss, p2's physical link and MLAG state are
 `changed` against that reading, while its active role comparison is
 `error`. The SSH timeout leaves all three p1 comparisons
 `error` until p1 replies again. Readings fully inside the
-scored recovery window match all three facts from before the fault on both peers.
+measured recovery window match all three facts from before the fault on both peers.
 The Junos excerpt supplies a single fact. The selected checks leave extra
 interfaces outside their scope. A missing field or row provides insufficient
 evidence to assert that an interface is absent. [Power-loss events][power-events],
@@ -163,7 +175,7 @@ the selected bridge and port. [p1 during][bond-p1-during],
 
 ## Reachability between the selected hosts
 
-The Small lab MSTP direct-baseline report scores ICMP requests and replies
+The Small lab MSTP direct-baseline report judges ICMP requests and replies
 at the two bonded VLAN 110 hosts. Direction `101` is host A to B
 and direction `201` is host B to A in this test. Both match the expectation
 that all pings of the baseline were delivered. Stream IDs belong to their lab test
@@ -177,9 +189,9 @@ positive send count is accounted for by `baseline_good` and
 `baseline_missed`, with an empty `capture_mismatches` list. Recorded
 misses produce a mismatch with valid evidence. Missing directions,
 unaccounted or absent sends, and captures at the two hosts that cannot be
-shown to agree produce `error`. The inputs here are lab-scored packet capture results from
+shown to agree produce `error`. The inputs here are packet capture results, judged by the lab's own code, from
 the named baseline, and the conclusion covers its two measured directions.
-[Lab scoring code][scoring-code].
+[Lab code that judges the pings][scoring-code].
 
 An interrupted secondary-reboot report has no lost pings in the
 recorded samples for either direction. The report records an interruption

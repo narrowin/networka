@@ -1,52 +1,55 @@
 # tmux CLI sessions
 
-`nw cli` opens one interactive OpenSSH pane per selected device. It uses
-the devices and groups in your [configuration](configuration.md).
-
-## Platform Support
-
-Install Networka on a [compatible host](platform-compatibility.md). If
-tmux fanout is unavailable and Networka finds a supported SSH client, the
-command can open sequential sessions.
+To work on several devices by hand, open them side by side. `nw cli` opens one
+interactive OpenSSH pane per selected device in tmux and sends what you type to
+all of them. It uses the devices and groups in your
+[configuration](configuration.md).
 
 ## Requirements
 
-- OpenSSH and tmux on your PATH for multi-pane sessions.
-- Networka includes the Python libtmux dependency.
-- sshpass for automatic password entry with `--auth password`. OpenSSH can
-  also prompt in each pane.
+- Networka on a [compatible host](platform-compatibility.md).
+- OpenSSH on your PATH.
+- tmux on your PATH for panes. Without it, `nw cli` opens the sessions one
+  after another.
+- sshpass for `--auth password`, which stops without it. With the default
+  `key-first` and a configured password, a missing sshpass only means that
+  OpenSSH asks for the password in the pane.
 
 ## Usage
 
-- Single device: `nw cli sw-acc1`
-- Group: `nw cli office_switches`
-- Custom layout: `nw cli lab_devices --layout even-vertical`
-- Name session/window: `nw cli core --session-name ops --window-name core-routers`
-- Disable synchronized typing: `nw cli lab_devices --no-sync`
+```bash
+# One device
+nw cli sw-acc1
 
-**Synchronized typing is ENABLED by default** - your keystrokes are sent to all panes simultaneously. This is perfect for running the same commands across multiple devices. Use `--no-sync` to disable at startup.
+# A group
+nw cli office_switches
+
+# Another layout
+nw cli lab_devices --layout even-vertical
+
+# Your own session and window name
+nw cli core --session-name ops --window-name core-routers
+
+# Type into one pane at a time
+nw cli lab_devices --no-sync
+```
 
 ## Synchronization Control
 
-### At startup:
+Synchronized typing is on by default: your keystrokes go to every pane. Start
+with `--no-sync` to turn it off. To change it during a session:
 
-- `nw cli devices` - sync enabled (default)
-- `nw cli devices --no-sync` - start with sync disabled
+1. Press Ctrl+b, then `:` to enter tmux command mode.
+2. Type `set synchronize-panes off` or `set synchronize-panes on`.
+3. Press Enter.
 
-### Toggle during session:
+Networka adds no key binding or pane border for sync, and tmux shows no sign of
+it by default. Turn sync off before a command that is meant for one device.
 
-1. Press Ctrl+b : (colon) to enter tmux command mode
-2. Type `set synchronize-panes on` to enable or `set synchronize-panes off` to disable
-3. Press Enter to execute
-
-Networka adds no key binding or pane border for sync; tmux shows no sign of it by default.
-
-**Mouse support:** Click any pane to focus it individually.
-
-Authentication modes:
+## Authentication modes
 
 - `--auth key-first` is the default. OpenSSH tries public keys first and can
-  fall back to a configured password when the SSH profile allows it. With
+  fall back to a configured password when the SSH config allows it. With
   no configured password, OpenSSH uses keys only.
 - `--auth key` requires public-key authentication. OpenSSH can prompt to unlock
   an encrypted key.
@@ -74,21 +77,15 @@ Supported tmux layouts:
 - **Click any pane:** Focus that pane
 - **Ctrl+b, Space:** Cycle through layouts
 
-**Zoom behavior:** Zoom (Ctrl+b, z) maximizes the focused pane and leaves sync as it was. With sync on, keystrokes still go to every pane, so turn sync off first to work on one device.
-
-**Manual sync toggle:** Ctrl+b : then type `set synchronize-panes on` or `off` and press Enter
+Zoom leaves sync as it was. With sync on, keystrokes still go to every pane, so
+turn sync off first to work on one device.
 
 ## Send a command to all panes
 
-With synchronize-panes enabled (default), type any command once and press Enter - it will be sent to ALL connected devices simultaneously. This is extremely powerful for:
-
-- Running the same configuration command across multiple devices
-- Checking status on all devices at once
-- Performing batch operations
-
-**Example:** Type `/system identity print` and press Enter - this will execute on all MikroTik devices in all panes at once.
-
-**Safety tip:** Be careful with destructive commands when sync is enabled! Consider disabling sync (`Ctrl-b : set synchronize-panes off`) for device-specific operations.
+With sync on, type a command once and press Enter; every connected device runs
+it. For example, `/system/identity/print` shows the name of each RouterOS
+device in its pane. A command that changes or reboots a device also runs on all
+of them.
 
 ## Security note on password authentication
 

@@ -1,7 +1,14 @@
 # Intent verification
 
-Use [Schema-driven intent](schema-driven-intent.md) to migrate existing files,
-export editor schemas for mixed-platform labs, and see what the adoption runs verified.
+A network can answer pings while a bond member, a spanning-tree port or an MLAG
+peer is in the wrong state. Write the state you expect in an intent file.
+`nw intent run` reads the devices and gives each item a verdict, and
+`nw intent replay` judges the saved replies again without the devices.
+
+This page starts with two checks on one port, then describes the
+[intent file](#intent-file), [running and replaying it](#run-save-and-replay)
+and the commands behind each check. To update files written before Networka
+0.9.0, use [Schema-driven intent](schema-driven-intent.md).
 
 ## Check carrier and LACP on the same port
 
@@ -9,10 +16,10 @@ Use the installed `nw` to find which checks can answer two questions about
 MikroTik RouterOS `switch1`. Does `ether2` have carrier? Has LACP enabled that
 port to receive and send traffic for `peer-bond`?
 
-Use a Networka installation that provides `nw intent checks`. If the lab's
-pin predates discovery, [install Networka from a checkout](getting-started.md)
-that provides the command. Run the following steps from
-`tests/small-bonded-peer-link/lab` in the lab repository.
+You need [Networka 0.9.0 or newer](getting-started.md) and a checkout of the
+[MikroTik MLAG lab repository](https://github.com/narrowin/mikrotik-mlag-testsuite).
+Run the following steps from `tests/small-bonded-peer-link/lab` in that
+checkout. Step 4 also needs the lab running, and an `nw` on the lab machine.
 
 1. List the installed intent platforms, list the checks on `switch1`, then
    get the inputs and copyable example for `lacp_member`.
@@ -63,8 +70,10 @@ that provides the command. Run the following steps from
     cp devices.yml "$intent_config"
     ```
 
-    Add this top-level setting to `$intent_config` to disable discovery
-    of the deployment's inventory from the lab directory.
+    `nw` also loads the inventory that containerlab writes to the `clab-*`
+    directory here. `switch1` is then in two inventories, and `nw` stops with
+    `Device 'switch1' exists in multiple inventory sources`. Add this
+    top-level setting to `$intent_config` to load the copy alone.
 
     ```yaml
     inventory:
@@ -72,8 +81,13 @@ that provides the command. Run the following steps from
     ```
 
     In the same file, set `devices.switch1.host` to the management address
-    in the deployed lab's `topology-data.json`. Validate against the copy,
-    then use it to read the switch, save its replies and replay the run.
+    of the deployed switch, `nodes.switch1.mgmt-ipv4-address` in
+    `clab-small-bonded-peer-link/topology-data.json`. In `devices.yml`,
+    `switch2` repeats every setting of `switch1`, the address included, so
+    use this copy for `switch1` only.
+
+    Validate against the copy, then use it to read the switch, save its
+    replies and replay the run.
 
     ```sh
     nw intent check intent.yaml --config "$intent_config"
@@ -192,6 +206,10 @@ run supplies the device readings and resolves targets in the deployed lab.
 
 ## Run, save and replay
 
+Save this list as `intent.yaml`, with the devices, bridges, bonds and ports of
+your own [inventory](other-repositories.md#where-the-inventory-is) in place of
+the ones shown. The example is for a RouterOS switch.
+
 ```yaml
 - name: mlag1 is MLAG primary
   device: dc1-core-mlag1
@@ -214,6 +232,8 @@ run supplies the device readings and resolves targets in the deployed lab.
   params: {menu: /interface/bridge/port, where: {interface: ether4}, name: bpdu-guard}
   expected: true
 ```
+
+Check the file, read the devices, then judge the saved replies again.
 
 ```bash
 nw intent check intent.yaml
@@ -410,8 +430,8 @@ Linux the `count` echo requests must finish within the device's `command_timeout
 RouterOS sends one echo request per second, so a `ping` with `count: 3`
 takes about 2 s. On RouterOS, `interval_ms` sets the time between echo
 requests, from 10 to 5000 ms; with `interval_ms: 200`, RouterOS CHR 7.25.3
-answered 3 echo requests to its loopback in 0.6 s instead of 2.2 s. Linux
-and Cisco IOS XE reject `interval_ms`.
+answered 3 echo requests to its loopback in 0.6 s instead of 2.2 s. Linux,
+Cumulus Linux and Cisco IOS XE reject `interval_ms`.
 
 `lacp_member` passes when both the actor and the partner side equal
 `expected`. A member without an LACP partner, such as a member that is
@@ -472,9 +492,8 @@ exactly `count` rows with `seq` 0 to `count - 1`, any `host` equal to
 `dest`, and counts rows with `ttl` and `time` and either no `status` or
 `status` `echo reply` as received. RouterOS CHR 7.25.3 returned the IPv6 rows.
 
-All of these, including the quoted names such as `monitor "bridge" once`
-and the joined host print and bridge print, were read on RouterOS CHR
-7.26beta7.
+The quoted names, such as `monitor "bridge" once`, and the joined host print
+and bridge print were read on RouterOS CHR 7.26beta7.
 
 What the JSON returns, as seen on 7.26beta7:
 
@@ -766,7 +785,7 @@ empty list must first show from a successful reply that the object exists.
 | `bridge_port(evidence, bridge, port)` | `{"forwarding": bool, "role": str, "edge": bool}`, role as `root`, `designated`, `alternate`, `backup` or `disabled` |
 | `bridge_ports(evidence, bridge)` | `["swp1", "swp2"]` |
 | `stp_bridge(evidence, bridge)` | `{"bridge_id": "0x8000.mac", "root_bridge_id": ..., "root_bridge": bool, "root_port": str or None, "topology_changes": int}` |
-| `stp_mode(evidence, bridge)` | `"rstp"`, `"mstp"`, `"none"` |
+| `stp_mode(evidence, bridge)` | `"rstp"`, `"mstp"`, `"stp"` or `"none"` |
 | `mlag(evidence, bridge)` | `{"connected": bool, "role": "primary" or "secondary", "state": str}` |
 | `bond_members(evidence, bond)` | `["swp1", "swp2"]`; a successful bond read proves the bond exists |
 | `lacp_member(evidence, bond, member)` | `{"actor": {flag: bool}, "partner": {flag: bool}, "partner_system": {"priority": int, "mac": lower-case str}}`, with `partner` and `partner_system` left out when there is no partner. Linux leaves out `priority`, and also `mac` for a member outside the active aggregator. |

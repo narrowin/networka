@@ -1,15 +1,17 @@
 # Intent and lab tests in Networka
 
+A network can answer pings in the wrong state, and it can lose traffic during a change that ends in the right state. Networka checks the two separately. This page helps you choose between an intent file and a lab test, and shows both on one bond.
+
 ## What does each one tell you?
 
 | | Question | What you write | What Networka does |
 | --- | --- | --- | --- |
-| **Intent** | Is the network in the state I expect? | Name a device, a check, and the value you expect. | Saves the device's replies, normalizes the state and compares it with that value. |
+| **Intent** | Is the network in the state I expect? | Name a device, a check, and the value you expect. | Reads the device, saves its replies and compares the state with that value. |
 | **Lab test** | Does traffic survive a change, and for how long is it interrupted? | Define the change, the traffic to measure, and the maximum outage you allow. | Sends traffic through the change and compares the measured outage with your limit. |
 
 ## Why check intent before a failover test?
 
-In the MikroTik Small lab, two switches share an LACP bond called `peer-bond`. One working cable is enough for pings to pass. The design calls for two.
+In the Small lab with a bonded peer link of the [MikroTik MLAG lab repository](https://github.com/narrowin/mikrotik-mlag-testsuite), two switches share an LACP bond called `peer-bond`. One working cable is enough for pings to pass. The design calls for two.
 
 1. **Before the cut**, use intent checks on both switches to confirm that LACP has enabled `ether2` and `ether6` to send and receive. If `ether6` is already out of service, cutting it cannot demonstrate failover.
 2. **During the cut**, the test takes `ether6` down while pings run. It measures the longest outage on each stream. The limit for this step is one second.
@@ -36,7 +38,7 @@ flowchart LR
 Start with `interface_up` to check whether `switch1` sees carrier on `ether2`.
 Add `lacp_member` when the design also requires that port to carry traffic for
 `peer-bond`. The walkthrough uses the inventory at
-`tests/small-bonded-peer-link/lab/devices.yml` in the MikroTik lab repository.
+`tests/small-bonded-peer-link/lab/devices.yml` in that repository.
 [Discover, validate and run both items](intent.md#check-carrier-and-lacp-on-the-same-port) · [Lab startup](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/README.md#run-the-test)
 
 ## Measure failover with a lab test
@@ -56,7 +58,7 @@ Add `lacp_member` when the design also requires that port to carry traffic for
       host1-to-host2: 1
     ```
 
-3. Run the existing test using the [lab repository’s GitHub Actions instructions](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/docs/tests/README.md). Set `lab` to `small-bonded-peer-link` and `tests` to `peer-bond-member-loss-and-primary-reboot`. The full test also reboots `switch1` before restoring the cable. In the resulting `lab-small-bonded-peer-link` artifact, open the test’s `report.md` and find **Peer bond member eth5 down**.
+3. Run the existing test using the [lab repository’s GitHub Actions instructions](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/docs/tests/README.md). Starting it needs write access to that repository. On your own lab machine, follow [Run the test](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/README.md#run-the-test) instead. In the workflow, set `lab` to `small-bonded-peer-link` and `tests` to `peer-bond-member-loss-and-primary-reboot`. The full test also reboots `switch1` before restoring the cable. In the resulting `lab-small-bonded-peer-link` artifact, open the test’s `report.md` and find **Peer bond member eth5 down**.
 
 **Expected result for the cut.** Both switches report that `ether6` lost carrier. LACP still permits traffic on `ether2`, and every stream stays within its 1-second limit. In run `live-20261206-networka-main` on RouterOS 7.26beta7, all three streams recorded **0 lost pings and 0 seconds of outage** during the cut. The packet captures also show host1’s ping requests to the MAC-move host crossing `ether6` before the cut and `ether2` afterwards. [Saved report](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/runs/live-20261206-networka-main/peer-bond-member-loss-and-primary-reboot/report.md) · [Packet capture findings](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small-bonded-peer-link/runs/live-20261206-networka-main/peer-bond-member-loss-and-primary-reboot/path-proof.txt)
 

@@ -15,6 +15,10 @@ nw run --platform arista_eos 198.51.100.30 "show version" --interactive-auth
 nw run eos1 "show version"
 ```
 
+The first command needs no inventory and prompts for the login. The second uses the
+device `eos1` from your [inventory](../../configuration.md) and its
+[credentials](../../environment-variables.md).
+
 ## Packaged sequences
 
 - `system_info`: `show version`, `show inventory`, `show clock`,
@@ -47,3 +51,6 @@ output in the results directory:
 ```bash
 nw run eos1 backup_config --store-results
 ```
+
+The command prints the directory of the saved files as `Results directory`.
+See [results](../../results.md).

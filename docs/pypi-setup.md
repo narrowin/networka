@@ -24,10 +24,10 @@ The token belongs only in the GitHub environment secret. It is not needed in thi
 
 Follow the pre-release checks in [Project development](development.md#building-and-releasing). The release helper updates metadata and pushes the branch and tag. GitHub Actions builds the distribution files, installs each independently on Ubuntu and macOS, then publishes them. The GitHub release is created only after publication succeeds.
 
-To build and publish an existing release tag using the current workflow:
+To build and publish an existing release tag that PyPI does not have yet, replace `vX.Y.Z` with that tag, and `RUN_ID` with the ID that `gh run list` prints:
 
 ```sh
-gh workflow run release.yml --repo narrowin/networka --ref main -f tag=v0.5.2
+gh workflow run release.yml --repo narrowin/networka --ref main -f tag=vX.Y.Z
 gh run list --repo narrowin/networka --workflow release.yml --limit 3
 gh run watch RUN_ID --repo narrowin/networka --exit-status
 ```

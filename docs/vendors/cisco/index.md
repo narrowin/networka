@@ -14,12 +14,18 @@ nw run --platform cisco_iosxe 198.51.100.20 "show version" --interactive-auth
 
 ```
 Interactive authentication mode enabled
-Username: admin
-Password: ********
-Executing on 198.51.100.20: show version
-Cisco IOS XE Software, Version ...
-Command completed successfully
+Enter username for devices [admin]: admin
+Enter password for devices:
+OK Will use username: admin
+...
+Run Summary
+  Target: ip_198_51_100_20
+  Type: Command
+  Operation: show version
+  Status: Success
 ```
+
+The reply of the device stands above the summary.
 
 ### Sequence example
 
@@ -30,23 +36,27 @@ nw run switch1 interface_status
 Expected output (trimmed):
 
 ```
-switch1: step 1/2 ... ok
-switch1: step 2/2 ... ok
-Sequence completed successfully
+[switch1] Commands executed: 4
+...
+Run Summary
+  Target: switch1
+  Type: Sequence
+  Operation: interface_status
+  Status: Success
 ```
 
 ### Next steps
 
-- Learn more commands → Running commands
-- Store outputs → Results and Output modes
-- Backups → Backups
-- Credentials → Environment variables
+- [Running commands](../../running-commands.md)
+- [Results](../../results.md) and [output modes](../../output-modes.md)
+- [Backups](../../backups.md)
+- [Credentials](../../environment-variables.md)
 
 ### Troubleshooting
 
 - Use `--interactive-auth` for ad-hoc credentials
 - Verify the `device_type` of named devices: `cisco_ios` for classic IOS, `cisco_iosxe` for IOS-XE, `cisco_nxos` for NX-OS
-- Increase timeouts if devices are slow
+- Raise `general.timeout` for slow logins and `general.command_timeout` for slow commands
 
 ## Platform identifiers
 
@@ -75,8 +85,19 @@ Linux only. Upgrade Cisco images with Cisco's own tools.
 
 ## Backups
 
-`nw backup config switch1` captures the selected configuration command
-output locally. See [backups](../../backups.md) for the CLI options.
+`nw backup config switch1` runs the `backup_config` sequence and saves each
+output, such as `show_running-config.txt`, in a local directory.
+
+By default it then downloads `vlan.dat`, `config.text` and
+`private-config.text` over SFTP, when they are in `flash:`. If a download fails,
+the command reports the backup as failed, although the saved command outputs
+stay in the directory. On a device without an SFTP server, skip the downloads:
+
+```bash
+nw backup config switch1 --no-download
+```
+
+See [backups](../../backups.md) for the directory and the other options.
 
 ## Built-in command sequences
 
@@ -89,7 +110,7 @@ nw info system_info --platform cisco_iosxe
 
 `cisco_ios` ships `backup_config` and `pre_maintenance`; check them with
 `nw platforms info cisco_ios`. The other packaged sequences, such as
-`interface_status`, ship for `cisco_iosxe` only. Add your own IOS sequences
+`interface_status`, ship for `cisco_iosxe` and `cisco_nxos`, not for `cisco_ios`. Add your own IOS sequences
 under `sequences/cisco_ios/` in your configuration directory.
 
 ## Examples
@@ -109,7 +130,6 @@ nw backup config switch1 --no-download
 
 ## Notes and tips
 
-- Prefer SSH transport.
 - To check which platforms support an operation, run:
 
 ```bash

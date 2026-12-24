@@ -19,7 +19,8 @@ nw info system_info --platform mikrotik_routeros
 ```
 
 Replace the example IP with your RouterOS device and enter its credentials
-when prompted.
+when prompted. If this machine has never connected to the device, run
+`ssh admin@192.0.2.10` once first and accept its host key.
 
 ```bash
 nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
@@ -30,19 +31,18 @@ eight intent items, and the same verdict again from the saved evidence.
 
 ![Terminal recording: nw run on a group of two switches, nw intent run with eight passing intent items, and nw intent replay of the saved evidence](assets/gifs/networka-demo.gif)
 
-See how to [run a reusable sequence](running-commands.md),
+[Getting started](getting-started.md) continues with an inventory. See also how to [run a reusable sequence](running-commands.md),
 [save the output](results.md), [compare it with saved output](reference/cli.md#nw-diff),
 and [check intended operating state](intent.md).
 
 ## Key features
 
-- Multi-vendor automation (MikroTik, Cisco, Arista, Juniper, …)
-- Flexible configuration (YAML/CSV), tags and groups
-- Containerlab-friendly: consume generated `nornir-simple-inventory.yml` directly
+- [Commands and sequences](running-commands.md) on MikroTik, Cisco, Arista, Juniper and [other platforms](platform-compatibility.md).
+- [Inventory](configuration.md) in YAML or CSV, with tags and groups.
+- The `nornir-simple-inventory.yml` that containerlab generates [works as an inventory](nornir-inventory.md).
 - [Lab tests and state checks](lab-tests.md) check device state and measure traffic through cable changes, reboots and faults, in containerlab labs, with replay of the saved evidence.
-- Vendor-aware sequences and backups
-- Rich CLI output with selectable output modes
-- Type-safe internals (mypy), clean CLI (Typer + Rich)
+- [Sequences](multi-vendor-support.md) selected by the device's platform, and [configuration backups](backups.md).
+- [Output modes](output-modes.md) for terminals, scripts and JSON.
 
 ## Networka vs the alternatives
 
@@ -50,11 +50,11 @@ and [check intended operating state](intent.md).
 |---|---|---|---|
 | Primary interface | CLI commands | YAML playbooks | Python scripts |
 | Time to first command | Seconds after install | After writing playbook + inventory | After writing Python script |
-| Learning curve | Familiar CLI patterns | YAML, Jinja2, modules | Python programming |
-| Execution | Concurrent by default | Sequential by default | Depends on implementation |
+| What you need to know | Shell commands | YAML, Jinja2, modules | Python programming |
+| Execution | All devices of a group in parallel | Batches of hosts, 5 by default (`forks`) | Depends on the runner |
 | Best for | Daily operations, ad-hoc commands | Infrastructure-as-code, compliance | Custom automation frameworks |
 
-Networka is built for network engineers who want to run commands now. Ansible excels at declarative infrastructure-as-code. Nornir shines when you need full Python programmability. Different tools, each great at what they do.
+Networka is for the engineer at the terminal during a change. Ansible is for declarative infrastructure-as-code. Nornir is for writing your own automation in Python.
 
 ## Project Model
 
@@ -66,6 +66,4 @@ Networka is built for network engineers who want to run commands now. Ansible ex
 
 ## Installation
 
-Start with the [Installation Guide](getting-started.md#installation), then explore the User guide for config, environment variables, output modes, results, and more.
-
-Python 3.12 or later is required.
+Python 3.12 or later is required. The [installation guide](getting-started.md#installation) covers the supported operating systems and the first run.

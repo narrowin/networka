@@ -2,55 +2,26 @@
 
 ## Overview
 
-Use the `--interactive-auth` flag (or the short `-i`) when you want the CLI to prompt for credentials at runtime instead of reading them from files or environment variables. `nw run`, `nw intent run` and `nw test run` take it and use the prompted values to connect.
+Use `--interactive-auth`, or the short `-i`, when you want `nw` to ask for the username and password instead of reading them from files or environment variables. `nw run`, `nw intent run` and `nw test run` take it.
 
 ## How It Works
 
-When `--interactive-auth` is provided, the CLI prompts once for a username and password, then applies those values to every targeted device in the invocation. Prompts respect the configured output mode, so messages stay quiet when `--output-mode raw` is active.
+Networka prompts once for a username and a password and uses them for every device of the invocation. They take precedence over all other sources; see the [credential resolution order](environment-variables.md#credential-resolution-order). To store credentials instead, set [environment variables](environment-variables.md).
 
-### Credential Resolution Order
-
-The project resolves credentials using the following priority chain (highest first):
-
-1. Interactive overrides supplied via `--interactive-auth`
-2. Device credentials defined in the modular configuration (`user` / `password` fields or device overrides)
-3. Device-scoped environment variables (`NW_USER_<DEVICE>`, `NW_PASSWORD_<DEVICE>`)
-4. Group-level credentials from the group's `credentials`, or matching environment variables (`NW_USER_<GROUP>`, `NW_PASSWORD_<GROUP>`) for a group that has a `credentials` key (`credentials: {}` is enough)
-5. Default environment variables (`NW_USER_DEFAULT`, `NW_PASSWORD_DEFAULT`)
-
->.env files in the config directory are loaded automatically, but exported environment variables always win over values from a file.
-
-### Environment Variable Naming
-
-Use the `NW_<TYPE>_<TARGET>` pattern with uppercase names and hyphens replaced by underscores. Common examples:
-
-```text
-NW_USER_DEFAULT=admin
-NW_PASSWORD_DEFAULT=changeme
-
-# Device-specific overrides
-NW_USER_SW_ACC1=opsuser
-NW_PASSWORD_SW_ACC1=s3cr3t
-
-# Group-level overrides; the group needs a credentials key
-NW_USER_ACCESS_SWITCHES=opsuser
-NW_PASSWORD_ACCESS_SWITCHES=groupsecret
-```
-
-These variables can live in the environment or in a `.env` file alongside the configuration tree.
+With `--output-mode raw` the prompts appear without the surrounding messages.
 
 ## Examples
 
-```bash
+```console
 $ nw run sw-acc1,sw-acc2 '/system/clock/print' -i
 Interactive authentication mode enabled
-Username [admin]: opsuser
-Password: ********
-Will use username: opsuser
-
-Executing on sw-acc1,sw-acc2: /system/clock/print
-✓ Command completed successfully on sw-acc1
-✓ Command completed successfully on sw-acc2
+Enter username for devices [admin]: opsuser
+Enter password for devices:
+OK Will use username: opsuser
+Executing command on targets 'sw-acc1,sw-acc2' (2 devices)
+...
 ```
 
-Interactive prompts respect cancellations. Press `Ctrl+C` at any prompt to abort without making changes. `Ctrl+C` or end of input at the username or password prompt prints `Aborted.`; `nw intent run` and `nw test run` then exit 2, which is not a verdict, and other commands exit 1.
+The password is not echoed. Press Enter at the username prompt to use `admin`.
+
+Press `Ctrl+C` at a prompt to stop before Networka connects to any device. `Ctrl+C` or end of input at the username or password prompt prints `Aborted.`; `nw intent run` and `nw test run` then exit 2, which is not a verdict, and other commands exit 1.

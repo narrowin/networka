@@ -1,11 +1,15 @@
 # SSH Config Sync
 
-Sync SSH config hosts to YAML inventory in seconds.
+You already reach your devices by the names in `~/.ssh/config`.
+`nw sync ssh-config` copies those hosts into the inventory, so `nw`
+reaches them by the same names. A few connections
+[read no SSH config](#jump-hosts).
 
 ## Prerequisites
 
 - An existing SSH config file with Host entries (typically `~/.ssh/config`)
-- Networka installed and initialized (`nw config init`)
+- The OpenSSH client `ssh` on your PATH
+- Networka [installed](getting-started.md) and initialized (`nw config init`)
 
 ## Minimal working example
 
@@ -13,7 +17,7 @@ Sync SSH config hosts to YAML inventory in seconds.
 nw sync ssh-config
 ```
 
-This uses sensible defaults:
+Defaults:
 
 - Input: `~/.ssh/config`
 - Output: `<config-dir>/devices/ssh-hosts.yml`, where `<config-dir>` is the
@@ -55,6 +59,10 @@ Wrote 6 devices to /home/user/.config/networka/devices/ssh-hosts.yml
 A run that changes nothing prints `No changes (5 hosts unchanged)` instead of
 the Added and Updated lines.
 
+Check the result with `nw list devices`. New devices get the `device_type`
+`generic`. Set the real one before you run sequences, as the
+[suggested workflow](#suggested-workflow) shows.
+
 ## Options reference
 
 | Option | Short | Description |
@@ -69,9 +77,9 @@ the Added and Updated lines.
 | `--dry-run` | | Show changes without writing |
 | `--verbose` | `-v` | Enable verbose output |
 
-The default type `generic` selects a generic shell definition. Set
+The default `generic` selects a definition for plain shell prompts. Set
 `--default-device-type` for new hosts of a known network OS, or update the
-device type in inventory. Inspect definition names with `nw platforms list`.
+device type in inventory. List the names with `nw platforms list`.
 
 ## How syncing works
 
@@ -97,23 +105,22 @@ The sync asks the OpenSSH client what it resolves for each host, so `Include`,
 All other fields in the YAML inventory are preserved across syncs.
 
 OpenSSH resolves a user and a port for every host, whether a file states them
-or not, so a resolved value equal to the client's own default — the account
-running the sync, port 22 — is written only where a `Host` block states it.
+or not, so a resolved value equal to the client's own default (the account
+running the sync, port 22) is written only where a `Host` block states it.
 That keeps the local user name of one machine out of a shared inventory and
 leaves `general.port` in charge where the SSH config says nothing. A value a
 `Match` block sets differs from that default and is written for that reason.
 
 At connect time Networka's own values win: it hands `ssh` the user it resolved
 as `user@name` and a configured port as `-p`, and both override the entry. The
-entry's `User` therefore holds only where Networka resolves no user at all —
-no device or group user and no `NW_USER_DEFAULT` — and its `Port` only where
+entry's `User` therefore holds only where Networka resolves no user at all:
+no device or group user and no `NW_USER_DEFAULT`. Its `Port` holds only where
 neither the device nor `general.port` states one.
 
 ### Jump hosts and other routes {#jump-hosts}
 
-`ssh_config_host` is what makes a jump host work. Every SSH command — `nw
-run`, `nw cli`, backup, upload and download — hands that name to `ssh`, and
-OpenSSH then applies the whole entry: `ProxyJump`, `ProxyCommand`,
+`ssh_config_host` is what makes a jump host work. `nw run`, `nw cli`, backup,
+upload and download hand that name to `ssh`, and OpenSSH then applies the whole entry: `ProxyJump`, `ProxyCommand`,
 `IdentityFile`, `Port`, `User`, ciphers and any `Match` block.
 
 ```
@@ -132,15 +139,15 @@ Three limits to know:
 
 - The bastion must be set up for an unattended login: its key in
   `known_hosts` and key authentication. OpenSSH applies command-line options
-  to the final device only — `ssh(1)` states that "configuration directives
+  to the final device only: `ssh(1)` states that "configuration directives
   supplied on the command-line generally apply to the destination host and not
-  any specified jump hosts" — so `--no-strict-host-key-checking` does not
-  relax the bastion and Networka cannot answer a password prompt from it. Log
+  any specified jump hosts". So `--no-strict-host-key-checking` does not
+  relax the bastion, and Networka cannot answer a password prompt from it. Log
   in once with `ssh bastion.example.net` before the first run.
 - Some paths open their own connection to `host` and read no SSH config, so
   they reach a device behind a bastion only from a machine that can dial its
-  address: `transport: telnet`, `transport: ssh2`, a file transfer under
-  `transport: scrapli`, the Cumulus ONIE and VX sessions of `nw firmware stage`
+  address: command sessions and file transfers under `transport: telnet` or
+  `transport: ssh2`, the Cumulus ONIE and VX sessions of `nw firmware stage`
   and `nw firmware apply`, and a lab reboot, which refuses a device that
   carries an `ssh_config_host` outright.
   Command sessions, file transfers under the default `transport: system`, and
@@ -229,14 +236,6 @@ Output:
 [DRY RUN] No changes written
 ```
 
-## Verbose mode
-
-Enable debug logging to see detailed parsing information:
-
-```bash
-nw sync ssh-config ~/.ssh/config --verbose
-```
-
 ## Error handling
 
 ### Invalid YAML in inventory file
@@ -254,7 +253,7 @@ Error: Invalid YAML in inventory file: /path/to/devices.yml
 If the SSH config or inventory file cannot be read/written:
 
 ```
-Error: Permission denied reading SSH config: ~/.ssh/config
+Error: Permission denied reading SSH config: /home/user/.ssh/config
 ```
 
 **Solution**: Check file permissions. SSH config should be readable (typically mode 600 or 644).
@@ -287,8 +286,8 @@ These manual additions are preserved on subsequent syncs. Only
 SSH-synced inventory can coexist with:
 
 - Manually created device files
-- Nornir/Containerlab inventory (via `inventory.source: nornir_simple`)
-- CSV imports
+- A [Nornir or Containerlab inventory](nornir-inventory.md) (via `inventory.source: nornir_simple`)
+- [CSV devices files](configuration.md#csv)
 
 Networka merges all sources. A device name defined in two devices files stops
 loading and names both files; a name found in two inventory sources needs
@@ -297,7 +296,7 @@ loading and names both files; a name found in two inventory sources needs
 ### Suggested workflow
 
 1. Initial sync from SSH config
-2. Edit device_type for each host (change from `generic` to `mikrotik_routeros`, `cisco_iosxe`, etc.)
+2. Edit `device_type` for each device (change from `generic` to `mikrotik_routeros`, `cisco_iosxe`, etc.)
 3. Add tags and descriptions as needed
 4. Re-run sync periodically to pick up new hosts or connection changes
 5. Use `--prune` when you want to remove hosts deleted from SSH config
@@ -306,15 +305,17 @@ loading and names both files; a name found in two inventory sources needs
 
 ### Hosts not appearing in inventory
 
-1. Check the host entry has a valid `HostName` directive
-2. Wildcard patterns (`Host *`, `Host *.example.com`) are skipped
-3. Verify the host is not excluded by an `--exclude` pattern
+1. Wildcard and negated patterns (`Host *`, `Host *.example.com`, `Host !lab`) are skipped
+2. A host behind an `Include` inside a `Host` or `Match` block is not synced; see [Included files](#included-files)
+3. The host must match `--include`, when you pass it, and no `--exclude` pattern
 4. Host names must contain only letters, numbers, dots, hyphens, and underscores
+
+An entry without `HostName` is synced too, with its name as the address.
 
 ### Updates not detected
 
 The sync only updates devices listed under `ssh_config_devices` in the output file. Devices written by hand are never modified. If a device of the same name was written by hand, the sync skips it.
 
-### Pruned hosts reappearing
+### Removed hosts still in the inventory
 
-Ensure you run with `--prune` consistently. Without `--prune`, hosts removed from SSH config remain in the inventory.
+A run without `--prune` keeps hosts that you removed from the SSH config. Run `nw sync ssh-config --prune` to remove them.

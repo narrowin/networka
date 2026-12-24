@@ -28,7 +28,7 @@ with NetworkaClient() as client:
 
 ## Parallel Device Operations
 
-Run the same command on multiple devices simultaneously. Each worker uses a client context to close its sessions.
+`client.run()` with a group name or a comma-separated list runs the devices in parallel by itself. Use your own threads when each device needs its own logic. Each worker uses a client context to close its sessions.
 
 ```python
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -87,13 +87,13 @@ with NetworkaClient() as client:
             print(f"{label}: no command result")
             continue
 
-        response = result.command_results[0]
-        if response.error is not None:
-            print(f"{label}: {response.error}")
-        elif response.output:
-            print(f"{label}: {response.output}")
+        reply = result.command_results[0]
+        if reply.error is not None:
+            print(f"{label}: {reply.error}")
+        elif reply.output:
+            print(f"{label}: {reply.output}")
         else:
-            print(f"{label}: empty response")
+            print(f"{label}: empty reply")
 ```
 
 ## Backup and Download
@@ -113,6 +113,8 @@ with NetworkaClient() as client:
 for backup in result.device_results:
     if backup.success:
         print(f"{backup.device}: {backup.backup_dir}")
+    else:
+        print(f"{backup.device}: {backup.error}")
 ```
 
 For more control, run the RouterOS backup commands in one `DeviceSession`.
@@ -176,7 +178,9 @@ finally:
 
 ## Configuration Diff
 
-Compare current config against saved output:
+Compare the current configuration with saved output. The file `./saved/router1.rsc`
+must exist and hold an earlier reply to the same command; see
+[compare with saved output](../results.md#compare-with-saved-output).
 
 ```python
 from pathlib import Path
@@ -201,7 +205,7 @@ for item in result.results:
 
 ## Error Handling Pattern
 
-Robust error handling for production use:
+Tell a failed connection, a rejected command and any other Networka error apart:
 
 ```python
 from network_toolkit import NetworkaClient, DeviceSession
@@ -259,7 +263,7 @@ else:
 
 ## Credential Management
 
-Load credentials from environment or vault:
+Read the credentials from your own source, here two environment variables, instead of the inventory:
 
 ```python
 import os
@@ -294,18 +298,20 @@ See `scripts/lib_demo_networka_programmatic.py` in the repository for a complete
 - Target selection (inventory device or IP address)
 - One pooled session reused for several commands
 - Progress tracking with Rich
-- Compliance validation
+- Checks of each reply against an expected value
 - Table-formatted results
 - Error handling
 
 Run it with:
 
 ```bash
-uv run --locked python scripts/lib_demo_networka_programmatic.py router1
+uv run --locked python scripts/lib_demo_networka_programmatic.py server1
 uv run --locked python scripts/lib_demo_networka_programmatic.py 192.0.2.10 --platform linux
 ```
 
-An inventory device uses its inventory credentials. An IP address uses
+The example sends Linux commands such as `uname -r`, so choose a Linux system;
+`server1` stands for one in your inventory. An inventory device uses its
+inventory credentials. An IP address uses
 `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` or an SSH key.
 
 ## Next Steps

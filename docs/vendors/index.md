@@ -1,6 +1,6 @@
 # Vendor support
 
-Networka provides a common interface across multiple network operating systems. Vendor guides document platform nuances, supported operations, and recommended workflows.
+Find your platform below to see its `device_type`, what Networka can do on it, and the guide for it.
 
 <!-- AUTO-GENERATED: Do not edit the vendor list manually -->
 <!-- Generated from src/network_toolkit/platforms/registry.py -->
@@ -10,7 +10,7 @@ Networka provides a common interface across multiple network operating systems. 
 
 ## Command-Line Status Check
 
-Use the registry capability filters to find implementations in your build.
+List the platforms that support one operation in your installed version:
 
 ```bash
 nw platforms list --capability staged_firmware

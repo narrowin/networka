@@ -32,7 +32,8 @@ release that provides `nw intent checks`. [Pin Networka in a lab repository](oth
     `bond` and `member`. Each selected Boolean flag is checked on both sides
     of LACP. [Discovery reference](reference/cli.md#nw-intent-checks)
 
-2. From `tests/small-bonded-peer-link/lab` in the MikroTik lab repository,
+2. From `tests/small-bonded-peer-link/lab` in the
+   [MikroTik MLAG lab repository](https://github.com/narrowin/mikrotik-mlag-testsuite),
    resolve `switch1` using its inventory. The heading reads
    `switch1 → mikrotik_routeros (inventory)`.
 
@@ -62,7 +63,9 @@ release that provides `nw intent checks`. [Pin Networka in a lab repository](oth
     intent.yaml: valid, 2 items
     ```
 
-    Both items validate before deployment. A live LACP check still needs the
+    Both items validate before deployment. Once the lab runs, `nw` also finds
+    the inventory in the `clab-*` directory here and stops, because `switch1`
+    is in both; the linked steps below solve that. A live LACP check needs the
     switch's reading. If the partner reports `distributing: false`, the LACP
     item can give FAIL even while the carrier item passes. [Run the two items and save the evidence](intent.md#check-carrier-and-lacp-on-the-same-port)
 
@@ -172,7 +175,7 @@ the group's inventory source with `--inventory-prefer` when names overlap.
 
 ## Keep the build that wrote your evidence
 
-This revision writes intent evidence format **2** and lab evidence format
+Networka 0.9.0 writes intent evidence format **2** and lab evidence format
 **4**, which embeds intent format 2 for saved state checks. Those numbers
 describe saved evidence and are distinct from discovery's `format_version`.
 If replay reports an older format or a byte difference, use the build that

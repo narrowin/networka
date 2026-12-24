@@ -1,6 +1,6 @@
 # Real-World Example: Multi-Site Network Configuration
 
-This example demonstrates a realistic network configuration for a company with multiple sites using the enhanced configuration system.
+This example shows the configuration of a company with three sites: devices in YAML and CSV, groups by tag, and sequences for RouterOS. Copy the parts you need into your configuration directory and check them with `nw config validate`. The [configuration guide](../../docs/configuration.md) describes each file.
 
 ## Scenario
 
@@ -25,9 +25,10 @@ config/
 │   ├── site-groups.yml             # Site-based groups
 │   └── operational.csv             # Operational groups
 └── sequences/               # All sequence definitions
-    ├── common-sequences.yml        # Common sequences
-    ├── monitoring.yml              # Complex monitoring sequences
-    └── maintenance.csv             # Simple maintenance tasks
+    └── mikrotik_routeros/          # Sequences for RouterOS devices
+        ├── common.yml              # Replace the packaged sequences of the same name
+        ├── monitoring.yml          # Monitoring sequences
+        └── maintenance.yml         # Maintenance tasks
 ```
 
 ## Configuration Files
@@ -41,11 +42,11 @@ general:
   backup_dir: "./backups"
   output_mode: "dark"
 
-# Default connection settings
-transport: "system"
-port: 22
-connection_retries: 3
-retry_delay: 5
+  # Default connection settings
+  transport: "system"
+  port: 22
+  connection_retries: 3
+  retry_delay: 5
 ```
 
 ### Core Infrastructure (devices/core-infrastructure.yml)
@@ -183,6 +184,7 @@ groups:
     description: "HQ access layer switches"
     match_tags:
       - "headquarters"
+      - "switch"
       - "access"
 
   branch_critical:
@@ -197,14 +199,18 @@ groups:
 ```csv
 name,description,members,match_tags
 backup_priority_high,High priority backup devices,,critical
-backup_priority_normal,Normal priority backup devices,,switch;router
+backup_priority_normal,Normal priority backup devices,,switch
 monitoring_24x7,24/7 monitored devices,,critical;core
 maintenance_weekend,Weekend maintenance window devices,,access;lab
 edge_devices,All edge devices (routers and firewalls),,edge
-access_switches,All access layer switches,,access
+access_switches,All access layer switches,,switch;access
 ```
 
-### Common Sequences (sequences/common-sequences.yml)
+A device must have every tag in `match_tags` to match a group.
+
+### Common Sequences (sequences/mikrotik_routeros/common.yml)
+
+Networka ships its own `health_check` and `security_audit` for RouterOS. These definitions replace them because they are in the folder of the platform.
 
 ```yaml
 sequences:
@@ -215,9 +221,6 @@ sequences:
       - "/system/health/print"
       - "/interface/print stats"
       - "/ip/route/print count-only"
-    tags:
-      - "monitoring"
-      - "health"
 
   security_audit:
     description: "Security configuration review"
@@ -226,12 +229,9 @@ sequences:
       - "/ip/service/print"
       - "/ip/firewall/filter/print"
       - "/system/logging/print where topics~firewall"
-    tags:
-      - "security"
-      - "audit"
 ```
 
-### Monitoring Sequences (sequences/monitoring.yml)
+### Monitoring Sequences (sequences/mikrotik_routeros/monitoring.yml)
 
 ```yaml
 sequences:
@@ -242,20 +242,13 @@ sequences:
       - "/interface/ethernet/print stats"
       - "/interface/monitor-traffic interface=ether1 count=5"
       - "/queue/simple/print stats"
-    tags:
-      - "monitoring"
-      - "interface"
-      - "performance"
 
   wireless_monitoring:
     description: "Wireless-specific monitoring commands"
     commands:
       - "/interface/wireless/print"
       - "/interface/wireless/registration-table/print"
-      - "/interface/wireless/monitor 0"
-    tags:
-      - "monitoring"
-      - "wireless"
+      - "/interface/wireless/monitor 0 once"
 
   routing_analysis:
     description: "Routing table and protocol analysis"
@@ -264,22 +257,22 @@ sequences:
       - "/routing/ospf/neighbor/print"
       - "/routing/ospf/lsa/print"
       - "/routing/bgp/peer/print status"
-    tags:
-      - "monitoring"
-      - "routing"
-      - "ospf"
-      - "bgp"
 ```
 
-### Maintenance Tasks (sequences/maintenance.csv)
+### Maintenance Tasks (sequences/mikrotik_routeros/maintenance.yml)
 
-```csv
-name,description,commands,tags
-backup_config,Create configuration backup,/export file=backup-$(date +%Y%m%d),backup;maintenance
-update_time,Synchronize system time,/system/ntp/client/set enabled=yes;/system/clock/print,maintenance;time
-clear_logs,Clear old system logs,/log/remove [find where time<(now-7d)],maintenance;logs
-reboot_safe,Safe system reboot with confirmation,/system/reboot,maintenance;reboot;critical
-interface_reset,Reset interface statistics,/interface/reset-counters-all,maintenance;interface;stats
+```yaml
+sequences:
+  update_time:
+    description: "Turn on the NTP client and show the system time"
+    commands:
+      - "/system/ntp/client/set enabled=yes"
+      - "/system/clock/print"
+
+  interface_reset:
+    description: "Reset interface statistics"
+    commands:
+      - "/interface/reset-counters-all"
 ```
 
 ## Usage Examples
@@ -293,8 +286,8 @@ nw run headquarters_all health_check
 # Monitor all branch office devices
 nw run branch_office_all interface_monitoring
 
-# Backup all critical devices
-nw run critical_infrastructure backup_config
+# Back up all critical devices
+nw backup config critical_infrastructure
 ```
 
 ### Device Type Operations
@@ -313,10 +306,10 @@ nw run edge_devices routing_analysis
 ### Maintenance Operations
 
 ```bash
-# Weekend maintenance on access switches
-nw run maintenance_weekend clear_logs
+# Reset the interface counters of the lab switches
+nw run maintenance_weekend interface_reset
 
-# Update time on all devices
+# Turn on the NTP client on the critical devices
 nw run backup_priority_high update_time
 
 # Health check on lab equipment before testing
@@ -330,7 +323,7 @@ nw run lab_environment health_check
 nw info sw-hq-floor1
 
 # Check device group details
-nw info hq_infrastructure
+nw info headquarters_all
 
 # Check sequence information
 nw info health_check
@@ -342,21 +335,9 @@ nw run fw-main "/ip/firewall/connection/print count-only"
 nw upload sw-lab-01 firmware/routeros-7.x.npk
 ```
 
-## Benefits Demonstrated
+## Adapt it to your network
 
-1. **Scalability**: Easy to add new sites by creating new CSV files
-2. **Flexibility**: Mix YAML for complex configs and CSV for bulk data
-3. **Organization**: Clear separation of concerns by site and device type
-4. **Maintainability**: Updates to device lists don't require YAML editing
-5. **Integration**: CSV files can be generated from asset management systems
-6. **Consistency**: Standardized tagging enables powerful group operations
-
-## Migration Strategy
-
-1. **Start with core devices** in YAML format for complex configurations
-2. **Add site-specific devices** using CSV for bulk additions
-3. **Create logical groups** based on operational needs
-4. **Define common sequences** for routine operations
-5. **Gradually migrate** from manual processes to automated sequences
-
-This example shows how the enhanced configuration system scales from small networks to enterprise deployments while maintaining clarity and ease of management.
+1. Define the core devices in YAML.
+2. Add one devices file per site, in CSV when the list comes from a spreadsheet or an asset management system.
+3. Use the same tags at every site, so that a group such as `all_firewalls` finds the devices of a new site.
+4. Run `nw config validate` and `nw list groups` after each change.

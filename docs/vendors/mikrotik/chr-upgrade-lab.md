@@ -3,7 +3,9 @@
 !!! note "Historical lab investigation"
 
     This page preserves a separate in-place package-upgrade experiment on a
-    pinned CHR image. The customer workflow is described in the
+    pinned CHR image. To upgrade your own devices, follow
+    [RouterOS upgrade](../../routeros-upgrade.md). To compare their state
+    before and after, follow the
     [whole-group collection and comparison runbook](../../upgrade-runbook.md).
     Containerlab verification deploys the required RouterOS version directly.
 
@@ -33,7 +35,7 @@ resource and routing-table replies.
 
 Run the commands on the Linux lab machine, from the Networka checkout. Use:
 
-- Docker, `curl`, `jq`, `sha256sum` and the project's pinned `uv` version.
+- Docker, `curl`, `jq`, `sha256sum` and a `uv` version in the range that `pyproject.toml` accepts.
 - Python 3.12 or later and `uv sync --locked` for Networka.
 - containerlab with native `mikrotik_chr` support. The investigation used
   [commit `06ac3ca4d`](https://github.com/srl-labs/containerlab/commit/06ac3ca4d442ce4f937b50bd7c04d5f32fb3173b)

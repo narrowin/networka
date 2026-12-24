@@ -1,12 +1,13 @@
 # Development Guide
 
+Use this guide to set up a checkout, check a change and prepare a release.
 For project governance, see
 [GOVERNANCE.md](https://github.com/narrowin/networka/blob/main/GOVERNANCE.md).
 
 ## Quick start
 
-Install git and the [uv](https://docs.astral.sh/uv/) version pinned in
-`pyproject.toml`. uv selects the Python release in `.python-version`. Networka
+Install git and a [uv](https://docs.astral.sh/uv/) version in the range that
+`required-version` in `pyproject.toml` accepts. uv selects the Python release in `.python-version`. Networka
 requires Python 3.12 or later; development and CI use Python 3.15, and ruff
 and mypy check the code against Python 3.12.
 
@@ -217,8 +218,8 @@ Without either selector the script connects to nothing and exits 1, and
   documentation, and development automation.
 
 Follow existing typing, exception, and session lifecycle patterns. Keep
-vendor-specific behavior in its existing layer. Use current APIs and carry
-backward compatibility requirements only when explicitly requested. See
+vendor-specific behavior in its existing layer. Change APIs, flags and file
+formats freely; keep old behavior only when the maintainer asks for it. See
 [CONTRIBUTING.md](https://github.com/narrowin/networka/blob/main/CONTRIBUTING.md)
 for contribution and commit conventions.
 

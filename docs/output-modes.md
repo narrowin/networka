@@ -1,6 +1,8 @@
 # Output modes
 
-Use `--output-mode` on commands that expose it. Set
+Choose how `nw` prints: colors for your terminal, plain text for scripts, or
+JSON for other programs. Use `--output-mode` on commands that have the option;
+`nw <command> --help` lists it. Set
 `general.output_mode` in `config.yml` to `default`, `light`, `dark`,
 `no-color`, `raw`, or `json` for a shared default.
 

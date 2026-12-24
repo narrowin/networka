@@ -1,40 +1,48 @@
 # User-defined Sequences
 
-User sequences can override a packaged sequence by name and logical
-platform. See the [resolution order](../../multi-vendor-support.md#sequence-resolution-order)
+Give a set of commands you run often its own name. A user sequence can also
+replace a packaged sequence of the same name on one platform. See the
+[resolution order](../../multi-vendor-support.md#sequence-resolution-order)
 for project, user, device-local, and global definitions. The examples below
 use the default Linux configuration directory. On macOS, use
 `~/Library/Application Support/networka` as the root.
 
 ## Create your first user sequence
 
-1. Create the directory:
+1. Create the directory.
 
-- `mkdir -p ~/.config/networka/sequences/mikrotik_routeros`
+    ```bash
+    mkdir -p ~/.config/networka/sequences/mikrotik_routeros
+    ```
 
-2. Add a file `~/.config/networka/sequences/mikrotik_routeros/custom.yml`:
+2. Add a file `~/.config/networka/sequences/mikrotik_routeros/custom.yml`.
 
-```yaml
-sequences:
-  my_quick_diag:
-    description: "Quick diagnostics"
-    category: "troubleshooting"
-    timeout: 30
-    commands:
-      - "/system/resource/print"
-      - "/interface/print brief"
-```
+    ```yaml
+    sequences:
+      my_quick_diag:
+        description: "Quick diagnostics"
+        category: "troubleshooting"
+        timeout: 30
+        commands:
+          - "/system/resource/print"
+          - "/interface/print brief"
+    ```
 
-3. List sequences:
+3. Check that Networka finds the sequence. `Origin` shows `user`, and `Source`
+   names your file.
 
-- `nw list sequences --platform mikrotik_routeros`
-- `nw info my_quick_diag --platform mikrotik_routeros` shows the selected commands and source.
+    ```bash
+    nw info my_quick_diag --platform mikrotik_routeros
+    ```
 
-4. Run the sequence:
+4. Run the sequence on a RouterOS device of your
+   [inventory](../../configuration.md).
 
-- `nw run <device> my_quick_diag`
+    ```bash
+    nw run router1 my_quick_diag
+    ```
 
 ## Example files in this folder
 
-- `mikrotik_routeros/custom.yml` — example user sequence for RouterOS
-- `arista_eos/custom.yml` — example user sequence for Arista EOS
+- [`mikrotik_routeros/custom.yml`](https://github.com/narrowin/networka/blob/main/docs/examples/user_sequences/mikrotik_routeros/custom.yml): example user sequence for RouterOS
+- [`arista_eos/custom.yml`](https://github.com/narrowin/networka/blob/main/docs/examples/user_sequences/arista_eos/custom.yml): example user sequence for Arista EOS

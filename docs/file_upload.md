@@ -1,15 +1,26 @@
 # File upload
 
-Networka uses the Paramiko SFTP client for file transfers. On the default `system` backend it runs over the OpenSSH executable, so SSH keys and `~/.ssh/config` apply. Use `nw upload` or the Python API when the device supports SFTP and your credentials permit file writes. See [transport settings](transport.md) for connection and host-key settings.
+Copy a file to one device or to every device of a group with `nw upload`. The
+device must run an SFTP server, your user must be allowed to write files, and
+the device must be in your [inventory](configuration.md).
+
+Networka writes the file to the root directory `/` of the device, under the local
+file name or the one from `--remote-name`. On a Linux system, that needs a user
+who may write to `/`.
+
+Networka uses the Paramiko SFTP client for file transfers. On the default `system` backend it runs over the OpenSSH executable, so SSH keys and `~/.ssh/config` apply. See [transport settings](transport.md) for connection and host-key settings.
 
 ## Verify uploaded files
 
-With `switch1` defined in `devices.yml` and the package in the current directory:
+With `switch1` in your inventory and the package in the current directory:
 
 ```bash
-uv run --locked nw upload switch1 routeros-7.25.2-arm64.npk \
-  --config devices.yml --verify --checksum-verify
+nw upload switch1 routeros-7.25.2-arm64.npk --verify --checksum-verify
 ```
+
+The command prints `Upload successful` and exits with status 0. `--verify` is on
+by default, and `--checksum-verify` follows `general.verify_checksums`, which is
+also on by default.
 
 Verification downloads the uploaded file into a temporary file, checks its size
 and SHA-256 against the local original, then removes the temporary file. The
@@ -46,181 +57,66 @@ The verified SHA-256 was
 `376117314e47159c615397a2087b5eaf596947bc144aeaa98cacbb49494a54dc`.
 These are disposable-lab results; physical-device behavior was not measured.
 
-## Features
+## Upload to a group
 
-- **Single Device Upload**: Upload files to individual MikroTik devices
-- **Batch Upload**: Upload files to multiple devices concurrently
-- **File Verification**: Automatically verify successful uploads
-- **Error Handling**: Comprehensive error handling and logging
-- **File Safety**: Prevents file truncation with proper error checking
-- **Concurrent Processing**: Support for uploading to multiple devices simultaneously
+```bash
+nw upload office_switches new_firmware.npk --max-concurrent 3
+```
+
+`--max-concurrent` limits how many devices receive the file at the same time; the
+default is 5. The command lists the result for each device and exits with status
+1 when one fails.
 
 ## Usage
 
-### Single Device Upload
+Use Python when the upload is part of a larger program. `NetworkaClient.upload`
+takes a device or a group and reports every device in its result:
 
 ```python
-from network_toolkit.config import load_config
-from network_toolkit.device import DeviceSession
-from pathlib import Path
+from network_toolkit import NetworkaClient
 
-# Load configuration
-config = load_config("config/")
-
-# Upload a file to a single device
-with DeviceSession("router1", config) as session:
-    success = session.upload_file(
-        local_path="config_backup.rsc",
-        remote_filename="uploaded_config.rsc",  # Optional: custom remote name
-        verify_upload=True,  # Optional: verify the upload
+with NetworkaClient() as client:
+    result = client.upload(
+        target="office_switches",
+        local_file="new_firmware.npk",
+        max_concurrent=3,
     )
 
-    if success:
-        print("File uploaded successfully!")
-    else:
-        print("File upload failed!")
+for device in result.device_results:
+    print(device.device, "uploaded" if device.success else device.error)
 ```
 
-### Multiple Device Upload
+### Upload in a session of your own
+
+`DeviceSession.upload_file()` uploads over one session that you control:
 
 ```python
-from network_toolkit.device import DeviceSession
+from network_toolkit import DeviceSession, NetworkaClient
 
-# Upload to multiple devices concurrently
-results = DeviceSession.upload_file_to_devices(
-    device_names=["router1", "router2", "switch1"],
-    config=config,
-    local_path="firmware.npk",
-    remote_filename="new_firmware.npk",
-    verify_upload=True,
-    max_concurrent=3,  # Upload to max 3 devices at once
-)
+with NetworkaClient() as client:
+    config = client.config
 
-# Check results
-for device, success in results.items():
-    status = "SUCCESS" if success else "FAILED"
-    print(f"{device}: {status}")
+with DeviceSession("router1", config) as session:
+    uploaded = session.upload_file(
+        local_path="config_backup.rsc",
+        remote_filename="uploaded_config.rsc",
+    )
+
+print("Uploaded" if uploaded else "Verification failed")
 ```
 
-## Method Reference
+It returns `False` when the verification fails. It raises `DeviceExecutionError`
+when the transfer fails, `FileNotFoundError` when the local file does not exist
+and `ValueError` when the path is not a file.
 
-### `DeviceSession.upload_file()`
+`DeviceSession.upload_file_to_devices()` uploads to a list of device names and
+returns `True` or `False` for each. It logs the reason of a failure instead of
+returning it.
 
-Upload a file to a single MikroTik device.
+## Next steps
 
-**Parameters:**
-
-- `local_path` (str | Path): Path to the local file to upload
-- `remote_filename` (str | None, optional): Name for the file on the remote device. If None, uses the original filename
-- `verify_upload` (bool, default=True): Whether to verify the upload by checking if the file exists on the device
-
-**Returns:**
-
-- `bool`: True if upload was successful, False otherwise
-
-**Raises:**
-
-- `DeviceExecutionError`: If device is not connected or upload fails
-- `FileNotFoundError`: If local file does not exist
-- `ValueError`: If local path is not a file
-
-### `DeviceSession.upload_file_to_devices()` (Static Method)
-
-Upload a file to multiple devices concurrently.
-
-**Parameters:**
-
-- `device_names` (list[str]): List of device names to upload to
-- `config` (NetworkConfig): Network configuration containing device settings
-- `local_path` (str | Path): Path to the local file to upload
-- `remote_filename` (str | None, optional): Name for the file on remote devices
-- `verify_upload` (bool, default=True): Whether to verify uploads
-- `max_concurrent` (int, default=5): Maximum number of concurrent uploads
-
-**Returns:**
-
-- `dict[str, bool]`: Dictionary mapping device names to upload success status
-
-**Raises:**
-
-- `FileNotFoundError`: If local file does not exist
-- `ValueError`: If local path is not a file
-
-## File Safety Features
-
-### Preventing File Truncation
-
-The implementation includes several safety measures to prevent file truncation:
-
-1. **File Existence Check**: Verifies local file exists before attempting upload
-2. **File Type Verification**: Ensures the path points to a file (not directory)
-3. **Size Logging**: Logs file size before upload for verification
-4. **Upload Verification**: Optionally verifies file appears on remote device
-5. **Error Handling**: Proper exception handling with detailed error messages
-
-### Connection Management
-
-- **Transport Cleanup**: Properly closes SFTP and transport connections
-- **Exception Safety**: Uses try/finally blocks to ensure cleanup
-- **Authentication Handling**: Specific handling for authentication failures
-
-## Error Handling
-
-The upload functionality provides comprehensive error handling:
-
-- **Authentication Errors**: Specific handling for SSH authentication failures
-- **SSH Errors**: General SSH connection and transfer errors
-- **File System Errors**: Local file not found or permission issues
-- **Network Errors**: Connection timeouts and network failures
-- **Verification Errors**: Upload verification failures
-
-All errors are logged with appropriate detail levels and include context information.
-
-## Usage Examples
-
-Here are common file uploads:
-
-1. Single file upload with verification
-2. Batch upload to multiple devices
-3. RouterOS script file upload and execution
-4. Error handling patterns
-
-## Best Practices
-
-1. **Always verify uploads** for critical files
-2. **Use appropriate concurrency limits** to avoid overwhelming devices
-3. **Check file sizes** before uploading large files
-4. **Handle errors gracefully** in production code
-5. **Use meaningful remote filenames** for organization
-6. **Monitor upload progress** for large batch operations
-
-## Supported File Types
-
-The upload functionality supports any file type that MikroTik RouterOS can handle:
-
-- Configuration files (`.rsc`)
-- Firmware files (`.npk`)
-- Certificate files (`.crt`, `.key`)
-- Script files (`.rsc`)
-- Backup files (`.backup`)
-- Binary files and others
-
-## Dependencies
-
-The file upload functionality requires:
-
-- `paramiko`: SFTP transport
-- `scrapli`: For SSH connections and verification
-- `concurrent.futures`: For concurrent uploads (Python standard library)
-- `threading`: For thread-safe logging (Python standard library)
-
-## Logging
-
-The implementation provides detailed logging at different levels:
-
-- **INFO**: Upload start/completion, verification results, batch summaries
-- **DEBUG**: File sizes, detailed progress information
-- **WARNING**: Non-critical issues like verification failures
-- **ERROR**: Upload failures, authentication errors, critical issues
-
-Configure logging level as needed for your use case.
+- [`NetworkaClient.upload`](reference/api.md#network_toolkit.client.NetworkaClient.upload),
+  [`DeviceSession.upload_file`](reference/api.md#network_toolkit.device.DeviceSession.upload_file) and
+  [`DeviceSession.upload_file_to_devices`](reference/api.md#network_toolkit.device.DeviceSession.upload_file_to_devices)
+  in the API reference
+- [Upgrade RouterOS](routeros-upgrade.md), which uploads the packages itself

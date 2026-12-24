@@ -2,7 +2,9 @@
 
 ## Overview
 
-Use a logical platform to select the commands and connection behavior for a device.
+When a group mixes network operating systems, one command must send the right
+text to each device. Set each device's platform in `device_type`, and a sequence
+name such as `health_check` runs that platform's own commands.
 Platform inspection shows the active Scrapli definition separately from
 Networka's sequences and registered operations.
 
@@ -43,13 +45,8 @@ Use `nw platforms list` for the broader active Scrapli catalog.
 
 --8<-- "docs/.generated/platform_support_table.md"
 
-### Extensibility
-
-The architecture is designed to easily support additional vendors by:
-
-1. Adding new vendor sequence directories
-2. Creating vendor-specific command mappings
-3. Updating the platform configuration
+To use a platform without packaged sequences, see
+[Adding New Vendors](#adding-new-vendors).
 
 ## Architecture
 
@@ -69,7 +66,7 @@ config/sequences/
 ├── arista_eos/
 │   └── common.yml
 └── juniper_junos/
-  └── common.yml
+    └── common.yml
 ```
 
 ### Sequence Resolution Order
@@ -83,7 +80,7 @@ Networka uses the target's configured `device_type` to select a sequence. It sea
 5. `command_sequences` on the selected device.
 6. Applicable global sequences from the selected configuration.
 
-An override replaces the whole platform definition. Within a scanned directory, later filenames in sorted order win. Explicit `default_files` apply in the order written. For global sequences, `sequences:` in supplemental sequence files replace same-name definitions from `global_command_sequences:` in the main config. The loader processes root files first, then the subdirectory's named sequence file, then the remaining sibling files in filename order within each extension.
+An override replaces the whole sequence, not single commands. Within a scanned directory, later filenames in sorted order win. Explicit `default_files` apply in the order written. For global sequences, `sequences:` in supplemental sequence files replace same-name definitions from `global_command_sequences:` in the main config. The loader processes root files first, then the subdirectory's named sequence file, then the remaining sibling files in filename order within each extension.
 
 Add `device_types` to restrict a sequence to the listed logical platforms. Device-local sequences apply only to their owner. If a known name has no applicable definition for a device, Networka does not send the name as a device command.
 
@@ -93,8 +90,8 @@ A custom filename can start with a known platform name to scope the entire file.
 
 Use the logical device type in inventory, or supply it with `--platform` for
 a raw IP. Scrapli loads the selected native definition. The generic `default`
-definition supplies shell prompting for `linux` and `generic`. There is no
-native device-platform detection.
+definition supplies shell prompting for `linux` and `generic`. Networka does
+not detect the platform.
 
 ```yaml
 devices:
@@ -126,6 +123,8 @@ commands vary with the logical platform and configuration. Use
 
 ### Vendor-Specific Command Examples
 
+The packaged `system_info` sequence sends different commands on each platform.
+
 #### MikroTik RouterOS
 
 ```yaml
@@ -134,6 +133,8 @@ system_info:
     - "/system/identity/print"
     - "/system/resource/print"
     - "/system/routerboard/print"
+    - "/system/clock/print"
+    - "/system/package/print"
 ```
 
 #### Cisco IOS-XE
@@ -143,7 +144,9 @@ system_info:
   commands:
     - "show version"
     - "show inventory"
-    - "show environment all"
+    - "show clock"
+    - "show environment"
+    - "show processes cpu sorted"
 ```
 
 #### Arista EOS
@@ -153,14 +156,17 @@ system_info:
   commands:
     - "show version"
     - "show inventory"
+    - "show clock"
     - "show environment"
+    - "show processes top once"
 ```
 
 ## Configuration
 
 ### Platform Configuration
 
-The `sequences.yml` file defines vendor platform mappings:
+Networka finds the files in `sequences/<platform>/` by itself. Add a mapping in
+`sequences.yml` only to choose other files or their order:
 
 ```yaml
 vendor_platforms:
@@ -182,7 +188,7 @@ You can create vendor-specific device groups:
 ```yaml
 groups:
   cisco_devices:
-    description: "All Cisco devices (IOS-XE and NX-OS)"
+    description: "All Cisco devices"
     match_tags:
       - "cisco"
 
@@ -243,50 +249,61 @@ nw run mikrotik_devices system_info
 
 ## Adding New Vendors
 
-### Step 1: Create Vendor Directory
+This example adds a sequence for VyOS, which Scrapli can connect to but Networka
+has no sequences for. Run the commands from the directory that holds `config/`.
+
+### Step 1: Find the platform name
+
+The `device_type` must be `linux`, `generic`, `cisco_ios` or a Scrapli definition
+name. List the names:
 
 ```bash
-mkdir -p config/sequences/new_vendor
+nw platforms list
 ```
+
+If your platform is missing, a connection fails with
+`definition platform name or filename '<name>' not found`. See
+[adding platform support](adding-platforms.md) for supplying a definition.
 
 ### Step 2: Create Sequence File
 
-Create `config/sequences/new_vendor/common.yml`:
+```bash
+mkdir -p config/sequences/vyos_vyos
+```
+
+Create `config/sequences/vyos_vyos/common.yml`:
 
 ```yaml
 sequences:
   system_info:
-    description: "System information for New Vendor"
+    description: "System information for VyOS"
     category: "information"
     timeout: 60
     commands:
-      - "show system"
       - "show version"
-      # ... vendor-specific commands
+      - "show interfaces"
 ```
 
-### Step 3: Update Platform Configuration
+### Step 3: Configure Devices
 
-Add to `sequences.yml`:
-
-```yaml
-vendor_platforms:
-  new_vendor:
-    description: "New Vendor devices"
-    sequence_path: "sequences/new_vendor"
-    default_files: ["common.yml"]
-```
-
-### Step 4: Configure Devices
-
-Add devices with the new vendor type:
+Add a device with that platform in `config/devices/edge1.yml`:
 
 ```yaml
 devices:
-  new-device:
-    device_type: "new_vendor"
-    # ... other configuration
+  edge1:
+    host: 192.0.2.30
+    device_type: vyos_vyos
 ```
+
+### Step 4: Check and run
+
+```bash
+nw info system_info --device edge1
+nw run edge1 system_info
+```
+
+The first command shows the commands and the file they come from without
+contacting the device.
 
 ## Best Practices
 
@@ -300,38 +317,23 @@ Use standardized sequence names across vendors for common operations:
 
 ### 2. Vendor-Specific Categories
 
-Use consistent categories:
+Use the categories of the packaged sequences, so `nw list sequences --category`
+finds yours too:
 
 - `information` - Data gathering
 - `monitoring` - Health checks
-- `troubleshooting` - Diagnostic commands
+- `network` - Interfaces and routing
 - `security` - Security auditing
+- `maintenance` - Backups and checks before maintenance
+- `troubleshooting` - Diagnostic commands
 
-### 3. Command Timeouts
+### 3. Testing
 
-Set appropriate timeouts for different vendors:
-
-- Some vendors may need longer timeouts for complex commands
-- Consider device performance characteristics
-
-### 4. Error Handling
-
-Different vendors may have different:
-
-- Command syntax variations
-- Error message formats
-- Connection characteristics
-
-### 5. Testing
-
-Always test new vendor sequences:
+Test a single command first, then the sequence:
 
 ```bash
-# Test individual commands first
-nw run new-device "show version"
-
-# Then test sequences
-nw run new-device system_info
+nw run edge1 "show version"
+nw run edge1 system_info
 ```
 
 ## Troubleshooting
@@ -341,10 +343,12 @@ nw run new-device system_info
 #### Sequence Not Found
 
 ```text
-Error: Sequence 'system_info' not found for device type
+Error: Sequence 'system_info' not found for device 'router1'
 ```
 
-**Solution**: Ensure the device's `device_type` matches a configured vendor platform.
+**Solution**: No `system_info` applies to the device's platform. Check its `device_type`
+with `nw info router1`, then list the names for that platform with
+`nw list sequences --platform <device_type>`.
 
 #### Wrong Commands Executed
 
@@ -354,7 +358,8 @@ Error: Sequence 'system_info' not found for device type
 #### Missing Vendor Sequences
 
 **Issue**: No sequences found for vendor
-**Solution**: Check that vendor sequence files exist and are properly formatted.
+**Solution**: Check that the files are in `sequences/<device_type>/`, end in `.yml` or `.yaml`
+and hold their sequences under a `sequences:` key.
 
 ### Debug Commands
 

@@ -1,17 +1,23 @@
 # Backups
 
-Run a configuration backup for a named device or group.
+Save the configuration of a device or a group before you change it. You need the
+devices in your [inventory](configuration.md) and their
+[credentials](environment-variables.md).
 
 ```bash
 nw backup config router1
 nw backup config office_switches
 ```
 
+Each device that succeeds prints `Backup completed for <device>`. If one device
+fails, the command names it with the reason and exits with status 1.
+
 Networka writes each device backup to a new timestamped directory accessible
 only to your account on Linux and macOS. If `general.backup_dir` is omitted,
 Networka uses `backups` under its per-user `networka-output` data directory.
 You can set `general.backup_dir` to a different location that other users
-cannot modify. The command prints the directory where it saved the backup.
+cannot modify. The command prints the directory where it saved the backup. That directory holds
+the downloaded files, the output of each backup command and `manifest.json`.
 
 Backup downloads are enabled by default. Use `--no-download` to leave files
 on the device, or `--delete-remote` to remove generated files after successful
@@ -57,7 +63,8 @@ downloaded by `nw backup config`. [MikroTik lab-test record](https://manual.mikr
 1. Select the binary `.backup` file for the original device. Confirm it is
    running the RouterOS version used to create the backup and arrange console
    access before restoring.
-2. Upload the file to the device. For `nw-backup.backup`, run
+2. Upload the file from its backup directory with
+   `nw upload router1 nw-backup.backup`, then run
    `/system/backup/load name=nw-backup` in the RouterOS console. The
    packaged backup sequence creates an unencrypted backup. At the prompt,
    RouterOS accepts any password for that file. For an encrypted backup,

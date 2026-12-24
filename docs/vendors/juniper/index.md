@@ -15,6 +15,10 @@ nw run --platform juniper_junos 203.0.113.10 "show system information" --interac
 nw run router1 "show system information"
 ```
 
+The first command needs no inventory and prompts for the login. The second uses the
+device `router1` from your [inventory](../../configuration.md) and its
+[credentials](../../environment-variables.md).
+
 ## Packaged sequences
 
 - `system_info`: `show version`, `show chassis hardware`, `show system uptime`,
@@ -47,3 +51,6 @@ output in the results directory:
 ```bash
 nw run router1 backup_config --store-results
 ```
+
+The command prints the directory of the saved files as `Results directory`.
+See [results](../../results.md).

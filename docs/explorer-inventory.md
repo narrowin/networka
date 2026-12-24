@@ -6,7 +6,7 @@ devices by name. Networka contacts Explorer only during this command.
 
 ## Prerequisites
 
-- Networka installed and initialized (`nw config init`)
+- Networka [installed](getting-started.md) and initialized (`nw config init`)
 - A running Explorer reachable over HTTPS
 - An Explorer account that can read login devices and networks
 
@@ -61,6 +61,9 @@ line such as `Skipped 3 login devices: platform autodetect (1), protocol snmp (2
 follows the `Renamed` line. With `--dry-run` the two
 `Wrote` lines become `[DRY RUN] No changes written`. The command exits with
 `0` on success and `1` on every error, and prints errors as `Error: <message>`.
+
+Check the result with `nw list devices`. Then set the
+[device credentials](#groups-and-credentials), which the sync does not copy.
 
 ## What is copied
 

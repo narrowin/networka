@@ -6,7 +6,7 @@
 
 If a pooled session cannot connect, the client replaces it once. Before reusing a session that has been idle for 5 s or more, the client reads the device prompt without sending a command; if the device no longer answers, for example because it rebooted, the client replaces that session the same way. If a session loses its connection during a command, the call reports the error and the client closes that session and removes it from the pool. Networka does not send the command again, because the device may already have run it. The next call to that device opens a new session.
 
-To ensure these connections are closed properly when you are done, you should use the client as a context manager.
+Use the client as a context manager, so these connections close when you are done.
 
 **Recommended Pattern:**
 
@@ -49,7 +49,7 @@ client.close()
 
 ## Advanced: Low-Level Session Control
 
-For very specific use cases where you need direct control over a single session (bypassing the client's pool), you can use `DeviceSession` directly. This is rarely needed as `client.run()` handles session reuse automatically.
+Use `DeviceSession` directly when you need control over a single session outside the client's pool. `client.run()` already reuses sessions, so this is rarely needed.
 
 ```python
 from network_toolkit import DeviceSession, NetworkaClient
@@ -64,7 +64,7 @@ with DeviceSession("router1", config) as session:
 
 ## File Transfer
 
-For file transfers, use the high-level client methods which handle connection management automatically.
+For file transfers, use the client methods. They do not raise when a device fails: check `success` and `error` in `result.device_results`.
 
 ### Upload
 
@@ -74,9 +74,11 @@ Transfer a file to the device:
 from network_toolkit import NetworkaClient
 
 with NetworkaClient() as client:
-    client.upload(
+    result = client.upload(
         target="router1", local_file="firmware.npk", remote_filename="firmware.npk"
     )
+    for device in result.device_results:
+        print(device.device, "uploaded" if device.success else device.error)
 ```
 
 ### Download
@@ -87,9 +89,11 @@ Download a file from the device:
 from network_toolkit import NetworkaClient
 
 with NetworkaClient() as client:
-    client.download(
+    result = client.download(
         target="router1", remote_file="backup.rsc", local_path="./backups/backup.rsc"
     )
+    for device in result.device_results:
+        print(device.device, "downloaded" if device.success else device.error)
 ```
 
 ## Custom Credentials
@@ -175,7 +179,7 @@ See [recipes](recipes.md) for more parallel operation patterns.
 
 ## Configuration
 
-Sessions respect configuration settings:
+Sessions follow these settings in `config.yml`:
 
 ```yaml
 general:
@@ -185,9 +189,11 @@ general:
   ssh_known_hosts_file: ~/lab/known_hosts
 ```
 
-Disable strict host key checking programmatically:
+Accept any host key, for a lab only:
 
 ```python
+from network_toolkit import DeviceSession, NetworkaClient
+
 client = NetworkaClient()
 client.config.general.ssh_strict_host_key_checking = False
 

@@ -37,6 +37,11 @@ and command usage.
   flows between Linux hosts during an `observe` step, then counts each
   flow's packets in the source, destination and member captures to judge
   delivery, flow placement and member shares.
+- `lab_paths.py` runs the path check: it finds in the captures which points
+  the pings of a stream cross.
+- `lab_mtu.py` runs the MTU check: it sends packets of a path's MTU and one
+  byte larger, then judges from the captures at both ends how the path treats
+  them.
 - `traffic.py` matches each ping across both captures by identifier, sequence
   and echoed payload. The send timestamp in the payload distinguishes retries
   that reuse a sequence. Measured send times bound each outage. Its `judge`

@@ -21,7 +21,9 @@ nw run 192.0.2.10 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
 The first command shows the selected commands and their source. The second
-runs them on the device. A target made up entirely of IP addresses needs no
+runs them on the device and ends with a summary that says `Status: Success`.
+
+A target made up entirely of IP addresses needs no
 configuration directory: the prompt supplies the access details, or
 `NW_USER_DEFAULT` and `NW_PASSWORD_DEFAULT` do when you leave out
 `--interactive-auth`. When a configuration directory exists, `nw run` reads
@@ -39,8 +41,7 @@ Use `nw platforms list` for the active Scrapli definition names and
 platform operations. Installed definitions describe how to communicate with a
 platform. Device qualification depends on the model, OS version, and operation.
 
-Supply the network OS with `--platform`. Scrapli loads the selected definition
-by name. It has no device-platform detection API. The existing aliases
+Supply the network OS with `--platform`; Networka does not detect it. The names
 `linux` and `generic` select Scrapli's generic `default` definition for shell
 prompts. Use the actual platform name when you need its prompts or sequences.
 
@@ -52,16 +53,17 @@ A comma-separated list of raw IPs uses the same platform for every address.
 nw run 192.0.2.10,192.0.2.11 system_info --platform mikrotik_routeros --interactive-auth
 ```
 
-Use a separate invocation for configured names. The ad hoc address list
-requires every target to be an IP. Named devices and groups can share an
-invocation and use their configured `device_type`.
+Do not mix addresses and names in one command: every target in the list must be
+an IP address. Named devices and groups can share a command and use their
+configured `device_type`.
 
 Supply credentials through your configuration or
 [environment variables](environment-variables.md), or prompt with
 `--interactive-auth`. Add `--port 2222` for a non-default port. The
 [transport guide](transport.md) explains SSH backend and host-key settings.
 
-For interactive SSH panes, `nw cli` uses OpenSSH and loads configuration.
+For interactive SSH panes, `nw cli` uses OpenSSH. Unlike `nw run`, it needs a
+configuration directory even for an IP address.
 For example, `nw cli 192.0.2.10 --platform mikrotik_routeros --auth interactive`.
 See [tmux CLI sessions](tmux-ssh.md).
 
@@ -71,5 +73,4 @@ If an IP target cannot resolve its platform, use `nw platforms list` and pass
 an available name with `--platform`. If the definition directory is an
 override, only definitions in that directory are available by name.
 
-`nw info` inspects configured names and sequences. For Python usage, see
-[ad hoc targets](library/adhoc-targets.md).
+For Python usage, see [ad hoc targets](library/adhoc-targets.md).

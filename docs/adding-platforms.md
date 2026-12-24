@@ -2,8 +2,9 @@
 
 ## Overview
 
-Networka uses a logical `device_type` to select connection behavior and
-platform capabilities. Check the layers that apply to the work.
+Follow this guide when Networka lacks a sequence, an operation or an intent
+check for a platform you use. A device's `device_type` selects four layers. Find
+the one that is missing.
 
 | Layer | Source |
 | --- | --- |
@@ -17,7 +18,7 @@ were exercised.
 
 ## Quick start
 
-Inspect the platform before adding code.
+Inspect the platform before you add anything.
 
 ```bash
 nw platforms list
