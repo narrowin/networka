@@ -29,8 +29,9 @@ ROLES = ("from", "to")
 # Three LACP messages at the fast rate of one per second, so a bond still settling loses pings here and not in a step.
 QUIET_S = 3.0
 # Version 2 adds to each TCP send record when the socket had taken the whole
-# record and how late the worker ran while it waited. Version 1 records, which
-# lack both, are still judged.
+# record and how late the worker ran while it waited, and to a UDP send record
+# why the host refused the datagram. Version 1 records, which lack these, are
+# still judged.
 EVIDENCE_VERSION = 2
 # A worker stops by itself after this long, in case nothing stops it.
 MAX_RUN_S = 3600.0
@@ -574,6 +575,16 @@ def _direction(
     if behind:
         notes.append(
             f"a worker did not maintain a measurable pace in {', '.join(behind)}"
+        )
+    refused = [
+        event["refused"]
+        for event in sender
+        if event["event"] == "sent" and event.get("refused")
+    ]
+    if refused:
+        notes.append(
+            f"the sending host refused {len(refused)} datagrams ({refused[0]}), "
+            "which count as lost"
         )
     if undelivered:
         notes.append(

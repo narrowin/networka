@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Socket worker executed by Networka inside a Linux network namespace."""
 
+import errno
 import json
 import os
 import select
@@ -15,6 +16,8 @@ from pathlib import Path
 HEADER = struct.Struct("!16sQ")
 POLL_S = 0.05
 POLL_NS = 50_000_000
+# The host has no way to send: its interface is down or it has no route.
+NO_PATH = (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN)
 
 
 def udp_drops(sock: socket.socket) -> int:
@@ -145,8 +148,19 @@ def run(
                             late_ns=late,
                         )
                     else:
-                        sock.sendto(data, peer)
-                        record("sent", timestamp, sequence=sequence)
+                        try:
+                            sock.sendto(data, peer)
+                            record("sent", timestamp, sequence=sequence)
+                        except OSError as error:
+                            if error.errno not in NO_PATH:
+                                raise
+                            # The datagram never left, which the judge counts as lost.
+                            record(
+                                "sent",
+                                timestamp,
+                                sequence=sequence,
+                                refused=error.strerror,
+                            )
                     sequence += 1
                     # The next record is due one interval after this one was queued.
                     time.sleep(interval)

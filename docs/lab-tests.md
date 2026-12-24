@@ -100,8 +100,10 @@ report compares the longest complete-record receive interval with
 `max_gap_s` in each direction. The interval includes regular sending time.
 
 UDP sends numbered datagrams in both directions without a connection
-handshake. Each successfully submitted datagram counts as lost if it misses
-`arrival_ms`, measured from the sender timestamp. The report shows loss,
+handshake. Each datagram counts as lost if it misses `arrival_ms`, measured
+from the sender timestamp. A datagram that the sending host refuses, because
+its interface is down or it has no route, counts as lost too, and the report
+gives the number and the reason. The report shows loss,
 late arrivals, duplicates, reordering and loss outage bounds. `max_loss`
 allows lost datagrams per direction in each step. The quiet and closing
 windows require zero loss. Duplicated datagrams fail the test.
