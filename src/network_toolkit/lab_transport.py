@@ -211,6 +211,7 @@ def running(session: lab.Session, specs: Sequence[Spec]) -> Iterator[tuple[int, 
     directory.mkdir()
     stop, start = directory / "stop", directory / "start"
     processes: list[lab.Process] = []
+    original: BaseException | None = None
     bindings: set[tuple[str, str, str, int]] = set()
     manifests: dict[str, Any] = {}
     commands: list[tuple[Spec, str, str, dict[str, Any]]] = []
@@ -308,13 +309,20 @@ def running(session: lab.Session, specs: Sequence[Spec]) -> Iterator[tuple[int, 
         )
         start.touch()
         yield started["epoch_ns"], started["mono_ns"]
+    except BaseException as error:
+        original = error
+        raise
     finally:
         with lab.holding_stop_signal(raise_held=False):
-            session.mark("transport_cutoff")
             try:
+                session.mark("transport_cutoff")
                 # The ping senders stop first, so that the closing window of the
                 # pings ends here and does not cover the drain of the workers.
                 session.stop_streams()
+            except Exception as error:
+                session.record_restore_errors(
+                    [f"ending the traffic measurement: {error}"], original
+                )
             finally:
                 stop.touch()
                 deadline = time.monotonic() + 7
