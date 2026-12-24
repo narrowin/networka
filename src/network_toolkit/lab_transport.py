@@ -307,16 +307,16 @@ def _stamps(events: Sequence[Mapping[str, Any]], kind: str) -> dict[int, int]:
 def _pause(spec: Spec) -> int:
     """The spacing of two sends from which the sender paused.
 
-    Half an interval below the arrival deadline, as for ping streams, and
-    never below two intervals. A lost datagram is an outage whatever its
-    arrival deadline is, so for UDP the deadline of a ping is the most that
-    counts.
+    Half an interval below the arrival deadline, as for ping streams. A lost
+    datagram is an outage whatever its arrival deadline is, so for UDP the
+    deadline of a ping is the most that counts. At a long interval it is a
+    send that came later than a worker may run late without a record of it.
     """
     interval = spec.interval_ms * MS
     deadline = spec.arrival_ms * MS
     if spec.protocol == "udp":
         deadline = min(deadline, traffic.LATE_REPLY_NS)
-    return max(deadline - interval // 2, 2 * interval)
+    return max(deadline - interval // 2, interval + STALL_NS)
 
 
 def _stalls(workers: Sequence[Sequence[Mapping[str, Any]]]) -> list[tuple[int, int]]:
@@ -333,6 +333,15 @@ def _stalls(workers: Sequence[Sequence[Mapping[str, Any]]]) -> list[tuple[int, i
         else:
             merged.append((start, stop))
     return merged
+
+
+def _since(stalls: Sequence[tuple[int, int]], stamp: int, slack: int) -> int:
+    """Since when something stamped up to `slack` after a worker woke may be true.
+
+    A worker that ran late sees on waking what happened while it did, so that
+    is the begin of the stretch it ran late in. Otherwise it is `stamp`.
+    """
+    return min((a for a, b in stalls if a < stamp <= b + slack), default=stamp)
 
 
 def _unseen(stalls: Sequence[tuple[int, int]], start: int, stop: int) -> int:
@@ -413,20 +422,23 @@ def _outages(
         """Whether a pause of the sender between record `n` and the next one hides anything.
 
         A datagram sent in the pause could have been lost, so for UDP the
-        spacing of the sends decides. TCP delivers in order: a record sent in
-        the pause would have been read no later than the next record, so the
-        pause hides something only when that is too late for the first slot
-        the sender skipped. A TCP sender that waits for room in the socket
-        writes its next record when the one before it gets through, so behind
-        a record that was not delivered in time the pause counts from the read
-        of that record.
+        spacing of the sends decides. TCP delivers in order: a record sent on
+        schedule would have been read no later than the next record, so a
+        late send hides something only when that read is too late for the
+        slot it missed. A TCP sender that waits for room in the socket writes
+        its next record when the one before it gets through, so behind a
+        record that was not delivered in time the pause counts from the read
+        of that record, or from when the worker that read it stopped looking.
         """
         until = cutoff if after is None else offers[after]
         if not tcp:
             return until - offers[n] > pause
-        free = offers[n] if states[n] == IN_TIME else max(offers[n], arrival(n))
+        free = offers[n]
+        if states[n] != IN_TIME:
+            free = max(free, _since(stalls, arrival(n), deadline))
         read = end if after is None else reads.get(after, end)
-        return until - free > 2 * interval and read - free - interval > deadline
+        late = until - free > interval + STALL_NS
+        return late and read - free - interval > deadline
 
     def stretches(run: Sequence[int]) -> list[tuple[int, int, int, int]]:
         """The stretches of late records in a run: begin, end, records and length."""
@@ -437,7 +449,9 @@ def _outages(
             if stretch and not (late and not paused(stretch[-1], m)):
                 begin, stop = offers[stretch[0]], arrival(stretch[-1])
                 unseen = _unseen(stalls, begin, stop) if tcp else 0
-                found.append((begin, stop, len(stretch), stop - begin - unseen))
+                # A record read as a worker woke may have arrived when it stopped looking.
+                shown = max(begin, _since(stalls, stop, deadline)) if tcp else stop
+                found.append((begin, shown, len(stretch), stop - begin - unseen))
                 stretch = []
             if late and m is not None:
                 stretch.append(m)
@@ -768,10 +782,7 @@ def _proof(
     ) -> None:
         # A worker that ran late sees a failure when it wakes, so the failure
         # happened somewhere in that stretch.
-        since = min(
-            (a for a, b in _stalls([events]) if a < at <= b + STALL_NS), default=at
-        )
-        failures.append((at, since, what, ended))
+        failures.append((at, _since(_stalls([events]), at, STALL_NS), what, ended))
 
     for i, events in enumerate(workers):
         if (

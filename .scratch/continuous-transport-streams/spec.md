@@ -127,8 +127,8 @@ a record that waits for room in the socket counts from its offer.
 Backpressure is then part of the outage and needs no rule of its own. A
 sender that paused with no record late leaves an upper bound and no lower
 bound, and a pause beside late records raises the upper bound of their
-outage. TCP delivers in order, so a pause hides something only when the next
-record is read too late for the first slot the sender skipped. A worker records each stretch in which it woke more than 50 ms later
+outage. TCP delivers in order, so a late send hides something only when its
+record is read too late for the slot it missed. A worker records each stretch in which it woke more than 50 ms later
 than it asked to. Nothing was observed in that stretch: it comes off the
 lower bound of a TCP outage it touches, and a record that is late or unread
 only with that time, or with up to one more arrival deadline in which the
