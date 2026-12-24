@@ -14,8 +14,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 HEADER = struct.Struct("!16sQ")
+NS = 1_000_000_000
 POLL_S = 0.05
 POLL_NS = 50_000_000
+# A worker that runs this much later than it asked to was kept from running.
+STALL_NS = 50_000_000
 # The host has no way to send: its interface is down or it has no route.
 NO_PATH = (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN)
 
@@ -34,28 +37,28 @@ def udp_drops(sock: socket.socket) -> int:
 
 
 def write_record(
-    sock: socket.socket, data: bytes, stopped: Callable[[], bool], drain: float
-) -> tuple[int | None, int]:
-    """Queue one TCP record on the socket and time the wait for room.
+    sock: socket.socket,
+    data: bytes,
+    stopped: Callable[[], bool],
+    drain: float,
+    awake: Callable[[int, int], int],
+) -> None:
+    """Write one TCP record, waiting for room in the socket until the drain ends.
 
-    Gives when the socket had accepted the whole record, or None when the
-    receive drain ended first, and the longest the worker itself ran late
-    between two looks at the socket. A socket without room is backpressure
-    from the path. A worker that looks late was starved by the lab machine.
+    A socket without room is backpressure from the path and part of the
+    outage. A worker that looks at the socket late was kept from running by
+    the lab machine, which `awake` records.
     """
     pending = memoryview(data)
     deadline = None
-    late = 0
     looked = time.monotonic_ns()
     while pending:
         if stopped() and deadline is None:
             deadline = time.monotonic() + drain
         if deadline is not None and time.monotonic() >= deadline:
-            return None, late
+            return
         writable = select.select([], [sock], [], POLL_S)[1]
-        now = time.monotonic_ns()
-        late = max(late, now - looked - POLL_NS)
-        looked = now
+        looked = awake(looked, POLL_NS)
         if writable:
             try:
                 count = sock.send(pending, socket.MSG_DONTWAIT)
@@ -65,7 +68,6 @@ def write_record(
                 msg = "TCP socket stopped accepting data"
                 raise ConnectionError(msg)
             pending = pending[count:]
-    return time.monotonic_ns(), late
 
 
 def run(
@@ -104,6 +106,17 @@ def run(
             )
             event_number += 1
 
+    def awake(since: int, asked: int = 0) -> int:
+        """Now, with a record of the stretch if the worker ran later than it asked to.
+
+        What happened to a record in such a stretch is the worker's doing, not
+        the path's, so the judge counts it as unobserved.
+        """
+        now = time.monotonic_ns()
+        if now - since - asked > STALL_NS:
+            record("stalled", now, from_ns=since)
+        return now
+
     parent = os.getppid()
     expires = time.monotonic() + max_run
     abandoned: list[str] = []
@@ -134,36 +147,32 @@ def run(
 
         def send() -> None:
             sequence = 0
+            step = round(interval * NS)
+            due = time.monotonic_ns()
             try:
                 while not stopped():
                     data = HEADER.pack(token, sequence) + padding
+                    refused = {}
                     timestamp = time.monotonic_ns()
                     if protocol == "tcp":
-                        queued, late = write_record(sock, data, stopped, drain)
-                        record(
-                            "sent",
-                            timestamp,
-                            sequence=sequence,
-                            queued_ns=queued,
-                            late_ns=late,
-                        )
+                        write_record(sock, data, stopped, drain, awake)
                     else:
                         try:
                             sock.sendto(data, peer)
-                            record("sent", timestamp, sequence=sequence)
                         except OSError as error:
                             if error.errno not in NO_PATH:
                                 raise
                             # The datagram never left, which the judge counts as lost.
-                            record(
-                                "sent",
-                                timestamp,
-                                sequence=sequence,
-                                refused=error.strerror,
-                            )
+                            refused = {"refused": error.strerror}
+                        awake(timestamp)
+                    record("sent", timestamp, sequence=sequence, **refused)
                     sequence += 1
-                    # The next record is due one interval after this one was queued.
-                    time.sleep(interval)
+                    # Records leave on a fixed schedule, so the pace does not
+                    # drift. A slot that has passed is skipped, not caught up.
+                    now = time.monotonic_ns()
+                    due += step * max(1, -((due - now) // step))
+                    time.sleep((due - now) / NS)
+                    awake(due)
                 if protocol == "tcp":
                     sock.shutdown(socket.SHUT_WR)
             except OSError as error:
@@ -184,13 +193,16 @@ def run(
         sender.start()
         buffer = bytearray()
         deadline: float | None = None
+        looked = time.monotonic_ns()
         try:
             while not errors:
                 if ended() and deadline is None:
                     deadline = time.monotonic() + drain
                 if deadline is not None and time.monotonic() >= deadline:
                     break
-                if not select.select([sock], [], [], POLL_S)[0]:
+                readable = select.select([sock], [], [], POLL_S)[0]
+                looked = awake(looked, POLL_NS)
+                if not readable:
                     continue
                 if protocol == "tcp":
                     data = sock.recv(65536)

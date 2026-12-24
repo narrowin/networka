@@ -58,10 +58,7 @@ def _evidence(
         ]
         for n in range(10):
             stamp = START + n * 50_000_000
-            # Only the judge of a TCP transport stream reads the queueing times.
-            events.append(
-                _event("sent", stamp, sequence=n, queued_ns=stamp + 1_000, late_ns=0)
-            )
+            events.append(_event("sent", stamp, sequence=n))
             if i == 0 or n not in missing:
                 events.append(
                     _event("received", stamp + 2_000_000, sequence=n, identity=IDENTITY)

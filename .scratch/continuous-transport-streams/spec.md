@@ -121,7 +121,8 @@ transport or path evidence.
 [Linux send semantics](https://man7.org/linux/man-pages/man2/send.2.html) ·
 [Linux TCP diagnostics](https://github.com/torvalds/linux/blob/master/include/uapi/linux/tcp.h)
 
-The worker stamps a record before it offers it to the socket, so the delay of
+The worker sends on a fixed schedule and skips a slot that has passed. It
+stamps a record before it offers it to the socket, so the delay of
 a record that waits for room in the socket counts from its offer.
 Backpressure is then part of the outage and needs no rule of its own. A
 sender that paused with no record late leaves an upper bound and no lower

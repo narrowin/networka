@@ -102,7 +102,7 @@ steps:
       meter-tcp: 1.5
 ```
 
-Both ends send one record or datagram every `interval_ms` and stamp it before the write. It is delivered in time when the receiving application reads it within `arrival_ms` of that stamp. An outage is a run of consecutive records or datagrams that were not delivered in time. It has a lower and an upper bound, counts in every step it overlaps and is judged against the limit [as a ping outage is](#verdict). The quiet window and the closing window allow none.
+Both ends send one record or datagram every `interval_ms` on a fixed schedule and stamp it before the write. A sender that falls behind skips the slots it missed. It is delivered in time when the receiving application reads it within `arrival_ms` of that stamp. An outage is a run of consecutive records or datagrams that were not delivered in time. It has a lower and an upper bound, counts in every step it overlaps and is judged against the limit [as a ping outage is](#verdict). The quiet window and the closing window allow none.
 
 TCP uses one connected socket for both directions, from before the quiet window to the end of measurement. The receiving application verifies the identity, order and payload of each record. A reset or early close of the original socket fails the test. TCP loses no record. It delivers the record late, and a record read after its arrival deadline is a late record. The lower bound of a TCP outage runs from the stamp of its first late record to the read of its last one. The upper bound starts at the stamp of the last record delivered in time before it. A sender cannot write its next record while the socket has no room, so a long outage holds fewer late records than its length suggests. Records still unread when the workers stop leave the outage without an upper bound: it fails once its lower bound reaches the limit and gives ERROR below it.
 
@@ -117,6 +117,7 @@ The run saves numbered worker records under `transport/`. `nw test replay` uses 
 Evidence that cannot decide gives ERROR:
 
 - A sender that paused with nothing late may hide an outage as long as the pause. A pause longer than the arrival deadline less half an interval is an outage with an upper bound alone. It passes a limit that the pause fits within and gives ERROR under a smaller one, including 0.
+- A worker that the lab machine kept from running for more than 50 ms records that stretch. Nothing was observed in it, so it comes off the lower bound of an outage, and a record that is late only with that time counts as neither late nor delivered. A run of such records is an outage with an upper bound alone.
 - A late record or a lost datagram in the quiet window gives ERROR, because the lab was not clean before the first action.
 - A quiet or closing window that delivered fewer records than its length calls for gives ERROR.
 - Missing or damaged worker records and UDP socket overflow give ERROR in every step of that transport stream.

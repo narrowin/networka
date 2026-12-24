@@ -27,10 +27,11 @@ DIRECTORY = "transport"
 ROLES = ("from", "to")
 # Three LACP messages at the fast rate of one per second, so a bond still settling loses pings here and not in a step.
 QUIET_S = 3.0
-# Version 2 adds to a UDP send record why the host refused the datagram, and to
-# a TCP send record queueing times that the judge does not read. Version 1
-# records are judged the same way.
-EVIDENCE_VERSION = 2
+# Version 2 adds to a UDP send record why the host refused the datagram.
+# Version 3 workers send on a fixed schedule and write a `stalled` record for
+# each stretch in which they ran later than they asked to. Earlier evidence
+# has none and is judged the same way.
+EVIDENCE_VERSION = 3
 # A worker stops by itself after this long, in case nothing stops it.
 MAX_RUN_S = 3600.0
 QUIET = "quiet window"
@@ -297,11 +298,87 @@ def _stamps(events: Sequence[Mapping[str, Any]], kind: str) -> dict[int, int]:
     return stamps
 
 
+def _pause(spec: Spec) -> int:
+    """The spacing of two sends from which the sender paused.
+
+    Half an interval below the arrival deadline, as for ping streams, and
+    never below two intervals.
+    """
+    interval = spec.interval_ms * MS
+    return max(spec.arrival_ms * MS - interval // 2, 2 * interval)
+
+
+def _stalls(endpoints: Sequence[Sequence[Mapping[str, Any]]]) -> list[tuple[int, int]]:
+    """The stretches in which a worker of the transport stream ran late, merged."""
+    merged: list[tuple[int, int]] = []
+    for start, stop in sorted(
+        (event["from_ns"], event["mono_ns"])
+        for events in endpoints
+        for event in events
+        if event["event"] == "stalled"
+    ):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], stop))
+        else:
+            merged.append((start, stop))
+    return merged
+
+
+def _proven(
+    spec: Spec,
+    run: Sequence[int],
+    offers: Mapping[int, int],
+    reads: Mapping[int, int],
+    end: int,
+    stalls: Sequence[tuple[int, int]],
+) -> tuple[int, int]:
+    """How many of a run the path lost or delayed, and the longest stretch of them.
+
+    While a worker ran late nothing was observed, so that time does not count
+    against the path. A record that is late only with that time proves
+    nothing: it is neither late nor delivered, and it ends the stretch
+    before it. So does a pause between two lost datagrams.
+    """
+
+    def observed(start: int, stop: int) -> int:
+        unseen = sum(max(0, min(stop, b) - max(start, a)) for a, b in stalls)
+        return stop - start - unseen
+
+    deadline = spec.arrival_ms * MS
+    count = lower = 0
+    stretch: list[int] = []
+
+    def close() -> None:
+        nonlocal lower, stretch
+        if stretch and spec.protocol == "tcp":
+            stop = reads.get(stretch[-1], end)
+            lower = max(lower, observed(offers[stretch[0]], stop))
+        elif stretch:
+            lower = max(lower, offers[stretch[-1]] - offers[stretch[0]])
+        stretch = []
+
+    for n in run:
+        if n in reads and observed(offers[n], reads[n]) <= deadline:
+            close()
+            continue
+        if (
+            stretch
+            and spec.protocol == "udp"
+            and offers[n] - offers[stretch[-1]] > _pause(spec)
+        ):
+            close()
+        count += 1
+        stretch.append(n)
+    close()
+    return count, lower
+
+
 def _outages(
     spec: Spec,
     offers: Mapping[int, int],
     reads: Mapping[int, int],
     end: int,
+    stalls: Sequence[tuple[int, int]],
 ) -> list[dict[str, Any]]:
     """The outages of one direction: runs of records not delivered in time.
 
@@ -316,13 +393,10 @@ def _outages(
 
     A sender that paused while nothing was late hides what happened in the
     pause. That leaves an outage with no loss and only an upper bound, as the
-    send pause of a ping stream does.
+    send pause of a ping stream does. So does a run that is late only with
+    the time in `stalls`, in which a worker itself ran late.
     """
     deadline = spec.arrival_ms * MS
-    # A spacing is a pause from half an interval below the deadline, as for
-    # ping streams, and never below two intervals.
-    interval = spec.interval_ms * MS
-    pause = max(deadline - interval // 2, 2 * interval)
     outages: list[dict[str, Any]] = []
     before: int | None = None
     run: list[int] = []
@@ -341,23 +415,27 @@ def _outages(
             else:
                 ends = offers[run[-1]]
                 upper = None if n is None or start is None else offers[n] - start
+            lost, lower = _proven(spec, run, offers, reads, end, stalls)
             outages.append(
                 {
                     "begins": begins,
                     "ends": ends,
-                    "lost": len(run),
-                    "lower": ends - begins,
+                    "lost": lost,
+                    "lower": lower,
                     "upper": upper,
+                    "hidden": "a worker ran late",
                 }
             )
-        elif n is not None and start is not None and offers[n] - start > pause:
+        elif n is not None and start is not None and offers[n] - start > _pause(spec):
             outages.append(
                 {
-                    "begins": start,
+                    # The first slot of the schedule that the sender missed.
+                    "begins": start + spec.interval_ms * MS,
                     "ends": offers[n],
                     "lost": 0,
                     "lower": 0,
                     "upper": offers[n] - start,
+                    "hidden": "sending paused",
                 }
             )
         before, run = n, []
@@ -379,10 +457,12 @@ def _judge(
         else f"{round(lower, 3):g} to {round(upper, 3):g} s"
     )
     if not lost:
-        text = f"sending paused for {round(upper, 3):g} s"
+        text = f"{outage['hidden']}, which hides an outage of " + (
+            "unknown length" if upper is None else f"up to {round(upper, 3):g} s"
+        )
         if not limit:
-            # Nothing was lost, and the pause may hide what a 0 s limit forbids.
-            return "error", f"{text}, which a 0 s limit cannot judge"
+            # Nothing is proven late, and what is hidden may be what a 0 s limit forbids.
+            return "error", f"{text}, and a 0 s limit cannot judge that"
     elif tcp:
         text = f"{lost} record{'' if lost == 1 else 's'} late, an outage of {span}"
     else:
@@ -402,11 +482,13 @@ def _direction(
     end: int | None,
     limits: Mapping[str, Mapping[str, float]],
     duplicates: Mapping[str, Mapping[str, int]],
+    stalls: Sequence[tuple[int, int]],
 ) -> tuple[dict[str, Any], list[str]]:
     """One direction of a transport stream: its counts and verdict per window.
 
     Only records offered before `cutoff` count. An outage still open at `end`,
-    or else when the receive drain ended, has no upper bound.
+    or else when the receive drain ended, has no upper bound. `stalls` are the
+    stretches in which a worker ran late.
     """
     tcp = spec.protocol == "tcp"
     unit = "record" if tcp else "datagram"
@@ -427,7 +509,9 @@ def _direction(
     offers = {n: stamp for n, stamp in sends.items() if stamp < cutoff}
     deadline = spec.arrival_ms * MS
     on_time = {n for n in offers if n in reads and reads[n] - offers[n] <= deadline}
-    outages = _outages(spec, offers, reads, drained["mono_ns"] if end is None else end)
+    outages = _outages(
+        spec, offers, reads, drained["mono_ns"] if end is None else end, stalls
+    )
     latest = -1
     reordered: set[int] = set()
     seen: set[int] = set()
@@ -457,6 +541,7 @@ def _direction(
                 "lost": sum(o["lost"] for o in own),
                 "lower_s": round(max(o["lower"] for o in own) / NS, 6),
                 "upper_s": None if None in uppers else round(max(uppers) / NS, 6),
+                "hidden": own[0]["hidden"],
             }
             if own
             else None
@@ -539,6 +624,7 @@ def _directions(
     """Both directions of a transport stream, judged from its records up to `cutoff`."""
     directions = {}
     notes = []
+    stalls = _stalls(endpoints)
     for i, direction in enumerate(("forward", "reverse")):
         directions[direction], found = _direction(
             spec,
@@ -549,6 +635,7 @@ def _directions(
             end,
             limits,
             duplicates,
+            stalls,
         )
         notes += [f"{direction}, {note}" for note in found]
     return directions, notes
