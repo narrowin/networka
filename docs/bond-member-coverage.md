@@ -214,7 +214,7 @@ Run the test again with the commands of step 4, including `out=$(mktemp -d)`, be
 
 The three streams on `host1:eth2` lost nothing in either step. UDP shows which direction stopped. TCP shows how long an application waits.
 
-narrowin ran the tests of steps 4 and 5 on 24 December 2026 in a copy of the Small lab, with the hash of step 1 on every bond, a fixed MLAG primary and `mlag-lacp-fallback=no`. The switches ran MikroTik CHR 7.26rc4, and the lab machine Linux 7.2.12. Both tests passed, and replay agreed.
+narrowin ran the tests of steps 4 and 5 on 24 December 2026 in a copy of the Small lab, with the hash of step 1 on every bond, a fixed MLAG primary and `mlag-lacp-fallback=no`. The switches ran MikroTik CHR 7.26rc4, and the lab machine Linux 7.2.12. Both tests passed, and replay agreed. That run of step 5 allowed `tcp-via-switch1` 6.7 s when the cable came back. The 7.3 s on this page leaves room for a fifth retransmission that no run has reached, so its time is extrapolated from the first four.
 
 Next, repeat step 5 for `host1:eth2` and for both cables of host2, so every member has its own fault. [Typed actions](lab-tests.md#typed-actions) lists the other faults.
 

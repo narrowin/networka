@@ -99,7 +99,7 @@ steps:
       meter-to-client: 0.99
       meter-udp: 0.99
       # TCP delivers again at its first retransmission after the path returns.
-      meter-tcp: 1.5
+      meter-tcp: 1.9
 ```
 
 Both ends send one record or datagram every `interval_ms` on a fixed schedule and stamp it before the write. A sender that falls behind skips the slots it missed. A record or datagram is delivered in time when the receiving application reads it within `arrival_ms` of that stamp. An outage is a run of consecutive records or datagrams that were not delivered in time. It has a lower and an upper bound, counts with its whole length in every step it overlaps and is judged against the limit [as a ping outage is](#verdict). The quiet window and the closing window allow none.
@@ -134,7 +134,7 @@ Evidence that cannot decide gives ERROR:
 - A worker held for less than about 100 ms may leave no record of it, and a record it read in that time looks that much later. A record delivered within about 100 ms of its arrival deadline can therefore count as late, and an `arrival_ms` below about 100 ms measures the lab machine as much as the path.
 - A late record or a lost datagram in the quiet window gives ERROR, because the lab was not clean before the first action. So does a reset of the original TCP socket there.
 - A quiet or closing window that delivered fewer records than its length calls for gives ERROR.
-- A run that stopped early gives ERROR in the closing window, because nothing was measured there, and in the step it stopped in, unless the records up to the stop already show a FAIL. A step before it gives ERROR instead of PASS when a record or datagram sent in it was still on its way at the stop. What happens while Networka undoes the changes of a stopped run is not judged. A run saved by a build that did not mark the end of its actions is judged up to the end of the workers instead.
+- A run that stopped early gives ERROR in the closing window, because nothing was measured there, and in the step it stopped in, unless the records up to the stop already show a FAIL. A step before it gives ERROR instead of PASS when a record or datagram sent in it was still on its way at the stop. What happens while Networka undoes the changes of a stopped run is not judged. A run saved by a build that did not mark the end of its actions is judged up to the moment Networka ended the measurement instead.
 - Missing or damaged worker records and UDP socket overflow give ERROR in every step of that transport stream. So does a reset or a wrong datagram that a worker records after the end of measurement. A reset during the cleanup of a stopped run is ignored.
 - A recorded reset of the original TCP socket gives FAIL in the step where it happened. The steps before it keep their own verdict, except that a step gives ERROR instead of PASS when a record sent in it was unread at the reset and still within its arrival deadline. The steps after it are ERROR for that transport stream, because it measured nothing there. A reset that a worker first saw when it woke from a stretch that began in an earlier step gives ERROR from that step on, because the step of the reset is unknown.
 
