@@ -238,3 +238,20 @@ deployed.
     counted whole clock seconds; the check slides the window frame by frame.
 - **Not shown yet:** the live half, adding the points to a run's captures and
   leaving out stopped switches. Part 2 shows it on a lab.
+
+## Results of stage 2 (26 December 2026)
+
+Local runs in the VM `mlag-external`, RouterOS 7.26rc4 (`mikrotik/chr@sha256:22a9e62ca5c48de917b4a04aea64877d5c46ad245ecd692c5dc3aebcf34b1436`, the newest release on Docker Hub that day), Networka branch `frame-rate-check` at `a7dacc1`. Evidence: `mlag-rc4-forum-cases/test-results/plsup/runs/`. Suite commit `2a81c245` on the local branch `peer-link-supervision`; nothing pushed.
+
+- Shared MAC, lab `plsup-shared-mac` on 172.30.207.0/24: 3 of 3 runs FAIL. Sync frames at switch1:eth1 and switch2:eth1: 5,628 / 5,629, 2,225 / 2,224, 2,625 / 2,625, limit 300.
+- Healthy Small copy, lab `plsup-healthy` on 172.30.208.0/24, with a baseline test made for this run: 3 of 3 PASS, highest 10 s window 48, 48, 50 frames at both peer ports, 0 pings lost.
+- All 6 replays byte-identical. All 30 captures ended with 0 frames dropped by the kernel. Both labs destroyed, no container or network left.
+- The storm starts with the lab, before the test. The start state check passes, but pings are lost in the quiet window, so every shared-MAC run stops there and the step is never tried. The captures cover about 5 s. The verdict is FAIL and not ERROR only because a failed frame-rate check keeps FAIL on an untried run (stage 1). The stream rows of the report show error, unmeasured.
+- No `heartbeat timeout` in the switch log within these short runs.
+
+Open points:
+
+- A run in which the storm starts inside a step needs an action that adds the second MAC holder during the run. Networka has none; building one needs the operator's yes.
+- The Small lab has no baseline test; the healthy run used a copy under `test-results/plsup/healthy/`. A later stage adds it.
+- Saved runs of the bonded peer link labs captured only one peer bond member (`eth5`). If the other member carries no sync frames, a `frame_rate` entry per member gives ERROR on every test. Decide the points for bonded peer links in the stage that adds `frame_rate` to every lab file.
+- `small-shared-mac` is not in `tests/releases/results.template.yaml` and has no findings page; a release run fails on a lab missing from the template.
