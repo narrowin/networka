@@ -59,7 +59,7 @@ EVENTS_FILE = "events.jsonl"
 # The layout of the evidence this judge reads, recorded in the test_started event.
 # Raise it when older evidence would be judged differently. A run saved without it is 1.
 EVIDENCE_FORMAT = 4
-BRIDGE_EVIDENCE_FORMAT = 5
+STATE_WATCH_FORMAT = 5
 SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
@@ -222,7 +222,7 @@ class StateCheck:
 @dataclass(frozen=True)
 class StateWatch:
     state: StateCheck
-    reader: lab_watch.BridgeSpec
+    reader: lab_watch.StateSpec
     max_interval_s: float
     step: str | None
 
@@ -250,9 +250,9 @@ class LabTest:
     transport: tuple[lab_transport.Spec, ...] = ()
     state_watch: StateWatch | None = None
 
-    def diagnostic_watches(self) -> list[lab_watch.BridgeSpec | lab_watch.BondSpec]:
+    def diagnostic_watches(self) -> list[lab_watch.StateSpec | lab_watch.BondSpec]:
         """Diagnostic readers and any whole-test watch not already covered."""
-        watches: list[lab_watch.BridgeSpec | lab_watch.BondSpec] = [
+        watches: list[lab_watch.StateSpec | lab_watch.BondSpec] = [
             w for w in (self.mlag_watch, self.bond_watch) if w
         ]
         if (
@@ -717,38 +717,40 @@ def _state_watch(
     except intent.IntentError as error:
         raise LabTestError(error.message) from None
     state = _state_checks([group], where, step=True)[0]
-    devices = [item.device for item in state.checks]
     params = state.checks[0].params
-    if any(
-        item.check not in ("mlag", "stp_bridge") or item.params != params
-        for item in state.checks
-    ):
-        _fail(where, "use mlag or stp_bridge on the same bridge")
-    if len(set(devices)) != len(devices):
-        _fail(where, "use one check per device")
+    if any(item.params != params for item in state.checks):
+        _fail(where, "use the same parameters for every device in a watch")
+    period = float(timing["interval_s"])
+    kinds = {item.check for item in state.checks}
+    reader: lab_watch.StateSpec
     try:
-        spec = lab_watch.parse_mlag(
-            {
-                "interval_s": timing["interval_s"],
-                "bridge": params.get("bridge"),
-                "devices": devices,
-            },
-            where,
-        )
-    except lab.LabError as error:
-        raise LabTestError(error.message) from None
-    reader = lab_watch.BridgeSpec(spec.interval_s, spec.devices, spec.bridge)
-    if diagnostic and set(devices).intersection(diagnostic.devices):
-        if not (
-            set(devices) <= set(diagnostic.devices)
-            and diagnostic.interval_s == spec.interval_s
-            and diagnostic.bridge == spec.bridge
-        ):
+        devices = lab_watch.watch_devices([item.device for item in state.checks], where)
+        if kinds == {"active_gateway"}:
+            intent.validate(state.checks[0])
+            reader = lab_watch.GatewaySpec(
+                period, devices, params["table"], params["prefix"]
+            )
+        elif kinds <= {"mlag", "stp_bridge"}:
+            bridge = intent.name(params.get("bridge"), "bridge")
+            reader = lab_watch.BridgeSpec(period, devices, bridge)
+            if diagnostic and set(devices).intersection(diagnostic.devices):
+                if not (
+                    set(devices) <= set(diagnostic.devices)
+                    and diagnostic.interval_s == period
+                    and diagnostic.bridge == bridge
+                ):
+                    _fail(
+                        where,
+                        "overlapping watch_mlag_state must cover these devices at the same interval on the same bridge",
+                    )
+                reader = diagnostic
+        else:
             _fail(
                 where,
-                "overlapping watch_mlag_state must cover these devices at the same interval on the same bridge",
+                "watch mlag or stp_bridge on one bridge, or active_gateway on one prefix and table",
             )
-        reader = diagnostic
+    except (lab.LabError, intent.IntentError, ValueError) as error:
+        _fail(where, str(error))
     state = replace(
         state, checks=tuple(replace(i, in_watch=True) for i in state.checks)
     )
@@ -1211,7 +1213,7 @@ def run_test(
     for watch, what in (
         (test.watch, "Host entry"),
         (test.mlag_watch, "MLAG-state"),
-        (test.state_watch.reader if test.state_watch else None, "Bridge state"),
+        (test.state_watch.reader if test.state_watch else None, "State"),
     ):
         for device in watch.devices if watch else ():
             lab_reboot.validate_target(client, the_lab, device, f"{what} watch")
@@ -1272,7 +1274,7 @@ def run_test(
         "test_started",
         test=test.name,
         lab=the_lab.name,
-        format=BRIDGE_EVIDENCE_FORMAT
+        format=STATE_WATCH_FORMAT
         if test.state_watch or any(i.comparison for i in test.all_items())
         else EVIDENCE_FORMAT,
     )
@@ -1963,11 +1965,11 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     recorded = marks.get("test_started", {}).get("format", 1)
     if type(recorded) is not int or recorded not in (
         EVIDENCE_FORMAT,
-        BRIDGE_EVIDENCE_FORMAT,
+        STATE_WATCH_FORMAT,
     ):
         msg = (
             f"{folder / EVENTS_FILE}: the evidence has format {recorded!r}, and this nw "
-            f"judges formats {EVIDENCE_FORMAT} and {BRIDGE_EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
+            f"judges formats {EVIDENCE_FORMAT} and {STATE_WATCH_FORMAT}. Replay it with the nw that recorded it."
         )
         raise LabTestError(msg)
     test = load_test(folder / TEST_FILE, folder / LAB_FILE, validate_inputs=False)
@@ -2147,7 +2149,7 @@ def _judge_watch(
                 and (not watch.step or e["step"] == watch.step)
             )
             end = marks["watch_state_end"]["mono_ns"]
-            rows = lab_watch.bridge_rows(folder, events, watch.reader, item.device)
+            rows = lab_watch.state_rows(folder, events, watch.reader, item.device)
             if item.comparison:
                 reference = intent.load_json(
                     (folder / "state-before" / intent.EVIDENCE_FILE).read_text()

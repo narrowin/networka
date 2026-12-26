@@ -10,6 +10,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
+- Use `active_gateway` in `nw intent` and `nw test` to check the selected RouterOS gateway for a table and prefix. A confirmed withdrawal or a different gateway gives FAIL. An inconclusive read gives ERROR. The existing `property` check still requires one matching entry.
+
 - In `nw intent` and `nw test`, watch a RouterOS MLAG or RSTP bridge through a change and compare its role, root bridge ID or root port with an earlier reading. A change can now fail a run even when the last reading matches. Use `watch` and a saved run in intent, or `watch_state` and `test_start` in a test. Existing files keep their verdict rules.
 
 - Find what Networka does on a Cumulus Linux switch on one page: the packaged

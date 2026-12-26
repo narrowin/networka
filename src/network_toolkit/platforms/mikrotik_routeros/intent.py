@@ -11,6 +11,7 @@ cannot decide. `check_property` and `check_version` are RouterOS-only checks.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import (
     TYPE_CHECKING,
@@ -22,7 +23,7 @@ from typing import (
     get_args,
 )
 
-from pydantic import Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints
 
 from network_toolkit import intent
 from network_toolkit.intent import Check, IntentResult, Reply
@@ -226,6 +227,36 @@ def read_vlan_membership(
     client: NetworkaClient, device: str, port: str, vlan: int, **run_options: Any
 ) -> dict[str, Reply]:
     return read_replies(client, device, VLAN_TABLE, **run_options)
+
+
+def _prefix(value: str) -> str:
+    """Require a network and prefix length, without an IPv6 scope suffix."""
+    if "/" not in value or "%" in value or not value.rsplit("/", 1)[1].isdigit():
+        msg = "use an IPv4 or IPv6 network with its prefix length"
+        raise ValueError(msg)
+    ipaddress.ip_network(value)
+    return value
+
+
+def gateway_print(table: str, prefix: str) -> str:
+    """An empty selection proves absence only in a known routing table."""
+    table = intent.name(table, "routing table")
+    network = ipaddress.ip_network(_prefix(prefix))
+    menu = "/ipv6/route" if network.version == 6 else "/ip/route"
+    active = _JSON.format(
+        f'{menu}/print as-value where routing-table="{table}" and dst-address={network} and active'
+    )
+    return (
+        f':if ([:len [/routing/table/find where name="{table}"]] != 1) '
+        'do={:error "unknown routing table"}; ' + active
+    )
+
+
+def read_gateway(
+    client: NetworkaClient, device: str, table: str, prefix: str, **run_options: Any
+) -> dict[str, Reply]:
+    """Read only the selected active route, including an explicit empty result."""
+    return read_replies(client, device, gateway_print(table, prefix), **run_options)
 
 
 def read_print(
@@ -707,6 +738,46 @@ def vlan_membership(evidence: Mapping[str, Any], port: str, vlan: int) -> str:
     return ", ".join(sorted(modes)) or "absent"
 
 
+def check_active_gateway(
+    evidence: Mapping[str, Any],
+    table: str,
+    prefix: str,
+    expected: str,
+) -> IntentResult:
+    """Require one active next hop. Only a successful empty lookup proves withdrawal."""
+    command = gateway_print(table, prefix)
+    scope = f"{prefix} in {table}"
+    try:
+        raw = intent.reply_output(evidence, command)
+        if raw == "unknown routing table":
+            msg = f"unknown routing table {table}"
+            raise ValueError(msg)
+        rows = intent.load_json(raw)
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            msg = f"expected a list of active routes to {scope}"
+            raise ValueError(msg)
+        if not rows:
+            return IntentResult(expected, None, "fail", f"no active route to {scope}")
+        row = _one(rows, f"active route to {scope}")
+        if (
+            row.get("active") is not True
+            or row.get("disabled", False) is not False
+            or row.get("inactive", False) is not False
+            or row.get("ecmp", False) is not False
+            or row.get("routing-table") != table
+            or row.get("dst-address") != str(ipaddress.ip_network(prefix))
+        ):
+            msg = f"reply does not identify the active route to {scope}"
+            raise ValueError(msg)
+        gateway = _field(row, "gateway", str, scope)
+        if not gateway.strip():
+            msg = f"empty gateway for {scope}"
+            raise ValueError(msg)
+    except ValueError as error:
+        return IntentResult(expected, None, "error", str(error))
+    return intent.compare(expected, lambda: gateway)
+
+
 def check_property(
     evidence: Mapping[str, Any],
     menu: str,
@@ -876,6 +947,27 @@ class RouterosPingInputs(CheckInputs):
     expected: ExpectedFields[PingExpected]
 
 
+class GatewayParams(TypedDict):
+    table: Annotated[ObjectName, Field(description="Routing table name")]
+    prefix: Annotated[
+        str,
+        Field(
+            description="Exact IPv4 or IPv6 network with prefix length",
+            pattern=r"^[0-9a-fA-F:.]+/[0-9]+$",
+        ),
+        AfterValidator(_prefix),
+    ]
+
+
+class ActiveGatewayInputs(CheckInputs):
+    params: GatewayParams
+    expected: Annotated[
+        str,
+        StringConstraints(pattern=r"\S"),
+        Field(description="Exact RouterOS gateway, including any @table suffix"),
+    ]
+
+
 class PropertyParams(TypedDict):
     menu: Annotated[
         str,
@@ -897,6 +989,24 @@ class PropertyInputs(CheckInputs):
 
 
 CHECKS = {
+    "active_gateway": Check(
+        inputs=ActiveGatewayInputs,
+        reader="read_gateway",
+        watchable=True,
+        evaluate=lambda ev, _dt, p, e: check_active_gateway(
+            ev, p["table"], p["prefix"], e
+        ),
+        description="Active gateway for one prefix in a routing table",
+        example={
+            "device": "switch1",
+            "check": "active_gateway",
+            "params": {"table": "watch-lab", "prefix": "2001:db8:51::/64"},
+            "expected": "2001:db8:100::2",
+        },
+        conditions=(
+            "A different gateway or no active route fails. An unknown table, ambiguous selection or unusable reply gives ERROR.",
+        ),
+    ),
     "bond_members": Check(
         reader="read_bond",
         evaluate=lambda ev, dt, p, e: intent.check_bond_members(ev, dt, p["bond"], e),
@@ -1039,6 +1149,7 @@ CHECKS = {
         ),
     ),
     "mlag": Check(
+        watchable=True,
         unchanged=("role",),
         reader="read_bridge",
         evaluate=lambda ev, dt, p, e: intent.check_mlag(ev, dt, p["bridge"], e),
@@ -1103,6 +1214,7 @@ CHECKS = {
         ),
     ),
     "stp_bridge": Check(
+        watchable=True,
         unchanged=("root_bridge_id", "root_port"),
         reader="read_bridge",
         evaluate=lambda ev, dt, p, e: intent.check_stp_bridge(ev, dt, p["bridge"], e),

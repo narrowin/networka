@@ -499,7 +499,11 @@ def test_file_schema() -> Schema:
                                     {
                                         "$ref": f"{INTENT_ITEM_REF}/$defs/mikrotik_routeros.{check}"
                                     }
-                                    for check in ("mlag", "stp_bridge")
+                                    for check in (
+                                        "mlag",
+                                        "stp_bridge",
+                                        "active_gateway",
+                                    )
                                 ]
                             }
                         ),

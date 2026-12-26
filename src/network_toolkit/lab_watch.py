@@ -83,13 +83,30 @@ class Spec(_Watch):
 
 
 @dataclass(frozen=True)
-class BridgeSpec(_Watch):
+class StateSpec(_Watch):
+    """Use monotonic times to judge complete readings during a watch."""
+
+    platform = "mikrotik_routeros"
+
+
+@dataclass(frozen=True)
+class GatewaySpec(StateSpec):
+    table: str
+    prefix: str
+    folder = "gateway-state"
+    event = "gateway_watch"
+
+    def commands(self) -> tuple[str, ...]:
+        return (routeros.gateway_print(self.table, self.prefix),)
+
+
+@dataclass(frozen=True)
+class BridgeSpec(StateSpec):
     """Timed bridge replies for state checks during a test or step."""
 
     bridge: str
     folder = "bridge-state"
     event = "bridge_watch"
-    platform = "mikrotik_routeros"
 
     def commands(self) -> tuple[str, ...]:
         return (
@@ -144,11 +161,16 @@ def _common(raw: Any, where: str, watch: str) -> tuple[float, tuple[str, ...]]:
     ):
         msg = f"{where}: interval_s must be a positive number"
         raise lab.LabError(msg)
+    return float(period), watch_devices(raw["devices"], where)
+
+
+def watch_devices(names: Any, where: str) -> tuple[str, ...]:
+    """Require unique node names before using them in evidence paths."""
     try:
-        if not isinstance(raw["devices"], list):
+        if not isinstance(names, list):
             msg = "devices must be a list"
             raise ValueError(msg)
-        devices = tuple(intent.name(n, "device") for n in raw["devices"])
+        devices = tuple(intent.name(n, "device") for n in names)
         if (
             not devices
             or len(set(devices)) != len(devices)
@@ -159,7 +181,7 @@ def _common(raw: Any, where: str, watch: str) -> tuple[float, tuple[str, ...]]:
     except ValueError as error:
         msg = f"{where}: {error}"
         raise lab.LabError(msg) from None
-    return float(period), devices
+    return devices
 
 
 def _checked(where: str, read: Callable[[], Any]) -> Any:
@@ -235,13 +257,13 @@ def _sample(
                 raw = watch.read(client, device, options)
             failed = any(reply["error"] is not None for reply in raw.values())
             sample = {"started_ns": started, "done_ns": time.time_ns(), "raw": raw}
-            if isinstance(watch, BridgeSpec):
+            if isinstance(watch, StateSpec):
                 sample.update(
                     start_mono_ns=start_mono_ns, done_mono_ns=time.monotonic_ns()
                 )
             target.write(json.dumps(sample) + "\n")
             samples += 1
-            if isinstance(watch, BridgeSpec):
+            if isinstance(watch, StateSpec):
                 now = time.monotonic()
                 due += (1 + int((now - due) // watch.interval_s)) * watch.interval_s
                 stop.wait(max(0, due - now))
@@ -336,8 +358,8 @@ def _rows(
     return rows
 
 
-def bridge_rows(
-    folder: Path, events: Sequence[Mapping[str, Any]], watch: BridgeSpec, device: str
+def state_rows(
+    folder: Path, events: Sequence[Mapping[str, Any]], watch: StateSpec, device: str
 ) -> list[dict[str, Any]]:
     """Use the session's monotonic clock for state verdicts, including replay."""
     return [

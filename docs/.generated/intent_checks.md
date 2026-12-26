@@ -57,6 +57,7 @@ Use `mikrotik_routeros` as the inventory's `device_type`.
 
 | Check | Required parameters | Optional parameters | Expected value or fields |
 | --- | --- | --- | --- |
+| `active_gateway`<br>Active gateway for one prefix in a routing table | `table` (`string, matches ^(?:[A-Za-z0-9][A-Za-z0-9_./-]{0,63})(?![\s\S])`)<br>`prefix` (`string, matches ^[0-9a-fA-F:.]+/[0-9]+$`) | — | `string, matches \S` |
 | `bond_members`<br>Member interfaces listed by the bonding monitor, in any order | `bond` (`string, matches ^(?:[A-Za-z0-9][A-Za-z0-9_./-]{0,63})(?![\s\S])`) | — | `list of (string) values` |
 | `bridge_port`<br>Spanning-tree state and BPDU guard on a bridge port | `bridge` (`string, matches ^(?:[A-Za-z0-9][A-Za-z0-9_./-]{0,63})(?![\s\S])`)<br>`port` (`string, matches ^(?:[A-Za-z0-9][A-Za-z0-9_./-]{0,63})(?![\s\S])`) | — | `forwarding` (`boolean`)<br>`edge` (`boolean`)<br>`bpdu_guard` (`boolean`)<br>`role` (`string`) |
 | `bridge_ports`<br>All interfaces of a bridge, in any order | `bridge` (`string, matches ^(?:[A-Za-z0-9][A-Za-z0-9_./-]{0,63})(?![\s\S])`) | — | `list of (string) values` |

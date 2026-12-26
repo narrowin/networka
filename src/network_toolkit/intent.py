@@ -656,6 +656,7 @@ class Check:
     description: str = ""
     example: dict[str, Any] = field(default_factory=dict)
     conditions: tuple[str, ...] = ()
+    watchable: bool = False
     unchanged: tuple[str, ...] = ()
 
 
@@ -898,12 +899,15 @@ def _validate_inputs(check: Check, item: IntentItem, device_type: str = "") -> N
     if device_type and item.device:
         location += f": {item.device} ({device_type}), {item.check}"
     if item.watch is not None or item.comparison is not None or item.in_watch:
-        if not check.unchanged:
-            msg = f"{location}: watch and compare require RouterOS mlag or stp_bridge"
+        if not check.watchable:
+            msg = f"{location}: this check does not support watch or compare"
             raise IntentError(msg)
         if item.watch is not None:
             check_timing(item.watch, location, standalone=True)
         if item.comparison is not None:
+            if not check.unchanged:
+                msg = f"{location}: this check requires an exact expectation and does not support compare"
+                raise IntentError(msg)
             _comparison(item, check)
     try:
         if item.comparison and not item.expected:
@@ -1206,14 +1210,21 @@ def watch_result(
                 missing or f"{elapsed:.3f}s: {row.get('error') or 'invalid reading'}"
             )
             continue
-        result = _bridge_result(item, check, row["raw"], device_type)
-        if result.verdict == "error" or (result.verdict == "fail" and result.reason):
+        result = (
+            _bridge_result(item, check, row["raw"], device_type)
+            if check.unchanged
+            else check.evaluate(row["raw"], device_type, item.params, item.expected)
+        )
+        if result.verdict == "error" or (
+            result.verdict == "fail" and result.reason and result.observed is not None
+        ):
             missing = missing or f"{elapsed:.3f}s: {result.reason}"
         if result.verdict == "error":
             continue
         last = result.observed
         if result.verdict == "fail" and failed is None:
-            failed = f"{elapsed:.3f}s: {result.observed}"
+            violation = result.reason if result.observed is None else result.observed
+            failed = f"{elapsed:.3f}s: {violation}"
             first_failure = elapsed
         elif failed and recovered is None and result.verdict == "pass":
             recovered = elapsed
@@ -1462,7 +1473,7 @@ def _inventory_plan(
             if item.watch:
                 plan = (_reading(check, item), item.watch)
                 if watches.setdefault(item.device, plan) != plan:
-                    msg = f"{item.where}: use one bridge and watch schedule per device"
+                    msg = f"{item.where}: use one reader, parameter set and watch schedule per device"
                     raise IntentError(msg)
             resolved.append((item, device_type, check))
         except IntentError as error:

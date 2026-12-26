@@ -128,9 +128,10 @@ def _print_check(detail: CheckDetail) -> None:
         definitions,
     )
     _print_expected(props["expected"], definitions)
+    if "watch" in props:
+        typer.echo("Optional watch (duration_s, interval_s, max_interval_s)")
     if "compare" in props:
         fields = props["compare"]["properties"]["unchanged"]["items"]["enum"]
-        typer.echo("Optional watch (duration_s, interval_s, max_interval_s)")
         typer.echo(
             f"Compare unchanged fields with a saved run or test_start in a test: {', '.join(fields)}"
         )

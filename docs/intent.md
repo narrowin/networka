@@ -206,9 +206,31 @@ For RSTP, save a reading of the access switch with `expected: {root_port: uplink
 
 Omit `watch` to compare with the earlier value once. Use `watch` with `expected` alone to check a fixed value repeatedly. Supply each field only once. The saved directory is relative to the intent file. It must contain one matching single reading for the device, platform, check and parameters. A missing or ambiguous reference stops the run before device access. Replay uses the reference replies in the new evidence.
 
-All times are positive seconds. Choose an `interval_s` no greater than either `duration_s` or `max_interval_s`. Use one schedule and bridge per watched device. The maximum applies to read duration and the intervals from the start to the first read, between read starts and from the last read start to the end. Only reads started and finished inside the watch count. Allow for scheduling variation when choosing the maximum.
+All times are positive seconds. Choose an `interval_s` no greater than either `duration_s` or `max_interval_s`. Use one schedule and one set of reader parameters per watched device. The maximum applies to read duration and the intervals from the start to the first read, between read starts and from the last read start to the end. Only reads started and finished inside the watch count. Allow for scheduling variation when choosing the maximum.
 
 PASS covers the readings. A change between them can go unseen. A failed read or insufficient coverage gives ERROR unless another reading proves a violation. In that case the result shows both the failure and the evidence problem. To measure a lab action or a hold, use [watch_state in a lab test](lab-tests.md#watch-bridge-state-during-a-fault).
+
+### Check the active gateway
+
+Use `active_gateway` to require one specific IPv4 or IPv6 gateway on RouterOS. Select the routing table and the exact destination prefix. Copy the gateway value as RouterOS reports it, including any `@table` suffix.
+
+```yaml
+- device: switch1
+  check: active_gateway
+  params: {table: watch-lab, prefix: "2001:db8:51::/64"}
+  expected: "2001:db8:100::2"
+  watch: {duration_s: 30, interval_s: 0.2, max_interval_s: 1}
+```
+
+Omit `watch` to read once. The check takes a fixed `expected` gateway. A [lab step](lab-tests.md#watch-the-active-gateway) can limit the watch to steady forwarding.
+
+| RouterOS reply | Verdict |
+| --- | --- |
+| The single active route has the expected gateway | PASS |
+| The gateway differs, or the lookup succeeds in the named table and returns no active route for the prefix | FAIL |
+| The table is unknown, the read fails, the reply is incomplete or inconsistent, or there are multiple active next hops | ERROR |
+
+In Small on RouterOS 7.26beta7, withdrawing the route in `watch-lab` gave FAIL even though the same prefix stayed active in `main`. The last reading showed the original gateway again. A watch can miss a withdrawal between readings. Use traffic measurements to establish service impact.
 
 ### Complete YAML in an editor
 

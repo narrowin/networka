@@ -49,6 +49,15 @@ def _item_schema(
         params = schema["$defs"][params["$ref"].rsplit("/", 1)[-1]]
     if params.get("required"):
         schema["required"].append("params")
+    if check.watchable and scope == "intent":
+        timing = ["interval_s", "max_interval_s", "duration_s"]
+        schema["properties"]["watch"] = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": timing,
+            "properties": dict.fromkeys(timing, WATCH_SECONDS),
+            "description": "Check every reading over duration_s, including coverage at both ends.",
+        }
     if check.unchanged and scope != "lab":
         schema["required"].remove("expected")
         schema["anyOf"] = [{"required": ["expected"]}, {"required": ["compare"]}]
@@ -59,14 +68,6 @@ def _item_schema(
                 "required": ["run"],
                 "additionalProperties": False,
                 "properties": {"run": {"type": "string", "pattern": r"\S"}},
-            }
-            timing = ["interval_s", "max_interval_s", "duration_s"]
-            schema["properties"]["watch"] = {
-                "type": "object",
-                "additionalProperties": False,
-                "required": timing,
-                "properties": dict.fromkeys(timing, WATCH_SECONDS),
-                "description": "Check every reading over duration_s, including coverage at both ends.",
             }
         schema["properties"]["compare"] = {
             "type": "object",
