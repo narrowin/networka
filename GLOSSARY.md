@@ -241,6 +241,10 @@ _Avoid_: route check, path probe
 A check of an observe **step** that proves from the captures at both ends of a path that packets of the path's MTU arrive whole, one byte larger with "don't fragment" get ICMP fragmentation needed carrying that MTU, and one byte larger without it arrive in fragments. It sends them as ICMP echo requests and, when asked, as UDP datagrams, and when given an MSS limit it checks that SYNs arrive clamped. Its echo requests are not **pings**, which belong to a **stream**.
 _Avoid_: PMTU probe, MTU test (for a check)
 
+**Frame-rate check**:
+A check of the **lab file** that no window of a stated length in a **test** holds more than a stated number of frames of one EtherType at the **points** of one cable, such as the MLAG sync frames on a peer link.
+_Avoid_: storm check, rate limit, peer-link supervision
+
 **Host-entry watch**:
 Regular sampling of chosen bridge host entries on chosen switches during the **steps**, where every watched entry must stay present.
 _Avoid_: MAC watch, FDB poll

@@ -42,6 +42,7 @@ A lab file holds its stream directions, state checks, optional switch log and op
 | --- | --- |
 | `streams` | Each entry gives a unique `name`, a `from` point and a `to` point. Pings target the destination interface's IPv4 address. A `to` written as an IPv4 address, such as a VRRP address on a router, is the fixed ping target and has no capture point. File order assigns the ICMP identifiers. |
 | `transport_streams` | Optional continuous TCP and UDP traffic between Linux lab points. [Continuous TCP and UDP](#continuous-tcp-and-udp) |
+| `frame_rate` | Optional frame-rate checks: the most frames of one EtherType that a cable may carry, judged in every test of the lab. [Frame-rate check](#frame-rate-check) |
 | `state` | Each entry is a state check with a `name`, optional `source` and device `checks`. [Intent check format](intent.md) |
 | `switch_log` | The file the collector writes, relative to the deployed lab directory. Each line starts with an RFC 3339 receive timestamp and the switch name, followed by the message. Required for log rules. The collector config in [`rsyslog.conf`](examples/lab/rsyslog.conf) writes that format; mount it as `/etc/rsyslog.conf` of an `rsyslog/rsyslog` node, bind the lab's `switch_log` directory to `/logs`, and point each switch's remote logging at that node on UDP port 514. |
 | `start_deadline_s` | The start deadline: the longest time in seconds that `nw test run` retries every lab state check, 5 s apart, before the test starts. Set it for a freshly deployed lab whose bonds and protocols are still forming. A lab that misses it gives `fail` when the devices answered every check of the last finished try and each check that did not pass shows another value than expected, and `error` otherwise ([ADR 0028](adr/0028-a-missed-start-deadline-fails-when-the-devices-showed-a-wrong-state.md)). Without it the starting state check runs once. |
@@ -236,6 +237,50 @@ Before each set and each connection, Networka flushes the sender's route cache. 
 
 The check judges the captures at `from` and `to` in the step, so replay judges it again. It gives `error` when a capture is incomplete or dropped packets, when the run recorded no event for a set or connection, or when the sender did not send what the check asks: all three packets of a set must leave, each in one piece with its size and DF flag, and each SYN must offer an MSS above `mss`, because a sender that already offers `mss` or less cannot show clamping. A failed set or connection fails the check, and the check counts in the test verdict like a path check. The report lists each path and, per set, what was sent, answered and arrived and the ICMP seen, and per connection the MSS offered and arrived. A SYN crosses both edges of a tunnel before it reaches a host, so host captures prove that the path clamps the MSS in each direction, not which edge does it.
 
+### Frame-rate check
+
+Two switches can flood the cable between them while every ping still arrives. A frame-rate check finds that: it counts the frames of one EtherType on a cable and fails the test when any window holds more than you allow. Add a `frame_rate` list to the lab file, not to a step, so that every test of the lab gets the check. The frame-rate check needs a Networka newer than 0.10.0.
+
+This entry watches the MLAG sync frames that two RouterOS switches exchange over their peer link:
+
+```yaml
+frame_rate:
+  - name: peer-link-sync
+    ethertype: 0x88B5
+    points: [switch1:eth1, switch2:eth1]
+    max_frames: 300  # Healthy labs held at most 128 in 10 s, a sync storm at least 2,224.
+    window_s: 10
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | A unique name, shown in the report. |
+| `ethertype` | The outer EtherType to count, from `0x0600` to `0xFFFF`. A frame with a VLAN tag counts under its tag's EtherType, such as `0x8100`. |
+| `points` | Points that see the same cable, such as both ends of a peer link. Give each cable its own entry. |
+| `max_frames` | The most frames that any window may hold, at least 1. |
+| `window_s` | The length of the window in seconds. |
+
+Measure a healthy lab before you choose `max_frames`: run a test with the entry, then read the highest count in the report. The report of a healthy run and of a run with a sync storm, on the MLAG suite's Small lab with MikroTik CHR 7.26rc4, 26 December 2026:
+
+```text
+**pass** · EtherType 0x88b5, at most 300 frames in any 10 s
+- switch1:eth1 · 154 frames (77 from 52:54:00:d0:04:01, 77 from 52:54:00:d0:05:01), most in 10 s: 48, from 9.03625 s (Steady traffic), most in 1 s: 10 · pass.
+```
+
+```text
+**fail** · EtherType 0x88b5, at most 300 frames in any 10 s
+- switch1:eth1 · 2225 frames (1160 from 52:54:00:cf:03:01, 1065 from 52:54:00:cf:04:01), most in 10 s: 2225, from -0.107496 s (before the quiet window), most in 1 s: 712 · fail: 2225 frames in 10 s, above the limit of 300.
+```
+
+In the second run two hosts on different MLAG bonds sent from the same MAC address.
+
+Networka captures at every listed point for the whole test, from before the quiet window to after the closing window, and judges every window of `window_s` seconds in it. A test shorter than the window is judged on the frames it captured.
+
+- The check gives `fail` when a window at any point holds more than `max_frames`. That stands even when the capture dropped packets, because such a capture can only count too few. It also stands when the run stopped early, for example because the flood lost pings in the quiet window.
+- It gives `pass` when at least one point has a complete capture with frames of the EtherType and no point fails.
+- It gives `error` when no point has a usable capture, or when no point saw a frame of the EtherType. Then check the points and the EtherType.
+- It gives no verdict when the test stops the switch of every listed point with a power loss. The report lists the check as not captured, and the test verdict ignores it.
+
 ### Distribution check
 
 A distribution check measures how parallel members, such as the two members of an LACP bond, carry UDP flows. Add a `distribution` mapping with all five keys to an `observe: true` step:
@@ -278,7 +323,7 @@ A `log` contains `must` or `must_not` lists. Each rule names a `switch` or `ever
 1. With a `start_deadline_s`, Networka first retries every lab state check until all pass. When the start deadline passes, it records a `start_deadline_missed` event and judges the last finished try: `fail`, naming each check that did not pass with its device, expected and observed value, when every such check shows the device's state; `error` when no try finished, a device could not be reached or answered with an error, or a check has no observed value. `result.json` keeps that try under `state.start`.
 2. For a lab with switch logging, Networka records the collector offset and sends each switch a start marker. Switches are identified by marker-capable devices in the lab, the inventory's `switches` group, and individual rule targets. Unrecognised senders or a missing marker invalidate log coverage. The collector may create its file on the first message. A run that stops before the start markers, such as at a missed start deadline, reports that the switch log window never started, and `result.json` has `switch_log.saved: false` with `switch_log.started: false`; a lost switch log has `saved: false` without `started`.
 3. The starting state check must pass before Networka starts the traffic or takes an action. When it does not pass, Networka runs none of the steps and the test is `error`. It captures both ends of every stream, each action cable and the extra points that the configured actions and checks need. Pings run every 100 ms to resolve outages shorter than a second. Each stream must show a first reply within 5 s.
-4. The quiet window starts at the last stream's first reply, or when the transport streams start if that is later. Networka checks 3 s of clean traffic before the first action, allowing three fast LACP messages for bonds to settle, or one arrival deadline plus three intervals of a transport stream if that is longer. A clean window has no outage or duplicate and at least `floor(window duration / 110 ms) − 1` delivered pings per stream. The count allows 10% scheduling variation and one boundary ping. An unclean quiet window yields `error` before any action.
+4. The quiet window starts at the last stream's first reply, or when the transport streams start if that is later. Networka checks 3 s of clean traffic before the first action, allowing three fast LACP messages for bonds to settle, or one arrival deadline plus three intervals of a transport stream if that is longer. A clean window has no outage or duplicate and at least `floor(window duration / 110 ms) − 1` delivered pings per stream. The count allows 10% scheduling variation and one boundary ping. An unclean quiet window yields `error` before any action, unless a [frame-rate check](#frame-rate-check) failed: then the test is `fail`.
 5. Networka changes the cable in its network namespace and, for an end on a QEMU guest, through the guest's QEMU monitor. It waits up to 1 s for carrier confirmation on an end it did not set directly, because a virtual cable normally changes carrier within milliseconds.
 6. For a reboot, Networka verifies that the target is one `mikrotik_chr` node with a `mikrotik_routeros` inventory entry at its live topology management address. It reads native RouterOS uptime and sends `:execute {/system reboot}` once over pooled SSH. After dispatch it checks for the SSH banner before trying an authenticated uptime read, with 5 s between tries to give RouterOS time to accept new sessions.
 
@@ -312,7 +357,7 @@ An outage spans consecutive undelivered pings. Its lower bound is the time from 
 
 A send pause longer than 450 ms leaves too much of the 500 ms reply deadline unobserved, allowing half a ping interval as margin. A longer pause inside a step with a nonzero limit affects only that step. When the pause is no longer than the limit, the step reports the pause as the upper bound of its outage, because an outage hidden by the pause cannot exceed it. A longer pause gives the step `error`, unless the outage already exceeds the limit before the pause: when the pings of one outage, sent at a steady pace from its first to its last lost ping, span more than the limit, the step fails with that lower bound, such as `at least 22.409 s` against 4 s. A step with a 0 s limit, the quiet window and the closing window keep the 450 ms rule for the whole run.
 
-A wall-clock change of 50 ms against the monotonic clock makes packet and event times unreliable. A missing stream capture or kernel-reported capture drops, a sender or stream capture that exits early, captures at the two ends of a stream that disagree and a cable that Networka could not bring back also invalidate the measurement. A frame missing from a capture looks like a lost ping, so a stream whose own capture is missing or reported drops, or whose two captures disagree, gives `error` instead of `fail` for lost pings, in a step and after the steps, and the reason names the capture; a duplicated ping still fails. Additional captures of action cables are diagnostic.
+A wall-clock change of 50 ms against the monotonic clock makes packet and event times unreliable. A missing stream capture or kernel-reported capture drops, a sender or stream capture that exits early, captures at the two ends of a stream that disagree and a cable that Networka could not bring back also invalidate the measurement. A frame missing from a capture looks like a lost ping, so a stream whose own capture is missing or reported drops, or whose two captures disagree, gives `error` instead of `fail` for lost pings, in a step and after the steps, and the reason names the capture; a duplicated ping still fails. Additional captures of action cables are diagnostic. Captures at the points of a [frame-rate check](#frame-rate-check) follow the rules of that check.
 
 | Exit | Meaning |
 | --- | --- |
@@ -320,7 +365,7 @@ A wall-clock change of 50 ms against the monotonic clock makes packet and event 
 | `1` | `fail`. A check found an actual violation, such as an excessive outage, a broken log rule or a wrong device state when the start deadline passed. |
 | `2` | `error`. A run ended early without an outage above a limit, the starting state check did not pass, evidence could not decide a check, the input or lab was unusable, or replay did not reproduce the saved result or report. |
 
-A failed check takes precedence over a check that gives `error` in a completed run and when combining verdicts across files. A recorded run error makes that run `error`, unless a step's pings already show an outage above its limit and every validity check passed, a transport stream already failed a step, or the run missed its start deadline while the devices showed a wrong state; that run is `fail`. The last step of a run stopped by a recovery deadline is judged the same way: an outage whose steadily sent pings exceed the limit before the stop fails the step, and anything else in it stays `error` ([ADR 0027](adr/0027-a-stopped-run-fails-when-its-valid-pings-already-show-an-outage-above-the-limit.md)). A [transport stream](#continuous-tcp-and-udp) follows the same rule in the last step of any stopped run.
+A failed check takes precedence over a check that gives `error` in a completed run and when combining verdicts across files. A recorded run error makes that run `error`, unless a step's pings already show an outage above its limit and every validity check passed, a transport stream already failed a step, a frame-rate check failed, or the run missed its start deadline while the devices showed a wrong state; that run is `fail`. The last step of a run stopped by a recovery deadline is judged the same way: an outage whose steadily sent pings exceed the limit before the stop fails the step, and anything else in it stays `error` ([ADR 0027](adr/0027-a-stopped-run-fails-when-its-valid-pings-already-show-an-outage-above-the-limit.md)). A [transport stream](#continuous-tcp-and-udp) follows the same rule in the last step of any stopped run.
 
 Networka saves `error` and re-raises an interrupt received during evidence collection. On Linux the interrupted command can exit `130` for SIGINT, while replay exits `2`. SIGTERM and SIGHUP stop a run the same way. The first one stops the run at once; while a cleanup is already undoing changes, it waits for that cleanup to finish. Later ones are ignored until the report is written; Ctrl-C still interrupts the cleanup. `nw test run` then exits `143` or `129`. A signal that was ignored when the run started, as under `nohup`, stays ignored. The commands that change the lab run in their own session, so a signal to the whole process group, as on a terminal hangup or a systemd stop, does not kill them; such a signal still ends the SSH sessions of state checks and log markers.
 
