@@ -1,0 +1,4 @@
+tcpdump: listening on bond0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+162 packets captured
+162 packets received by filter
+0 packets dropped by kernel

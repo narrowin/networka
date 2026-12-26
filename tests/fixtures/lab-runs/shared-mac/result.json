@@ -1,0 +1,259 @@
+{
+  "name": "shared-mac",
+  "purpose": "Send from one MAC through two MLAG bonds at once, host1 on its bond and host2 on its own, and count the MLAG sync frames the two switches exchange over the peer link.",
+  "source": "https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/",
+  "verdict": "fail",
+  "reasons": [
+    "The quiet window was not clean, so no cable was changed: host1-to-host3 delivered 20 of at least 26 pings, 8 pings lost at one ping every 100 ms, traffic stopped for at least 0.309 s, 0 duplicated; host2-shared-mac-to-host3 delivered 24 of at least 26 pings, 5 pings lost at one ping every 100 ms, traffic stopped for 0 to 0.21 s, 0 duplicated",
+    "Frame-rate check peer-link-sync: switch1:eth1: 2225 frames in 10 s, above the limit of 300, switch2:eth1: 2224 frames in 10 s, above the limit of 300."
+  ],
+  "state": {
+    "before": {
+      "verdict": "pass",
+      "state_checks": [
+        {
+          "name": "Both switches show MLAG connected.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true
+              },
+              "observed": {
+                "connected": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true
+              },
+              "observed": {
+                "connected": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both switches run with spanning tree off.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "none",
+              "observed": "none",
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "none",
+              "observed": "none",
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both cables of every host are eligible in its LACP bond.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "host1",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "eligible": true
+              },
+              "observed": {
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host1",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "eligible": true
+              },
+              "observed": {
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "eligible": true
+              },
+              "observed": {
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "eligible": true
+              },
+              "observed": {
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host3",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "eligible": true
+              },
+              "observed": {
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host3",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "eligible": true
+              },
+              "observed": {
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "quiet": null,
+  "steps": [],
+  "log": [],
+  "switch_log": {
+    "file": "syslog/switches.log",
+    "saved": true,
+    "lines": {
+      "switch1": 2,
+      "switch2": 2
+    },
+    "markers": {
+      "switch1": {
+        "start": -0.441109,
+        "end": 4.384856
+      },
+      "switch2": {
+        "start": -0.387652,
+        "end": 4.419315
+      }
+    }
+  },
+  "validity": [],
+  "traffic": null,
+  "frame_rate": [
+    {
+      "name": "peer-link-sync",
+      "ethertype": "0x88b5",
+      "max_frames": 300,
+      "window_s": 10.0,
+      "points": [
+        {
+          "point": "switch1:eth1",
+          "frames": 2225,
+          "highest_window": 2225,
+          "highest_second": 712,
+          "sources": {
+            "52:54:00:cf:03:01": 1160,
+            "52:54:00:cf:04:01": 1065
+          },
+          "verdict": "fail",
+          "reason": "2225 frames in 10 s, above the limit of 300",
+          "highest_window_starts_s": -0.107496,
+          "highest_window_during": "before the quiet window"
+        },
+        {
+          "point": "switch2:eth1",
+          "frames": 2224,
+          "highest_window": 2224,
+          "highest_second": 712,
+          "sources": {
+            "52:54:00:cf:03:01": 1160,
+            "52:54:00:cf:04:01": 1064
+          },
+          "verdict": "fail",
+          "reason": "2224 frames in 10 s, above the limit of 300",
+          "highest_window_starts_s": -0.104446,
+          "highest_window_during": "before the quiet window"
+        }
+      ],
+      "verdict": "fail",
+      "reason": "switch1:eth1: 2225 frames in 10 s, above the limit of 300, switch2:eth1: 2224 frames in 10 s, above the limit of 300"
+    }
+  ]
+}

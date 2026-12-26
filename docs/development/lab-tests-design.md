@@ -42,6 +42,9 @@ and command usage.
 - `lab_mtu.py` runs the MTU check: it sends packets of a path's MTU and one
   byte larger, then judges from the captures at both ends how the path treats
   them.
+- `lab_frames.py` runs the frame-rate check: it counts the frames of one
+  EtherType in the captures of a cable and compares the fullest window with
+  the number the lab file allows.
 - `traffic.py` matches each ping across both captures by identifier, sequence
   and echoed payload. The send timestamp in the payload distinguishes retries
   that reuse a sequence. Measured send times bound each outage. Its `judge`

@@ -38,6 +38,7 @@ from network_toolkit import (
     lab_distribution,
     lab_faults,
     lab_flood,
+    lab_frames,
     lab_mobile,
     lab_mtu,
     lab_paths,
@@ -76,6 +77,10 @@ MARKER_WAIT_S = 1.0
 LOG_POLL_S = traffic.INTERVAL_NS / (2 * NS)
 QUIET = lab_watch.QUIET
 CLOSING = "after the steps"
+# The event that names the frame-rate points a run did not capture.
+FRAME_RATE_EVENT = "frame_rate_points"
+# Where a frame-rate window starts when the captures ran before the quiet window.
+BEFORE_QUIET = "before the quiet window"
 EVERY = "every"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -93,7 +98,7 @@ TEST_FIELDS = (
 )
 LAB_FIELDS = (
     ("state", "streams"),
-    ("switch_log", "start_deadline_s", "transport_streams"),
+    ("switch_log", "start_deadline_s", "transport_streams", "frame_rate"),
 )
 STREAM_FIELDS = (("name", "from", "to"), ())
 STEP_FIELDS = (
@@ -249,6 +254,7 @@ class LabTest:
     start_deadline_s: float = 0
     transport: tuple[lab_transport.Spec, ...] = ()
     state_watch: StateWatch | None = None
+    frame_rate: tuple[lab_frames.Check, ...] = ()
 
     def diagnostic_watches(self) -> list[lab_watch.StateSpec | lab_watch.BondSpec]:
         """Diagnostic readers and any whole-test watch not already covered."""
@@ -799,6 +805,12 @@ def load_test(
     if {item.name for item in transport} & {stream.name for stream in streams}:
         _fail(str(lab_path), "a transport stream and a ping stream cannot share a name")
     switch_log = _switch_log(lab_raw, f"{lab_path}")
+    try:
+        frame_rate = (
+            lab_frames.parse(lab_raw["frame_rate"]) if "frame_rate" in lab_raw else ()
+        )
+    except (ValueError, lab.LabError) as error:
+        _fail(f"{lab_path}: frame_rate", str(error))
     names = [s.name for s in streams]
     carried = [spec.name for spec in transport]
     datagrams = [spec.name for spec in transport if spec.protocol == "udp"]
@@ -922,6 +934,7 @@ def load_test(
         _seconds(lab_raw.get("start_deadline_s", 0), f"{lab_path}: start_deadline_s"),
         transport,
         _state_watch(raw, path, mlag_watch),
+        frame_rate,
     )
     if validate_inputs:
         try:
@@ -975,8 +988,9 @@ def _test_verdict(
     A run error or a starting state that does not pass leaves the test
     untried, which is error, unless a step's pings already prove an outage
     above its limit and every validity check passed, a transport stream
-    already failed a step, or the devices showed a wrong state on the last try
-    before the start deadline. Such a failure stands however the run ended.
+    already failed a step, a frame-rate check found a window above its limit,
+    or the devices showed a wrong state on the last try before the start
+    deadline. Such a failure stands however the run ended.
     The validity checks prove the captures, which no transport stream uses:
     the judge of a transport stream checks its worker records itself.
     """
@@ -994,7 +1008,10 @@ def _test_verdict(
         for stream in result.get("transport", {}).values()
         for verdict in stream.get("steps", {}).values()
     )
-    return "fail" if ping_failed or transport_failed else "error"
+    frames_failed = any(
+        check["verdict"] == "fail" for check in result.get("frame_rate", [])
+    )
+    return "fail" if ping_failed or transport_failed or frames_failed else "error"
 
 
 def rollup(verdicts: Sequence[Verdict]) -> Verdict:
@@ -1477,6 +1494,15 @@ def _run_steps(
     if stopped_nodes & {lab.point(point).node for point in all_points}:
         msg = "Power actions need capture points outside the switches they stop"
         raise lab.LabError(msg)
+    # A capture on a switch ends when the test stops it, so a frame-rate check
+    # is captured at its other points only; the judge names the points left out.
+    frame_points = lab_frames.points(test.frame_rate)
+    frame_stopped = sorted(
+        point for point in frame_points if lab.point(point).node in stopped_nodes
+    )
+    capture_points |= frame_points - set(frame_stopped)
+    if test.frame_rate:
+        session.mark(FRAME_RATE_EVENT, not_captured=frame_stopped)
     # The diagnostic watches also sample the quiet window, before any action.
     with lab_watch.sample(client, session, test.diagnostic_watches(), run_options):
         pcaps = session.start_captures(sorted(capture_points))
@@ -1916,6 +1942,41 @@ def _read_switch_log(
     return SwitchLog(messages, switches, spans), summary
 
 
+def _report_frame_rate(checks: Sequence[Mapping[str, Any]]) -> list[str]:
+    output: list[str] = []
+    for check in checks:
+        verdict = check["verdict"] or "not captured"
+        output += [
+            "",
+            f"## Frame-rate check · {_cell(check['name'])}",
+            "",
+            (
+                f"**{_cell(verdict)}** · EtherType {check['ethertype']}, at most "
+                f"{check['max_frames']} frames in any {check['window_s']:g} s"
+            ),
+        ]
+        for row in check["points"]:
+            if "frames" not in row:
+                output.append(f"- {_cell(row['point'])} · {_cell(row['reason'])}.")
+                continue
+            line = f"- {_cell(row['point'])} · {row['frames']} frames"
+            if row["frames"]:
+                senders = ", ".join(
+                    f"{count} from {source}" for source, count in row["sources"].items()
+                )
+                line += (
+                    f" ({_cell(senders)}), most in {check['window_s']:g} s: "
+                    f"{row['highest_window']}, from {row['highest_window_starts_s']:g} s "
+                    f"({_cell(row['highest_window_during'])}), most in 1 s: "
+                    f"{row['highest_second']}"
+                )
+            line += f" · {row['verdict']}"
+            if "reason" in row:
+                line += f": {_cell(row['reason'])}"
+            output.append(line + ".")
+    return output
+
+
 def _report_mtu(step: str, proof: Mapping[str, Any]) -> list[str]:
     output = ["", f"## MTU check · {_cell(step)}", "", f"**{_cell(proof['verdict'])}**"]
     for path in proof["paths"]:
@@ -2080,6 +2141,8 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
                     row.get("steps", {}).get(measured_step["name"], "error")
                 )
             measured_step["verdict"] = rollup(verdicts)
+    if test.frame_rate:
+        _frame_rate_checks(test, folder, events, marks, result, part)
     if completed:
         for number, step in enumerate(test.steps, 1):
             if step.distribution:
@@ -2188,6 +2251,75 @@ def _judge_watch(
         if watch.step:
             target["verdict"] = rollup([target["verdict"], checked.verdict])
         part(checked.verdict, f"{item.device} {item.check} watch: {checked.reason}")
+
+
+def _frame_rate_checks(
+    test: LabTest,
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    marks: Mapping[str, dict[str, Any]],
+    result: dict[str, Any],
+    part: Any,
+) -> None:
+    """Judge each frame-rate check of the lab file from the captures at its points.
+
+    The whole capture counts, also when the steps never ran: a storm that
+    spoils the quiet window must still fail. A capture that ended early or
+    dropped frames can only count too few, so it still shows a window above
+    the limit and cannot show a pass.
+    """
+    pcaps = {
+        e["point"]: folder / e["pcap"] for e in events if e["name"] == "capture_started"
+    }
+    stopped_switch = set(marks.get(FRAME_RATE_EVENT, {}).get("not_captured", []))
+    early = set(marks.get("stopped", {}).get("early_exits", []))
+    captures: dict[str, dict[str, lab_frames.Capture | str]] = {}
+    for check in test.frame_rate:
+        seen = captures.setdefault(check.name, {})
+        for point in check.points:
+            pcap = pcaps.get(point)
+            if point in stopped_switch:
+                seen[point] = lab_frames.STOPPED
+                continue
+            if pcap is None or not pcap.is_file():
+                seen[point] = lab_frames.MISSING
+                continue
+            try:
+                frames = lab_frames.decode(pcap, check.ethertype)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                reason = traffic.tshark_failure(error)
+                seen[point] = f"the capture cannot be decoded ({reason})"
+                continue
+            doubt = None
+            if "stopped" not in marks or point in early:
+                doubt = "the capture did not run to the end"
+            elif not traffic.check_capture(pcap, pcap.with_suffix(".log"))["valid"]:
+                doubt = "the capture dropped frames or reports no drop count"
+            seen[point] = lab_frames.Capture(frames, doubt)
+    steps = [(e["epoch_ns"], e["step"]) for e in events if e["name"] == "step_start"]
+    end = marks.get("steps_end", {}).get("epoch_ns")
+    zero = _zero(events)
+    checks = lab_frames.proof(test.frame_rate, captures)
+    for judged in checks:
+        for row in judged["points"]:
+            start = row.pop("highest_window_start_ns", None)
+            if start is None:
+                continue
+            during = QUIET if start >= zero else BEFORE_QUIET
+            for begins, name in steps:
+                if begins <= start:
+                    during = name
+            if end is not None and start >= end:
+                during = CLOSING
+            row["highest_window_starts_s"] = traffic.seconds(start - zero)
+            row["highest_window_during"] = during
+        if judged["verdict"] is not None:
+            part(
+                judged["verdict"],
+                f"Frame-rate check {judged['name']}: "
+                f"{judged.get('reason', judged['verdict'])}.",
+            )
+    result["frame_rate"] = checks
 
 
 def _path_points(test: LabTest) -> set[str]:
@@ -2981,6 +3113,7 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 )
     for step, proof in result.get("mtu", {}).items():
         output += _report_mtu(step, proof)
+    output += _report_frame_rate(result.get("frame_rate", []))
     if watch := result.get("host_watch"):
         output += ["", "## Bridge host entries", "", f"**{_cell(watch['verdict'])}**"]
         for device, details in watch["devices"].items():

@@ -1,0 +1,78 @@
+streams:
+  - name: host1-to-host2
+    from: host1:bond0
+    to: host2:bond0
+  - name: host2-to-host3
+    from: host2:bond0
+    to: host3:bond0
+  # The layer2 hash of the fixed host MACs puts host1 to host3 on the cables to switch1
+  # and the two streams above on the cables to switch2; the switch-reboot path check proves it.
+  - name: host1-to-host3
+    from: host1:bond0
+    to: host3:bond0
+state:
+  - name: Both switches show MLAG connected.
+    checks:
+      - device: switch1
+        check: mlag
+        params: &bridge
+          bridge: bridge
+        expected: &connected
+          connected: true
+      - device: switch2
+        check: mlag
+        params: *bridge
+        expected: *connected
+  - name: Both switches run with spanning tree off.
+    checks:
+      - device: switch1
+        check: stp_mode
+        params: *bridge
+        expected: none
+      - device: switch2
+        check: stp_mode
+        params: *bridge
+        expected: none
+  - name: Both cables of every host are eligible in its LACP bond.
+    checks:
+      - device: host1
+        check: bond_member
+        params: &first-member
+          bond: bond0
+          member: eth1
+        expected: &eligible
+          eligible: true
+      - device: host1
+        check: bond_member
+        params: &second-member
+          bond: bond0
+          member: eth2
+        expected: *eligible
+      - device: host2
+        check: bond_member
+        params: *first-member
+        expected: *eligible
+      - device: host2
+        check: bond_member
+        params: *second-member
+        expected: *eligible
+      - device: host3
+        check: bond_member
+        params: *first-member
+        expected: *eligible
+      - device: host3
+        check: bond_member
+        params: *second-member
+        expected: *eligible
+frame_rate:
+  # MLAG sync frames (EtherType 0x88B5) on the peer link, counted at both ends.
+  # At most 300 in any 10 s: 220 captures of healthy peer links held at most 128, and the
+  # lowest window of a sync storm held 7,430, both counted on 26 December 2026 (../README.md).
+  - name: peer-link-sync
+    ethertype: 0x88B5
+    points: [switch1:eth1, switch2:eth1]
+    max_frames: 300
+    window_s: 10
+switch_log: syslog/switches.log
+# A fresh deploy forms its bonds and MLAG within about a minute.
+start_deadline_s: 120

@@ -1,4 +1,4 @@
-"""Replay of one saved lab run gives the saved result and report byte for byte (ADR 0006)."""
+"""Replay of a saved lab run gives the saved result and report byte for byte (ADR 0006)."""
 
 import json
 import shutil
@@ -8,8 +8,21 @@ import pytest
 
 from network_toolkit import intent, labtest
 
+RUNS = Path(__file__).parent / "fixtures" / "lab-runs"
 # A cable-delay run of the Small MLAG lab, saved on 2026-11-27 and kept unchanged.
-RUN = Path(__file__).parent / "fixtures" / "lab-runs" / "cable-delay"
+RUN = RUNS / "cable-delay"
+
+# Two runs that show the frame-rate check, saved on 2026-12-26 with RouterOS 7.26rc4.
+# Their lab files are in https://github.com/narrowin/mikrotik-mlag-testsuite, commit 2a81c245:
+# - shared-mac: the lab tests/small-shared-mac and its test shared-mac. One MAC on two
+#   MLAG bonds starts a storm of sync frames (EtherType 0x88B5) on the peer link. The
+#   storm loses pings in the quiet window, so the run stops before its step.
+# - healthy-peer-link: the lab tests/small with the lab.yaml and test.yaml of this fixture,
+#   which add the frame_rate entry and a baseline test to it.
+# Both ran on copies of these labs, named plsup-shared-mac and plsup-healthy.
+# Only the captures differ from the runs. The two peer port captures of shared-mac keep the
+# first 64 bytes of each frame, for size. The captures of healthy-peer-link leave out the
+# MNDP, CDP and LLDP frames, which carry the software ID of the switches.
 
 
 @pytest.mark.skipif(
@@ -40,6 +53,29 @@ def test_replay_gives_the_saved_result_and_report(tmp_path: Path) -> None:
 
     assert differs == []
     assert result["verdict"] == "pass"
+
+
+@pytest.mark.skipif(
+    shutil.which("tshark") is None, reason="replay decodes the captures with TShark"
+)
+@pytest.mark.parametrize(
+    ("name", "verdict", "highest"),
+    [("shared-mac", "fail", [2225, 2224]), ("healthy-peer-link", "pass", [48, 48])],
+)
+def test_replay_judges_the_sync_frames_on_the_peer_link(
+    tmp_path: Path, name: str, verdict: str, highest: list[int]
+) -> None:
+    folder = shutil.copytree(RUNS / name, tmp_path / name)
+
+    result, differs = labtest.replay(folder)
+
+    assert differs == []
+    assert result["verdict"] == verdict
+    [check] = result["frame_rate"]
+    assert check["verdict"] == verdict
+    assert [row["highest_window"] for row in check["points"]] == highest
+    reasons = [r for r in result["reasons"] if "Frame-rate check peer-link-sync" in r]
+    assert len(reasons) == (verdict == "fail")
 
 
 def test_a_marker_matches_in_the_routeros_and_ios_log_forms() -> None:

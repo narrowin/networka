@@ -14,6 +14,16 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - In `nw intent` and `nw test`, watch a RouterOS MLAG or RSTP bridge through a change and compare its role, root bridge ID or root port with an earlier reading. A change can now fail a run even when the last reading matches. Use `watch` and a saved run in intent, or `watch_state` and `test_start` in a test. Existing files keep their verdict rules.
 
+- **Frame-rate check.** Fail a lab test when a cable carries too many frames of
+  one EtherType, such as the MLAG sync frames that two switches flood over
+  their peer link. Before, such a flood gave PASS as long as the pings
+  arrived. List each cable under `frame_rate` in the lab file with its
+  `ethertype`, `points`, `max_frames` and `window_s`; every test of that lab
+  then captures at those points and judges every window of the run. A window
+  above `max_frames` gives FAIL even when the run stopped early. Lab files
+  without the key behave as before. So far it has run only on labs with
+  MikroTik CHR.
+  [Frame-rate check](https://narrowin.github.io/networka/lab-tests/#frame-rate-check)
 - Find what Networka does on a Cumulus Linux switch on one page: the packaged
   optics sequences, the intent checks, ONIE upgrades and lab power loss.
   `nw platforms info cumulus_linux` now names that page. Before, Cumulus Linux

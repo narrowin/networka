@@ -8,6 +8,7 @@ from network_toolkit import (
     intent,
     lab_distribution,
     lab_flood,
+    lab_frames,
     lab_mobile,
     lab_mtu,
     lab_paths,
@@ -130,6 +131,25 @@ def lab_file_schema() -> Schema:
             "arrival_ms": {**WHOLE, "minimum": 1, "maximum": 5000, "default": 500},
         },
     )
+    frame_rate = _object(
+        lab_frames.FIELDS,
+        {
+            "name": TEXT,
+            "ethertype": {
+                "type": "integer",
+                "minimum": lab_frames.ETHERTYPE_MIN,
+                "maximum": lab_frames.ETHERTYPE_MAX,
+                "description": "The outer EtherType to count, such as 0x88B5.",
+            },
+            "points": _list(POINT, uniqueItems=True),
+            "max_frames": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The most frames in any window of window_s seconds.",
+            },
+            "window_s": POSITIVE_SECONDS,
+        },
+    )
     return _file_schema(
         "lab",
         "State checks, streams and switch log shared by a lab's tests.",
@@ -143,6 +163,7 @@ def lab_file_schema() -> Schema:
                     "maxItems": lab_transport.MAX_STREAMS,
                 },
                 "start_deadline_s": {**SECONDS, "default": 0},
+                "frame_rate": _list(_ref("frame_rate_check")),
                 "switch_log": {
                     "anyOf": [
                         {
@@ -159,7 +180,11 @@ def lab_file_schema() -> Schema:
                 {"required": ["transport_streams"]},
             ],
         ),
-        {"stream": stream, "transport_stream": transport},
+        {
+            "stream": stream,
+            "transport_stream": transport,
+            "frame_rate_check": frame_rate,
+        },
     )
 
 

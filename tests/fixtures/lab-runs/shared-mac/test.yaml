@@ -1,0 +1,20 @@
+name: shared-mac
+purpose: >-
+  Send from one MAC through two MLAG bonds at once, host1 on its bond and host2 on its own,
+  and count the MLAG sync frames the two switches exchange over the peer link.
+source: https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/
+lab: ../lab/lab.yaml
+steps:
+  - name: One MAC on two MLAG bonds
+    action:
+      observe: true
+    # Three windows of the frame-rate check, which counts any 10 s.
+    hold_s: 30
+    max_outage_s:
+      # A MAC on two bonds loses pings by design, so the limit only catches a stream that stops:
+      # the local availability limit of the peer link tests, not a RouterOS maximum (docs/adr/0003).
+      host1-to-host3: &limit 5
+      host2-shared-mac-to-host3: *limit
+    expected: >-
+      Both switches stay connected and the peer link carries no more sync frames than the
+      frame-rate check of the lab file allows.
