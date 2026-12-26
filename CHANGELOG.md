@@ -8,6 +8,14 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Added
+
+- Find what Networka does on a Cumulus Linux switch on one page: the packaged
+  optics sequences, the intent checks, ONIE upgrades and lab power loss.
+  `nw platforms info cumulus_linux` now names that page. Before, Cumulus Linux
+  had no platform page.
+  [Cumulus Linux](https://narrowin.github.io/networka/vendors/nvidia/)
+
 ## [0.10.0] - 2026-12-24
 
 ### Added

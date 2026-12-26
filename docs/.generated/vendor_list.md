@@ -69,6 +69,7 @@
   - Device Type: `cumulus_linux`
   - Status: experimental
   - Cumulus Linux switches: intent checks with the Linux readers, and staged firmware with nw firmware stage and apply
+  - [Documentation](nvidia/index.md)
 
 ### Nokia
 

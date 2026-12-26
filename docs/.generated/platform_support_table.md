@@ -11,7 +11,7 @@
 | Juniper JunOS     | Juniper  | [S]    | No              | No     | [Guide](vendors/juniper/index.md)     |
 | Generic Linux     | Linux    | [E]    | Yes             | No     | -                                     |
 | MikroTik RouterOS | MikroTik | [I]    | Yes             | Yes    | [Guide](vendors/mikrotik/index.md)    |
-| Cumulus Linux     | NVIDIA   | [E]    | Yes             | No     | -                                     |
+| Cumulus Linux     | NVIDIA   | [E]    | Yes             | No     | [Guide](vendors/nvidia/index.md)      |
 | Nokia SR Linux    | Nokia    | [P]    | No              | No     | [Guide](vendors/nokia/index.md)       |
 
 Status Legend:

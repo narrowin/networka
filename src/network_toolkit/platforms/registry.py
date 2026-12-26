@@ -219,8 +219,8 @@ PLATFORM_REGISTRY: dict[str, PlatformInfo] = {
         ),
         capabilities=PlatformCapabilities(staged_firmware=True),
         has_operations_class=False,
-        has_builtin_sequences=False,
-        docs_path=None,
+        has_builtin_sequences=True,
+        docs_path="vendors/nvidia/index.md",
     ),
     "generic": PlatformInfo(
         device_type="generic",

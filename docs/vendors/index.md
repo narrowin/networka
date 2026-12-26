@@ -21,6 +21,7 @@ A vendor page covers what its platform status allows:
 
 - MikroTik and Cisco, with platform operations: identifiers, supported operations, backups, packaged sequences, examples and tips; MikroTik also firmware management.
 - Arista and Juniper, with sequences only: packaged sequences, and how to keep a configuration without `nw backup config`.
+- Cumulus Linux, experimental: packaged optics sequences, intent checks, ONIE upgrades and lab power loss.
 - Nokia SR Linux, planned: running commands.
 
 When adding a vendor page, follow the page of a platform with the same status.

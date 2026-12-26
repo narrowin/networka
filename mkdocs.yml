@@ -52,6 +52,7 @@ nav:
     - Cisco IOS / IOS-XE: vendors/cisco/index.md
     - Arista EOS: vendors/arista/index.md
     - Juniper JunOS: vendors/juniper/index.md
+    - NVIDIA Cumulus Linux: vendors/nvidia/index.md
     - Nokia SR Linux: vendors/nokia/index.md
   - Reference:
     - CLI: reference/cli.md
