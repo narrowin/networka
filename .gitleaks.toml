@@ -1,0 +1,8 @@
+# Rules for the gitleaks pre-commit hook: the default rules of gitleaks.
+[extend]
+useDefault = true
+
+# The detect-secrets baseline holds hashes of known findings, not secrets.
+[[allowlists]]
+description = "detect-secrets baseline"
+paths = ['''^\.secrets\.baseline$''']
