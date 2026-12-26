@@ -110,45 +110,9 @@ For a verified whole-group example, see the
 [three-switch collection result](upgrade-runbook.md#inspect-the-verified-lab-result).
 It includes the colored comparison output and downloadable saved bundles.
 
-## Build an optics inventory from saved replies
+## Collect optics replies
 
-Use `nw report optics-inventory` to find installed modules and see which
-diagnostics and counters the devices supplied. A saved state pass is enough
-to list modules. Use the `./optics-state` directory created in the
-[collection example](#rank-optical-links-from-saved-replies). The command
-reads local files and opens no sessions.
-
-```bash
-nw report optics-inventory ./optics-state --save ./optics-inventory
-jq -r '.cages[] | select(.presence == "present") |
-  [.device, .cage, .identity.vendor_name, .identity.part_number,
-   .identity.serial_number, .classification.standard] | @tsv' ./optics-inventory/inventory.json
-```
-
-Use a fresh or empty destination under a directory that other users cannot
-modify. Add saved counter, interface state and PHY
-replies as further inputs. JSONL from `nw run --output-mode json`, JSON command
-results and directories of saved JSON results are supported. Use
-`--output-mode json` to write the inventory object to stdout.
-The query prints six tab-separated columns for each installed module, starting
-with the device and cage and ending with the identified media standard.
-
-The [version 1 JSON Schema](optics-inventory.schema.json) describes the
-inventory. Start at `cages` for the reported presence, identity and attached
-interfaces. Each occupancy keeps its own identity, classification and sample
-references. Look up a sample's `source` in `sources` to find the command,
-file or JSONL line and time basis. Keep the original replies so you can
-rebuild the inventory as readers improve.
-
-Use `--metadata` when a saved name needs an alias or a documented part adds
-information the module does not report. Entries under `parts` use `maker`,
-`part`, `source`, and one or more of `assembly_type`, `medium`, or
-`standard`. The source is stored as a citation. An installed module can lack
-power readings. An optical power claim from an identified copper module is
-retained with `applicability: inapplicable`.
-
-## Rank optical links from saved replies
-
+Before you can list modules or rank links, save what the devices report.
 Use the packaged `optics_counters` and `optics_state` sequences on a MikroTik
 or Cumulus device or group. Run these commands from the machine where you
 want to keep the evidence. Set `general.results_format: json` in `config.yml`
@@ -159,14 +123,11 @@ nw run switches optics_state --store-results --results-dir ./optics-state
 nw run switches optics_counters --store-results --results-dir ./optics-before
 sleep 60
 nw run switches optics_counters --store-results --results-dir ./optics-after
-nw report optics-inventory ./optics-before ./optics-state ./optics-after --save ./optics-inventory
-nw report optics ./optics-inventory/inventory.json --save ./optics-report
 ```
 
-Open `optics-report/result.json` for the field values, units, module serials,
-per-lane readings, both counter totals, deltas and references to individual replies.
-`report.md` ranks the links. A single reading gives a counter total. Two
-timestamped readings of the same counter command give a delta.
+The module state pass comes first, because a counter increase is ranked only
+when an earlier, dated module state reply shows which module was in the port.
+The two counter passes give the report a delta.
 
 | Platform | What the sequences read |
 | --- | --- |
@@ -187,6 +148,89 @@ both saved result directories in the replay. The JSON keeps the reported BER
 and lane counters under `phy` and their deltas under `phy_intervals`.
 Spectrum 1 lacks this NVUE view.
 
+## Build an optics inventory from saved replies
+
+Use `nw report optics-inventory` to find installed modules and see which
+diagnostics and counters the devices supplied. A saved state pass is enough
+to list modules. Use the `./optics-state` directory from
+[Collect optics replies](#collect-optics-replies). The command
+reads local files and opens no sessions.
+
+```bash
+nw report optics-inventory ./optics-state --save ./optics-inventory
+jq -r '.cages[] | select(.presence == "present") |
+  [.device, .cage, .identity.vendor_name, .identity.part_number,
+   .identity.serial_number, .classification.standard] | @tsv' ./optics-inventory/inventory.json
+```
+
+Use a fresh or empty destination under a directory that other users cannot
+modify. Add saved counter, interface state and PHY
+replies as further inputs. JSONL from `nw run --output-mode json`, JSON command
+results and directories of saved JSON results are supported. Use
+`--output-mode json` to write the inventory object to stdout.
+The query prints six tab-separated columns for each installed module, starting
+with the device and cage and ending with the identified media standard.
+
+```text
+switch-a	sfp-sfpplus3	EDGE	10G-SFP-300I-MS	EXAMPLE0001	10GBASE-SR
+```
+
+This row comes from the saved replies of a MikroTik switch on RouterOS 7.24.7,
+read by Networka 0.10.0. The device name and serial number are replaced.
+
+The [version 1 JSON Schema](optics-inventory.schema.json) describes the
+inventory. Start at `cages` for the reported presence, identity and attached
+interfaces. Each occupancy keeps its own identity, classification and sample
+references. Look up a sample's `source` in `sources` to find the command,
+file or JSONL line and time basis. Keep the original replies so you can
+rebuild the inventory as readers improve.
+
+Use `--metadata` when a saved name needs an alias or a documented part adds
+information the module does not report. Entries under `parts` use `maker`,
+`part`, `source`, and one or more of `assembly_type`, `medium`, or
+`standard`. The source is stored as a citation. An installed module can lack
+power readings. An optical power claim from an identified copper module is
+retained with `applicability: inapplicable`.
+
+## Rank optical links from saved replies
+
+Use `nw report optics` to see which links need attention first. Build one
+inventory from the three directories of [Collect optics replies](#collect-optics-replies),
+then rank it. Both commands read local files and open no sessions.
+
+```bash
+nw report optics-inventory ./optics-before ./optics-state ./optics-after --save ./optics-inventory
+nw report optics ./optics-inventory/inventory.json --save ./optics-report
+```
+
+Open `optics-report/result.json` for the field values, units, module serials,
+per-lane readings, both counter totals, deltas and references to individual replies.
+`report.md` ranks the links. A single reading gives a counter total. Two
+timestamped readings of the same counter command give a delta.
+
+Each finding in `report.md` gives its priority, the reason and the next check:
+
+```markdown
+### 1. Weak receive signal and damaged frames
+
+**High · Inspect first** — switch-b/sfp-sfpplus24 RX
+
+24 incoming frames failed the frame integrity check in 59 seconds. Receive power measured -16.326 dBm, 5.226 dB below the published receiver sensitivity of -11.1 dBm (operator-entered metadata).
+
+**Why high priority?** The rising error count and weak light at the same receiver make the incoming optical path the first place to investigate.
+
+**Next check.** Inspect the fiber connections at this receiver. Check transmit power at the far end if it is known, then take another pair of error-counter readings.
+
+**Module.** EDGE 10G-SFP-300I-MS · S/N EXAMPLE0002 · SFP/SFP+/SFP28/SFP56
+
+[Readings and sources](details.md#finding-1)
+```
+
+Networka 0.10.0 built this finding from the saved replies of a MikroTik switch
+on RouterOS 7.12. The device name and serial number are replaced.
+
+### Report from saved replies or with metadata
+
 Use `nw report optics` with one version 1 inventory or with saved Networka
 replies. The report reads local files. An inventory carries the values and
 references needed to generate a report after the original files move. When
@@ -196,6 +240,8 @@ given saved replies directly, the command builds the same inventory in memory.
 nw report optics ./before ./after ./optics.jsonl \
   --metadata ./optics-metadata.yml --save ./optics-audit
 ```
+
+### Read the report
 
 Open `optics-audit/report.md` to see which links need attention and what is
 installed. Follow **Readings and sources** from a finding to its counter
@@ -221,6 +267,8 @@ other users cannot modify, otherwise the command stops with
 `Unsafe output directory`.
 Use `--output-mode json` to also emit the structured results on stdout.
 
+### Replies and counter intervals the report accepts
+
 The qualified replies are RouterOS Ethernet `print terse`, `print stats`
 and `monitor … once`, and Cumulus `ip -br link show`, `ip -s -s -j link show`,
 NCLU or NVUE pluggable inventory, NVUE transceiver detail and NVUE interface
@@ -242,6 +290,8 @@ identity or module changes, counter decreases, a changed counter layout and
 conflicting samples leave the interval unusable. RouterOS counter arrays are compared
 element by element when their shapes match. Array positions have no optical
 lane assignment.
+
+### Add links and receiver limits with metadata
 
 The optional metadata file supplies name aliases, verified peer endpoints,
 and published receiver sensitivity for exact maker and part matches. Set
@@ -271,6 +321,8 @@ omitted `basis` applies to a saved reading whose basis is also unspecified.
 Limits with free-text `test_conditions` stay in the inventory for operator
 assessment. The report records the sources and structured conditions of
 each applied limit.
+
+### Priorities and exit status
 
 High findings include confirmed frame corruption, uncorrectable errors and
 carrier loss on expected-up links. Medium findings include repeated ingress
@@ -305,6 +357,21 @@ counts once in the module summary. A missing port reading, an unknown module
 or a counter reset appears as a comparison gap. Counter deltas account for
 the saved readings between the two selected values. Recovery requires a
 later compatible reading that shows the earlier signal cleared.
+
+Each changed finding shows its earlier and later assessment:
+
+```markdown
+### New · switch-b/sfp-sfpplus24 RX
+
+- Earlier — —
+- Later — High · Weak receive signal and damaged frames · rx-fcs-error 23,894,346 → 23,894,370 (+24 frames in 59 s, asic) · -16.326 dBm · receiver sensitivity -11.1 dBm (operator-entered metadata) · -5.226 dB margin · EDGE 10G-SFP-300I-MS
+- First ranked in the later inventory.
+- Finding sources — — → E1, E2, E3, +1 more
+- Assessment sources — E2
+```
+
+This block comes from a comparison of two collection passes on a MikroTik
+switch, about a week apart. The device name is replaced.
 
 Pass the earlier inventory first. `--metadata` applies the same aliases and
 reporting limits to both inventories. `--output-mode json` writes the same

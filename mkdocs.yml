@@ -57,6 +57,7 @@ nav:
     - CLI: reference/cli.md
     - API: reference/api.md
     - Intent checks by platform: intent-checks.md
+    - Transport stream verdicts: reference/transport-stream-verdicts.md
     - Config Introspection: reference/introspection.md
     - Project development: development.md
     - Lab test engine: development/lab-tests-design.md
