@@ -1,0 +1,16 @@
+{"name": "test_started", "epoch_ns": 1798280667530391370, "mono_ns": 61333286477572, "test": "shared-mac", "lab": "plsup-shared-mac", "format": 4}
+{"name": "start_state_checked", "epoch_ns": 1798280668070708177, "mono_ns": 61333826795128, "switch": "plsup-shared-mac", "number": 0, "try_number": 1, "verdict": "pass"}
+{"name": "log_marker", "epoch_ns": 1798280668156532774, "mono_ns": 61333912619475, "which": "start", "text": "networka shared-mac start", "switches": ["switch1", "switch2"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1798280668423862071, "mono_ns": 61334179948814, "when": "before", "verdict": "pass"}
+{"name": "frame_rate_points", "epoch_ns": 1798280668424041571, "mono_ns": 61334180127689, "not_captured": []}
+{"name": "capture_started", "epoch_ns": 1798280668431369951, "mono_ns": 61334187456777, "point": "host1:bond0", "pcap": "captures/host1-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280668431567701, "mono_ns": 61334187653778, "point": "host2:shared-mac", "pcap": "captures/host2-shared-mac.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280668482137692, "mono_ns": 61334238224602, "point": "host3:bond0", "pcap": "captures/host3-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280668482321484, "mono_ns": 61334238407602, "point": "switch1:eth1", "pcap": "captures/switch1-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280668482429484, "mono_ns": 61334238515560, "point": "switch2:eth1", "pcap": "captures/switch2-eth1.pcap"}
+{"name": "stream_started", "epoch_ns": 1798280668536099185, "mono_ns": 61334292186303, "stream": "host1-to-host3", "ident": 1, "source": "host1:bond0", "destination": "host3:bond0", "address": "10.0.10.3", "log": "streams/host1-to-host3.log"}
+{"name": "stream_started", "epoch_ns": 1798280668538773020, "mono_ns": 61334294859555, "stream": "host2-shared-mac-to-host3", "ident": 2, "source": "host2:shared-mac", "destination": "host3:bond0", "address": "10.0.10.3", "log": "streams/host2-shared-mac-to-host3.log"}
+{"name": "quiet_checked", "epoch_ns": 1798280672390853252, "mono_ns": 61338146939620, "start_ns": 1798280668539927000, "problems": ["host1-to-host3 delivered 20 of at least 26 pings, 8 pings lost at one ping every 100 ms, traffic stopped for at least 0.309 s, 0 duplicated", "host2-shared-mac-to-host3 delivered 24 of at least 26 pings, 5 pings lost at one ping every 100 ms, traffic stopped for 0 to 0.21 s, 0 duplicated"]}
+{"name": "stream_cutoff", "epoch_ns": 1798280672391074127, "mono_ns": 61338147160245}
+{"name": "stopped", "epoch_ns": 1798280672895439952, "mono_ns": 61338651526445, "early_exits": [], "restore_errors": [], "clock_delta_ns": -2416}
+{"name": "log_marker", "epoch_ns": 1798280672964482330, "mono_ns": 61338720568740, "which": "end", "text": "networka shared-mac end", "switches": ["switch1", "switch2"], "errors": {}}

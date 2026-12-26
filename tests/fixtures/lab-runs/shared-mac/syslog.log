@@ -1,0 +1,4 @@
+2026-12-26T10:24:28.098818+00:00 switch1 script,info networka shared-mac start
+2026-12-26T10:24:28.152275+00:00 switch2 script,info networka shared-mac start
+2026-12-26T10:24:32.924783+00:00 switch1 script,info networka shared-mac end
+2026-12-26T10:24:32.959242+00:00 switch2 script,info networka shared-mac end

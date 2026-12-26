@@ -255,3 +255,10 @@ Open points:
 - The Small lab has no baseline test; the healthy run used a copy under `test-results/plsup/healthy/`. A later stage adds it.
 - Saved runs of the bonded peer link labs captured only one peer bond member (`eth5`). If the other member carries no sync frames, a `frame_rate` entry per member gives ERROR on every test. Decide the points for bonded peer links in the stage that adds `frame_rate` to every lab file.
 - `small-shared-mac` is not in `tests/releases/results.template.yaml` and has no findings page; a release run fails on a lab missing from the template.
+
+## Results of part 3, the fixture pair (26 December 2026)
+
+- `tests/fixtures/lab-runs/shared-mac/` is `shared-run2` and replays to FAIL with 2,225 and 2,224 frames; `healthy-peer-link/` is `healthy-run1` and replays to PASS with 48 and 48. Both give the saved `result.json` and `report.md` byte for byte.
+- Only captures were changed. The two peer port captures of `shared-mac` keep the first 64 bytes of each frame: at 512 KB each they are above the 500 KB limit of the pre-commit hook. The five captures of `healthy-peer-link` leave out the 92 MNDP, CDP and LLDP frames, because MNDP carries the software ID of each CHR.
+- The test names suite commit `2a81c245` as the source of the lab files. That commit is local: push the suite branch without rewriting it, or correct the comment.
+- Correction to stage 2: the first check of its replays compared file hashes, but `nw test replay` writes no file. All six runs were replayed again and none differs from its saved files.

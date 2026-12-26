@@ -1,0 +1,21 @@
+{"name": "test_started", "epoch_ns": 1798280762523794116, "mono_ns": 61428279880942, "test": "baseline", "lab": "plsup-healthy", "format": 4}
+{"name": "start_state_checked", "epoch_ns": 1798280763477683869, "mono_ns": 61429233770863, "switch": "plsup-healthy", "number": 0, "try_number": 1, "verdict": "pass"}
+{"name": "log_marker", "epoch_ns": 1798280763590281307, "mono_ns": 61429346367842, "which": "start", "text": "networka baseline start", "switches": ["switch1", "switch2"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1798280763857952659, "mono_ns": 61429614039236, "when": "before", "verdict": "pass"}
+{"name": "frame_rate_points", "epoch_ns": 1798280763858133285, "mono_ns": 61429614219445, "not_captured": []}
+{"name": "capture_started", "epoch_ns": 1798280763863814799, "mono_ns": 61429619901459, "point": "host1:bond0", "pcap": "captures/host1-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280763864030216, "mono_ns": 61429620116417, "point": "host2:bond0", "pcap": "captures/host2-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280763914656504, "mono_ns": 61429670743414, "point": "host3:bond0", "pcap": "captures/host3-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280763914848796, "mono_ns": 61429670934915, "point": "switch1:eth1", "pcap": "captures/switch1-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798280763914969255, "mono_ns": 61429671055373, "point": "switch2:eth1", "pcap": "captures/switch2-eth1.pcap"}
+{"name": "stream_started", "epoch_ns": 1798280763968784635, "mono_ns": 61429724871128, "stream": "host1-to-host2", "ident": 1, "source": "host1:bond0", "destination": "host2:bond0", "address": "10.0.10.2", "log": "streams/host1-to-host2.log"}
+{"name": "stream_started", "epoch_ns": 1798280763972080934, "mono_ns": 61429728167219, "stream": "host2-to-host3", "ident": 2, "source": "host2:bond0", "destination": "host3:bond0", "address": "10.0.10.3", "log": "streams/host2-to-host3.log"}
+{"name": "stream_started", "epoch_ns": 1798280763977169613, "mono_ns": 61429733256481, "stream": "host1-to-host3", "ident": 3, "source": "host1:bond0", "destination": "host3:bond0", "address": "10.0.10.3", "log": "streams/host1-to-host3.log"}
+{"name": "quiet_checked", "epoch_ns": 1798280767821262863, "mono_ns": 61433577349315, "start_ns": 1798280763977970000, "problems": []}
+{"name": "step_start", "epoch_ns": 1798280767821507155, "mono_ns": 61433577593357, "step": "Steady traffic"}
+{"name": "actions_end", "epoch_ns": 1798280797823659724, "mono_ns": 61463579746426}
+{"name": "steps_end", "epoch_ns": 1798280797823909517, "mono_ns": 61463579995718}
+{"name": "state_checked", "epoch_ns": 1798280798707071100, "mono_ns": 61464463157677, "when": "after", "verdict": "pass"}
+{"name": "stream_cutoff", "epoch_ns": 1798280798707197350, "mono_ns": 61464463283469}
+{"name": "stopped", "epoch_ns": 1798280799211616689, "mono_ns": 61464967702849, "early_exits": [], "restore_errors": [], "clock_delta_ns": -82}
+{"name": "log_marker", "epoch_ns": 1798280799294730722, "mono_ns": 61465050817049, "which": "end", "text": "networka baseline end", "switches": ["switch1", "switch2"], "errors": {}}
