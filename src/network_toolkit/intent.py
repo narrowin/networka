@@ -15,13 +15,16 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import re
+import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import copy_context
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import TIMEOUT_MAX
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
 
 import yaml
@@ -617,13 +620,24 @@ def check_routing_neighbour(
 
 # Intent files: run every item against the devices, save the evidence, replay it.
 
-ITEM_KEYS = {"name", "device", "check", "params", "expected", "source"}
+ITEM_KEYS = {
+    "name",
+    "device",
+    "check",
+    "params",
+    "expected",
+    "source",
+    "watch",
+    "compare",
+}
 INTENT_FILE = "intent.yaml"
 EVIDENCE_FILE = "evidence.json"
 RESULTS_FILE = "results.json"
 # The layout of evidence.json that replay reads. Raise it when older evidence
 # would be judged differently. Evidence saved without it is 1.
 EVIDENCE_FORMAT = 2
+WATCH_FORMAT = 3
+WATCH_SECONDS = {"type": "number", "minimum": 1e-9, "maximum": TIMEOUT_MAX}
 
 
 @dataclass(frozen=True, slots=True)
@@ -642,6 +656,7 @@ class Check:
     description: str = ""
     example: dict[str, Any] = field(default_factory=dict)
     conditions: tuple[str, ...] = ()
+    unchanged: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -655,6 +670,10 @@ class IntentItem:
     name: str | None = None
     source: str | None = None
     where: str = field(default="", compare=False)
+    watch: dict[str, float] | None = None
+    comparison: dict[str, Any] | None = None
+    directory: Path = field(default=Path("."), compare=False)
+    in_watch: bool = False
 
     def to_yaml(self) -> dict[str, Any]:
         """The item as written to an intent file."""
@@ -662,7 +681,12 @@ class IntentItem:
         item |= {"device": self.device, "check": self.check}
         if self.params:
             item["params"] = self.params
-        item["expected"] = self.expected
+        if self.expected or not self.comparison:
+            item["expected"] = self.expected
+        if self.watch:
+            item["watch"] = self.watch
+        if self.comparison:
+            item["compare"] = self.comparison
         if self.source is not None:
             item["source"] = self.source
         return item
@@ -873,8 +897,29 @@ def _validate_inputs(check: Check, item: IntentItem, device_type: str = "") -> N
     location = item.where
     if device_type and item.device:
         location += f": {item.device} ({device_type}), {item.check}"
+    if item.watch is not None or item.comparison is not None or item.in_watch:
+        if not check.unchanged:
+            msg = f"{location}: watch and compare require RouterOS mlag or stp_bridge"
+            raise IntentError(msg)
+        if item.watch is not None:
+            check_timing(item.watch, location, standalone=True)
+        if item.comparison is not None:
+            _comparison(item, check)
     try:
-        check.inputs.model_validate({"params": item.params, "expected": item.expected})
+        if item.comparison and not item.expected:
+            # There is no literal expectation until the reference is resolved.
+            try:
+                check.inputs.model_validate({"params": item.params})
+            except ValidationError as error:
+                if any(
+                    e["loc"] != ("expected",) or e["type"] != "missing"
+                    for e in error.errors()
+                ):
+                    raise
+        else:
+            check.inputs.model_validate(
+                {"params": item.params, "expected": item.expected}
+            )
         # Strict Pydantic fields can still accept subclasses of built-in types.
         # The judge and saved YAML both use the original values.
         _require_json_values(item.params, "params")
@@ -907,13 +952,63 @@ def load_intent(
     if not isinstance(data, list) or not data:
         msg = f"{path}: the intent file must be a non-empty list of items"
         raise IntentError(msg)
-    items = [parse_item(raw, f"{path} item {n}") for n, raw in enumerate(data, 1)]
+    items = [
+        parse_item(raw, f"{path} item {n}", directory=path.parent)
+        for n, raw in enumerate(data, 1)
+    ]
     if validate_inputs:
         validate_intent(items)
     return items
 
 
-def parse_item(raw: Any, where: str) -> IntentItem:
+def check_timing(raw: Any, where: str, *, standalone: bool) -> None:
+    keys = {"interval_s", "max_interval_s"}
+    if standalone:
+        keys.add("duration_s")
+    if (
+        not isinstance(raw, dict)
+        or set(raw) != keys
+        or any(
+            type(v) not in (int, float) or not 1e-9 <= v <= TIMEOUT_MAX
+            for v in raw.values()
+        )
+        or raw["interval_s"]
+        > min(raw["max_interval_s"], raw.get("duration_s", math.inf))
+    ):
+        msg = f"{where}: require positive, finite seconds for {sorted(keys)} with interval_s no larger than the other times"
+        raise IntentError(msg)
+
+
+def _comparison(item: IntentItem, check: Check) -> None:
+    comp = item.comparison
+    if not isinstance(comp, dict) or set(comp) != {"with", "unchanged"}:
+        msg = f"{item.where}: compare requires with and unchanged"
+        raise IntentError(msg)
+    ref = comp["with"]
+    if ref != "test_start" and not (
+        isinstance(ref, dict)
+        and set(ref) == {"run"}
+        and isinstance(ref["run"], str)
+        and ref["run"].strip()
+    ):
+        msg = f"{item.where}: compare.with needs a saved run or test_start"
+        raise IntentError(msg)
+    fields = comp["unchanged"]
+    if not (
+        isinstance(fields, list)
+        and fields
+        and all(isinstance(k, str) and k in check.unchanged for k in fields)
+        and len(fields) == len(set(fields))
+        and isinstance(item.expected, dict)
+        and not set(fields).intersection(item.expected)
+    ):
+        msg = f"{item.where}: compare.unchanged requires unique fields distinct from expected, choose from {list(check.unchanged)}"
+        raise IntentError(msg)
+
+
+def parse_item(
+    raw: Any, where: str, *, directory: Path | None = None, step: bool = False
+) -> IntentItem:
     """Read common item keys, leaving check inputs for platform validation."""
     if not isinstance(raw, dict):
         msg = f"{where}: an item must be a mapping"
@@ -924,17 +1019,40 @@ def parse_item(raw: Any, where: str) -> IntentItem:
         names = sorted(map(repr, unknown))
         msg = f"{where}: unknown keys {', '.join(names)}; allowed: {sorted(ITEM_KEYS)}"
         raise IntentError(msg)
-    if missing := {"device", "check", "expected"} - set(raw):
+    required = {"device", "check"}
+    if "compare" not in raw:
+        required.add("expected")
+    if missing := required - set(raw):
         msg = f"{where}: missing keys {sorted(missing)}"
         raise IntentError(msg)
+    if "watch" in raw:
+        if directory is None:
+            msg = f"{where}: use watch_state on a test or step"
+            raise IntentError(msg)
+        check_timing(raw["watch"], where, standalone=True)
+    if "compare" in raw:
+        comp = raw["compare"]
+        ref = comp.get("with") if isinstance(comp, dict) else None
+        if not (
+            (step and ref == "test_start")
+            or (directory is not None and isinstance(ref, dict))
+        ):
+            msg = f"{where}: use a saved run for intent and test_start for step or watch_state checks"
+            raise IntentError(msg)
+        if "expected" in raw and not raw["expected"]:
+            msg = f"{where}: omit expected or select at least one field"
+            raise IntentError(msg)
     item = IntentItem(
         raw["device"],
         raw["check"],
-        raw["expected"],
+        raw.get("expected", {}),
         raw.get("params", {}),
         raw.get("name"),
         raw.get("source"),
         where,
+        raw.get("watch"),
+        raw.get("compare"),
+        directory or Path("."),
     )
     _validate_common(item)
     return item
@@ -1019,11 +1137,234 @@ def _evaluate(item: IntentItem, saved: Any) -> IntentResult:
             f"expected one {key['reader']} reading of {item.device}, found {len(found)}"
         )
     try:
+        if check.unchanged and saved.get("references"):
+            return _bridge_result(item, check, found[0], saved["device_type"])
         return check.evaluate(
             found[0], saved["device_type"], item.params, item.expected
         )
     except Exception as failure:  # any failure is this item's error
         return error(f"{type(failure).__name__}: {failure}")
+
+
+def _bridge_result(
+    item: IntentItem, check: Check, replies: Any, device_type: str
+) -> IntentResult:
+    """A missing field cannot hide a known contradiction in another field."""
+    result = check.evaluate(replies, device_type, item.params, item.expected)
+    if result.verdict != "error" or len(item.expected) < 2:
+        return result
+    observed = {}
+    failed = False
+    for name, value in item.expected.items():
+        field_result = check.evaluate(replies, device_type, item.params, {name: value})
+        if field_result.verdict != "error":
+            observed.update(field_result.observed)
+            failed |= field_result.verdict == "fail"
+    return IntentResult(
+        item.expected, observed or None, "fail" if failed else "error", result.reason
+    )
+
+
+def watch_result(
+    item: IntentItem,
+    rows: list[dict[str, Any]],
+    start: int,
+    end: int,
+    maximum: float,
+    device_type: str,
+    interval: float,
+    *,
+    incomplete: str | None = None,
+) -> IntentResult:
+    """Judge complete in-window replies and bound both ends of the window."""
+    check = _resolve(item, device_type)
+    previous = start
+    last_start = last_end = None
+    longest = reads = 0
+    failed = last = recovered = first_failure = None
+    missing = incomplete
+    for row in rows:
+        at, done = row["started_ns"], row["done_ns"]
+        if (
+            type(at) is not int
+            or type(done) is not int
+            or done < at
+            or (last_end is not None and at < last_end)
+            or (last_start is not None and at <= last_start)
+        ):
+            missing = missing or "invalid or overlapping reading times"
+            continue
+        last_start, last_end = at, done
+        if at < start or done > end:
+            continue
+        reads += 1
+        elapsed = (at - start) / 1e9
+        longest = max(longest, at - previous, done - at)
+        previous = at
+        if row.get("error") or not isinstance(row.get("raw"), dict):
+            missing = (
+                missing or f"{elapsed:.3f}s: {row.get('error') or 'invalid reading'}"
+            )
+            continue
+        result = _bridge_result(item, check, row["raw"], device_type)
+        if result.verdict == "error" or (result.verdict == "fail" and result.reason):
+            missing = missing or f"{elapsed:.3f}s: {result.reason}"
+        if result.verdict == "error":
+            continue
+        last = result.observed
+        if result.verdict == "fail" and failed is None:
+            failed = f"{elapsed:.3f}s: {result.observed}"
+            first_failure = elapsed
+        elif failed and recovered is None and result.verdict == "pass":
+            recovered = elapsed
+    longest = max(longest, end - previous)
+    if not reads or end <= start:
+        missing = missing or "no complete reading in the watch"
+    if longest > maximum * 1e9:
+        missing = missing or f"interval or read exceeded {maximum}s"
+    seen = {
+        "reads": reads,
+        "interval_s": interval,
+        "max_interval_s": maximum,
+        "longest_s": longest / 1e9,
+        "last": last,
+        **({"first_failure_s": first_failure} if failed else {}),
+        **({"recovered_s": recovered} if recovered is not None else {}),
+        **({"error": missing} if missing else {}),
+    }
+    reason = "; ".join(s for s in (failed, missing) if s)
+    return IntentResult(
+        item.expected,
+        seen,
+        "fail" if failed else "error" if missing else "pass",
+        reason or None,
+    )
+
+
+def with_reference(item: IntentItem, reference: Any, device_type: str) -> IntentItem:
+    """Resolve named fields from one matching reading without consulting results."""
+    if not item.comparison:
+        return item
+    if not isinstance(reference, dict) or reference.get("device_type") != device_type:
+        msg = f"{item.device}: missing or incompatible {device_type} reference"
+        raise IntentError(msg)
+    check = _resolve(item, device_type)
+    key = _reading(check, item)
+    matches = [
+        r
+        for r in reference["readings"]
+        if isinstance(r, dict) and same(key, {k: r.get(k) for k in key})
+    ]
+    if (
+        len(matches) != 1
+        or "error" in matches[0]
+        or not isinstance(matches[0].get("replies"), dict)
+    ):
+        msg = f"{item.device}: need one usable {key['reader']} reference"
+        raise IntentError(msg)
+    normalize = getattr(platform(device_type), check.normalizer or "")
+    fields = normalize(matches[0]["replies"], *key["args"])
+    original = _pick(fields, item.comparison["unchanged"], f"{item.device} reference")
+    resolved = replace(item, expected={**item.expected, **original}, comparison=None)
+    _resolve(resolved, device_type)
+    return resolved
+
+
+def _reference(
+    item: IntentItem, device_type: str, test_start: Path | None
+) -> dict[str, Any]:
+    """Validate a saved source before any device access, retaining only this reading."""
+    assert item.comparison
+    ref = item.comparison["with"]
+    if ref == "test_start":
+        if test_start is None:
+            msg = f"{item.where}: test_start needs a lab test"
+            raise IntentError(msg)
+        path = test_start
+    else:
+        path = item.directory / ref["run"]
+    try:
+        earlier = load_json((path / EVIDENCE_FILE).read_text(encoding="utf-8"))
+        if type(earlier.get("format")) is not int or earlier["format"] not in (
+            EVIDENCE_FORMAT,
+            WATCH_FORMAT,
+        ):
+            msg = "incompatible intent evidence"
+            raise ValueError(msg)
+        if ref != "test_start":
+            items = load_intent(path / INTENT_FILE, validate_inputs=False)
+            candidates = [
+                i
+                for i in items
+                if i.device == item.device
+                and i.check == item.check
+                and same(i.params, item.params)
+            ]
+            if len(candidates) != 1 or candidates[0].watch:
+                msg = f"expected one single reading for {item.device} {item.check} {item.params}"
+                raise ValueError(msg)
+        saved = earlier["devices"][item.device]
+        with_reference(item, saved, device_type)
+        key = _reading(_resolve(item, device_type), item)
+        return {
+            "device_type": device_type,
+            "with": ref,
+            "check": item.check,
+            "readings": [
+                r
+                for r in saved["readings"]
+                if isinstance(r, dict) and same(key, {k: r.get(k) for k in key})
+            ],
+        }
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IntentError,
+    ) as error:
+        msg = f"{item.where}: {item.device} reference {path}: {error}"
+        raise IntentError(msg) from None
+
+
+def _judge_item(item: IntentItem, saved: Any, number: int) -> IntentResult:
+    if not item.watch and not item.comparison:
+        return _evaluate(item, saved)
+    try:
+        if item.comparison:
+            reference = saved["references"][str(number)]
+            if (
+                reference["check"] != item.check
+                or reference["with"] != item.comparison["with"]
+            ):
+                msg = "wrong comparison reference"
+                raise ValueError(msg)
+            item = with_reference(item, reference, saved["device_type"])
+        if item.watch:
+            watch = saved["watch"]
+            key = _reading(_resolve(item, saved["device_type"]), item)
+            if (
+                not same(key, {k: watch[k] for k in key})
+                or watch["timing"] != item.watch
+            ):
+                msg = "watch parameters do not match"
+                raise ValueError(msg)
+            rows = watch["rows"]
+            complete = watch["complete"] is True and watch["count"] == len(rows)
+            return watch_result(
+                item,
+                rows,
+                0,
+                int(item.watch["duration_s"] * 1e9),
+                item.watch["max_interval_s"],
+                saved["device_type"],
+                item.watch["interval_s"],
+                incomplete=None if complete else "watch stopped early or lost readings",
+            )
+        return _evaluate(item, saved)
+    except (ValueError, TypeError, KeyError, IntentError, AttributeError) as error:
+        return IntentResult(item.expected, None, "error", str(error))
 
 
 def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
@@ -1035,10 +1376,10 @@ def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
     """
     _require_items(intent)
     recorded = evidence.get("format", 1) if isinstance(evidence, Mapping) else 1
-    if type(recorded) is not int or recorded != EVIDENCE_FORMAT:
+    if type(recorded) is not int or recorded not in (EVIDENCE_FORMAT, WATCH_FORMAT):
         msg = (
-            f"the evidence has format {recorded!r}, and this nw judges format "
-            f"{EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
+            f"the evidence has format {recorded!r}, and this nw judges formats "
+            f"{EVIDENCE_FORMAT} and {WATCH_FORMAT}. Replay it with the nw that recorded it."
         )
         raise IntentError(msg)
     devices = evidence.get("devices") if isinstance(evidence, Mapping) else None
@@ -1049,7 +1390,10 @@ def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
     for number, entry in enumerate(intent, 1):
         item = _numbered_item(entry, number)
         _validate_common(item)
-        results.append((item, _evaluate(item, devices.get(item.device))))
+        if (item.comparison or item.watch) and recorded != WATCH_FORMAT:
+            msg = f"{item.where}: watch and compare require evidence format {WATCH_FORMAT}"
+            raise IntentError(msg)
+        results.append((item, _judge_item(item, devices.get(item.device), number)))
     return IntentReport(_rollup([r for _, r in results]), results, dict(evidence))
 
 
@@ -1104,6 +1448,7 @@ def _inventory_plan(
     except IntentError as error:
         return [], [error.message]
     resolved, problems = [], []
+    watches: dict[str, Any] = {}
     for number, entry in enumerate(items, 1):
         try:
             item = _numbered_item(entry, number)
@@ -1113,7 +1458,13 @@ def _inventory_plan(
             except IntentError as error:
                 msg = f"{item.where}: {error.message}"
                 raise IntentError(msg) from None
-            resolved.append((item, device_type, _resolve(item, device_type)))
+            check = _resolve(item, device_type)
+            if item.watch:
+                plan = (_reading(check, item), item.watch)
+                if watches.setdefault(item.device, plan) != plan:
+                    msg = f"{item.where}: use one bridge and watch schedule per device"
+                    raise IntentError(msg)
+            resolved.append((item, device_type, check))
         except IntentError as error:
             problems.append(error.message)
     return resolved, problems
@@ -1121,7 +1472,14 @@ def _inventory_plan(
 
 def intent_problems(client: NetworkaClient, intent: list[IntentItem]) -> list[str]:
     """Every reason the intent cannot run for this inventory, without device access."""
-    return _inventory_plan(client, intent)[1]
+    resolved, problems = _inventory_plan(client, intent)
+    for item, device_type, _check in resolved:
+        if item.comparison and item.comparison["with"] != "test_start":
+            try:
+                _reference(item, device_type, None)
+            except IntentError as error:
+                problems.append(error.message)
+    return problems
 
 
 def resolve_intent(client: NetworkaClient, intent: list[IntentItem]) -> None:
@@ -1139,15 +1497,20 @@ def run_intent(
     save_dir: str | Path | None = None,
     *,
     parallel: bool = True,
+    test_start: Path | None = None,
+    capture: tuple[IntentItem, ...] = (),
     **run_options: Any,
 ) -> IntentReport:
-    """Collect every reading once, then evaluate it exactly as `replay_intent` does.
+    """Collect readings and evaluate them exactly as `replay_intent` does.
 
     Every item is resolved against the inventory before any device is read.
     Items that need the same reader with the same arguments on one device
     share one reading. Different devices are read concurrently, up to 32 at a
     time, unless `parallel` is false; readers on each device remain serial,
     and interruption cancels native reads.
+    A lab can request additional starting readings with capture. Only
+    the intent items receive verdicts. A step refers to the resulting
+    evidence directory with test_start.
     With `save_dir`, `intent.yaml` is written from the
     validated items before collecting, and `evidence.json` and `results.json`
     after. `run_options` are passed to `NetworkaClient.run` with the selected
@@ -1158,13 +1521,22 @@ def run_intent(
         raise IntentError("\n".join(problems))
     run_options["selected_device"] = True
     plan: dict[str, dict[str, Any]] = {}
-    for item, device_type, check in resolved:
+    extra, problems = _inventory_plan(client, list(capture)) if capture else ([], [])
+    if problems:
+        raise IntentError("\n".join(problems))
+    for number, (item, device_type, check) in enumerate([*resolved, *extra], 1):
         key = _reading(check, item)
         device = plan.setdefault(
             item.device, {"device_type": device_type, "readings": []}
         )
-        if not any(same(key, {k: r[k] for k in key}) for r in device["readings"]):
+        if item.watch:
+            device["watch"] = {**key, "timing": item.watch}
+        elif not any(same(key, {k: r[k] for k in key}) for r in device["readings"]):
             device["readings"].append(key)
+        if item.comparison and number <= len(resolved):
+            device.setdefault("references", {})[str(number)] = _reference(
+                item, device_type, test_start
+            )
     folder = Path(save_dir) if save_dir is not None else None
     if folder is not None:
         folder.mkdir(parents=True, exist_ok=True)
@@ -1175,7 +1547,8 @@ def run_intent(
         module = platform(device["device_type"])
         device["started"] = _now()
         unreachable = None
-        for reading in device["readings"]:
+        watch = device.get("watch")
+        for reading in [*device["readings"], *([watch] if watch else [])]:
             cancel = current_cancel()
             if cancel is not None and cancel.cancelled:
                 break
@@ -1184,6 +1557,47 @@ def run_intent(
                 reading["replies"], reading["error"] = {}, unreachable
                 continue
             read_with = getattr(module, reading["reader"])
+            if watch is not None and reading is watch:
+                timing = reading["timing"]
+                samples = reading["rows"] = []
+                reading["complete"] = False
+                start = time.monotonic_ns()
+                duration = int(timing["duration_s"] * 1e9)
+                interval = max(1, int(timing["interval_s"] * 1e9))
+                while (at := time.monotonic_ns() - start) < duration:
+                    if cancel is not None and cancel.cancelled:
+                        break
+                    try:
+                        raw = read_with(
+                            client, device_name, *reading["args"], **run_options
+                        )
+                    except Exception as error:
+                        raw = {}
+                        reading["error"] = str(error)
+                    elapsed = time.monotonic_ns() - start
+                    samples.append(
+                        {
+                            "started_ns": at,
+                            "done_ns": elapsed,
+                            "raw": raw,
+                            **(
+                                {"error": reading["error"]}
+                                if "error" in reading
+                                else {}
+                            ),
+                        }
+                    )
+                    if not raw or _connection_failure(device_name, raw):
+                        break
+                    due = min(duration, (elapsed // interval + 1) * interval)
+                    while (remaining := (start + due - time.monotonic_ns()) / 1e9) > 0:
+                        if cancel is not None and cancel.cancelled:
+                            break
+                        time.sleep(min(remaining, 0.1))
+                else:
+                    reading["complete"] = True
+                reading["count"] = len(samples)
+                continue
             try:
                 reading["replies"] = read_with(
                     client, device_name, *reading["args"], **run_options
@@ -1218,7 +1632,9 @@ def run_intent(
         for device_name, device in plan.items():
             collect(device_name, device)
     evidence = {
-        "format": EVIDENCE_FORMAT,
+        "format": WATCH_FORMAT
+        if any(i.watch or i.comparison for i in intent)
+        else EVIDENCE_FORMAT,
         "networka_version": __version__,
         "devices": plan,
     }

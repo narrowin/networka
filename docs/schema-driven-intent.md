@@ -121,11 +121,9 @@ reads the devices. [Test file validation](reference/cli.md#nw-test-check) · [Ru
 
 ## Migrate existing items
 
-The item keys stay the same. `device`, `check` and `expected` are required.
-`params` depends on the check, and `name` and `source` are optional labels.
-The change is what a platform accepts under `params` and `expected`. For
-example, at `375f411` this RouterOS item passed file validation even though its
-normalizer could never supply `loop_guard`.
+Each item needs `device`, `check` and an expectation. Supply `expected` or, for supported RouterOS bridge checks, [compare with a saved run](intent.md#watch-a-bridge-and-compare-with-a-saved-run). The check determines the required `params`. The labels `name` and `source` are optional.
+
+Each platform defines what it accepts under `params` and `expected`. At `375f411` this RouterOS item passed file validation even though its normalizer could never supply `loop_guard`.
 
 ```yaml
 - device: switch1

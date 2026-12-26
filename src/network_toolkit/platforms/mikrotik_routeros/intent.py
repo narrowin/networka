@@ -1039,6 +1039,7 @@ CHECKS = {
         ),
     ),
     "mlag": Check(
+        unchanged=("role",),
         reader="read_bridge",
         evaluate=lambda ev, dt, p, e: intent.check_mlag(ev, dt, p["bridge"], e),
         normalizer="mlag",
@@ -1102,6 +1103,7 @@ CHECKS = {
         ),
     ),
     "stp_bridge": Check(
+        unchanged=("root_bridge_id", "root_port"),
         reader="read_bridge",
         evaluate=lambda ev, dt, p, e: intent.check_stp_bridge(ev, dt, p["bridge"], e),
         normalizer="stp_bridge",

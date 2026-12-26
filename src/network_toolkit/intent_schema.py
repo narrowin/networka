@@ -6,6 +6,7 @@ from typing import Any
 
 from network_toolkit.intent import (
     PLATFORMS,
+    WATCH_SECONDS,
     Check,
     IntentError,
     check_definition,
@@ -22,7 +23,12 @@ INTENT_ITEM_REF = "#/$defs/intent_item"
 
 
 def _item_schema(
-    platform: str, name: str, check: Check, parent_ref: str = "#"
+    platform: str,
+    name: str,
+    check: Check,
+    parent_ref: str = "#",
+    *,
+    scope: str = "intent",
 ) -> dict[str, Any]:
     schema = check.inputs.model_json_schema(
         mode="validation", ref_template=f"{parent_ref}/$defs/{{model}}"
@@ -43,6 +49,53 @@ def _item_schema(
         params = schema["$defs"][params["$ref"].rsplit("/", 1)[-1]]
     if params.get("required"):
         schema["required"].append("params")
+    if check.unchanged and scope != "lab":
+        schema["required"].remove("expected")
+        schema["anyOf"] = [{"required": ["expected"]}, {"required": ["compare"]}]
+        reference: dict[str, Any] = {"const": "test_start"}
+        if scope == "intent":
+            reference = {
+                "type": "object",
+                "required": ["run"],
+                "additionalProperties": False,
+                "properties": {"run": {"type": "string", "pattern": r"\S"}},
+            }
+            timing = ["interval_s", "max_interval_s", "duration_s"]
+            schema["properties"]["watch"] = {
+                "type": "object",
+                "additionalProperties": False,
+                "required": timing,
+                "properties": dict.fromkeys(timing, WATCH_SECONDS),
+                "description": "Check every reading over duration_s, including coverage at both ends.",
+            }
+        schema["properties"]["compare"] = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["with", "unchanged"],
+            "properties": {
+                "with": reference,
+                "unchanged": {
+                    "type": "array",
+                    "uniqueItems": True,
+                    "minItems": 1,
+                    "items": {"enum": list(check.unchanged)},
+                },
+            },
+        }
+        schema["allOf"] = [
+            {
+                "not": {
+                    "required": ["expected", "compare"],
+                    "properties": {
+                        "expected": {"required": [field]},
+                        "compare": {
+                            "properties": {"unchanged": {"contains": {"const": field}}}
+                        },
+                    },
+                }
+            }
+            for field in check.unchanged
+        ]
     schema["title"] = f"{name} ({platform})"
     schema["description"] = check.description
     schema["examples"] = [deepcopy(check.example)]
@@ -60,7 +113,9 @@ def intent_item_schema(platform: str, check: str) -> dict[str, Any]:
     return {"$schema": JSON_SCHEMA_DRAFT, **schema}
 
 
-def intent_item_definitions(platform: str | None = None) -> dict[str, Any]:
+def intent_item_definitions(
+    platform: str | None = None, *, scope: str = "intent"
+) -> dict[str, Any]:
     """Build root `$defs` entries for a schema that uses `INTENT_ITEM_REF`."""
     variants: dict[str, Any] = {}
     by_name: dict[str, list[dict[str, str]]] = {}
@@ -68,7 +123,7 @@ def intent_item_definitions(platform: str | None = None) -> dict[str, Any]:
         for name, check in sorted(checks_for_platform(selected).items()):
             key = f"{selected}.{name}"
             ref = f"{INTENT_ITEM_REF}/$defs/{key}"
-            variants[key] = _item_schema(selected, name, check, ref)
+            variants[key] = _item_schema(selected, name, check, ref, scope=scope)
             by_name.setdefault(name, []).append({"$ref": ref})
 
     # Different names are exclusive. Variants of the same check can overlap.

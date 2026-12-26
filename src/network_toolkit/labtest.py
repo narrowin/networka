@@ -24,8 +24,8 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from dataclasses import dataclass
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -59,6 +59,7 @@ EVENTS_FILE = "events.jsonl"
 # The layout of the evidence this judge reads, recorded in the test_started event.
 # Raise it when older evidence would be judged differently. A run saved without it is 1.
 EVIDENCE_FORMAT = 4
+BRIDGE_EVIDENCE_FORMAT = 5
 SYSLOG_FILE = "syslog.log"
 RESULT_FILE = "result.json"
 REPORT_FILE = "report.md"
@@ -86,6 +87,7 @@ TEST_FIELDS = (
         "flood",
         "watch_host_entries",
         "watch_mlag_state",
+        "watch_state",
         "watch_host_bonds",
     ),
 )
@@ -103,6 +105,7 @@ STEP_FIELDS = (
         "recovery_deadline_s",
         "log",
         "check_state",
+        "watch_state",
         "distribution",
         "path",
         "mtu",
@@ -217,6 +220,14 @@ class StateCheck:
 
 
 @dataclass(frozen=True)
+class StateWatch:
+    state: StateCheck
+    reader: lab_watch.BridgeSpec
+    max_interval_s: float
+    step: str | None
+
+
+@dataclass(frozen=True)
 class LabTest:
     """A validated test file with its lab file."""
 
@@ -237,10 +248,20 @@ class LabTest:
     bond_watch: lab_watch.BondSpec | None = None
     start_deadline_s: float = 0
     transport: tuple[lab_transport.Spec, ...] = ()
+    state_watch: StateWatch | None = None
 
-    def diagnostic_watches(self) -> list[Any]:
-        """The configured MLAG-state and host-bond watches."""
-        return [w for w in (self.mlag_watch, self.bond_watch) if w]
+    def diagnostic_watches(self) -> list[lab_watch.BridgeSpec | lab_watch.BondSpec]:
+        """Diagnostic readers and any whole-test watch not already covered."""
+        watches: list[lab_watch.BridgeSpec | lab_watch.BondSpec] = [
+            w for w in (self.mlag_watch, self.bond_watch) if w
+        ]
+        if (
+            self.state_watch
+            and self.state_watch.step is None
+            and self.state_watch.reader is not self.mlag_watch
+        ):
+            watches.append(self.state_watch.reader)
+        return watches
 
     def items(self) -> list[IntentItem]:
         """The state items checked before and after the test, in file order."""
@@ -250,6 +271,7 @@ class LabTest:
         """Every state item in the lab file and the steps, in file order."""
         return [
             *self.items(),
+            *(self.state_watch.state.checks if self.state_watch else ()),
             *(
                 item
                 for step in self.steps
@@ -403,7 +425,9 @@ def _optional_text(raw: Mapping[str, Any], key: str, where: str) -> str | None:
     return None if value is None else _text(value, f"{where}: {key}")
 
 
-def _state_checks(raw: Any, where: str) -> tuple[StateCheck, ...]:
+def _state_checks(
+    raw: Any, where: str, *, step: bool = False
+) -> tuple[StateCheck, ...]:
     """The state of a lab file: a list of state checks, each with its intent checks."""
     state_checks = []
     for n, entry in enumerate(_list(raw, where), 1):
@@ -413,7 +437,7 @@ def _state_checks(raw: Any, where: str) -> tuple[StateCheck, ...]:
         source = _optional_text(entry, "source", at)
         try:
             checks = tuple(
-                intent.parse_item(item, f"{at}: check {m}")
+                intent.parse_item(item, f"{at}: check {m}", step=step)
                 for m, item in enumerate(_list(entry["checks"], f"{at}: checks"), 1)
             )
         except intent.IntentError as error:
@@ -672,6 +696,65 @@ def _watch(raw: Mapping[str, Any], key: str, path: Path, parse: Any) -> Any:
         raise LabTestError(error.message) from None
 
 
+def _state_watch(
+    raw: Mapping[str, Any], path: Path, diagnostic: lab_watch.MlagSpec | None
+) -> StateWatch | None:
+    scopes = [owner for owner in [raw, *raw["steps"]] if "watch_state" in owner]
+    if not scopes:
+        return None
+    if len(scopes) != 1:
+        _fail(str(path), "put watch_state on the test or on one step")
+    owner = scopes[0]
+    step = None if owner is raw else owner["name"]
+    where = f"{path}: {step or 'test'}: watch_state"
+    groups = _list(owner["watch_state"], where)
+    if len(groups) != 1 or not isinstance(groups[0], dict):
+        _fail(where, "use one named state check")
+    group = groups[0].copy()
+    timing = {k: group.pop(k, None) for k in ("interval_s", "max_interval_s")}
+    try:
+        intent.check_timing(timing, where, standalone=False)
+    except intent.IntentError as error:
+        raise LabTestError(error.message) from None
+    state = _state_checks([group], where, step=True)[0]
+    devices = [item.device for item in state.checks]
+    params = state.checks[0].params
+    if any(
+        item.check not in ("mlag", "stp_bridge") or item.params != params
+        for item in state.checks
+    ):
+        _fail(where, "use mlag or stp_bridge on the same bridge")
+    if len(set(devices)) != len(devices):
+        _fail(where, "use one check per device")
+    try:
+        spec = lab_watch.parse_mlag(
+            {
+                "interval_s": timing["interval_s"],
+                "bridge": params.get("bridge"),
+                "devices": devices,
+            },
+            where,
+        )
+    except lab.LabError as error:
+        raise LabTestError(error.message) from None
+    reader = lab_watch.BridgeSpec(spec.interval_s, spec.devices, spec.bridge)
+    if diagnostic and set(devices).intersection(diagnostic.devices):
+        if not (
+            set(devices) <= set(diagnostic.devices)
+            and diagnostic.interval_s == spec.interval_s
+            and diagnostic.bridge == spec.bridge
+        ):
+            _fail(
+                where,
+                "overlapping watch_mlag_state must cover these devices at the same interval on the same bridge",
+            )
+        reader = diagnostic
+    state = replace(
+        state, checks=tuple(replace(i, in_watch=True) for i in state.checks)
+    )
+    return StateWatch(state, reader, float(timing["max_interval_s"]), step)
+
+
 def load_test(
     path: str | Path, lab_file: Path | None = None, *, validate_inputs: bool = True
 ) -> LabTest:
@@ -792,7 +875,7 @@ def load_test(
                 _text(entry["expected"], f"{where}: expected"),
                 _rules(entry["log"], f"{where}: log") if "log" in entry else (),
                 deadline,
-                _state_checks(entry["check_state"], f"{where}: check_state")
+                _state_checks(entry["check_state"], f"{where}: check_state", step=True)
                 if "check_state" in entry
                 else (),
                 distribution,
@@ -817,6 +900,7 @@ def load_test(
         raise LabTestError(error.message) from None
     if switch_log is None and (test_rules or any(s.log for s in steps)):
         _fail(f"{path}: log", f"log rules need switch_log in {lab_path}")
+    mlag_watch = _watch(raw, "watch_mlag_state", path, lab_watch.parse_mlag)
     test = LabTest(
         path,
         text,
@@ -831,10 +915,11 @@ def load_test(
         tuple(steps),
         _flood(raw["flood"], f"{path}: flood") if "flood" in raw else None,
         _watch(raw, "watch_host_entries", path, lab_watch.parse),
-        _watch(raw, "watch_mlag_state", path, lab_watch.parse_mlag),
+        mlag_watch,
         _watch(raw, "watch_host_bonds", path, lab_watch.parse_bonds),
         _seconds(lab_raw.get("start_deadline_s", 0), f"{lab_path}: start_deadline_s"),
         transport,
+        _state_watch(raw, path, mlag_watch),
     )
     if validate_inputs:
         try:
@@ -1123,7 +1208,11 @@ def run_test(
         )
     }
     _fill_hosts(client, the_lab)
-    for watch, what in ((test.watch, "Host entry"), (test.mlag_watch, "MLAG-state")):
+    for watch, what in (
+        (test.watch, "Host entry"),
+        (test.mlag_watch, "MLAG-state"),
+        (test.state_watch.reader if test.state_watch else None, "Bridge state"),
+    ):
         for device in watch.devices if watch else ():
             lab_reboot.validate_target(client, the_lab, device, f"{what} watch")
     power_layouts: dict[str, lab_power.Layout] = {}
@@ -1180,7 +1269,12 @@ def run_test(
 
     offset = 0
     session.mark(
-        "test_started", test=test.name, lab=the_lab.name, format=EVIDENCE_FORMAT
+        "test_started",
+        test=test.name,
+        lab=the_lab.name,
+        format=BRIDGE_EVIDENCE_FORMAT
+        if test.state_watch or any(i.comparison for i in test.all_items())
+        else EVIDENCE_FORMAT,
     )
     with lab.stop_on_signals():
         with record_errors(), session, _hold_stop_signal_on_exit():
@@ -1198,10 +1292,24 @@ def run_test(
                     run_options,
                 )
             before = intent.run_intent(
-                client, items, folder / "state-before", **run_options
+                client,
+                items,
+                folder / "state-before",
+                capture=tuple(i for i in test.all_items() if i.comparison),
+                **run_options,
             )
             session.mark("state_checked", when="before", verdict=before.verdict)
             if before.verdict == "pass":
+                for item in test.all_items():
+                    if item.comparison:
+                        reference = before.evidence["devices"][item.device]
+                        try:
+                            intent.with_reference(
+                                item, reference, reference["device_type"]
+                            )
+                        except (intent.IntentError, ValueError, KeyError) as error:
+                            msg = f"{item.where}: cannot read test_start for {item.device}: {error}"
+                            raise lab.LabError(msg) from None
                 with lab_transport.running(session, test.transport) as transport_start:
                     _run_steps(
                         client,
@@ -1430,8 +1538,18 @@ def _run_steps(
                 client, session, [test.watch] if test.watch else [], run_options
             ),
             _mark_actions_end(session),
+            ExitStack() as step_readers,
         ):
             for number, step in enumerate(test.steps, 1):
+                watch = test.state_watch
+                if (
+                    watch
+                    and step.name == watch.step
+                    and watch.reader is not test.mlag_watch
+                ):
+                    step_readers.enter_context(
+                        lab_watch.sample(client, session, [watch.reader], run_options)
+                    )
                 session.mark("step_start", step=step.name)
                 action = step.action
                 if isinstance(action, Cable):
@@ -1481,6 +1599,12 @@ def _run_steps(
                 if step.mtu:
                     lab_mtu.run(session, step.mtu, step.name)
                 time.sleep(step.hold_s)
+                if watch and (
+                    step.name == watch.step
+                    or (watch.step is None and number == len(test.steps))
+                ):
+                    session.mark("watch_state_end")
+                    step_readers.close()
                 if step.state_checks:
                     checks = [
                         item
@@ -1491,6 +1615,7 @@ def _run_steps(
                         client,
                         checks,
                         session.directory / "step-state" / str(number),
+                        test_start=session.directory / "state-before",
                         **run_options,
                     )
                     session.mark(
@@ -1836,10 +1961,13 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     for event in events:
         marks.setdefault(event["name"], event)
     recorded = marks.get("test_started", {}).get("format", 1)
-    if type(recorded) is not int or recorded != EVIDENCE_FORMAT:
+    if type(recorded) is not int or recorded not in (
+        EVIDENCE_FORMAT,
+        BRIDGE_EVIDENCE_FORMAT,
+    ):
         msg = (
             f"{folder / EVENTS_FILE}: the evidence has format {recorded!r}, and this nw "
-            f"judges format {EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
+            f"judges formats {EVIDENCE_FORMAT} and {BRIDGE_EVIDENCE_FORMAT}. Replay it with the nw that recorded it."
         )
         raise LabTestError(msg)
     test = load_test(folder / TEST_FILE, folder / LAB_FILE, validate_inputs=False)
@@ -1968,6 +2096,8 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
                 watch["verdict"],
                 f"Bridge host entries: {watch.get('reason', watch['verdict'])}",
             )
+        if test.state_watch:
+            _judge_watch(test.state_watch, folder, events, marks, result, part)
         after = _state(test.state_checks, folder / "state-after")
         result["state"]["after"] = after
         if after is None:
@@ -1988,6 +2118,74 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     untried = "run_error" in marks or before is None or before["verdict"] != "pass"
     result["verdict"] = _test_verdict(parts, result, untried=untried)
     return result
+
+
+def _judge_watch(
+    watch: StateWatch,
+    folder: Path,
+    events: list[dict[str, Any]],
+    marks: dict[str, dict[str, Any]],
+    result: dict[str, Any],
+    part: Any,
+) -> None:
+    """Apply the same fixed reference and timing rules live and during replay."""
+    target = result
+    if watch.step:
+        selected = next((s for s in result["steps"] if s["name"] == watch.step), None)
+        if selected is None:
+            part("error", f"No result for watched step {watch.step}.")
+            return
+        target = selected
+    target["watch_state"] = {"name": watch.state.name, "checks": []}
+    for entry in watch.state.checks:
+        item = entry
+        try:
+            start = next(
+                e["mono_ns"]
+                for e in events
+                if e["name"] == "step_start"
+                and (not watch.step or e["step"] == watch.step)
+            )
+            end = marks["watch_state_end"]["mono_ns"]
+            rows = lab_watch.bridge_rows(folder, events, watch.reader, item.device)
+            if item.comparison:
+                reference = intent.load_json(
+                    (folder / "state-before" / intent.EVIDENCE_FILE).read_text()
+                )
+                item = intent.with_reference(
+                    item, reference["devices"][item.device], watch.reader.platform
+                )
+            checked = intent.watch_result(
+                item,
+                rows,
+                start,
+                end,
+                watch.max_interval_s,
+                watch.reader.platform,
+                watch.reader.interval_s,
+            )
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            StopIteration,
+            intent.IntentError,
+        ) as error:
+            checked = intent.IntentResult(item.expected, None, "error", str(error))
+        target["watch_state"]["checks"].append(
+            {
+                "device": item.device,
+                "check": item.check,
+                "expected": checked.expected,
+                "observed": checked.observed,
+                "verdict": checked.verdict,
+                "reason": checked.reason,
+            }
+        )
+        if watch.step:
+            target["verdict"] = rollup([target["verdict"], checked.verdict])
+        part(checked.verdict, f"{item.device} {item.check} watch: {checked.reason}")
 
 
 def _path_points(test: LabTest) -> set[str]:
@@ -2707,6 +2905,38 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
     ]
     if result["reasons"]:
         output += ["", *[f"- {_cell(reason)}" for reason in result["reasons"]]]
+    for scope in [result, *result["steps"]]:
+        if not (state_watch := scope.get("watch_state")):
+            continue
+        title = f"## Watch · {_cell(state_watch['name'])}"
+        if scope is not result:
+            title += f" · {_cell(scope['name'])}"
+        output.extend(["", title, ""])
+        for outcome in state_watch["checks"]:
+            line = f"- {_cell(outcome['device'])} {_cell(outcome['check'])} · {outcome['verdict']} · expected {_cell(outcome['expected'])}"
+            if seen := outcome["observed"]:
+                line += f" · {seen['reads']} readings every {seen['interval_s']:g} s · longest interval or read {seen['longest_s']:.3f} s (limit {seen['max_interval_s']:g} s)"
+                if "recovered_s" in seen:
+                    line += (
+                        f" · back to the expected state at {seen['recovered_s']:.3f} s"
+                    )
+            if outcome["reason"]:
+                line += f" · {_cell(outcome['reason'])}"
+            output.append(line)
+    comparisons = []
+    for step, measured in zip(test.steps, result["steps"], strict=False):
+        for state, group in zip(
+            step.state_checks,
+            (measured.get("state_check") or {}).get("state_checks", []),
+            strict=False,
+        ):
+            for entry, check in zip(state.checks, group["checks"], strict=False):
+                if entry.comparison:
+                    comparisons.append(
+                        f"- {_cell(step.name)} · {_cell(entry.device)} {_cell(entry.check)} · expected {_cell(check['expected'])} · read {_cell(check['observed'])} · {check['verdict']}"
+                    )
+    if comparisons:
+        output.extend(["", "## Comparisons with the test start", "", *comparisons])
     if (result.get("traffic") or {}).get("complete") is False:
         output += [
             "",
@@ -2757,7 +2987,7 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 f"- {_cell(device)} · {sum(counts.values())} samples across {len(counts)} steps, "
                 f"longest interval {details['max_sample_interval_s']:g} s."
             )
-    output += _report_watches(result)
+    output += _report_watches(result, test)
     if flood := result.get("flood"):
         output += ["", "## Flood check", "", f"**{_cell(flood['verdict'])}**"]
         for sent in flood["frames"]:
@@ -2913,16 +3143,21 @@ def _after_action(step: str, found: Mapping[str, Any]) -> str:
     return "- " + "; ".join(_cell(w) if i else w for i, w in enumerate(words)) + "."
 
 
-def _report_watches(result: Mapping[str, Any]) -> list[str]:
+def _report_watches(result: Mapping[str, Any], test: LabTest) -> list[str]:
     """The diagnostic watches: sampling per device and per-window packet counts."""
     output: list[str] = []
     if watch := result.get("mlag_watch"):
+        label = (
+            "Sampled"
+            if test.state_watch and test.state_watch.reader is test.mlag_watch
+            else "Diagnostic only, sampled"
+        )
         output += [
             "",
             "## MLAG state",
             "",
             (
-                f"Diagnostic only, sampled every {watch['interval_s']:g} s from the "
+                f"{label} every {watch['interval_s']:g} s from the "
                 "start of the streams. What happened lists each switch's first "
                 "state and every change."
             ),

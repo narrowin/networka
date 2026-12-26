@@ -83,21 +83,30 @@ class Spec(_Watch):
 
 
 @dataclass(frozen=True)
-class MlagSpec(_Watch):
-    """The MLAG-state watch."""
+class BridgeSpec(_Watch):
+    """Timed bridge replies for state checks during a test or step."""
 
     bridge: str
-
-    folder = "mlag-state"
-    event = "mlag_watch"
+    folder = "bridge-state"
+    event = "bridge_watch"
     platform = "mikrotik_routeros"
 
     def commands(self) -> tuple[str, ...]:
         return (
             routeros.bridge_print(self.bridge),
             routeros.bridge_monitor(self.bridge),
-            routeros.INTERFACE_STATS,
         )
+
+
+@dataclass(frozen=True)
+class MlagSpec(BridgeSpec):
+    """The MLAG-state watch."""
+
+    folder = "mlag-state"
+    event = "mlag_watch"
+
+    def commands(self) -> tuple[str, ...]:
+        return (*super().commands(), routeros.INTERFACE_STATS)
 
 
 @dataclass(frozen=True)
@@ -211,8 +220,10 @@ def _sample(
     samples = 0
     failed = False
     with path.open("w", encoding="utf-8", buffering=1) as target:
+        due = time.monotonic()
         while not stop.is_set():
             tick = time.monotonic()
+            start_mono_ns = time.monotonic_ns()
             started = time.time_ns()
             raw: dict[str, intent.Reply]
             if failed and not lab_reboot.ssh_ready(*address):
@@ -224,9 +235,18 @@ def _sample(
                 raw = watch.read(client, device, options)
             failed = any(reply["error"] is not None for reply in raw.values())
             sample = {"started_ns": started, "done_ns": time.time_ns(), "raw": raw}
+            if isinstance(watch, BridgeSpec):
+                sample.update(
+                    start_mono_ns=start_mono_ns, done_mono_ns=time.monotonic_ns()
+                )
             target.write(json.dumps(sample) + "\n")
             samples += 1
-            stop.wait(max(0, watch.interval_s - (time.monotonic() - tick)))
+            if isinstance(watch, BridgeSpec):
+                now = time.monotonic()
+                due += (1 + int((now - due) // watch.interval_s)) * watch.interval_s
+                stop.wait(max(0, due - now))
+            else:
+                stop.wait(max(0, watch.interval_s - (time.monotonic() - tick)))
     return samples
 
 
@@ -314,6 +334,20 @@ def _rows(
         msg = f"{device}: saved samples are missing or out of order"
         raise ValueError(msg)
     return rows
+
+
+def bridge_rows(
+    folder: Path, events: Sequence[Mapping[str, Any]], watch: BridgeSpec, device: str
+) -> list[dict[str, Any]]:
+    """Use the session's monotonic clock for state verdicts, including replay."""
+    return [
+        {
+            "started_ns": row["start_mono_ns"],
+            "done_ns": row["done_mono_ns"],
+            "raw": row["raw"],
+        }
+        for row in _rows(folder, events, watch, device)
+    ]
 
 
 def _longest(rows: Sequence[Mapping[str, Any]]) -> float:

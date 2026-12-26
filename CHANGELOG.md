@@ -10,6 +10,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
+- In `nw intent` and `nw test`, watch a RouterOS MLAG or RSTP bridge through a change and compare its role, root bridge ID or root port with an earlier reading. A change can now fail a run even when the last reading matches. Use `watch` and a saved run in intent, or `watch_state` and `test_start` in a test. Existing files keep their verdict rules.
+
 - Find what Networka does on a Cumulus Linux switch on one page: the packaged
   optics sequences, the intent checks, ONIE upgrades and lab power loss.
   `nw platforms info cumulus_linux` now names that page. Before, Cumulus Linux

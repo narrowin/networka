@@ -5,6 +5,7 @@ from copy import deepcopy
 from typing import Any
 
 from network_toolkit import (
+    intent,
     lab_distribution,
     lab_flood,
     lab_mobile,
@@ -89,7 +90,7 @@ def _file_schema(
             "$defs": {
                 "state_check": _state_check(),
                 **definitions,
-                **intent_item_definitions(),
+                **intent_item_definitions(scope=kind),
             },
         }
     )
@@ -362,6 +363,7 @@ def _step() -> Schema:
             "recovery_deadline_s": SECONDS,
             "log": _ref("log"),
             "check_state": _list(_ref("state_check")),
+            "watch_state": _ref("watch_state"),
             "distribution": _ref("distribution"),
             "path": _ref("path"),
             "mtu": _ref("mtu"),
@@ -460,15 +462,51 @@ def test_file_schema() -> Schema:
                 "name": TEXT,
                 "purpose": TEXT,
                 "lab": TEXT,
-                "steps": _list(_ref("step")),
+                "steps": _list(
+                    _ref("step"),
+                    contains={"required": ["watch_state"]},
+                    minContains=0,
+                    maxContains=1,
+                ),
                 "source": OPTIONAL_TEXT,
                 "log": _ref("log"),
                 "flood": _ref("flood"),
+                "watch_state": _ref("watch_state"),
                 **{watch: _ref(watch) for watch in lab_watch.WATCH_FIELDS},
+            },
+            **{
+                "if": {"required": ["watch_state"]},
+                "then": {
+                    "properties": {
+                        "steps": {"items": {"not": {"required": ["watch_state"]}}}
+                    }
+                },
             },
         ),
         {
             "step": _step(),
+            "watch_state": _list(
+                _object(
+                    (("name", "interval_s", "max_interval_s", "checks"), ("source",)),
+                    {
+                        "name": TEXT,
+                        "source": OPTIONAL_TEXT,
+                        "interval_s": intent.WATCH_SECONDS,
+                        "max_interval_s": intent.WATCH_SECONDS,
+                        "checks": _list(
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": f"{INTENT_ITEM_REF}/$defs/mikrotik_routeros.{check}"
+                                    }
+                                    for check in ("mlag", "stp_bridge")
+                                ]
+                            }
+                        ),
+                    },
+                ),
+                maxItems=1,
+            ),
             "log": log,
             "log_rule": rule,
             "flood": flood,

@@ -55,7 +55,8 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `action` | One of the typed actions below. |
 | `recovery_deadline_s` | The recovery deadline: a positive number of seconds for every state check to pass again after a reboot or the end of a power loss. Optional when clearing a traffic fault. |
 | `hold_s` | The hold: seconds to keep measuring after the action and, when the action needs them, after the state checks pass again. |
-| `check_state` | Optional state checks, each with a `name` and device checks in the lab file’s `state` format. Read after the hold and judged again on replay. |
+| `check_state` | Named state checks read after the hold. A RouterOS bridge check can [compare with the test start](#watch-bridge-state-during-a-fault). |
+| `watch_state` | Check the bridge during this action and hold. Put the group at test level instead to cover every step. |
 | `max_outage_s` | The longest allowed outage in seconds. Give a nonnegative limit for every entry in `streams` and in `transport_streams`. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
 | `log` | Optional step-specific log rules. |
@@ -184,6 +185,51 @@ watch_host_bonds:
   bond: bond0
   devices: [host1, host2, host3]
 ```
+
+### Watch bridge state during a fault
+
+To catch a temporary MLAG role change, add this group at the top level of a test. Read each peer once per second and compare its role with the role it had before the first action.
+
+```yaml
+watch_state:
+  - name: Both peers keep their original roles
+    interval_s: 1
+    max_interval_s: 1.5
+    checks:
+      - device: switch1
+        check: mlag
+        params: {bridge: bridge}
+        expected: {connected: true}
+        compare: {with: test_start, unchanged: [role]}
+      - device: switch2
+        check: mlag
+        params: {bridge: bridge}
+        expected: {connected: true}
+        compare: {with: test_start, unchanged: [role]}
+```
+
+In Small on RouterOS 7.26beta7 the peers changed roles at the reading 8.981 s after the step started and recovered by 14.981 s. The watched roles failed the test. Both final role comparisons passed. All three traffic streams stayed within their 4 s outage limits.
+
+For a cable cut in Medium RSTP, place this group inside the step that disconnects the primary access uplink.
+
+```yaml
+watch_state:
+  - name: The access switch keeps its root throughout the cut
+    interval_s: 0.5
+    max_interval_s: 1
+    checks:
+      - device: access-switch
+        check: stp_bridge
+        params: {bridge: bridge}
+        expected: {root_port: uplink}
+        compare: {with: test_start, unchanged: [root_bridge_id]}
+```
+
+Use one named group on the test or on one step, with one check per device and the same bridge name throughout. A test watch runs from the first action through the last hold. A step watch includes that action, any recovery wait and its hold. Its verdict counts toward the step. The [intent timing and field rules](intent.md#watch-a-bridge-and-compare-with-a-saved-run) apply. The test sets the duration.
+
+`test_start` uses the starting state reading before any action. Networka collects the bridge replies even when the lab state omits that check. If the earlier value cannot be read, the actions do not start. For an expected interruption such as a reboot, put `compare` on a step’s `check_state` item to check the original role only after recovery. Keep the lab file’s `state` checks exact.
+
+When `watch_mlag_state` reads any of the same peers, it must cover all the watched devices on the same bridge and interval. Networka then reuses those readings. The diagnostic watch alone has no effect on the verdict.
 
 ### Path check
 
@@ -372,6 +418,7 @@ The cell shows the number of `pass` tests out of all tests and the number of `er
 | `state-before/`, `state-after/`, `step-state/<step-number>/` | Saved device replies for the state checks that ran. |
 | `recovery/<step-number>/<try-number>/` | Device replies from each try of the full state check during recovery. Step number 0 holds the tries within the start deadline. |
 | `topology-data.json` | Copy of the topology data that replay of a power loss or of a reboot with `cables: down` uses to verify data cables. |
+| `bridge-state/<switch>.jsonl` | Timed bridge replies for `watch_state`. A shared MLAG-state watch saves them under `mlag-state/` instead. |
 | `host-entries/<switch>.jsonl` | Timed raw replies for a configured host-entry watch. |
 | `mlag-state/<switch>.jsonl` | Timed raw replies for a configured MLAG-state watch. |
 | `host-bonds/<host>.jsonl` | Timed raw replies for a configured host-bond watch. |
@@ -383,4 +430,4 @@ The cell shows the number of `pass` tests out of all tests and the number of `er
 
 Replay uses the saved YAML and replies and compares the freshly judged `result.json` and `report.md` byte for byte with the saved files. It writes nothing to the folder. A match keeps the saved verdict and its exit code. A difference in either file exits 2 and names the file, even if the verdict word is the same.
 
-The `test_started` event in `events.jsonl` records the evidence format. Format 4 uses [intent format 2](intent.md#run-save-and-replay) for saved state checks. Format 3 judges reboots whose cables follow the guest's reset and port starts. Format 2 records a power loss as a containerlab stop and start. A run saved without the field has format 1. Replay of an older format exits 2 and names both formats. For a format or file mismatch, [replay with the build that made the run](intent.md#replay-with-the-build-that-made-the-run).
+The `test_started` event in `events.jsonl` records the evidence format. Format 5 adds bridge watches and comparisons with the starting state. Replay also reads format 4, which uses [intent format 2](intent.md#run-save-and-replay) for saved state checks. Format 3 judges reboots whose cables follow the guest's reset and port starts. Format 2 records a power loss as a containerlab stop and start. A run saved without the field has format 1. Replay of an unsupported format exits 2 and names the supported formats. For a format or file mismatch, [replay with the build that made the run](intent.md#replay-with-the-build-that-made-the-run).

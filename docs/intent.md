@@ -144,7 +144,9 @@ An intent file is a YAML list. Each item has these keys:
 | --- | --- | --- |
 | `device` | Yes | Device name in the Networka inventory. Its `device_type` selects the platform. |
 | `check` | Yes | A check name from [Intent checks by platform](intent-checks.md). |
-| `expected` | Yes | The expected value or fields. |
+| `expected` | Unless `compare` supplies all fields | The exact value or fields. |
+| `compare` | No | [Keep selected fields unchanged](#watch-a-bridge-and-compare-with-a-saved-run) from a saved run. |
+| `watch` | No | Check every complete reading during a period. |
 | `params` | Depends on the check | The check's parameters, for example `{bridge: bridge}`. |
 | `name`, `source` | No | Labels for reports. |
 
@@ -153,6 +155,60 @@ the inventory and validates the item against that platform's definition.
 The definition determines which parameters and expected fields are accepted.
 Quote MAC addresses so YAML reads them as strings. Items built in Python use
 the same validation. Errors identify the item and its file or `where` label.
+
+### Watch a bridge and compare with a saved run
+
+An MLAG pair can exchange roles and recover between two reads. On RouterOS, save a reading of the connected peer before the change. The bridge replies include its role even when the item checks only connectivity.
+
+Save this as `before.yaml` for `switch1` in your inventory.
+
+```yaml
+- device: switch1
+  check: mlag
+  params: {bridge: bridge}
+  expected: {connected: true}
+```
+
+Save this as `during.yaml` beside it. Run the first command before the change and the second when you want the 30-second watch to start.
+
+```yaml
+- device: switch1
+  check: mlag
+  params: {bridge: bridge}
+  expected: {connected: true}
+  compare: {with: {run: ./before}, unchanged: [role]}
+  watch: {duration_s: 30, interval_s: 1, max_interval_s: 1.5}
+```
+
+```bash
+uv run --locked nw intent run before.yaml --save before
+uv run --locked nw intent check during.yaml
+uv run --locked nw intent run during.yaml --save during
+uv run --locked nw intent replay during
+```
+
+A role change gives FAIL even if the last reading matches. In the Small lab on RouterOS 7.26beta7, `switch1` changed from secondary to primary at the reading 8.004 s into the watch. The first reading back at secondary was at 14.000 s. The result retained the failure.
+
+| RouterOS check | Fields allowed in `compare.unchanged` |
+| --- | --- |
+| `mlag` | `role` |
+| `stp_bridge` | `root_bridge_id`, `root_port` |
+
+For RSTP, save a reading of the access switch with `expected: {root_port: uplink}` and add the comparison to the next item. In Medium RSTP the port stayed `uplink` when the last byte of the root bridge ID changed from `01` to `02`. The ID comparison failed.
+
+```yaml
+- device: access-switch
+  check: stp_bridge
+  params: {bridge: bridge}
+  expected: {root_port: uplink}
+  compare: {with: {run: ./before}, unchanged: [root_bridge_id]}
+```
+
+Omit `watch` to compare with the earlier value once. Use `watch` with `expected` alone to check a fixed value repeatedly. Supply each field only once. The saved directory is relative to the intent file. It must contain one matching single reading for the device, platform, check and parameters. A missing or ambiguous reference stops the run before device access. Replay uses the reference replies in the new evidence.
+
+All times are positive seconds. Choose an `interval_s` no greater than either `duration_s` or `max_interval_s`. Use one schedule and bridge per watched device. The maximum applies to read duration and the intervals from the start to the first read, between read starts and from the last read start to the end. Only reads started and finished inside the watch count. Allow for scheduling variation when choosing the maximum.
+
+PASS covers the readings. A change between them can go unseen. A failed read or insufficient coverage gives ERROR unless another reading proves a violation. In that case the result shows both the failure and the evidence problem. To measure a lab action or a hold, use [watch_state in a lab test](lab-tests.md#watch-bridge-state-during-a-fault).
 
 ### Complete YAML in an editor
 
@@ -340,13 +396,9 @@ another took 45 s.
 `nw intent replay` writes nothing. Besides judging the saved items and
 evidence again, it compares the new results with the saved `results.json`
 byte for byte, as `nw test replay` does with `result.json` and `report.md`.
-A difference prints `error: the replay differs from <file>` and exits 2, as
-a missing `results.json` does, so a change to a check cannot change a past
-verdict without notice. Networka now writes intent evidence in format 2.
-Format 1 includes evidence saved without a `format` field, such as the
-example above. Replay exits 2 and names both formats when they differ.
-For a format mismatch or a difference in the saved result, [replay with
-the build that made the run](#replay-with-the-build-that-made-the-run).
+A difference prints `error: the replay differs from <file>` and exits 2, as a missing `results.json` does. Networka writes ordinary intent evidence in format 2. Items with `watch` or `compare` use format 3, which retains timed replies or the matching earlier replies. Replay reads both formats.
+
+Format 1 includes evidence saved without a `format` field, such as the example above. Replay exits 2 for an unsupported format. For a format mismatch or a difference in the saved result, [replay with the build that made the run](#replay-with-the-build-that-made-the-run).
 
 In Python, `run_intent` reads the devices and then judges the evidence through
 `replay_intent`, which raises `IntentError` for unsupported evidence formats.
