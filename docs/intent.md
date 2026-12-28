@@ -124,7 +124,7 @@ evidence the same way live and on replay.
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
 | Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. nornir-salt has the same three outcomes (PASS, FAIL, ERROR); ANTA (success, failure, error, unset, skipped) and pyATS (passed, failed, errored and four more) also keep an error apart from a failure. |
 | Absence needs positive evidence, and every reply must identify its object. | Read an empty reply as "not there", and trust a reply to be about what was asked. | Before reading a value, a normalizer checks that the reply names the requested object by its key: the bridge print row `name` and the bridge monitor `.id` that matches it, the Ethernet monitor `name`, the bond row `port`, the host row `mac-address` and `bridge`, the port monitor `interface`. It reports `null` or an empty list only from such a reply that shows the object exists, for example a bridge print that contains the bridge. A missing or mismatched key, `{}`, or a failed or missing reply is `error`. |
-| Items on one device share a reading when they use the same reader with identical params. | Read once per item. | Those items then see the same moment, as JSNAPy's saved files and the ANTA per-device cache do. Items whose params differ read separately, even on the same command: two `property` items on the same menu read it twice. |
+| Items on one device share a reading when they use the same reader with identical arguments. | Read once per item. | Those items see the same moment. Two `property` items with different selectors read the menu twice. The [row checks](#count-routeros-rows-and-check-every-match) pass only the menu to the reader, so they share a reading even when their selectors differ. |
 | The overall verdict is fail-first: any `fail` makes the run `fail` (exit 1), even when other items are `error`. | Error-first, where one unverifiable item hides a confirmed failure. | A confirmed wrong state is the more urgent result; the `error` items stay listed with their reasons. ANTA and pyATS rank an error above a failure instead. |
 | The intent file states exact expected values. No operators, tags, skip rules or OpenConfig paths. | Expressions such as `is-gt`, tag filtering, or an OpenConfig model. | The checks compare normalized fields for equality, which covers device-state intent and keeps the file readable. Selection and arithmetic belong to the caller. NUTS uses the same plain expected-value form. |
 
@@ -231,6 +231,40 @@ Omit `watch` to read once. The check takes a fixed `expected` gateway. A [lab st
 | The table is unknown, the read fails, the reply is incomplete or inconsistent, or there are multiple active next hops | ERROR |
 
 In Small on RouterOS 7.26beta7, withdrawing the route in `watch-lab` gave FAIL even though the same prefix stayed active in `main`. The last reading showed the original gateway again. A watch can miss a withdrawal between readings. Use traffic measurements to establish service impact.
+
+### Choose a RouterOS ping source and packet size
+
+Use a source address on the router to check a particular path. This example requires three replies to 1,370-byte IPv4 packets with the Don't Fragment flag set.
+
+```yaml
+- device: router1
+  check: ping
+  params: {dest: 192.0.2.1, count: 3, src_address: 192.0.2.2, size: 1370, do_not_fragment: true}
+  expected: {received: 3}
+```
+
+Use the same IP version for `src_address` and `dest`. The [RouterOS packet size](https://manual.mikrotik.com/changelog/changelog-2026-09-30/) includes the IP and ICMP headers. The range is 28–65,535 bytes for IPv4 and 48–65,535 bytes for IPv6. Omit `do_not_fragment` for IPv6. Without the three options the router chooses the source and packet size and Networka sends the same command as before.
+
+A fragmentation refusal counts as a lost ping. An unexpected host gives ERROR unless the reply identifies an intermediate IPv4 router reporting `fragmentation needed` for a numbered request with DF set. To verify fragmentation and delivery from captures on both hosts, use a [lab MTU check](lab-tests.md#mtu-check).
+
+### Count RouterOS rows and check every match
+
+One BFD peer can fail while others stay up. Use `property_count` for an exact number of matching entries and `property_all` to require the same property value on every matching entry. These two checks share one complete reading per device and menu.
+
+```yaml
+- device: router1
+  check: property_count
+  params: {menu: /routing/bfd/session, where: {state: down}}
+  expected: 0
+- device: router1
+  check: property_all
+  params: {menu: /routing/bfd/session, where: {vrf: swa}, name: state}
+  expected: up
+```
+
+The first check can pass when the router reports sessions and none is down. The second also requires a session in `swa`. A different count or a confirmed mismatch gives FAIL. An empty menu, a missing selector field or an unknown `vrf` or `routing-table` gives ERROR. For `property_all`, no matching rows or a missing property gives ERROR unless a row proves a mismatch.
+
+Use `property` for a single entry. Zero or multiple matches still give ERROR. In all three checks, `where` and `name` use literal RouterOS JSON keys, including `.id` and `remote.address`. For example, select a BGP session with `where: {remote.address: 192.0.2.1}` and check `name: established`.
 
 ### Complete YAML in an editor
 
@@ -520,22 +554,9 @@ absence of an OSPF neighbour, use `routing_neighbour` with `expected: null`.
 The reading must show a running OSPF process and a readable table that lists
 another neighbour. An empty table gives `error`. [IOS XE readings](#cisco-ios-xe-commands)
 
-`ping` is the production counterpart of the pings of a lab stream. Streams
-of pings every 100 ms with captures at both ends belong to
-[lab tests](lab-tests.md). A reply that says the destination is unreachable, such as Linux
-`ping: connect: Network is unreachable` or "Destination Host Unreachable",
-or a RouterOS reply row with a `status` other than `echo reply`, such as `timeout` or
-`no route to host`, counts as a lost echo request and fails; only an unparseable reply or one for another
-address is `error`. ANTA's VerifyReachability gives `failure` for output
-it cannot parse; here such a reply has not shown a loss. A tolerance for
-partial loss is out of scope, as there are no
-operators: expect `reachable: true`, or the exact `received` count. On
-Linux the `count` echo requests must finish within the device's `command_timeout`.
-RouterOS sends one echo request per second, so a `ping` with `count: 3`
-takes about 2 s. On RouterOS, `interval_ms` sets the time between echo
-requests, from 10 to 5000 ms; with `interval_ms: 200`, RouterOS CHR 7.25.3
-answered 3 echo requests to its loopback in 0.6 s instead of 2.2 s. Linux,
-Cumulus Linux and Cisco IOS XE reject `interval_ms`.
+`ping` checks a fixed number of echo requests from the device. Use `reachable: true` to require every reply or `received` for an exact count. An unreachable destination, a timeout or a [RouterOS fragmentation refusal](#choose-a-routeros-ping-source-and-packet-size) counts as a lost ping. An unreadable or unrelated reply gives ERROR. For pings every 100 ms with captures at both ends, use a stream in a [lab test](lab-tests.md).
+
+On Linux the `count` echo requests must finish within the device's `command_timeout`. RouterOS sends one echo request per second, so a `ping` with `count: 3` takes about 2 s. On RouterOS, `interval_ms` sets the time between echo requests from 10 to 5000 ms. With `interval_ms: 200`, RouterOS CHR 7.25.3 answered 3 echo requests to its loopback in 0.6 s instead of 2.2 s. Linux, Cumulus Linux and Cisco IOS XE reject `interval_ms`.
 
 `lacp_member` passes when both the actor and the partner side equal
 `expected`. A member without an LACP partner, such as a member that is
@@ -580,9 +601,9 @@ not one instant.
 | `read_stp_mode` | `/interface/bridge/print as-value where name=<bridge>` | Yes, 7.26beta7 |
 | `read_version` | `/system/resource/print as-value` | Yes, 7.26beta7 |
 | `read_uptime` | `:tonsec [/system/resource/get uptime]` | Yes, 7.26beta7 |
-| `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] [interval=<interval_ms>ms] as-value` | Yes, 7.26beta7, without `vrf`; `interval` on 7.25.3 |
+| `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] [interval=<interval_ms>ms] [src-address=<src_address>] [size=<size>] [do-not-fragment] as-value` | 7.26beta7 without `vrf`, `interval` on 7.25.3. Source, size and DF await live verification. |
 | `read_vlan_membership` | `/interface/bridge/vlan/print detail as-value` | Yes, 7.26beta7 |
-| `read_print` (params `menu`, `where`, `name`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
+| `read_print` (`menu` for row checks, also `where` and `name` for `property`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
 
 `bridge_port` reads `bpdu_guard` from the port's `bpdu-guard` in the port
 statistics. On RouterOS, validation rejects `root_guard` and `loop_guard`
@@ -847,16 +868,7 @@ def read_bridge(client, device, bridge, **run_options) -> dict[str, Reply]:
     return {command: intent.read(client, device, command, run_options)}
 ```
 
-The contract is `(client, device, *read_args, **run_options) ->
-dict[str, Reply]`. A reader receives every param of its check, in the
-order the check lists them (optional ones may be left off), and ignores
-those it does not need. Validate each param with `intent.name`,
-`intent.mac` or `intent.address` before it reaches a command. Read through
-`intent.read(client, device, command, run_options)`, passing
-`run_options` on so that options such as `interactive_creds` reach
-`NetworkaClient.run`; `intent.read` records a read failure in the reply
-instead of raising. Return the replies keyed by their command. Read JSON
-where the platform has it, with `intent.load_json`.
+The contract is `(client, device, *read_args, **run_options) -> dict[str, Reply]`. A reader receives its arguments in declared order. Omitted trailing options use the reader's defaults. Validate each argument before it reaches a command. Read through `intent.read(client, device, command, run_options)`, passing `run_options` on so that options such as `interactive_creds` reach `NetworkaClient.run`. A read failure goes in the reply. Return the replies keyed by command. Read JSON where the platform has it with `intent.load_json`.
 
 | Reader and args | Normalizers it feeds |
 | --- | --- |
@@ -866,7 +878,7 @@ where the platform has it, with `intent.load_json`.
 | `read_bond(bond, member)` | `lacp_member`, `bond_members` (without `member`) |
 | `read_host_entry(bridge, mac)` | `host_entry` |
 | `read_interface(interface)` | `interface_up` |
-| `read_ping(dest, count, interface, vrf)`; RouterOS adds `interval_ms` | `ping` |
+| `read_ping(dest, count, interface, vrf)` with additional RouterOS options `interval_ms`, `src_address`, `size`, `do_not_fragment` | `ping` |
 | `read_vlan_membership(port, vlan)` | `vlan_membership` |
 
 ### Normalizers
@@ -895,7 +907,7 @@ empty list must first show from a successful reply that the object exists.
 | `lacp_member(evidence, bond, member)` | `{"actor": {flag: bool}, "partner": {flag: bool}, "partner_system": {"priority": int, "mac": lower-case str}}`, with `partner` and `partner_system` left out when there is no partner. Linux leaves out `priority`, and also `mac` for a member outside the active aggregator. |
 | `host_entry(evidence, bridge, mac)` | The port name, or `None` when the bridge has no entry |
 | `interface_up(evidence, interface)` | `bool` |
-| `ping(evidence, dest, count, interface, vrf)`; RouterOS adds `interval_ms` | `{"sent": int, "received": int, "reachable": bool}`; the reply must name `dest` and account for `count` echo requests |
+| `ping(evidence, dest, count, interface, vrf)` with the same additional RouterOS options as `read_ping` | `{"sent": int, "received": int, "reachable": bool}` for exactly `count` echo requests |
 | `vlan_membership(evidence, port, vlan)` | `"tagged"`, `"untagged"` or `"absent"`; raises when the port has no VLAN entries |
 
 ### Proposed Cumulus command sources
@@ -928,14 +940,9 @@ reply's key fields, `ifname` and `master` for ports and `mac` for FDB rows.
 
 ### Declare a check
 
-Add a `Check` to the platform module's `CHECKS` mapping. Give it the input
-model, reader name and `evaluate(evidence, device_type, params, expected)`
-function. Supply the normalizer name when using the shared comparison.
-Give the check a description, a complete example item and any conditions on
-the reading. The order of the fields in the parameters model is the order
-in which the reader receives them. End the module with
-`intent.claim("<device_type>", CHECKS)` to verify its reader and normalizer
-names.
+Add a `Check` to the platform module's `CHECKS` mapping. Give it the input model, reader name and `evaluate(evidence, device_type, params, expected)` function. Supply the normalizer name when using the shared comparison. Give the check a description, a complete example item and any conditions on the reading. End the module with `intent.claim("<device_type>", CHECKS)` to verify the reader and normalizer names.
+
+By default the reader receives all parameters in declaration order. Set `reader_params` to an ordered tuple of names when some parameters only select rows from the reply. The reader and its arguments identify a saved reading. Append optional arguments at the end to keep older runs replayable.
 
 The `bond_member` declaration in `platforms/linux/intent.py` is a complete
 example. A shared check name can have different fields on different

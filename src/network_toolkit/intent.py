@@ -529,29 +529,35 @@ def check_ping(
     *,
     vrf: str | None = None,
     interval_ms: int | None = None,
+    src_address: str | None = None,
+    size: int | None = None,
+    do_not_fragment: bool | None = None,
 ) -> IntentResult:
     """Compare a ping from the device: `received` and `reachable`.
 
     `reachable` means every ping was answered. Only the fields named in
     `expected` are compared; a loss tolerance is not a field. `interface`,
-    `vrf` and `interval_ms` are optional; only platforms that declare
-    `interval_ms` accept it.
+    `vrf` and the RouterOS ping options are checked against the platform's
+    input model before reaching its normalizer.
     """
-    params = {
+    extra = {
         key: value
         for key, value in {
-            "dest": dest,
-            "count": count,
-            "interface": interface,
-            "vrf": vrf,
             "interval_ms": interval_ms,
+            "src_address": src_address,
+            "size": size,
+            "do_not_fragment": do_not_fragment,
         }.items()
         if value is not None
     }
+    params: dict[str, Any] = {"dest": dest, "count": count, **extra}
+    if interface is not None:
+        params["interface"] = interface
+    if vrf is not None:
+        params["vrf"] = vrf
     normalize = _checked_normalizer(device_type, "ping", params, expected)
     wanted = dict(expected)
     what = f"ping {dest}"
-    extra = {} if interval_ms is None else {"interval_ms": interval_ms}
     return compare(
         wanted,
         lambda: _pick(
@@ -646,6 +652,7 @@ class Check:
 
     `reader` names a function of the platform module, called with the
     client, the device and the parameters in the input model's declared order.
+    `reader_params` selects only the arguments used for a shared reading.
     `normalizer` names the platform normalizer used by a shared comparison.
     """
 
@@ -658,6 +665,7 @@ class Check:
     conditions: tuple[str, ...] = ()
     watchable: bool = False
     unchanged: tuple[str, ...] = ()
+    reader_params: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1090,7 +1098,11 @@ def _reading(check: Check, item: IntentItem) -> dict[str, Any]:
     """
     definition = check.inputs.model_fields["params"].annotation
     assert definition is not None
-    names = list(definition.__annotations__)
+    names = list(
+        check.reader_params
+        if check.reader_params is not None
+        else definition.__annotations__
+    )
     while names and names[-1] not in item.params:
         names.pop()
     return {"reader": check.reader, "args": [item.params.get(key) for key in names]}
