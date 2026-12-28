@@ -23,7 +23,7 @@ from typing import (
     get_args,
 )
 
-from pydantic import AfterValidator, Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints, field_validator
 
 from network_toolkit import intent
 from network_toolkit.intent import Check, IntentResult, Reply
@@ -33,6 +33,7 @@ from network_toolkit.intent_inputs import (
     CheckInputs,
     ExpectedFields,
     InterfaceUpInputs,
+    IPAddress,
     JsonScalar,
     LacpExpected,
     LacpPartnerMacExpected,
@@ -60,6 +61,8 @@ UPTIME = ":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]"
 REBOOT = ":execute {/system reboot}"
 # The `interval` range RouterOS 7.25.3 accepts for `/ping`.
 PING_INTERVAL_MIN_MS, PING_INTERVAL_MAX_MS = 10, 5000
+# RouterOS size counts the complete IP packet, including the ICMP header.
+PING_SIZE_MIN_V4, PING_SIZE_MIN_V6, PING_SIZE_MAX = 28, 48, 65535
 # The mlag-state words RouterOS 7.26 reports.
 MlagState = Literal[
     "connected",
@@ -72,7 +75,7 @@ MLAG_STATES = frozenset(get_args(MlagState))
 # RouterOS prints LACP flags in this order, with `-` for a cleared flag.
 LACP_LETTERS = "ATGSCDFE"
 MENU_PATH = r"(/[a-z0-9-]+)+"
-PROPERTY_NAME = r"\.?[a-z][a-z0-9-]*"
+PROPERTY_NAME = r"\.?[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*"
 
 
 # The command builders accept only plain names, MAC addresses and menu paths
@@ -263,11 +266,11 @@ def read_print(
     client: NetworkaClient,
     device: str,
     menu: str,
-    where: Mapping[str, Any],
-    name: str,
+    where: Mapping[str, Any] | None = None,
+    name: str | None = None,
     **run_options: Any,
 ) -> dict[str, Reply]:
-    """`print detail as-value` of a menu, for `check_property`."""
+    """Read the full menu. Legacy property readings also key on where and name."""
     return read_replies(client, device, menu_print(menu), **run_options)
 
 
@@ -291,14 +294,43 @@ def ping_interval_ms(value: Any) -> int:
     return int(value)
 
 
+def _ping_options(
+    dest: str, src_address: str | None, size: int | None, do_not_fragment: bool | None
+) -> str:
+    """Validate the same options for YAML, the SDK and command construction."""
+    family = ipaddress.ip_address(intent.address(dest)).version
+    options = ""
+    if src_address is not None:
+        if ipaddress.ip_address(intent.address(src_address)).version != family:
+            msg = "src_address and dest must use the same IP version"
+            raise ValueError(msg)
+        options += f" src-address={src_address}"
+    if size is not None:
+        minimum = PING_SIZE_MIN_V4 if family == 4 else PING_SIZE_MIN_V6
+        if type(size) is not int or not minimum <= size <= PING_SIZE_MAX:
+            msg = f"IPv{family} size must be a whole number from {minimum} to {PING_SIZE_MAX}"
+            raise ValueError(msg)
+        options += f" size={size}"
+    if do_not_fragment is not None:
+        if family != 4 or type(do_not_fragment) is not bool:
+            msg = "do_not_fragment must be a boolean and requires an IPv4 destination"
+            raise ValueError(msg)
+        if do_not_fragment:
+            options += " do-not-fragment"
+    return options
+
+
 def ping_command(
     dest: str,
     count: int,
     interface: str | None = None,
     vrf: str | None = None,
     interval_ms: int | None = None,
+    src_address: str | None = None,
+    size: int | None = None,
+    do_not_fragment: bool | None = None,
 ) -> str:
-    """`/ping address=<dest> count=<count> [interface=".."] [vrf=".."] [interval=<n>ms] as-value`."""
+    """Build the exact command used to collect and replay one RouterOS ping."""
     command = f"/ping address={intent.address(dest)} count={intent.ping_count(count)}"
     if interface is not None:
         command += f' interface="{intent.name(interface, "interface")}"'
@@ -306,6 +338,7 @@ def ping_command(
         command += f' vrf="{intent.name(vrf, "vrf")}"'
     if interval_ms is not None:
         command += f" interval={ping_interval_ms(interval_ms)}ms"
+    command += _ping_options(dest, src_address, size, do_not_fragment)
     return _JSON.format(f"{command} as-value")
 
 
@@ -317,10 +350,15 @@ def read_ping(
     interface: str | None = None,
     vrf: str | None = None,
     interval_ms: int | None = None,
+    src_address: str | None = None,
+    size: int | None = None,
+    do_not_fragment: bool | None = None,
     **run_options: Any,
 ) -> dict[str, Reply]:
     """Ping `dest` from the router; RouterOS returns one row per ping."""
-    command = ping_command(dest, count, interface, vrf, interval_ms)
+    command = ping_command(
+        dest, count, interface, vrf, interval_ms, src_address, size, do_not_fragment
+    )
     return read_replies(client, device, command, **run_options)
 
 
@@ -331,23 +369,41 @@ def ping(
     interface: str | None = None,
     vrf: str | None = None,
     interval_ms: int | None = None,
+    src_address: str | None = None,
+    size: int | None = None,
+    do_not_fragment: bool | None = None,
 ) -> dict[str, Any]:
     """`sent`, `received` and `reachable` from the per-ping rows of the reply.
 
     RouterOS returns one row per ping and no totals. There must be exactly
     `count` rows with `seq` 0 to `count - 1`, and every row that names a
-    `host` must name `dest`. A ping is answered when its row has `ttl` and
+    `host` must name `dest` except for a DF refusal from an intermediate
+    IPv4 router. A ping is answered when its row has `ttl` and
     `time` and either no `status` (IPv4) or `status` `echo reply` (IPv6, as
     RouterOS 7.25 marks answered IPv6 pings); any other `status`, such as
     `timeout` or `no route to host`, is a lost ping.
     """
-    command = ping_command(dest, count, interface, vrf, interval_ms)
+    command = ping_command(
+        dest, count, interface, vrf, interval_ms, src_address, size, do_not_fragment
+    )
     rows = _rows(evidence, command, "ping")
     seqs = [row.get("seq") for row in rows]
     if seqs != list(range(count)):
         msg = f"the ping of {dest} returned pings {seqs}, not 0 to {count - 1}"
         raise ValueError(msg)
-    if any("host" in row and row["host"] != dest for row in rows):
+    for row in rows:
+        host = row.get("host", dest)
+        if host == dest:
+            continue
+        # The exact command and complete sequence above tie the refusal to
+        # this DF ping. No other status may identify an intermediate host.
+        if (
+            do_not_fragment
+            and row.get("status") == "fragmentation needed"
+            and isinstance(host, str)
+        ):
+            ipaddress.IPv4Address(host)
+            continue
         msg = f"the ping reply is not for {dest}"
         raise ValueError(msg)
     received = sum(
@@ -778,6 +834,69 @@ def check_active_gateway(
     return intent.compare(expected, lambda: gateway)
 
 
+def property_rows(evidence: Mapping[str, Any], menu: str) -> list[dict]:
+    """Return the complete native menu reply, before any item selection."""
+    return _rows(evidence, menu_print(menu), f"{menu} print")
+
+
+def _matches(row: Mapping[str, Any], where: Mapping[str, Any]) -> bool:
+    return all(
+        key in row and intent.same(value, row[key]) for key, value in where.items()
+    )
+
+
+def _selected_rows(
+    evidence: Mapping[str, Any], menu: str, where: Mapping[str, Any]
+) -> list[dict]:
+    """Require positive evidence for the selector before accepting a zero count."""
+    rows = property_rows(evidence, menu)
+    if not rows:
+        msg = f"empty {menu} reply cannot establish the selector fields"
+        raise ValueError(msg)
+    for key, value in where.items():
+        if any(key not in row for row in rows):
+            msg = f"{menu} lacks selector field {key} on one or more rows"
+            raise ValueError(msg)
+        if not any(type(row[key]) is type(value) for row in rows):
+            msg = f"{menu} has no {key} of type {type(value).__name__}"
+            raise ValueError(msg)
+        if key in {"vrf", "routing-table"} and not any(
+            intent.same(value, row[key]) for row in rows
+        ):
+            msg = f"{menu} does not establish {key}={value}"
+            raise ValueError(msg)
+    return [row for row in rows if _matches(row, where)]
+
+
+def check_property_all(
+    evidence: Mapping[str, Any],
+    menu: str,
+    where: Mapping[str, Any],
+    name: str,
+    expected: Any,
+) -> IntentResult:
+    """Require at least one selected row. A known mismatch still counts if another field is missing."""
+    try:
+        rows = _selected_rows(evidence, menu, where)
+    except ValueError as error:
+        return IntentResult(expected, None, "error", str(error))
+    if not rows:
+        return IntentResult(expected, None, "error", f"no matching rows in {menu}")
+    for index, row in enumerate(rows, 1):
+        if name in row and not intent.same(expected, row[name]):
+            return IntentResult(
+                expected,
+                row[name],
+                "fail",
+                f"{menu} selected row {index} has {name}={row[name]!r}",
+            )
+    if any(name not in row for row in rows):
+        return IntentResult(
+            expected, None, "error", f"missing {name} on a selected {menu} row"
+        )
+    return IntentResult(expected, rows[0][name], "pass")
+
+
 def check_property(
     evidence: Mapping[str, Any],
     menu: str,
@@ -802,13 +921,9 @@ def check_property(
     )
 
     def observe() -> Any:
-        rows = _rows(evidence, menu_print(menu), f"{menu} print")
+        rows = property_rows(evidence, menu)
         found = " ".join(f"{key}={value}" for key, value in where.items())
-        selected = [
-            r
-            for r in rows
-            if all(k in r and intent.same(v, r[k]) for k, v in where.items())
-        ]
+        selected = [r for r in rows if _matches(r, where)]
         row = _one(selected, f"entry with {found}")
         if name not in row:
             msg = f"the entry with {found} has no property {name}"
@@ -940,11 +1055,40 @@ class RouterosPingParams(PingParams):
             ),
         ]
     ]
+    src_address: NotRequired[
+        Annotated[
+            IPAddress, Field(description="Source address in the same IP family as dest")
+        ]
+    ]
+    size: NotRequired[
+        Annotated[
+            int,
+            Field(
+                ge=PING_SIZE_MIN_V4,
+                le=PING_SIZE_MAX,
+                description="IP packet size in bytes, including headers. Minimum 28 for IPv4 and 48 for IPv6",
+            ),
+        ]
+    ]
+    do_not_fragment: NotRequired[
+        Annotated[bool, Field(description="Set the IPv4 Don't Fragment flag")]
+    ]
 
 
 class RouterosPingInputs(CheckInputs):
     params: RouterosPingParams
     expected: ExpectedFields[PingExpected]
+
+    @field_validator("params")
+    @classmethod
+    def check_options(cls, params: RouterosPingParams) -> RouterosPingParams:
+        _ping_options(
+            params["dest"],
+            params.get("src_address"),
+            params.get("size"),
+            params.get("do_not_fragment"),
+        )
+        return params
 
 
 class GatewayParams(TypedDict):
@@ -968,7 +1112,7 @@ class ActiveGatewayInputs(CheckInputs):
     ]
 
 
-class PropertyParams(TypedDict):
+class PropertySelection(TypedDict):
     menu: Annotated[
         str,
         StringConstraints(pattern=full_match_pattern(MENU_PATH)),
@@ -976,16 +1120,29 @@ class PropertyParams(TypedDict):
     ]
     where: Annotated[
         dict[PropertyName, str | int | bool],
-        Field(min_length=1, description="Property values that select one menu entry"),
+        Field(
+            min_length=1,
+            description="Exact field values selecting menu entries. Dots in names are literal",
+        ),
     ]
+
+
+class PropertyParams(PropertySelection):
     name: Annotated[
-        PropertyName, Field(description="Property of the selected entry to compare")
+        PropertyName, Field(description="Property to compare on each selected entry")
     ]
 
 
 class PropertyInputs(CheckInputs):
     params: PropertyParams
     expected: JsonScalar | list[JsonScalar]
+
+
+class PropertyCountInputs(CheckInputs):
+    params: PropertySelection
+    expected: Annotated[
+        int, Field(ge=0, description="Exact number of matching entries")
+    ]
 
 
 CHECKS = {
@@ -1177,6 +1334,9 @@ CHECKS = {
             e,
             vrf=p.get("vrf"),
             interval_ms=p.get("interval_ms"),
+            src_address=p.get("src_address"),
+            size=p.get("size"),
+            do_not_fragment=p.get("do_not_fragment"),
         ),
         normalizer="ping",
         inputs=RouterosPingInputs,
@@ -1190,6 +1350,7 @@ CHECKS = {
         conditions=(
             "RouterOS must report one result per ping.",
             "Without interval_ms, RouterOS sends one echo request per second.",
+            "src_address must match the destination family. size includes the IP header. do_not_fragment is IPv4 only.",
         ),
     ),
     "property": Check(
@@ -1212,6 +1373,44 @@ CHECKS = {
         conditions=(
             "The selection must match exactly one entry and that entry must report the property.",
         ),
+    ),
+    "property_count": Check(
+        reader="read_print",
+        reader_params=("menu",),
+        evaluate=lambda ev, _dt, p, e: intent.compare(
+            e, lambda: len(_selected_rows(ev, p["menu"], p["where"]))
+        ),
+        inputs=PropertyCountInputs,
+        description="Exact number of RouterOS menu entries matching a selector",
+        example={
+            "device": "router1",
+            "check": "property_count",
+            "params": {"menu": "/routing/bfd/session", "where": {"state": "down"}},
+            "expected": 0,
+        },
+        conditions=(
+            "An empty menu, missing selector field or unknown routing table gives ERROR.",
+        ),
+    ),
+    "property_all": Check(
+        reader="read_print",
+        reader_params=("menu",),
+        evaluate=lambda ev, _dt, p, e: check_property_all(
+            ev, p["menu"], p["where"], p["name"], e
+        ),
+        inputs=PropertyInputs,
+        description="Exact value of one property on every matching RouterOS entry",
+        example={
+            "device": "router1",
+            "check": "property_all",
+            "params": {
+                "menu": "/routing/bfd/session",
+                "where": {"vrf": "swa"},
+                "name": "state",
+            },
+            "expected": "up",
+        },
+        conditions=("No matching rows give ERROR. Any confirmed mismatch gives FAIL.",),
     ),
     "stp_bridge": Check(
         watchable=True,

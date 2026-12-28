@@ -10,6 +10,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
+- **Choose a RouterOS ping source and packet size.** Set `src_address`, `size` in IP bytes and the IPv4 `do_not_fragment` flag on a `ping` item. Omit them to keep the existing command.
+
+- **Check RouterOS rows together.** Use `property_count` for an exact number of matches and `property_all` for one required value across matching rows. All three property checks accept literal dotted keys such as `remote.address`. The original `property` check still requires one matching row.
+
 - **Catch temporary MLAG and RSTP changes.** On RouterOS, compare the MLAG role, RSTP root bridge ID or root port with an earlier reading. A change during the watch gives FAIL even if the last reading matches. Use `watch` with a saved run in [`nw intent`](https://narrowin.github.io/networka/intent/#watch-a-bridge-and-compare-with-a-saved-run) or `watch_state` with `test_start` in [`nw test`](https://narrowin.github.io/networka/lab-tests/#watch-bridge-state-during-a-fault).
 
 - **Check the active gateway.** Use [`active_gateway`](https://narrowin.github.io/networka/intent/#check-the-active-gateway) in `nw intent` or [watch the gateway in `nw test`](https://narrowin.github.io/networka/lab-tests/#watch-the-active-gateway). Specify the RouterOS routing table, destination prefix and expected gateway. A different gateway or a confirmed absence of an active route gives FAIL. An unknown table, an unreadable reply or multiple active gateways give ERROR. Existing `property` checks keep their behaviour.
