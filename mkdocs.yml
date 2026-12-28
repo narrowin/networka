@@ -100,6 +100,7 @@ nav:
     - adr/0031-a-platform-without-structured-output-is-read-through-textfsm-templates-picked-by-file-name.md
     - adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md
     - adr/0033-a-transport-stream-is-judged-by-its-outage-against-a-limit-in-the-step-as-a-ping-stream-is.md
+    - adr/0034-a-control-stream-validates-ping-outages-in-one-step.md
 
 theme:
   name: material

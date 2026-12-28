@@ -263,6 +263,8 @@ _Avoid_: bond poll, LACP monitor
 One series of **pings** in one direction from one **point** to another point or to a fixed address, named by its direction, such as host1-to-host2.
 _Avoid_: flow, graded flow, control flow, stream 101
 
+**Control stream**: A **stream** that a **step** names to check whether that step’s ping **outages** can be judged. Its path must avoid the fault under test.
+
 **Transport stream** (proposed, not yet agreed by the operator):
 Continuous numbered TCP records or UDP datagrams sent independently in both
 directions between **points** on two **hosts**. A TCP transport stream uses one

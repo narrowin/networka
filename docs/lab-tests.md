@@ -59,6 +59,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `check_state` | Named state checks read after the hold. A RouterOS bridge check can [compare with the test start](#watch-bridge-state-during-a-fault). |
 | `watch_state` | Check [bridge state](#watch-bridge-state-during-a-fault) or [the active gateway](#watch-the-active-gateway) during this action and hold. Put the group at test level to cover every step. |
 | `max_outage_s` | The longest allowed outage in seconds. Give a nonnegative limit for every entry in `streams` and in `transport_streams`. |
+| `control` | Optional [control stream](#check-a-ping-outage-with-a-control-stream) for this step. Name one ping stream that the action should leave unaffected. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
 | `log` | Optional step-specific log rules. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
@@ -66,6 +67,24 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `mtu` | Optional on an `observe: true` step: an MTU check of how the path treats packets larger than its MTU. [MTU check](#mtu-check) |
 
 If the final state requires a cable to be up, add an explicit `up` step to measure the cable coming back before the final state check. The Small lab's [cable YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/bond-member-loss.yaml) and [reboot YAML](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/tests/small/tests/switch-reboot.yaml) show complete steps and explain the holds and limits.
+
+### Check a ping outage with a control stream
+
+If a lab host stalls, both the path under test and an unaffected path can lose pings. To distinguish this from an outage on the path under test, choose an existing ping stream that avoids the fault. Check the path in the lab before choosing it. Networka checks the stream name and the measurements, but cannot infer whether the path is independent.
+
+In the Small lab’s [cable-delay test](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/c0c909ccd5c7df70abeec62daa216736e91c90cd/tests/small/tests/cable-delay.yaml), the first step delays traffic leaving `host1:eth2`. The stream from host2 to host3 avoids that cable. Add `control` beside `hold_s` in that step and keep all three limits.
+
+```yaml
+control: host2-to-host3
+max_outage_s:
+  host1-to-host2: 0
+  host2-to-host3: 0
+  host1-to-host3: 0
+```
+
+With the zero limit here, the control must deliver every ping on time. If it does, Networka judges the other two outages against their limits. If it exceeds its limit, the bounds straddle the limit or its evidence is missing or unreliable, all three outage measurements give ERROR. The report names the control and the reason. Counts and bounds remain available for diagnosis. The [results summary](#results-summary) excludes the control itself and any outages it could not validate.
+
+The control applies only to ping outages in this step. A duplicate above its limit, a failed state check or a failed transport stream can still give FAIL. Each step can name one control and must have at least one other ping stream when it does. Steps without `control` keep their existing behaviour. See [ADR 0034](adr/0034-a-control-stream-validates-ping-outages-in-one-step.md).
 
 ### Continuous TCP and UDP
 

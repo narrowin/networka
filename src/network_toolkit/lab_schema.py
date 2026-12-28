@@ -380,6 +380,10 @@ def _step() -> Schema:
             "name": {**TEXT, "not": {"enum": [labtest.QUIET, labtest.CLOSING]}},
             "hold_s": SECONDS,
             "max_outage_s": _stream_map(SECONDS),
+            "control": {
+                **NAME,
+                "description": "Independent ping stream that must meet its outage limit for the other ping outages in this step to count.",
+            },
             "max_duplicates": _stream_map(WHOLE),
             "expected": TEXT,
             "cable": POINT,
@@ -392,6 +396,9 @@ def _step() -> Schema:
             "distribution": _ref("distribution"),
             "path": _ref("path"),
             "mtu": _ref("mtu"),
+        },
+        dependentSchemas={
+            "control": {"properties": {"max_outage_s": {"minProperties": 2}}}
         },
         oneOf=[
             {
