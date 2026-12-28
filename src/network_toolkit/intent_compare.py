@@ -12,7 +12,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from network_toolkit import intent
-from network_toolkit.platforms.mikrotik_routeros.intent import menu_print
+from network_toolkit.platforms.mikrotik_routeros.intent import menu_print, property_rows
 
 FILE = "comparison.json"
 type Row = dict[str, Any]
@@ -138,7 +138,7 @@ def _select(table: Table, report: intent.IntentReport) -> Selected:
         key = intent._reading(check, item)
         if table.reading and not intent.same(key, table.reading.model_dump()):
             continue
-        control = getattr(item, "control", None)
+        control = item.control
         if control is not None:
             controls = [
                 r.verdict
@@ -204,12 +204,7 @@ def _index(table: Table, selected: Selected) -> dict[str, Row]:
     ):
         msg = "saved selection differs from the plan"
         raise ValueError(msg)
-    command = menu_print(str(selected.reading.args[0]))
-    raw = intent.load_json(intent.reply_output(selected.replies, command))
-    rows = [raw] if isinstance(raw, dict) else raw
-    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-        msg = "expected a complete JSON table"
-        raise ValueError(msg)
+    rows = property_rows(selected.replies, str(selected.reading.args[0]))
     result = {}
     for row in rows:
         key = _key(row, table.key)

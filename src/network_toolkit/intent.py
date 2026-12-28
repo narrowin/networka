@@ -20,7 +20,9 @@ import re
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from contextvars import copy_context
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
 import yaml
 from pydantic import ValidationError
 
+from network_toolkit import intent_wait
 from network_toolkit.__about__ import __version__
 from network_toolkit.exceptions import NetworkToolkitError
 from network_toolkit.intent_inputs import (
@@ -633,6 +636,7 @@ ITEM_KEYS = {
     "params",
     "expected",
     "source",
+    "control",
     "watch",
     "compare",
 }
@@ -683,6 +687,7 @@ class IntentItem:
     comparison: dict[str, Any] | None = None
     directory: Path = field(default=Path("."), compare=False)
     in_watch: bool = False
+    control: str | None = None
 
     def to_yaml(self) -> dict[str, Any]:
         """The item as written to an intent file."""
@@ -692,6 +697,8 @@ class IntentItem:
             item["params"] = self.params
         if self.expected or not self.comparison:
             item["expected"] = self.expected
+        if self.control is not None:
+            item["control"] = self.control
         if self.watch:
             item["watch"] = self.watch
         if self.comparison:
@@ -708,6 +715,7 @@ class IntentReport:
     verdict: Verdict
     results: list[tuple[IntentItem, IntentResult]]
     evidence: dict[str, Any]
+    wait: dict[str, Any] | None = None
 
     def to_json(self) -> dict[str, Any]:
         """The content of `results.json`."""
@@ -715,6 +723,7 @@ class IntentReport:
             {
                 "name": item.name,
                 "source": item.source,
+                **({"control": item.control} if item.control is not None else {}),
                 "device": item.device,
                 "check": item.check,
                 "expected": result.expected,
@@ -724,7 +733,11 @@ class IntentReport:
             }
             for item, result in self.results
         ]
-        return {"verdict": self.verdict, "items": items}
+        return {
+            "verdict": self.verdict,
+            "items": items,
+            **({"wait": self.wait} if self.wait is not None else {}),
+        }
 
     def to_bytes(self) -> bytes:
         """The exact bytes of `results.json`, written by a run and compared by replay."""
@@ -764,9 +777,37 @@ def check_definition(device_type: str, check: str) -> Check | None:
 def validate_intent(intent: Any) -> list[Check]:
     """Validate an intent file or SDK items without inventory."""
     _require_items(intent)
-    return [
+    checks = [
         validate(_numbered_item(item, number)) for number, item in enumerate(intent, 1)
     ]
+    _controls(intent)
+    return checks
+
+
+def _controls(items: list[IntentItem]) -> dict[int, int]:
+    """Map each dependent to one required check on the same device, in either order."""
+    links: dict[int, int] = {}
+    for i, item in enumerate(items):
+        if item.control is None:
+            continue
+        location = item.where or f"item {i + 1}"
+        matches = [
+            j
+            for j, other in enumerate(items)
+            if other.device == item.device and other.name == item.control
+        ]
+        if len(matches) != 1:
+            msg = f"{location}: expected one control named {item.control!r} on {item.device}, found {len(matches)}"
+            raise IntentError(msg)
+        (j,) = matches
+        if i == j or items[j].control is not None:
+            msg = f"{location}: a control cannot refer to itself or another control"
+            raise IntentError(msg)
+        if item.watch or items[j].watch or item.in_watch or items[j].in_watch:
+            msg = f"{location}: a control and its dependent cannot use watch"
+            raise IntentError(msg)
+        links[i] = j
+    return links
 
 
 def _require_items(intent: Any) -> None:
@@ -816,6 +857,11 @@ def _validate_common(item: IntentItem) -> None:
         if (value := getattr(item, key)) is not None and type(value) is not str:
             msg = f"{item.where}: {key} must be a string"
             raise IntentError(msg)
+    if item.control is not None and (
+        not isinstance(item.control, str) or not item.control.strip()
+    ):
+        msg = f"{item.where}: control must name a check on the same device"
+        raise IntentError(msg)
     if not isinstance(item.params, dict):
         msg = f"{item.where}: params must be a mapping, not {item.params!r}"
         raise IntentError(msg)
@@ -1037,6 +1083,13 @@ def parse_item(
     if missing := required - set(raw):
         msg = f"{where}: missing keys {sorted(missing)}"
         raise IntentError(msg)
+    if "control" in raw:
+        if directory is None:
+            msg = f"{where}: control is only available in standalone intent files"
+            raise IntentError(msg)
+        if raw["control"] is None:
+            msg = f"{where}: control must name a check on the same device"
+            raise IntentError(msg)
     if "watch" in raw:
         if directory is None:
             msg = f"{where}: use watch_state on a test or step"
@@ -1065,6 +1118,7 @@ def parse_item(
         raw.get("watch"),
         raw.get("compare"),
         directory or Path("."),
+        control=raw.get("control"),
     )
     _validate_common(item)
     return item
@@ -1399,10 +1453,12 @@ def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
     """
     _require_items(intent)
     recorded = evidence.get("format", 1) if isinstance(evidence, Mapping) else 1
+    if type(recorded) is int and recorded == intent_wait.FORMAT:
+        return intent_wait.replay(intent, evidence)
     if type(recorded) is not int or recorded not in (EVIDENCE_FORMAT, WATCH_FORMAT):
         msg = (
             f"the evidence has format {recorded!r}, and this nw judges formats "
-            f"{EVIDENCE_FORMAT} and {WATCH_FORMAT}. Replay it with the nw that recorded it."
+            f"{EVIDENCE_FORMAT}, {WATCH_FORMAT} and {intent_wait.FORMAT}. Replay it with the nw that recorded it."
         )
         raise IntentError(msg)
     devices = evidence.get("devices") if isinstance(evidence, Mapping) else None
@@ -1417,20 +1473,40 @@ def replay_intent(intent: list[IntentItem], evidence: Any) -> IntentReport:
             msg = f"{item.where}: watch and compare require evidence format {WATCH_FORMAT}"
             raise IntentError(msg)
         results.append((item, _judge_item(item, devices.get(item.device), number)))
+    # Read and judge everything first. A failed control remains a required
+    # outcome, while an untrustworthy dependent cannot prove a failure.
+    for i, j in _controls(intent).items():
+        item, result = results[i]
+        control = results[j][1]
+        if control.verdict != "pass":
+            reason = f"control {item.control!r} {control.verdict}"
+            if control.reason:
+                reason += f": {control.reason}"
+            else:
+                reason += (
+                    f": expected {control.expected!r}, observed {control.observed!r}"
+                )
+            if result.reason:
+                reason += f". Original reading: {result.reason}"
+            results[i] = (item, replace(result, verdict="error", reason=reason))
     return IntentReport(_rollup([r for _, r in results]), results, dict(evidence))
 
 
-def _connection_failure(device: str, replies: Mapping[str, Any]) -> str | None:
+def _connection_failure(
+    device: str, replies: Mapping[str, Any], *, login_only: bool = False
+) -> str | None:
     """The error of a reading whose device refused the connection or login, else `None`.
 
     `DeviceSession` reports those as "Connection failed for <device>: ..." and
     "Authentication failed for <device>: ...". Another try would cost the same
     wait, and on a device that caps login attempts it adds a failed login.
     """
-    prefixes = (
-        f"Connection failed for {device}:",
+    prefixes: tuple[str, ...] = (
         f"Authentication failed for {device}:",
+        "DeviceAuthError:",
     )
+    if not login_only:
+        prefixes += (f"Connection failed for {device}:",)
     for reply in replies.values():
         error = reply.get("error") if isinstance(reply, dict) else None
         if isinstance(error, str) and error.startswith(prefixes):
@@ -1490,6 +1566,11 @@ def _inventory_plan(
             resolved.append((item, device_type, check))
         except IntentError as error:
             problems.append(error.message)
+    if not problems:
+        try:
+            _controls(items)
+        except IntentError as error:
+            problems.append(error.message)
     return resolved, problems
 
 
@@ -1522,6 +1603,7 @@ def run_intent(
     parallel: bool = True,
     test_start: Path | None = None,
     capture: tuple[IntentItem, ...] = (),
+    wait: intent_wait.WaitPolicy | None = None,
     **run_options: Any,
 ) -> IntentReport:
     """Collect readings and evaluate them exactly as `replay_intent` does.
@@ -1533,7 +1615,8 @@ def run_intent(
     and interruption cancels native reads.
     A lab can request additional starting readings with capture. Only
     the intent items receive verdicts. A step refers to the resulting
-    evidence directory with test_start.
+    evidence directory with test_start. A standalone wait repeats the full
+    file against fixed references until enough consecutive tries pass.
     With `save_dir`, `intent.yaml` is written from the
     validated items before collecting, and `evidence.json` and `results.json`
     after. `run_options` are passed to `NetworkaClient.run` with the selected
@@ -1542,6 +1625,11 @@ def run_intent(
     resolved, problems = _inventory_plan(client, intent)
     if problems:
         raise IntentError("\n".join(problems))
+    if wait is not None:
+        if test_start is not None or capture:
+            msg = "a wait is only available for standalone intent"
+            raise IntentError(msg)
+        wait.validate(intent)
     run_options["selected_device"] = True
     plan: dict[str, dict[str, Any]] = {}
     extra, problems = _inventory_plan(client, list(capture)) if capture else ([], [])
@@ -1565,6 +1653,37 @@ def run_intent(
         folder.mkdir(parents=True, exist_ok=True)
         text = yaml.safe_dump([item.to_yaml() for item in intent], sort_keys=False)
         (folder / INTENT_FILE).write_text(text)
+
+    def read_once() -> dict[str, Any]:
+        # Keep the selected readings and comparison references fixed between tries.
+        devices = plan if wait is None else deepcopy(plan)
+        _collect_devices(client, devices, parallel=parallel, run_options=run_options)
+        return {
+            "format": WATCH_FORMAT
+            if any(i.watch or i.comparison for i in intent)
+            else EVIDENCE_FORMAT,
+            "networka_version": __version__,
+            "devices": devices,
+        }
+
+    evidence = (
+        read_once() if wait is None else intent_wait.collect(intent, wait, read_once)
+    )
+    report = replay_intent(intent, evidence)
+    if folder is not None:
+        (folder / EVIDENCE_FILE).write_text(json.dumps(evidence, indent=2) + "\n")
+        (folder / RESULTS_FILE).write_bytes(report.to_bytes())
+    return report
+
+
+def _collect_devices(
+    client: NetworkaClient,
+    plan: dict[str, dict[str, Any]],
+    *,
+    parallel: bool,
+    run_options: Mapping[str, Any],
+) -> None:
+    """Populate the replies for one whole-file reading."""
 
     def collect(device_name: str, device: dict[str, Any]) -> None:
         module = platform(device["device_type"])
@@ -1628,6 +1747,7 @@ def run_intent(
             except Exception as failure:  # any reader failure is kept as evidence
                 reading["replies"] = {}
                 reading["error"] = f"{type(failure).__name__}: {failure}"
+                unreachable = _connection_failure(device_name, {"reader": reading})
                 continue
             unreachable = _connection_failure(device_name, reading["replies"])
         device["finished"] = _now()
@@ -1635,7 +1755,10 @@ def run_intent(
     if parallel and plan:
         # A device's readers remain serial on its session. Different devices
         # can be read together so the full state does not add their SSH delays.
-        with cancellable_operation() as cancel:
+        parent = current_cancel()
+        with (
+            nullcontext(parent) if parent is not None else cancellable_operation()
+        ) as cancel:
             executor = ThreadPoolExecutor(max_workers=min(32, len(plan)))
             try:
                 futures = [
@@ -1654,18 +1777,6 @@ def run_intent(
     else:
         for device_name, device in plan.items():
             collect(device_name, device)
-    evidence = {
-        "format": WATCH_FORMAT
-        if any(i.watch or i.comparison for i in intent)
-        else EVIDENCE_FORMAT,
-        "networka_version": __version__,
-        "devices": plan,
-    }
-    report = replay_intent(intent, evidence)
-    if folder is not None:
-        (folder / EVIDENCE_FILE).write_text(json.dumps(evidence, indent=2) + "\n")
-        (folder / RESULTS_FILE).write_bytes(report.to_bytes())
-    return report
 
 
 def replay_directory(folder: str | Path) -> tuple[IntentReport, list[str]]:

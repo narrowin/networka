@@ -883,6 +883,9 @@ $ nw intent run [OPTIONS] {file}
 **Options**:
 
 * `-s, --save <path>`: Directory for intent.yaml, evidence.json and results.json
+* `--until-pass <float>`: Wait up to this many seconds for the whole file to pass.
+* `--interval <float>`: Seconds between starts with --until-pass (default 1).
+* `--consecutive <int>`: Successive passes required with --until-pass (default 1).
 * `-c, --config <path>`: Configuration directory or config.yml path  [default: automatic configuration discovery]
 * `-i, --interactive-auth`: Prompt for username and password interactively
 * `--help`: Show this message and exit.
