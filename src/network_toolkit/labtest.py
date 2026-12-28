@@ -115,6 +115,7 @@ STEP_FIELDS = (
         "path",
         "mtu",
         "max_duplicates",
+        "control",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -215,6 +216,7 @@ class Step:
     mtu: tuple[lab_mtu.Path, ...] = ()
     # One limit per transport stream, for both of its directions.
     transport_limits: tuple[tuple[str, float], ...] = ()
+    control: str | None = None
 
 
 @dataclass(frozen=True)
@@ -830,6 +832,14 @@ def load_test(
                 f"must give a limit for each stream and transport stream of "
                 f"{lab_path}: {', '.join(names + carried)}",
             )
+        control = None
+        if "control" in entry:
+            at = f"{where}: control"
+            control = _text(entry["control"], at)
+            if control not in names:
+                _fail(at, f"{control!r} must name a ping stream in {lab_path}")
+            if len(names) < 2:
+                _fail(at, "a control needs another ping stream to measure")
         duplicates = entry.get("max_duplicates", {})
         if not isinstance(duplicates, dict) or not set(duplicates) <= set(
             names + datagrams
@@ -904,6 +914,7 @@ def load_test(
                     (s, _seconds(limits[s], f"{where}: max_outage_s: {s}"))
                     for s in carried
                 ),
+                control,
             )
         )
     _fault_pairs(steps)
@@ -998,6 +1009,7 @@ def _test_verdict(
         return rollup(parts)
     if (result["state"].get("start") or {}).get("verdict") == "fail":
         return "fail"
+    # _ping_verdicts has already excluded outages with a missing or failed control.
     ping_failed = all(check["ok"] for check in result["validity"]) and any(
         stream["verdict"] == "fail"
         for step in result["steps"]
@@ -2401,6 +2413,44 @@ def _mtu_checks(
         )
 
 
+def _ping_verdicts(
+    control: str | None,
+    streams: dict[str, Any],
+    doubts: Mapping[str, str],
+) -> dict[str, str] | None:
+    """Apply the step's control to outages before judging duplicates (ADR 0034).
+
+    Both the completed and stopped run judges use these stream verdicts. A
+    control miss is diagnostic, including on the control stream itself.
+    """
+    result = None
+    problem = None
+    if control is not None:
+        reading = streams[control]
+        reason = doubts.get(control, reading["reason"])
+        if control in doubts or reading["verdict"] != "pass":
+            problem = f"Control {control} did not validate this outage measurement."
+        result = {
+            "name": control,
+            "verdict": "error" if problem else "pass",
+            "reason": reason,
+        }
+
+    for stream in streams.values():
+        if stream.get("diagnostic_only"):
+            continue
+        if problem:
+            stream.update(verdict="error", reason=problem, diagnostic_only=True)
+        duplicates = stream["duplicates"]
+        allowed = stream.get("duplicate_limit", 0)
+        if duplicates > allowed and stream["verdict"] != "fail":
+            reason = f"{duplicates} duplicated pings"
+            if allowed:
+                reason += f", more than the {allowed} allowed"
+            stream.update(verdict="fail", reason=reason)
+    return result
+
+
 def _traffic(
     test: LabTest,
     folder: Path,
@@ -2463,11 +2513,12 @@ def _traffic(
                 unsound.setdefault(stream.name, doubt)
     stopped = marks.get("stopped", {})
     judged = test.ends() | {s.name for s in test.streams}
-    early = [name for name in stopped.get("early_exits", []) if name in judged]
+    early = judged.intersection(stopped.get("early_exits", []))
     check("stopped" in marks and not early, "every stream and its captures stayed up")
     check(not stopped.get("restore_errors"), "every cable set down was set up again")
+    clock_ok = abs(stopped.get("clock_delta_ns", CLOCK_LIMIT_NS)) < CLOCK_LIMIT_NS
     check(
-        abs(stopped.get("clock_delta_ns", CLOCK_LIMIT_NS)) < CLOCK_LIMIT_NS,
+        clock_ok,
         "the wall clock and the monotonic clock of the lab host agree within 50 ms",
     )
     # Decode each capture once here; everything below judges these frames.
@@ -2647,6 +2698,14 @@ def _traffic(
         part(
             proof["verdict"], f"{initial.name}: {proof.get('reason', proof['verdict'])}"
         )
+    # Even a zero-loss observation cannot validate another stream if the
+    # control's own sender, captures or timing were not trustworthy.
+    control_doubts = unsound.copy()
+    for stream in test.streams:
+        if not clock_ok:
+            control_doubts[stream.name] = "the lab host clock could not be verified"
+        elif early.intersection((stream.name, stream.source, stream.destination)):
+            control_doubts[stream.name] = "its sender or capture stopped early"
     mobile_actions = _mobile_actions(test.steps)
     for n, step in enumerate(test.steps):
         window = measured["windows"][step.name]
@@ -2730,14 +2789,6 @@ def _traffic(
                 # Lost frames in a capture look like lost pings, never like delivered ones.
                 verdict, reason = "error", f"{reason}; not judged, as {unsound[name]}"
             allowed = dict(step.duplicate_limits).get(name)
-            if (
-                not diagnostic_reason
-                and counts["duplicates"] > (allowed or 0)
-                and verdict != "fail"
-            ):
-                verdict, reason = "fail", f"{counts['duplicates']} duplicated pings"
-                if allowed:
-                    reason += f", more than the {allowed} allowed"
             empty_stop = None if diagnostic_reason else 0.0
             streams[name] = {
                 "interval_s": measured["interval_s"],
@@ -2756,6 +2807,7 @@ def _traffic(
                 streams[name]["duplicate_limit"] = allowed
             if diagnostic_reason:
                 streams[name]["diagnostic_only"] = True
+        control = _ping_verdicts(step.control, streams, control_doubts)
         span = (edges[n], edges[n + 1] - 1)
         spans = (
             {
@@ -2772,6 +2824,13 @@ def _traffic(
         ]
         action = step.action
         step_detail: dict[str, Any] = {}
+        if control:
+            step_detail["control"] = control
+            if control["verdict"] == "error":
+                part(
+                    "error",
+                    f"{step.name}: control {step.control} cannot validate ping outages: {control['reason']}",
+                )
         if isinstance(action, Cable):
             step_detail.update(cable=action.cable, state=action.state)
         elif isinstance(action, Reboot):
@@ -3451,7 +3510,7 @@ def _report_power_survivors(
                 verdict = _stream_verdict(counts)
                 if counts.get("diagnostic_only"):
                     outage += " (diagnostic)"
-                    verdict = f"error. {counts['reason']}"
+                    verdict = f"{counts['verdict']}. {counts['reason']}"
             output.append(
                 _row(
                     stream.name,
@@ -3489,19 +3548,22 @@ def _report_traffic(
             else:
                 lower, upper = counts["lower_s"], counts["upper_s"]
                 outage = "error" if lower is None else _outage_text(lower, upper)
+                loss = f"{counts['lost']} at one ping every {traffic.INTERVAL_NS // 1_000_000} ms"
+                verdict = _stream_verdict(counts)
                 if counts.get("diagnostic_only"):
-                    loss = counts["summary"]
-                    if lower is not None:
+                    if lower is None:
+                        loss = counts["summary"]
+                    else:
                         outage += " (diagnostic)"
-                    verdict = f"error. {counts['reason']}"
-                else:
-                    loss = f"{counts['lost']} at one ping every {traffic.INTERVAL_NS // 1_000_000} ms"
-                    verdict = _stream_verdict(counts)
+                    verdict = f"{counts['verdict']}. {counts['reason']}"
+            point = points[name]
+            if step.control == name:
+                point += f" (control {name})"
             if cause := intentional.get((step.name, name)):
                 intentional_rows.append(
                     _row(
                         step.name,
-                        points[name],
+                        point,
                         cause,
                         f"{limit:g} s",
                         loss,
@@ -3511,7 +3573,7 @@ def _report_traffic(
                 )
             else:
                 output.append(
-                    _row(step.name, points[name], f"{limit:g} s", loss, outage, verdict)
+                    _row(step.name, point, f"{limit:g} s", loss, outage, verdict)
                 )
     if intentional_rows:
         output += [

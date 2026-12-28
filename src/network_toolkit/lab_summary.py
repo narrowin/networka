@@ -117,10 +117,14 @@ def _test(folder: Path) -> tuple[str, float | None, Outage | None]:
             test, {s["name"]: s for s in result["steps"]}
         )
         for step in result["steps"]:
+            control = step.get("control", {})
+            if control.get("verdict") == "error":
+                continue
             for name, stream in step["streams"].items():
-                # The report gives these outages ERROR.
+                # A control validates the measurement but is not a measured path.
                 if (
-                    stream["verdict"] == "error"
+                    name == control.get("name")
+                    or stream["verdict"] == "error"
                     or stream.get("diagnostic_only")
                     or stream["upper_s"] is None
                 ):

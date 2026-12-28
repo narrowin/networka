@@ -16,6 +16,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - **Detect excessive traffic on a cable.** A [frame-rate check](https://narrowin.github.io/networka/lab-tests/#frame-rate-check) can catch an MLAG sync flood even when every ping arrives. Add `frame_rate` to the lab file and set `ethertype`, `points`, `max_frames` and `window_s`. A count above the limit in any window gives FAIL even if the run stops early. Live checks so far used MikroTik CHR.
 
+- **Check ping outages against an independent stream.** In `nw test`, set [`control`](https://narrowin.github.io/networka/lab-tests/#check-a-ping-outage-with-a-control-stream) on a step to name a ping stream that avoids the fault. If the control misses its outage limit or cannot be measured reliably, the step’s ping outages give ERROR instead of counting as network failures. The report preserves counts and bounds. Independent failures still count.
+
 - **Find Cumulus Linux commands.** The [Cumulus Linux guide](https://narrowin.github.io/networka/vendors/nvidia/) brings together optics sequences, intent checks, ONIE upgrades and lab power loss. `nw platforms info cumulus_linux` now points to the guide.
 
 ## [0.10.0] - 2026-12-24
