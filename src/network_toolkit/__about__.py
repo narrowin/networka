@@ -4,7 +4,7 @@
 import json
 from importlib import metadata
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"
 
 
 def installed_commit() -> str | None:

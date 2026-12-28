@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-28
+
 ### Added
 
 - **Check planned RouterOS changes.** Use [`nw intent compare`](https://narrowin.github.io/networka/intent/#compare-planned-changes-in-two-saved-runs) to check two saved runs against required additions and removals. A missing change, an unexpected peer, a changed field you marked as unchanged or a decrease in uptime can now fail the comparison. Save it with `--save` to replay it later.
