@@ -94,7 +94,7 @@ jobs:
         continue-on-error: true
 
       - name: Secret detection
-        uses: trufflesecurity/trufflehog@v3.100.1
+        uses: trufflesecurity/trufflehog@v3.100.2
         with:
           path: ./
           base: HEAD~1
