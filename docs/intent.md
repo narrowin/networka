@@ -284,7 +284,7 @@ Use a source address on the router to check a particular path. This example requ
 
 Use the same IP version for `src_address` and `dest`. The [RouterOS packet size](https://manual.mikrotik.com/changelog/changelog-2026-09-30/) includes the IP and ICMP headers. The range is 28–65,535 bytes for IPv4 and 48–65,535 bytes for IPv6. Omit `do_not_fragment` for IPv6. Without the three options the router chooses the source and packet size and Networka sends the same command as before.
 
-A fragmentation refusal counts as a lost ping. An unexpected host gives ERROR unless the reply identifies an intermediate IPv4 router reporting `fragmentation needed` for a numbered request with DF set. To verify fragmentation and delivery from captures on both hosts, use a [lab MTU check](lab-tests.md#mtu-check).
+A fragmentation refusal counts as a lost ping. An unexpected host gives ERROR unless the reply identifies an intermediate IPv4 router reporting `fragmentation needed` or `fragmentation needed and DF set` for a numbered request with DF set. To verify fragmentation and delivery from captures on both hosts, use a [lab MTU check](lab-tests.md#mtu-check).
 
 ### Count RouterOS rows and check every match
 
@@ -640,7 +640,7 @@ not one instant.
 | `read_stp_mode` | `/interface/bridge/print as-value where name=<bridge>` | Yes, 7.26beta7 |
 | `read_version` | `/system/resource/print as-value` | Yes, 7.26beta7 |
 | `read_uptime` | `:tonsec [/system/resource/get uptime]` | Yes, 7.26beta7 |
-| `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] [interval=<interval_ms>ms] [src-address=<src_address>] [size=<size>] [do-not-fragment] as-value` | 7.26beta7 without `vrf`, `interval` on 7.25.3. Source, size and DF await live verification. |
+| `read_ping` | `/ping address=<dest> count=<count> [interface="<interface>"] [vrf="<vrf>"] [interval=<interval_ms>ms] [src-address=<src_address>] [size=<size>] [do-not-fragment] as-value` | 7.26beta7 without `vrf`, `interval` on 7.25.3. Small lab captures on CHR 7.26rc4 confirmed IPv4 and IPv6 source addresses and packet sizes, and the IPv4 DF flag. |
 | `read_vlan_membership` | `/interface/bridge/vlan/print detail as-value` | Yes, 7.26beta7 |
 | `read_print` (`menu` for row checks, also `where` and `name` for `property`) | `<menu>/print detail as-value` | Yes, 7.26beta7 |
 

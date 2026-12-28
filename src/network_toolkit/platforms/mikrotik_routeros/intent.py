@@ -399,7 +399,8 @@ def ping(
         # this DF ping. No other status may identify an intermediate host.
         if (
             do_not_fragment
-            and row.get("status") == "fragmentation needed"
+            and row.get("status")
+            in ("fragmentation needed", "fragmentation needed and DF set")
             and isinstance(host, str)
         ):
             ipaddress.IPv4Address(host)

@@ -12,7 +12,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - **Check planned RouterOS changes.** Use [`nw intent compare`](https://narrowin.github.io/networka/intent/#compare-planned-changes-in-two-saved-runs) to check two saved runs against required additions and removals. A missing change, an unexpected peer, a changed field you marked as unchanged or a decrease in uptime can now fail the comparison. Save it with `--save` to replay it later.
 
-- **Choose a RouterOS ping source and packet size.** Set `src_address`, `size` in IP bytes and the IPv4 `do_not_fragment` flag on a `ping` item. Omit them to keep the existing command.
+- **Choose a RouterOS ping source and packet size.** Set `src_address`, `size` in IP bytes and the IPv4 `do_not_fragment` flag on a `ping` item. A fragmentation refusal from an intermediate router counts as a lost ping. Omit the options to keep the existing command.
 
 - **Check RouterOS rows together.** Use `property_count` for an exact number of matches and `property_all` for one required value across matching rows. All three property checks accept literal dotted keys such as `remote.address`. The original `property` check still requires one matching row.
 
