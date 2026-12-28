@@ -10,6 +10,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
+- **Wait for stable device state.** Use [`nw intent run --until-pass 90 --interval 2 --consecutive 3`](https://narrowin.github.io/networka/intent/#wait-for-consecutive-passes) to require three consecutive passes of the whole file within 90 seconds. Saved waits replay from the recorded tries. Without these options a run still reads the file once.
+
+- **Check the measurement path.** In standalone intent, give an item a [`control`](https://narrowin.github.io/networka/intent/#check-the-measurement-path) by naming another item on the same device. A failed or unreadable control gives the dependent item ERROR and keeps the original readings. The control’s own verdict still counts.
+
 - **Catch temporary MLAG and RSTP changes.** On RouterOS, compare the MLAG role, RSTP root bridge ID or root port with an earlier reading. A change during the watch gives FAIL even if the last reading matches. Use `watch` with a saved run in [`nw intent`](https://narrowin.github.io/networka/intent/#watch-a-bridge-and-compare-with-a-saved-run) or `watch_state` with `test_start` in [`nw test`](https://narrowin.github.io/networka/lab-tests/#watch-bridge-state-during-a-fault).
 
 - **Check the active gateway.** Use [`active_gateway`](https://narrowin.github.io/networka/intent/#check-the-active-gateway) in `nw intent` or [watch the gateway in `nw test`](https://narrowin.github.io/networka/lab-tests/#watch-the-active-gateway). Specify the RouterOS routing table, destination prefix and expected gateway. A different gateway or a confirmed absence of an active route gives FAIL. An unknown table, an unreadable reply or multiple active gateways give ERROR. Existing `property` checks keep their behaviour.

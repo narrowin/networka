@@ -147,6 +147,7 @@ An intent file is a YAML list. Each item has these keys:
 | `expected` | Unless `compare` supplies all fields | The exact value or fields. |
 | `compare` | No | [Keep selected fields unchanged](#watch-a-bridge-and-compare-with-a-saved-run) from a saved run. |
 | `watch` | No | Check every complete reading during a period. |
+| `control` | No | [Require another item to pass](#check-the-measurement-path) before judging this item. |
 | `params` | Depends on the check | The check's parameters, for example `{bridge: bridge}`. |
 | `name`, `source` | No | Labels for reports. |
 
@@ -155,6 +156,44 @@ the inventory and validates the item against that platform's definition.
 The definition determines which parameters and expected fields are accepted.
 Quote MAC addresses so YAML reads them as strings. Items built in Python use
 the same validation. Errors identify the item and its file or `where` label.
+
+### Check the measurement path
+
+A failed ping to a service tells you little about that service if the router cannot reach its next hop. Give the next-hop check a unique `name` on the device. Use that name as the service check’s `control`. Save this RouterOS example as `path.yaml` and substitute your device and addresses.
+
+```yaml
+- name: service
+  device: switch1
+  check: ping
+  control: link
+  params: {dest: 198.51.100.1, count: 3, interval_ms: 200}
+  expected: {reachable: true}
+- name: link
+  device: switch1
+  check: ping
+  params: {dest: 192.0.2.1, count: 3, interval_ms: 200}
+  expected: {reachable: true}
+```
+
+Networka reads both items in the same try and keeps both replies. A passing `link` lets Networka judge `service` normally. If `link` fails, `service` gives ERROR even if its ping succeeded. The link itself remains a required check, so its FAIL makes the run fail. An unreadable link gives ERROR for both items. The service result keeps its observed value and names the control.
+
+The order of the two items does not matter. Several items can share a control. A control cannot itself depend on another control. Neither item can use `watch`. Use `control` only in a standalone intent file.
+
+### Wait for consecutive passes
+
+After a routing change, wait until every item passes together three times. Allow 90 seconds and start a new try every two seconds.
+
+```bash
+uv run --locked nw intent check path.yaml
+uv run --locked nw intent run path.yaml --until-pass 90 --interval 2 --consecutive 3 --save converged
+uv run --locked nw intent replay converged
+```
+
+Without `--until-pass`, Networka reads the file once. With it, `--interval` defaults to one second and `--consecutive` to one pass. The first try starts immediately. Tries never overlap. Networka skips starts that fell during a slow read and keeps the original comparison references for every try. A wait cannot include `watch` because waiting for a later pass could hide a violation during a watch.
+
+A FAIL or ERROR resets the count. Only tries completed by the deadline can count towards a pass. With three passes required, FAIL, PASS, PASS at expiry gives FAIL. Too few complete readings, or a missing reading that could have completed the required sequence, give ERROR. A rejected login or cancellation stops the wait with ERROR. Invalid options exit 2 before device access.
+
+The table shows the last try completed in time. The wait summary gives the reason, the consecutive pass count and the last failed items. Replay uses the saved timing and replies, including the control checks, without contacting devices.
 
 ### Watch a bridge and compare with a saved run
 
@@ -406,7 +445,7 @@ or `false`, is an error. Malformed evidence, such as a device without a
 list of readings, a reading or a used reply with an error, and any failure
 inside a check give that item `error`, in a run and in a replay alike.
 When a read finds that a device does not accept a connection or refuses
-the login, its remaining readings in that run are not tried and carry the
+the login, its remaining readings in that try are not tried and carry the
 same error.
 
 `nw intent run` reads the devices in parallel, up to 32 at a time; the
@@ -418,7 +457,7 @@ another took 45 s.
 `nw intent replay` writes nothing. Besides judging the saved items and
 evidence again, it compares the new results with the saved `results.json`
 byte for byte, as `nw test replay` does with `result.json` and `report.md`.
-A difference prints `error: the replay differs from <file>` and exits 2, as a missing `results.json` does. Networka writes ordinary intent evidence in format 2. Items with `watch` or `compare` use format 3, which retains timed replies or the matching earlier replies. Replay reads both formats.
+A difference prints `error: the replay differs from <file>` and exits 2, as a missing `results.json` does. Networka writes ordinary intent evidence in format 2. Items with `watch` or `compare` use format 3, which retains timed replies or the matching earlier replies. A wait uses format 4 and records the policy, relative times, replies of each try and finish reason. Replay reads all three formats.
 
 Format 1 includes evidence saved without a `format` field, such as the example above. Replay exits 2 for an unsupported format. For a format mismatch or a difference in the saved result, [replay with the build that made the run](#replay-with-the-build-that-made-the-run).
 

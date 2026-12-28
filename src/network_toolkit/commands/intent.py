@@ -12,7 +12,7 @@ import typer
 import yaml
 from rich.table import Table
 
-from network_toolkit import intent
+from network_toolkit import intent, intent_wait
 from network_toolkit.client import NetworkaClient
 from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
@@ -54,7 +54,21 @@ def _print_report(ctx: CommandContext, report: intent.IntentReport) -> None:
             _show(result.observed),
             verdict,
         )
-    ctx.console.print(table)
+    if report.results:
+        ctx.console.print(table)
+    if wait := report.wait:
+        ctx.console.print(
+            f"Wait: {wait['reason']} ({wait['consecutive']}/{wait['required']} consecutive, "
+            f"{wait['tries']} tries in {wait['elapsed_s']:.3f} s)",
+            markup=False,
+        )
+        for failure in wait.get("last_failures", []):
+            ctx.console.print(
+                f"Failed on try {wait['last_failed_try']}: {failure['device']} "
+                f"{failure['name'] or failure['check']}, expected {_show(failure['expected'])}, "
+                f"observed {_show(failure['observed'])}",
+                markup=False,
+            )
     ctx.console.print(f"Intent verdict: {report.verdict}", markup=False)
 
 
@@ -136,7 +150,7 @@ def _print_check(detail: CheckDetail) -> None:
             f"Compare unchanged fields with a saved run or test_start in a test: {', '.join(fields)}"
         )
         typer.echo("Supply expected, compare, or both on distinct fields.")
-    typer.echo("Optional item labels")
+    typer.echo("Optional item fields")
     item_keys = {*schema["required"], "params", "expected", "compare", "watch"}
     _show_fields(props, [name for name in props if name not in item_keys], definitions)
     if detail["conditions"]:
@@ -198,6 +212,27 @@ def register(app: typer.Typer) -> None:
                 help="Directory for intent.yaml, evidence.json and results.json",
             ),
         ] = None,
+        until_pass: Annotated[
+            float | None,
+            typer.Option(
+                "--until-pass",
+                help="Wait up to this many seconds for the whole file to pass.",
+            ),
+        ] = None,
+        interval: Annotated[
+            float | None,
+            typer.Option(
+                "--interval",
+                help="Seconds between starts with --until-pass (default 1).",
+            ),
+        ] = None,
+        consecutive: Annotated[
+            int | None,
+            typer.Option(
+                "--consecutive",
+                help="Successive passes required with --until-pass (default 1).",
+            ),
+        ] = None,
         config_file: Annotated[
             Path,
             typer.Option("--config", "-c", help=CONFIG_HELP),
@@ -220,6 +255,18 @@ def register(app: typer.Typer) -> None:
             ctx = CommandContext(config_file=config_file)
             items = intent.load_intent(file, validate_inputs=False)
             run_options: dict[str, Any] = {}
+            if until_pass is None:
+                if interval is not None or consecutive is not None:
+                    msg = "--interval and --consecutive require --until-pass"
+                    raise intent.IntentError(msg)
+            else:
+                policy = intent_wait.WaitPolicy(
+                    until_pass,
+                    1 if interval is None else interval,
+                    1 if consecutive is None else consecutive,
+                )
+                policy.validate(items)
+                run_options["wait"] = policy
             with NetworkaClient(config_file) as client:
                 if interactive_auth:
                     intent.resolve_intent(client, items)

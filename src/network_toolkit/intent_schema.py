@@ -49,7 +49,14 @@ def _item_schema(
         params = schema["$defs"][params["$ref"].rsplit("/", 1)[-1]]
     if params.get("required"):
         schema["required"].append("params")
+    if scope == "intent":
+        schema["properties"]["control"] = {
+            "type": "string",
+            "pattern": r"\S",
+            "description": "A required check by name on the same device. Unless it passes this item gives ERROR.",
+        }
     if check.watchable and scope == "intent":
+        schema["not"] = {"required": ["control", "watch"]}
         timing = ["interval_s", "max_interval_s", "duration_s"]
         schema["properties"]["watch"] = {
             "type": "object",
