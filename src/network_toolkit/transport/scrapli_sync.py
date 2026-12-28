@@ -80,6 +80,10 @@ _ROUTEROS_ERROR_PREFIXES = (
     "no such item",
 )
 
+_ROUTEROS_RANGE_ERROR = re.compile(
+    r"value of [a-zA-Z0-9_-]+ out of range \(-?[0-9]+\.\.-?[0-9]+\)"
+)
+
 # None lets Scrapli select its default and preserves generic connection options.
 SCRAPLI_PLATFORM_ALIASES: dict[str, str | None] = {
     "cisco_ios": "cisco_iosxe",
@@ -465,7 +469,11 @@ class ScrapliSyncTransport:
                 r"\[[^\]\r\n]+\][^>\r\n]*>\s*" + re.escape(command), first
             ):
                 output = remainder
-            failed = failed or output.lstrip().startswith(_ROUTEROS_ERROR_PREFIXES)
+            failed = (
+                failed
+                or output.lstrip().startswith(_ROUTEROS_ERROR_PREFIXES)
+                or _ROUTEROS_RANGE_ERROR.fullmatch(output.strip()) is not None
+            )
         return CommandResult(result=output, failed=failed)
 
     def answers(self) -> bool:

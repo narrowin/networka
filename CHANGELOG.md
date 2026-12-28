@@ -18,6 +18,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - **Find Cumulus Linux commands.** The [Cumulus Linux guide](https://narrowin.github.io/networka/vendors/nvidia/) brings together optics sequences, intent checks, ONIE upgrades and lab power loss. `nw platforms info cumulus_linux` now points to the guide.
 
+### Fixed
+
+- **Detect rejected RouterOS values.** [`nw run`](https://narrowin.github.io/networka/running-commands/#exit-status) now exits 1 when RouterOS rejects a value outside a numeric range, such as an MLAG priority of 200. Previously it reported success even though the setting stayed unchanged.
+
 ## [0.10.0] - 2026-12-24
 
 ### Added
