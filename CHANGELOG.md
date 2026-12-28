@@ -14,7 +14,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 - **Choose a RouterOS ping source and packet size.** Set `src_address`, `size` in IP bytes and the IPv4 `do_not_fragment` flag on a `ping` item. A fragmentation refusal from an intermediate router counts as a lost ping. Omit the options to keep the existing command.
 
-- **Check RouterOS rows together.** Use `property_count` for an exact number of matches and `property_all` for one required value across matching rows. All three property checks accept literal dotted keys such as `remote.address`. The original `property` check still requires one matching row.
+- **Check RouterOS rows together.** Use `property_count` for an exact number of matches and `property_all` for one required value across matching rows. Use [`property_number` and `property_duration`](https://narrowin.github.io/networka/intent/#check-a-number-or-a-duration-on-routeros) for numeric limits and ages such as `below: 3m`. All property checks accept literal dotted keys such as `remote.address`. The original `property` check still requires one matching row.
 
 - **Wait for stable device state.** Use [`nw intent run --until-pass 90 --interval 2 --consecutive 3`](https://narrowin.github.io/networka/intent/#wait-for-consecutive-passes) to require three consecutive passes of the whole file within 90 seconds. Saved waits replay from the recorded tries. Without these options a run still reads the file once.
 
@@ -31,6 +31,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 - **Find Cumulus Linux commands.** The [Cumulus Linux guide](https://narrowin.github.io/networka/vendors/nvidia/) brings together optics sequences, intent checks, ONIE upgrades and lab power loss. `nw platforms info cumulus_linux` now points to the guide.
 
 ### Fixed
+
+- **Stop after a rejected RouterOS login.** When a bridge read cannot connect or authenticate, Networka now skips the follow-up port statistics read. Previously it could try the same login again.
 
 - **Detect rejected RouterOS values.** [`nw run`](https://narrowin.github.io/networka/running-commands/#exit-status) now exits 1 when RouterOS rejects a value outside a numeric range, such as an MLAG priority of 200. Previously it reported success even though the setting stayed unchanged.
 

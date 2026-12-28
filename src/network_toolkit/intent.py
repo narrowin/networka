@@ -941,6 +941,8 @@ def _require_json_values(value: Any, path: str) -> None:
         case t if t is list:
             for index, child in enumerate(value):
                 _require_json_values(child, f"{path}[{index}]")
+        case t if t is float and math.isfinite(value):
+            return
         case t if t in (str, int, bool, type(None)):
             return
         case t:

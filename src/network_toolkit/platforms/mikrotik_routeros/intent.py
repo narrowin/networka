@@ -12,6 +12,8 @@ cannot decide. `check_property` and `check_version` are RouterOS-only checks.
 from __future__ import annotations
 
 import ipaddress
+import math
+import operator
 import re
 from typing import (
     TYPE_CHECKING,
@@ -23,7 +25,13 @@ from typing import (
     get_args,
 )
 
-from pydantic import AfterValidator, Field, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    FiniteFloat,
+    StringConstraints,
+    field_validator,
+)
 
 from network_toolkit import intent
 from network_toolkit.intent import Check, IntentResult, Reply
@@ -179,6 +187,8 @@ def read_bridge(
     evidence = read_replies(
         client, device, bridge_print(bridge), bridge_monitor(bridge), **run_options
     )
+    if intent._connection_failure(device, evidence):
+        return evidence
     evidence["stats"] = read_replies(client, device, PORT_STATS, **run_options)[
         PORT_STATS
     ]
@@ -869,6 +879,89 @@ def _selected_rows(
     return [row for row in rows if _matches(row, where)]
 
 
+def duration_ns(value: Any, field: str) -> int:
+    """Compare RouterOS durations in nanoseconds, without a wall clock."""
+    match = re.fullmatch(
+        r"(?:(\d+)w)?(?:(\d+)d)?(\d+):([0-5]\d):([0-5]\d)(?:\.(\d{1,9}))?",
+        value if isinstance(value, str) else "",
+    )
+    if not match:
+        msg = f"unrecognized RouterOS {field} {value!r}"
+        raise ValueError(msg)
+    weeks, days, hours, minutes, seconds = (int(n or 0) for n in match.groups()[:5])
+    whole = (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60 + seconds
+    return whole * 1_000_000_000 + int((match[6] or "").ljust(9, "0"))
+
+
+_LIMITS = {
+    "below": operator.lt,
+    "at_most": operator.le,
+    "above": operator.gt,
+    "at_least": operator.ge,
+}
+_UNITS_NS = {
+    "ns": 1,
+    "us": 1_000,
+    "ms": 1_000_000,
+    "s": 1_000_000_000,
+    "m": 60_000_000_000,
+    "h": 3_600_000_000_000,
+    "d": 86_400_000_000_000,
+    "w": 604_800_000_000_000,
+}
+_DURATION_LIMIT = full_match_pattern(r"([0-9]{1,18})(" + "|".join(_UNITS_NS) + ")")
+
+
+def check_property_limit(
+    evidence: Mapping[str, Any], params: Mapping[str, Any], expected: bool
+) -> IntentResult:
+    """Apply one typed limit to each selected row. A proven mismatch wins."""
+    menu, name = params["menu"], params["name"]
+    bound = next(k for k in _LIMITS if k in params)
+    limit = params[bound]
+    duration = isinstance(limit, str)
+    if duration:
+        match = _DURATION_LIMIT.fullmatch(limit)
+        assert match is not None  # Validated by PropertyDurationInputs.
+        limit = int(match[1]) * _UNITS_NS[match[2]]
+    try:
+        rows = _selected_rows(evidence, menu, params["where"])
+    except ValueError as error:
+        return IntentResult(expected, None, "error", str(error))
+    if not rows:
+        return IntentResult(expected, None, "error", f"no matching rows in {menu}")
+    problem = None
+    for index, row in enumerate(rows, 1):
+        location = f"{menu} selected row {index}"
+        if name not in row:
+            problem = f"{location} lacks {name}"
+            continue
+        raw = row[name]
+        value: int | float
+        if duration:
+            try:
+                value = duration_ns(raw, name)
+            except ValueError as error:
+                problem = f"{location}: {error}"
+                continue
+        elif type(raw) is int or (type(raw) is float and math.isfinite(raw)):
+            value = raw
+        else:
+            problem = f"{location} needs a finite number for {name}, got {raw!r}"
+            continue
+        observed = _LIMITS[bound](value, limit)
+        if observed != expected:
+            return IntentResult(
+                expected,
+                observed,
+                "fail",
+                f"{location} has {name}={raw!r} ({bound} {params[bound]})",
+            )
+    if problem:
+        return IntentResult(expected, None, "error", problem)
+    return IntentResult(expected, expected, "pass")
+
+
 def check_property_all(
     evidence: Mapping[str, Any],
     menu: str,
@@ -1134,6 +1227,37 @@ class PropertyParams(PropertySelection):
     ]
 
 
+class LimitParams[T](PropertyParams):
+    below: NotRequired[T]
+    at_most: NotRequired[T]
+    above: NotRequired[T]
+    at_least: NotRequired[T]
+
+
+def _one_limit(params: dict[str, Any]) -> dict[str, Any]:
+    if len(_LIMITS.keys() & params.keys()) != 1:
+        msg = f"choose exactly one of {', '.join(_LIMITS)}"
+        raise ValueError(msg)
+    return params
+
+
+type LimitedProperty[T] = Annotated[
+    LimitParams[T],
+    AfterValidator(_one_limit),
+    Field(json_schema_extra={"oneOf": [{"required": [key]} for key in _LIMITS]}),
+]
+
+
+class PropertyNumberInputs(CheckInputs):
+    params: LimitedProperty[int | FiniteFloat]
+    expected: bool
+
+
+class PropertyDurationInputs(CheckInputs):
+    params: LimitedProperty[Annotated[str, StringConstraints(pattern=_DURATION_LIMIT)]]
+    expected: bool
+
+
 class PropertyInputs(CheckInputs):
     params: PropertyParams
     expected: JsonScalar | list[JsonScalar]
@@ -1373,6 +1497,48 @@ CHECKS = {
         },
         conditions=(
             "The selection must match exactly one entry and that entry must report the property.",
+        ),
+    ),
+    "property_number": Check(
+        reader="read_print",
+        reader_params=("menu",),
+        evaluate=lambda ev, _dt, p, e: check_property_limit(ev, p, e),
+        inputs=PropertyNumberInputs,
+        description="Check one numeric limit on every matching RouterOS entry",
+        example={
+            "device": "router1",
+            "check": "property_number",
+            "params": {
+                "menu": "/interface",
+                "where": {"name": "ether1"},
+                "name": "actual-mtu",
+                "at_least": 1500,
+            },
+            "expected": True,
+        },
+        conditions=(
+            "Choose one of below, at_most, above or at_least. Each selected row must give the expected Boolean. No matching rows give ERROR.",
+        ),
+    ),
+    "property_duration": Check(
+        reader="read_print",
+        reader_params=("menu",),
+        evaluate=lambda ev, _dt, p, e: check_property_limit(ev, p, e),
+        inputs=PropertyDurationInputs,
+        description="Check one duration limit on every matching RouterOS entry",
+        example={
+            "device": "router1",
+            "check": "property_duration",
+            "params": {
+                "menu": "/interface/wireguard/peers",
+                "where": {"disabled": False},
+                "name": "last-handshake",
+                "below": "3m",
+            },
+            "expected": True,
+        },
+        conditions=(
+            "Choose one of below, at_most, above or at_least with a unit (ns, us, ms, s, m, h, d, w). No rows or an unreadable duration gives ERROR unless a row proves a mismatch.",
         ),
     ),
     "property_count": Check(

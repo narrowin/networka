@@ -2,13 +2,13 @@
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from ios_replies import REPLIES as IOS_REPLIES
 from typer.testing import CliRunner
 
-from network_toolkit import intent
+from network_toolkit import intent, intent_compare, intent_wait
 from network_toolkit.api.run import DeviceCommandResult
 from network_toolkit.cli import app
 from network_toolkit.config import DeviceConfig, NetworkConfig
@@ -123,7 +123,7 @@ INTENT = """
 """
 
 
-def _routeros_client() -> MagicMock:
+def _routeros_client(overrides: dict[str, str] | None = None) -> MagicMock:
     replies = {
         ros.bridge_monitor(
             "bridge"
@@ -135,6 +135,7 @@ def _routeros_client() -> MagicMock:
             '"partner-sys-priority":65535,"partner-flags":"ATGSCD--","partner":true}]'
         ),
         ros.RESOURCE: '{"version":"7.26beta7 (testing)"}',
+        **(overrides or {}),
     }
     client = MagicMock()
     client.config = NetworkConfig(
@@ -384,3 +385,337 @@ def test_ios_params_are_checked_before_a_device_is_read(tmp_path: Path) -> None:
         with pytest.raises(intent.IntentError, match=message):
             intent.run_intent(client, intent.load_intent(source, validate_inputs=False))
         client.run.assert_not_called()
+
+
+_VERSION = "- {device: r1, check: version, expected: '7.26'}\n"
+
+
+@pytest.mark.parametrize(
+    ("versions", "deadline", "verdict", "completed", "consecutive"),
+    [
+        (["7.25", "7.26", "7.26"], 3, "fail", 3, 2),
+        (["7.25", "7.26"], 3, "error", 2, 1),
+        (["7.25", "7.26", "7.26", None], 4, "error", 3, 0),
+        (["7.25", None, "7.26", "7.26"], 4, "error", 3, 2),
+        (["7.25", "7.26", "7.26", "7.26"], 3.5, "error", 3, 0),
+    ],
+)
+def test_wait_deadline_replays_only_usable_reads(
+    tmp_path: Path,
+    versions: list[str | None],
+    deadline: float,
+    verdict: str,
+    completed: int,
+    consecutive: int,
+) -> None:
+    source = tmp_path / "intent.yaml"
+    source.write_text(_VERSION)
+    items = intent.load_intent(source)
+    # Use recorded replies and fixed offsets so the deadline never depends on CI speed.
+    tries = []
+    for index, version in enumerate(versions):
+        output = json.dumps({"version": version} if version else {})
+        reading = intent.run_intent(_routeros_client({ros.RESOURCE: output}), items)
+        tries.append(
+            {
+                "started_ns": index * 1_000_000_000,
+                "done_ns": (index + 1) * 1_000_000_000,
+                "evidence": reading.evidence,
+            }
+        )
+    report = intent.replay_intent(
+        items,
+        {
+            "format": intent_wait.FORMAT,
+            "policy": {"deadline_s": deadline, "interval_s": 1, "consecutive": 3},
+            "finish": "deadline",
+            "elapsed_ns": int(max(deadline, len(tries)) * 1_000_000_000),
+            "count": len(tries),
+            "tries": tries,
+        },
+    )
+    assert report.verdict == verdict
+    assert report.wait["completed"] == completed
+    assert report.wait["consecutive"] == consecutive
+    assert report.wait["last_failed_try"] == 1
+
+
+def test_wait_restarts_after_failure_and_unreadable_reply(tmp_path: Path) -> None:
+    source = tmp_path / "intent.yaml"
+    source.write_text(_VERSION)
+    client = _routeros_client()
+    versions = ["7.26", "7.25", "7.26", "7.26", None, "7.26", "7.26", "7.26"]
+    client.run.side_effect = [
+        _routeros_client({ros.RESOURCE: json.dumps({"version": v} if v else {})}).run(
+            "r1", ros.RESOURCE
+        )
+        for v in versions
+    ]
+    folder = tmp_path / "recovered"
+    report = intent.run_intent(
+        client,
+        intent.load_intent(source),
+        folder,
+        wait=intent_wait.WaitPolicy(10, 0.001, 3),
+    )
+    assert report.verdict == "pass"
+    assert report.wait["consecutive"] == 3
+    assert report.wait["tries"] == client.run.call_count == 8
+    assert report.wait["last_failed_try"] == 2
+    assert report.wait["last_failures"][0]["observed"] == "7.25"
+    replayed, differs = intent.replay_directory(folder)
+    assert not differs
+    assert replayed.wait == report.wait
+
+
+def test_wait_never_retries_a_rejected_login(tmp_path: Path) -> None:
+    source = tmp_path / "intent.yaml"
+    source.write_text(INTENT)
+    client = _routeros_client()
+    client.run.side_effect = None
+    client.run.return_value.command_results = [
+        DeviceCommandResult("r1", "read", None, "Authentication failed for r1: denied")
+    ]
+    folder = tmp_path / "denied"
+    with patch("network_toolkit.commands.intent.NetworkaClient") as factory:
+        factory.return_value.__enter__.return_value = client
+        result = CliRunner().invoke(
+            app,
+            [
+                "intent",
+                "run",
+                str(source),
+                "--save",
+                str(folder),
+                "--until-pass",
+                "2",
+                "--interval",
+                "0.01",
+            ],
+        )
+    client.run.assert_called_once()
+    assert result.exit_code == 2
+    assert "wait stopped after a rejected login" in result.output
+    replayed, differs = intent.replay_directory(folder)
+    assert not differs
+    assert replayed.evidence["finish"] == "login_rejected"
+    assert replayed.verdict == "error"
+
+
+_BFD_ITEM = """
+- name: sessions
+  device: r1
+  check: property
+  params: {menu: /routing/bfd/session, where: {remote-address: 192.0.2.2}, name: state}
+  expected: up
+"""
+_PEER_CONTROL = """  control: peer
+- name: peer
+  device: r1
+  check: mlag
+  params: {bridge: bridge}
+  expected: {connected: true, role: primary}
+"""
+_BFD_PLAN = """
+tables:
+  - device: r1
+    item: sessions
+    key: [vrf, remote-address]
+    add: [{vrf: red, remote-address: 192.0.2.4}]
+    remove: [{vrf: red, remote-address: 192.0.2.2}]
+    unchanged: [state]
+    nondecreasing: [uptime]
+"""
+_REMOVED = {"vrf": "red", "remote-address": "192.0.2.2", "state": "up"}
+_ADDED = {"vrf": "red", "remote-address": "192.0.2.4", "state": "up"}
+_RETAINED = {
+    "vrf": "red",
+    "remote-address": "192.0.2.3",
+    "state": "up",
+    "uptime": "23:59:59.9",
+}
+
+
+def _save_sessions(
+    folder: Path, rows: list[dict], *, peer: str | None = None
+) -> intent.IntentReport:
+    source = folder.with_suffix(".yaml")
+    source.write_text(_BFD_ITEM + (_PEER_CONTROL if peer is not None else ""))
+    replies = {ros.menu_print("/routing/bfd/session"): json.dumps(rows)}
+    if peer is not None:
+        replies[ros.bridge_monitor("bridge")] = peer
+    client = _routeros_client(replies)
+    return intent.run_intent(client, intent.load_intent(source), folder)
+
+
+def test_compare_replays_exact_changes_even_when_the_selected_peer_is_gone(
+    tmp_path: Path,
+) -> None:
+    before, after = tmp_path / "before", tmp_path / "after"
+    _save_sessions(before, [_REMOVED, _RETAINED])
+    _save_sessions(after, [_RETAINED | {"uptime": "1d00:00:00"}, _ADDED])
+    plan = tmp_path / "change.yaml"
+    plan.write_text(_BFD_PLAN)
+    saved = tmp_path / "compared"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "intent",
+            "compare",
+            str(before),
+            str(after),
+            "--plan",
+            str(plan),
+            "--save",
+            str(saved),
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert report["before"]["verdict"] == "pass"
+    assert report["after"]["verdict"] == "error"
+    assert report["verdict"] == "pass"
+    table = report["tables"][0]
+    assert table["added"] == [{"vrf": "red", "remote-address": "192.0.2.4"}]
+    assert table["removed"] == [{"vrf": "red", "remote-address": "192.0.2.2"}]
+    before.rename(tmp_path / "old")
+    after.rename(tmp_path / "new")
+    plan.unlink()
+    assert intent_compare.replay(saved) == report
+    replay = ["intent", "replay", str(saved)]
+    assert runner.invoke(app, replay).exit_code == 0
+    (saved / "results.json").write_text("{}")
+    assert runner.invoke(app, replay).exit_code == 2
+
+
+@pytest.mark.parametrize(
+    ("rows", "verdict", "reason"),
+    [
+        ([_RETAINED], "fail", "missing addition"),
+        ([_RETAINED, _REMOVED, _ADDED], "fail", "missing removal"),
+        ([_ADDED], "fail", "unexpected removal"),
+        ([_RETAINED, _ADDED, _ADDED | {"vrf": "blue"}], "fail", "unexpected addition"),
+        ([_RETAINED | {"state": "down"}, _ADDED], "fail", "state changed"),
+        ([_RETAINED | {"uptime": "23:59:59.89"}, _ADDED], "fail", "uptime changed"),
+        (
+            [_RETAINED | {"uptime": "unknown"}, _ADDED],
+            "error",
+            "unrecognized RouterOS uptime",
+        ),
+        ([_RETAINED | {"uptime": None}, _ADDED], "error", "missing uptime"),
+        ([_RETAINED, _ADDED, _ADDED], "error", "duplicate row key"),
+        ([_RETAINED, {"vrf": "red"}], "error", "missing or invalid key field"),
+    ],
+)
+def test_compare_checks_all_menu_rows(
+    tmp_path: Path, rows: list[dict], verdict: str, reason: str
+) -> None:
+    before, after = tmp_path / "before", tmp_path / "after"
+    _save_sessions(before, [_REMOVED, _RETAINED])
+    _save_sessions(after, rows)
+    plan = tmp_path / "change.yaml"
+    plan.write_text(_BFD_PLAN)
+    report = intent_compare.compare(before, after, plan)
+    assert report["verdict"] == verdict
+    table = report["tables"][0]
+    reasons = table["failures"] if verdict == "fail" else table["errors"]
+    assert any(reason in message for message in reasons)
+
+
+@pytest.mark.parametrize(
+    ("role", "state", "control", "dependent", "overall"),
+    [
+        ("primary", "up", "pass", "pass", "pass"),
+        ("primary", "down", "pass", "fail", "fail"),
+        ("secondary", "up", "fail", "error", "fail"),
+        (None, "up", "error", "error", "error"),
+        (None, "down", "error", "error", "error"),
+    ],
+)
+def test_control_governs_both_replay_and_table_selection(
+    tmp_path: Path,
+    role: str | None,
+    state: str,
+    control: str,
+    dependent: str,
+    overall: str,
+) -> None:
+    before, after = tmp_path / "before", tmp_path / "after"
+    monitor = {".id": "*A", "mlag-state": "connected", "mlag-active-role": role}
+    report = _save_sessions(
+        before,
+        [_REMOVED | {"state": state}, _RETAINED],
+        peer=json.dumps(monitor if role else {}),
+    )
+    assert report.verdict == overall
+    replayed, differs = intent.replay_directory(before)
+    assert not differs
+    service, peer = replayed.to_json()["items"]
+    assert service["observed"] == state
+    assert service["control"] == "peer"
+    assert service["verdict"] == dependent
+    assert peer["verdict"] == control
+    _save_sessions(after, [_ADDED, _RETAINED])
+    plan = tmp_path / "plan.yaml"
+    plan.write_text(_BFD_PLAN)
+    if control == "pass":
+        assert intent_compare.compare(before, after, plan)["verdict"] == "pass"
+    else:
+        assert f"control 'peer' {control}" in service["reason"]
+        with pytest.raises(ValueError, match="control 'peer' did not pass"):
+            intent_compare.compare(before, after, plan)
+
+
+@pytest.mark.parametrize(
+    ("control", "others"),
+    [
+        ("link", []),
+        ("link", [("r2", "link", None)]),
+        ("link", [("r1", "link", None), ("r1", "link", None)]),
+        ("service", []),
+        ("link", [("r1", "link", "service")]),
+    ],
+)
+def test_invalid_control_is_rejected_before_reading(control: str, others: list) -> None:
+    client = _routeros_client()
+    client.config.devices["r2"] = DeviceConfig(
+        host="192.0.2.2", device_type="mikrotik_routeros"
+    )
+    items = [
+        intent.IntentItem(device, "version", "7.26", name=label, control=ref)
+        for device, label, ref in [("r1", "service", control), *others]
+    ]
+    with pytest.raises(intent.IntentError, match="control"):
+        intent.run_intent(client, items)
+    client.run.assert_not_called()
+
+
+def test_duration_item_selects_the_whole_saved_table(tmp_path: Path) -> None:
+    rows = [_RETAINED, _ADDED | {"uptime": "00:00:30"}]
+    command = ros.menu_print("/routing/bfd/session")
+    folder = tmp_path / "sessions"
+    item = intent.IntentItem(
+        "r1",
+        "property_duration",
+        True,
+        {
+            "menu": "/routing/bfd/session",
+            "where": {"remote-address": "192.0.2.4"},
+            "name": "uptime",
+            "below": "1m",
+        },
+        name="new-peer",
+    )
+    report = intent.run_intent(
+        _routeros_client({command: json.dumps(rows)}), [item], folder
+    )
+    assert report.verdict == "pass"
+    plan = tmp_path / "plan.yaml"
+    plan.write_text(
+        "tables: [{device: r1, item: new-peer, key: [vrf, remote-address]}]"
+    )
+    result = intent_compare.compare(folder, folder, plan)
+    assert result["verdict"] == "pass"
+    assert result["tables"][0]["before"] == 2

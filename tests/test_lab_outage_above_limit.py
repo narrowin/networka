@@ -2,7 +2,9 @@
 
 from typing import Any
 
-from network_toolkit import labtest
+import pytest
+
+from network_toolkit import labtest, traffic
 
 STEP = "One-way cable loss"
 
@@ -63,3 +65,46 @@ def test_a_stopped_run_without_a_proven_outage_stays_error() -> None:
     result = _stopped("error", valid=True)
 
     assert labtest._test_verdict(["error"], result, untried=True) == "error"
+
+
+@pytest.mark.parametrize(
+    ("control_limit", "duplicates", "expected"),
+    [
+        (0.3, 0, "fail"),  # The control meets its limit. The measured outage counts.
+        (0.0, 0, "error"),  # Neither outage proves a failure.
+        (0.2, 0, "error"),  # The control bounds straddle its limit.
+        (0.0, 1, "error"),  # Exactly the allowed duplicate count.
+        (0.0, 2, "fail"),  # Independent of both outages.
+    ],
+)
+def test_a_control_validates_only_outages_even_if_the_run_stops(
+    control_limit: float, duplicates: int, expected: str
+) -> None:
+    result = _stopped("fail", valid=True)
+    streams = result["steps"][0]["streams"]
+    path = streams["host1-to-host2"]
+    path.update(OUTAGE, reason="above 4 s", duplicates=duplicates, duplicate_limit=1)
+    outage = {"lost": 2, "lower_s": 0.1, "upper_s": 0.3}
+    verdict, reason = traffic.judge(outage, control_limit)
+    streams["host2-to-host3"] = {
+        **outage,
+        "verdict": verdict,
+        "reason": reason,
+        "duplicates": 0,
+    }
+
+    control = labtest._ping_verdicts("host2-to-host3", streams, {})
+
+    assert control is not None
+    assert control["verdict"] == ("pass" if control_limit == 0.3 else "error")
+    assert control["reason"] == reason
+    assert path["lost"] == OUTAGE["lost"]
+    assert path["lower_s"] == OUTAGE["lower_s"]
+    if control_limit < 0.3:
+        assert all(stream["diagnostic_only"] for stream in streams.values())
+        assert streams["host2-to-host3"]["verdict"] == "error"
+    if duplicates > 1:
+        assert "2 duplicated pings" in path["reason"]
+    parts = [stream["verdict"] for stream in streams.values()]
+    assert labtest._test_verdict(parts, result, untried=False) == expected
+    assert labtest._test_verdict(parts, result, untried=True) == expected

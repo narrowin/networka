@@ -109,6 +109,10 @@ class TestScrapliSyncTransport:
             "/ip/address/print x\nsyntax error (line 1 column 19)",
             "/interface/set ether9 disabled=yes\nno such item",
             "/x\r\n  failure: already have such address",
+            (
+                "/interface bridge set [find where name=bridge] mlag-priority=200\r\n"
+                "value of mlag-priority out of range (0..128)\r\n"
+            ),
         ],
     )
     def test_routeros_error_reply_is_failed(self, reply: str) -> None:
@@ -126,8 +130,21 @@ class TestScrapliSyncTransport:
         reply = "/log/print\n12:00:00 system,error no such item"
         assert self._transport(reply).send_command("/log/print").failed is False
 
-    def test_error_prefix_ignored_for_other_platforms(self) -> None:
-        result = self._transport("syntax error", routeros=False).send_command("x")
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "value of mlag-priority out of range (0..128) in a note",
+            "value of mlag-priority out of range (0..128)\nmore text",
+        ],
+    )
+    def test_routeros_range_error_must_be_the_whole_reply(self, reply: str) -> None:
+        assert self._transport(reply).send_command("/log/print").failed is False
+
+    @pytest.mark.parametrize(
+        "reply", ["syntax error", "value of mlag-priority out of range (0..128)"]
+    )
+    def test_error_prefix_ignored_for_other_platforms(self, reply: str) -> None:
+        result = self._transport(reply, routeros=False).send_command("x")
         assert result.failed is False
 
     def test_lost_session_raises_unconfirmed_and_forces_close(self) -> None:

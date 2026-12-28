@@ -303,7 +303,31 @@ One BFD peer can fail while others stay up. Use `property_count` for an exact nu
 
 The first check can pass when the router reports sessions and none is down. The second also requires a session in `swa`. A different count or a confirmed mismatch gives FAIL. An empty menu, a missing selector field or an unknown `vrf` or `routing-table` gives ERROR. For `property_all`, no matching rows or a missing property gives ERROR unless a row proves a mismatch.
 
-Use `property` for a single entry. Zero or multiple matches still give ERROR. In all three checks, `where` and `name` use literal RouterOS JSON keys, including `.id` and `remote.address`. For example, select a BGP session with `where: {remote.address: 192.0.2.1}` and check `name: established`.
+Use `property` for a single entry. Zero or multiple matches still give ERROR. In all RouterOS property checks, `where` and `name` use literal RouterOS JSON keys, including `.id` and `remote.address`. For example, select a BGP session with `where: {remote.address: 192.0.2.1}` and check `name: established`.
+
+### Check a number or a duration on RouterOS
+
+To require an MTU of at least 1,500 bytes and a handshake less than three minutes old on every enabled WireGuard peer, use two checks. Each returns a Boolean. The same YAML works in an intent file or a lab state check.
+
+```yaml
+- device: router1
+  check: property_number
+  params: {menu: /interface, where: {name: ether1}, name: actual-mtu, at_least: 1500}
+  expected: true
+- device: router1
+  check: property_duration
+  params: {menu: /interface/wireguard/peers, where: {disabled: false}, name: last-handshake, below: 3m}
+  expected: true
+```
+
+Set exactly one limit in `params`. The value must be lower with `below`, higher with `above`, lower or equal with `at_most`, or higher or equal with `at_least`. A handshake exactly three minutes old fails `below: 3m` and passes `at_most: 3m`.
+
+- `property_number` reads a finite JSON number. A Boolean or a quoted number gives ERROR.
+- `property_duration` reads the elapsed time RouterOS reports, such as `00:01:57`, `1d02:03:04` or `00:00:00.125`. Write the limit as a nonnegative integer followed by `ns`, `us`, `ms`, `s`, `m`, `h`, `d` or `w`. The check can only use the precision in the reply.
+
+Each selected row must give the expected Boolean. With `expected: false`, every selected row must fall outside the limit. A confirmed mismatch gives FAIL even when another row lacks the field. Otherwise an empty selection, missing field or unreadable value gives ERROR. A missing handshake age cannot establish that the peer is healthy.
+
+The checks share the complete menu reading with `property_count` and `property_all`. Keep saved runs private because replies may include fields from other peers.
 
 ### Complete YAML in an editor
 
@@ -557,7 +581,7 @@ when replay rewrote `report.md`.
 
 When you remove a BFD peer, the [state comparison](reference/cli.md#nw-intent-compare) can check that the peer disappeared and that every other peer stayed up. It reads the saved RouterOS menu replies without contacting the devices. The original intent checks keep their own verdicts.
 
-Give a RouterOS `property` item a unique name on its device, such as `bfd-sessions`. Save one ordinary run before the change and a second one after it. The comparison uses the entire menu reply that the item read, including the rows outside its `where` selection. It can use the table even when the original check no longer finds the removed peer.
+Give a RouterOS `property`, `property_count`, `property_all`, `property_number` or `property_duration` item a unique name on its device, such as `bfd-sessions`. Save one ordinary run before the change and a second one after it. The comparison uses the entire menu reply that the item read, including the rows outside its `where` selection. It can use the table even when the original check no longer finds the removed peer.
 
 Save this example as `change.yaml`. Substitute the device and row values from your own runs. The three fields in `key` together must identify each row. A local address alone can match several peers.
 

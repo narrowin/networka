@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
@@ -12,7 +11,11 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from network_toolkit import intent
-from network_toolkit.platforms.mikrotik_routeros.intent import menu_print, property_rows
+from network_toolkit.platforms.mikrotik_routeros.intent import (
+    duration_ns,
+    menu_print,
+    property_rows,
+)
 
 FILE = "comparison.json"
 type Row = dict[str, Any]
@@ -130,6 +133,8 @@ def _select(table: Table, report: intent.IntentReport) -> Selected:
             "property",
             "property_count",
             "property_all",
+            "property_number",
+            "property_duration",
         ):
             continue
         check = intent.check_definition("mikrotik_routeros", item.check)
@@ -215,20 +220,6 @@ def _index(table: Table, selected: Selected) -> dict[str, Row]:
     return result
 
 
-def _uptime(value: Any) -> int:
-    """Compare RouterOS durations in nanoseconds, without a wall clock."""
-    match = re.fullmatch(
-        r"(?:(\d+)w)?(?:(\d+)d)?(\d+):([0-5]\d):([0-5]\d)(?:\.(\d{1,9}))?",
-        value if isinstance(value, str) else "",
-    )
-    if not match:
-        msg = f"unrecognized RouterOS uptime {value!r}"
-        raise ValueError(msg)
-    weeks, days, hours, minutes, seconds = (int(n or 0) for n in match.groups()[:5])
-    whole = (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60 + seconds
-    return whole * 1_000_000_000 + int((match[6] or "").ljust(9, "0"))
-
-
 def _judge(table: Table, before: Selected, after: Selected) -> Row:
     if before.reading.args[0] != after.reading.args[0]:
         msg = "the selected readings are for different menus"
@@ -253,7 +244,7 @@ def _judge(table: Table, before: Selected, after: Selected) -> Row:
                 if field in table.unchanged:
                     wrong = not intent.same(left, right)
                 else:
-                    wrong = _uptime(right) < _uptime(left)
+                    wrong = duration_ns(right, field) < duration_ns(left, field)
             except ValueError as error:
                 errors.append(f"{key}: {error}")
                 continue
