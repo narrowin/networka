@@ -860,6 +860,7 @@ $ nw intent [OPTIONS] COMMAND [ARGS]...
 * `check`: Check an intent file against the inventory...
 * `checks`: List platforms or checks, or describe one...
 * `schema`: Print a JSON Schema for a whole intent file.
+* `compare`: Compare RouterOS table membership and...
 * `replay`: Judge saved evidence again without devices...
 
 ### `nw intent run`
@@ -950,6 +951,30 @@ $ nw intent schema [OPTIONS]
 * `--platform <str>`: Restrict items to this platform
 * `--help`: Show this message and exit.
 
+### `nw intent compare`
+
+Compare RouterOS table membership and selected fields in two saved runs.
+
+Reads no devices. Exit status: 0 pass, 1 fail, 2 error.
+
+**Usage**:
+
+```console
+$ nw intent compare [OPTIONS] {before} {after}
+```
+
+**Arguments**:
+
+* `before <path>`: Earlier saved intent directory  [required]
+* `after <path>`: Later saved intent directory  [required]
+
+**Options**:
+
+* `--plan <path>`: YAML file of required row changes  [required]
+* `--save <path>`: New comparison directory for replay
+* `--json`: Print comparison results as JSON
+* `--help`: Show this message and exit.
+
 ### `nw intent replay`
 
 Judge saved evidence again without devices and compare results.json.
@@ -965,7 +990,7 @@ $ nw intent replay [OPTIONS] {directory}
 
 **Arguments**:
 
-* `directory <path>`: Directory written by &#x27;nw intent run --save&#x27;  [required]
+* `directory <path>`: Directory saved by &#x27;nw intent run&#x27; or &#x27;nw intent compare&#x27;  [required]
 
 **Options**:
 

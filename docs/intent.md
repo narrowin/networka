@@ -480,6 +480,36 @@ comparison also report any differences from the saved files.
 Replay a copy of the directory with lab builds from before 6 December 2026,
 when replay rewrote `report.md`.
 
+## Compare planned changes in two saved runs
+
+When you remove a BFD peer, the [state comparison](reference/cli.md#nw-intent-compare) can check that the peer disappeared and that every other peer stayed up. It reads the saved RouterOS menu replies without contacting the devices. The original intent checks keep their own verdicts.
+
+Give a RouterOS `property` item a unique name on its device, such as `bfd-sessions`. Save one ordinary run before the change and a second one after it. The comparison uses the entire menu reply that the item read, including the rows outside its `where` selection. It can use the table even when the original check no longer finds the removed peer.
+
+Save this example as `change.yaml`. Substitute the device and row values from your own runs. The three fields in `key` together must identify each row. A local address alone can match several peers.
+
+```yaml
+tables:
+  - device: ingress
+    item: bfd-sessions
+    key: [vrf, local-address, remote-address]
+    remove:
+      - {vrf: red, local-address: 192.0.2.1, remote-address: 192.0.2.2}
+    unchanged: [state]
+    nondecreasing: [uptime]
+```
+
+```bash
+uv run --locked nw intent compare before after --plan change.yaml --save compared
+uv run --locked nw intent replay compared
+```
+
+Use `add` and `remove` to list the exact changes you require. An omitted list means no changes of that kind. Both a missing planned change and an unexpected change give FAIL. For retained peers, `unchanged` compares only the named fields. A decrease in `uptime` gives FAIL. An increase cannot rule out a restart between readings. The comparison reads RouterOS durations such as `00:01:49` and `1d02:03:04`.
+
+For an unnamed item, replace `item` with the exact `reading` from both runs, for example `reading: {reader: read_print, args: [/routing/bfd/session, {remote-address: 192.0.2.2}, state]}`. Use the same menu in both runs. Missing, duplicated or ambiguous keys, missing comparison fields and unusable readings give ERROR. Select a single reading from each run. A watch or a wait cannot supply a table for comparison.
+
+Use `--json` for the source verdicts, row counts, additions, removals and reasons. Choose a new directory outside both runs for `--save`. Networka saves the plan and selected raw replies in `comparison.json` beside `results.json`. Keep this directory private because the full table can contain sensitive fields. Replay reads only those files and checks the result byte for byte.
+
 ## Checks
 
 Look up the parameters and expected fields for the platform in your

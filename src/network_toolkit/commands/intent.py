@@ -12,7 +12,7 @@ import typer
 import yaml
 from rich.table import Table
 
-from network_toolkit import intent
+from network_toolkit import intent, intent_compare
 from network_toolkit.client import NetworkaClient
 from network_toolkit.commands import CONFIG_HELP
 from network_toolkit.common.command_helpers import CommandContext
@@ -178,6 +178,23 @@ def _discovery_error(message: str, command: str = "nw intent checks") -> typer.E
     return _error(intent.IntentError(f"{message.rstrip('.')}.\nRun {command}"))
 
 
+def _print_comparison(result: dict[str, Any]) -> int:
+    typer.echo(
+        f"Source verdicts: before {result['before']['verdict']}, after {result['after']['verdict']}"
+    )
+    for table in result["tables"]:
+        typer.echo(f"{table['device']} {table['menu']}: {table['verdict']}")
+        if "before" in table:
+            typer.echo(f"  Rows: {table['before']} before, {table['after']} after")
+            for change in ("added", "removed"):
+                for row in table[change]:
+                    typer.echo(f"  {change}: {_show(row)}")
+        for message in table["failures"] + table["errors"]:
+            typer.echo(f"  {message}")
+    typer.echo(f"Comparison verdict: {result['verdict']}")
+    return EXIT_CODES[result["verdict"]]
+
+
 def register(app: typer.Typer) -> None:
     """Register the intent command and its subcommands."""
     intent_app = typer.Typer(
@@ -320,10 +337,42 @@ def register(app: typer.Typer) -> None:
             raise _discovery_error(error.message) from None
         typer.echo(json.dumps(schema, indent=2))
 
+    @intent_app.command("compare")
+    def compare_cmd(
+        before: Annotated[Path, typer.Argument(help="Earlier saved intent directory")],
+        after: Annotated[Path, typer.Argument(help="Later saved intent directory")],
+        *,
+        plan: Annotated[
+            Path, typer.Option("--plan", help="YAML file of required row changes")
+        ],
+        save: Annotated[
+            Path | None,
+            typer.Option("--save", help="New comparison directory for replay"),
+        ] = None,
+        as_json: Annotated[
+            bool, typer.Option("--json", help="Print comparison results as JSON")
+        ] = False,
+    ) -> None:
+        """Compare RouterOS table membership and selected fields in two saved runs.
+
+        Reads no devices. Exit status: 0 pass, 1 fail, 2 error.
+        """
+        try:
+            result = intent_compare.compare(before, after, plan, save)
+        except Exception as error:
+            raise _error(error) from None
+        if as_json:
+            typer.echo(json.dumps(result, indent=2, sort_keys=True))
+            raise typer.Exit(EXIT_CODES[result["verdict"]])
+        raise typer.Exit(_print_comparison(result))
+
     @intent_app.command("replay")
     def replay_cmd(
         directory: Annotated[
-            Path, typer.Argument(help="Directory written by 'nw intent run --save'")
+            Path,
+            typer.Argument(
+                help="Directory saved by 'nw intent run' or 'nw intent compare'"
+            ),
         ],
     ) -> None:
         """Judge saved evidence again without devices and compare results.json.
@@ -331,6 +380,12 @@ def register(app: typer.Typer) -> None:
         Writes nothing. Exit status: 0 pass, 1 fail, 2 error (not verified,
         unusable evidence, or a results.json that the replay does not reproduce).
         """
+        if (directory / intent_compare.FILE).is_file():
+            try:
+                result = intent_compare.replay(directory)
+            except Exception as error:
+                raise _error(error) from None
+            raise typer.Exit(_print_comparison(result))
         try:
             ctx = CommandContext()
             report, differs = intent.replay_directory(directory)
