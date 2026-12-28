@@ -10,25 +10,13 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
-- Use `active_gateway` in `nw intent` and `nw test` to check the selected RouterOS gateway for a table and prefix. A confirmed withdrawal or a different gateway gives FAIL. An inconclusive read gives ERROR. The existing `property` check still requires one matching entry.
+- **Catch temporary MLAG and RSTP changes.** On RouterOS, compare the MLAG role, RSTP root bridge ID or root port with an earlier reading. A change during the watch gives FAIL even if the last reading matches. Use `watch` with a saved run in [`nw intent`](https://narrowin.github.io/networka/intent/#watch-a-bridge-and-compare-with-a-saved-run) or `watch_state` with `test_start` in [`nw test`](https://narrowin.github.io/networka/lab-tests/#watch-bridge-state-during-a-fault).
 
-- In `nw intent` and `nw test`, watch a RouterOS MLAG or RSTP bridge through a change and compare its role, root bridge ID or root port with an earlier reading. A change can now fail a run even when the last reading matches. Use `watch` and a saved run in intent, or `watch_state` and `test_start` in a test. Existing files keep their verdict rules.
+- **Check the active gateway.** Use [`active_gateway`](https://narrowin.github.io/networka/intent/#check-the-active-gateway) in `nw intent` or [watch the gateway in `nw test`](https://narrowin.github.io/networka/lab-tests/#watch-the-active-gateway). Specify the RouterOS routing table, destination prefix and expected gateway. A different gateway or a confirmed absence of an active route gives FAIL. An unknown table, an unreadable reply or multiple active gateways give ERROR. Existing `property` checks keep their behaviour.
 
-- **Frame-rate check.** Fail a lab test when a cable carries too many frames of
-  one EtherType, such as the MLAG sync frames that two switches flood over
-  their peer link. Before, such a flood gave PASS as long as the pings
-  arrived. List each cable under `frame_rate` in the lab file with its
-  `ethertype`, `points`, `max_frames` and `window_s`; every test of that lab
-  then captures at those points and judges every window of the run. A window
-  above `max_frames` gives FAIL even when the run stopped early. Lab files
-  without the key behave as before. So far it has run only on labs with
-  MikroTik CHR.
-  [Frame-rate check](https://narrowin.github.io/networka/lab-tests/#frame-rate-check)
-- Find what Networka does on a Cumulus Linux switch on one page: the packaged
-  optics sequences, the intent checks, ONIE upgrades and lab power loss.
-  `nw platforms info cumulus_linux` now names that page. Before, Cumulus Linux
-  had no platform page.
-  [Cumulus Linux](https://narrowin.github.io/networka/vendors/nvidia/)
+- **Detect excessive traffic on a cable.** A [frame-rate check](https://narrowin.github.io/networka/lab-tests/#frame-rate-check) can catch an MLAG sync flood even when every ping arrives. Add `frame_rate` to the lab file and set `ethertype`, `points`, `max_frames` and `window_s`. A count above the limit in any window gives FAIL even if the run stops early. Live checks so far used MikroTik CHR.
+
+- **Find Cumulus Linux commands.** The [Cumulus Linux guide](https://narrowin.github.io/networka/vendors/nvidia/) brings together optics sequences, intent checks, ONIE upgrades and lab power loss. `nw platforms info cumulus_linux` now points to the guide.
 
 ## [0.10.0] - 2026-12-24
 
