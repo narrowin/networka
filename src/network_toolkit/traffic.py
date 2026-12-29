@@ -28,6 +28,7 @@ import re
 import subprocess
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -78,6 +79,17 @@ class Window:
     name: str
     start_ns: int
     end_ns: int
+
+
+@dataclass(frozen=True, slots=True)
+class CableOutage:
+    """The cable action times used to measure a planned interruption."""
+
+    up_step: str
+    down_start_ns: int
+    down_observed_ns: int
+    up_start_ns: int
+    up_observed_ns: int
 
 
 def seconds(value: int) -> float:
@@ -237,6 +249,8 @@ def measure_frames(
     streams: Sequence[Stream],
     windows: Sequence[Window],
     along: Mapping[str, Frames | None] | None = None,
+    *,
+    cable_outages: Mapping[str, Sequence[CableOutage]] | None = None,
 ) -> dict[str, Any]:
     """Measure every stream from decoded frames.
 
@@ -244,7 +258,8 @@ def measure_frames(
     last window count. Times in the result are seconds from that start.
     With `along`, each outage gives `seen_at`: per point other than the
     stream's ends, how many of its lost requests and replies the point saw,
-    or None for a point whose capture cannot be used.
+    or None for a point whose capture cannot be used. For each named cable
+    outage, keep the full evidence and judge the intervals on either side.
     """
     start, end = windows[0].start_ns, windows[-1].end_ns
     result: dict[str, Any] = {
@@ -261,8 +276,9 @@ def measure_frames(
             for w in windows
         },
     }
+    window_ends = {window.name: window.end_ns for window in windows}
     for stream in streams:
-        measured, sends, good, duplicates = _stream(
+        measured, sends, bad, duplicates = _stream(
             stream,
             frames[stream.source],
             None if stream.source_only else frames[stream.destination],
@@ -274,18 +290,65 @@ def measure_frames(
             },
         )
         result["streams"][stream.name] = measured
+        good = sends.keys() - bad.keys()
+        outages = measured["outages"]
+        expected = (cable_outages or {}).get(stream.name, ())
+        judged_pings: AbstractSet[Ping] = sends.keys()
+        if expected:
+            judged_pings = {
+                p
+                for p, stamp in sends.items()
+                if all(
+                    not cut.down_start_ns <= stamp < cut.up_observed_ns
+                    for cut in expected
+                )
+            }
+            outages = _outside_cable_outages(
+                sends, bad, windows, stream.ident, expected
+            )
+            measured["judged_outages"] = outages
+            for cut in expected:
+                disconnected = {
+                    p
+                    for p, stamp in sends.items()
+                    if cut.down_observed_ns <= stamp < cut.up_start_ns
+                }
+                up_end = window_ends[cut.up_step]
+                sent_after_up = {
+                    p
+                    for p, stamp in sends.items()
+                    if cut.up_observed_ns <= stamp < up_end
+                }
+                delivered = min((sends[p] for p in sent_after_up & good), default=None)
+                lost_before_delivery = [
+                    sends[p]
+                    for p in sent_after_up - good
+                    if delivered is None or sends[p] < delivered
+                ]
+                last_lost = max(lost_before_delivery, default=cut.up_observed_ns)
+                result.setdefault("cable_outages", {}).setdefault(cut.up_step, {})[
+                    stream.name
+                ] = {
+                    "sent": len(disconnected),
+                    "delivered": len(disconnected & good),
+                    "recovery_lower_s": seconds(last_lost - cut.up_observed_ns)
+                    if sent_after_up
+                    else None,
+                    "recovery_upper_s": None
+                    if delivered is None
+                    else seconds(delivered - cut.up_observed_ns),
+                }
         for w in windows:
             inside = {
                 ping for ping, stamp in sends.items() if w.start_ns <= stamp < w.end_ns
             }
-            own = [
-                outage for outage in measured["outages"] if w.name in outage["windows"]
-            ]
+            judged = inside & judged_pings if expected else inside
+            own = [outage for outage in outages if w.name in outage["windows"]]
             outage = _longest(own)
             lost = outage["lost"] if outage else 0
             result["windows"][w.name]["streams"][stream.name] = {
-                "sent": len(inside),
-                "delivered": len(inside & good),
+                "sent": len(judged),
+                "delivered": len(judged & good),
                 "lost": lost,
                 "duplicates": len(inside & duplicates),
                 "outage": outage,
@@ -304,7 +367,7 @@ def _stream(
     received: Frames | None,
     windows: Sequence[Window],
     along: Mapping[str, Frames | None],
-) -> tuple[dict[str, Any], dict[Ping, int], set[Ping], set[Ping]]:
+) -> tuple[dict[str, Any], dict[Ping, int], dict[Ping, str], set[Ping]]:
     """Match requests and replies of one stream at both ends and find its outages.
 
     Without `received`, the stream is judged from the source capture alone.
@@ -375,7 +438,35 @@ def _stream(
         "send_pauses": pauses,
         "cadence_ok": not pauses,
     }
-    return measured, sends, good, duplicates
+    return measured, sends, bad, duplicates
+
+
+def _outside_cable_outages(
+    sends: Mapping[Ping, int],
+    bad: Mapping[Ping, str],
+    windows: Sequence[Window],
+    ident: int,
+    cuts: Sequence[CableOutage],
+) -> list[dict[str, Any]]:
+    """Judged outages on each side of the intentional interruptions."""
+    seen = sorted(sends, key=sends.__getitem__)
+    starts = [windows[0].start_ns, *(cut.up_observed_ns for cut in cuts)]
+    ends = [*(cut.down_start_ns for cut in cuts), windows[-1].end_ns]
+    outages = []
+    for n, (start, end) in enumerate(zip(starts, ends, strict=True)):
+        segment = [p for p in seen if start <= sends[p] < end]
+        outages.extend(
+            _outages(
+                segment,
+                sends,
+                bad,
+                windows,
+                ident,
+                {},
+                restored_ns=start if n else None,
+            )
+        )
+    return outages
 
 
 def _outages(
@@ -385,6 +476,8 @@ def _outages(
     windows: Sequence[Window],
     ident: int,
     along: Mapping[str, Frames | None],
+    *,
+    restored_ns: int | None = None,
 ) -> list[dict[str, Any]]:
     """Locate outages between delivered pings, leaving slots for unseen sequences."""
     start = windows[0].start_ns
@@ -404,9 +497,16 @@ def _outages(
             continue
         lost = [indexed[slot] for slot in range(first, last + 1) if slot in indexed]
         before, after = indexed.get(previous), indexed.get(next_delivered)
-        prev = sends[before] if before is not None else None
+        prev = sends[before] if before is not None else restored_ns
         nxt = sends[after] if after is not None else None
-        lower = sends[lost[-1]] - sends[lost[0]] if lost else 0
+        lower = 0
+        if lost:
+            first_lost = (
+                restored_ns
+                if before is None and restored_ns is not None
+                else sends[lost[0]]
+            )
+            lower = sends[lost[-1]] - first_lost
         upper = nxt - prev if prev is not None and nxt is not None else None
         if lost:
             begins, ends = sends[lost[0]], sends[lost[-1]]

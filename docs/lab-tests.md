@@ -59,6 +59,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `check_state` | Named state checks read after the hold. A RouterOS bridge check can [compare with the test start](#watch-bridge-state-during-a-fault). |
 | `watch_state` | Check [bridge state](#watch-bridge-state-during-a-fault) or [the active gateway](#watch-the-active-gateway) during this action and hold. Put the group at test level to cover every step. |
 | `max_outage_s` | The longest allowed outage in seconds. Give a nonnegative limit for every entry in `streams` and in `transport_streams`. |
+| `outage_after_cable_up` | Optional list of ping streams whose outage limit starts at confirmed carrier up after a [deliberate interruption](#measure-ping-recovery-after-a-cable-comes-back). |
 | `control` | Optional [control stream](#check-a-ping-outage-with-a-control-stream) for this step. Name one ping stream that the action should leave unaffected. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
 | `log` | Optional step-specific log rules. |
@@ -85,6 +86,32 @@ max_outage_s:
 With the zero limit here, the control must deliver every ping on time. If it does, Networka judges the other two outages against their limits. If it exceeds its limit, the bounds straddle the limit or its evidence is missing or unreliable, all three outage measurements give ERROR. The report names the control and the reason. Counts and bounds remain available for diagnosis. The [results summary](#results-summary) excludes the control itself and any outages it could not validate.
 
 The control applies only to ping outages in this step. A duplicate above its limit, a failed state check or a failed transport stream can still give FAIL. Each step can name one control and must have at least one other ping stream when it does. Steps without `control` keep their existing behaviour. See [ADR 0034](adr/0034-a-control-stream-validates-ping-outages-in-one-step.md).
+
+### Measure ping recovery after a cable comes back
+
+When a test deliberately removes the last cable carrying a stream, set `outage_after_cable_up` on the step that brings that cable back. The previous step must take down the same cable. Name the ping streams that have no path while the cable is down. Keep a limit for every stream in both steps.
+
+```yaml
+steps:
+  - name: Take down the last uplink cable
+    cable: access-switch:eth2
+    state: down
+    hold_s: 6
+    max_outage_s: {host1-to-host2: 0}
+    expected: The last cable is down and the interrupted stream loses its path.
+  - name: Bring back the first uplink cable
+    cable: access-switch:eth2
+    state: up
+    hold_s: 8
+    outage_after_cable_up: [host1-to-host2]
+    # The stream has 4 seconds to recover from confirmed carrier up.
+    max_outage_s: {host1-to-host2: 4}
+    expected: The stream recovers on this cable and stays reachable.
+```
+
+For the listed streams, the down step's outage limit applies to pings sent before the down action. On the up step, the limit applies from confirmed carrier up and covers both initial recovery and any later outage during the step. The recovery interval runs from confirmed carrier up to the last lost ping for its lower bound and to the first delivered ping's request for its upper bound. An immediate delivery gives a lower bound of zero.
+
+The report gives the interval from confirmed carrier down to the start of the up action, and it counts pings sent and delivered during that interval. Missing carrier confirmation, no captured pings during the confirmed interruption, delivery during that interval or unsound measurements give ERROR for the affected streams. Duplicate limits still apply. Replay uses the saved cable events and captures.
 
 ### Continuous TCP and UDP
 

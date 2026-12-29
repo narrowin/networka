@@ -118,6 +118,7 @@ STEP_FIELDS = (
         "max_duplicates",
         "control",
         "transport_path",
+        "outage_after_cable_up",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -220,6 +221,7 @@ class Step:
     transport_limits: tuple[tuple[str, float], ...] = ()
     control: str | None = None
     transport_path: tuple[lab_transport_paths.TransportPath, ...] = ()
+    outage_after_cable_up: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -904,6 +906,27 @@ def load_test(
             except (ValueError, lab.LabError) as error:
                 _fail(f"{where}: mtu", str(error))
             mtu_ident += len(mtu) * lab_mtu.IDENTS_PER_PATH
+        after_cable_up: tuple[str, ...] = ()
+        if "outage_after_cable_up" in entry:
+            at = f"{where}: outage_after_cable_up"
+            if (
+                not isinstance(action, Cable)
+                or action.state != "up"
+                or not steps
+                or steps[-1].action != Cable(action.cable, "down")
+            ):
+                _fail(at, "requires a cable up directly after the same cable went down")
+            after_cable_up = tuple(
+                _text(name, at) for name in _list(entry["outage_after_cable_up"], at)
+            )
+            if len(set(after_cable_up)) != len(after_cable_up) or not set(
+                after_cable_up
+            ) <= set(names):
+                _fail(at, "must list distinct ping streams from the lab file")
+            if control in after_cable_up or steps[-1].control in after_cable_up:
+                _fail(at, "a control stream must avoid the interruption")
+            if not _seconds(entry["hold_s"], f"{where}: hold_s"):
+                _fail(at, "requires a positive hold_s")
         steps.append(
             Step(
                 step_name,
@@ -933,6 +956,7 @@ def load_test(
                 ),
                 control,
                 transport_path,
+                after_cable_up,
             )
         )
     _fault_pairs(steps)
@@ -2643,6 +2667,42 @@ def _ping_verdicts(
     return result
 
 
+def _cable_outages(
+    steps: Sequence[Step],
+    events: Sequence[Mapping[str, Any]],
+    edges: Sequence[int],
+) -> dict[str, traffic.CableOutage | None]:
+    """Pair actions and confirm carrier using the events within each step."""
+    outages: dict[str, traffic.CableOutage | None] = {}
+    for n, step in enumerate(steps):
+        if not step.outage_after_cable_up:
+            continue
+        action = step.action
+        assert isinstance(action, Cable)
+
+        stamps = []
+        for state, index in (("down", n - 1), ("up", n)):
+            for event_name in ("cable_start", "cable_observed"):
+                matches = [
+                    stamp
+                    for event in events
+                    if event["name"] == event_name
+                    and event.get("point") == action.cable
+                    and event.get("state") == state
+                    and (event_name == "cable_start" or event.get("confirmed") is True)
+                    and type(stamp := event.get("epoch_ns")) is int
+                    and edges[index] <= stamp < edges[index + 1]
+                ]
+                if len(matches) == 1:
+                    stamps.append(matches[0])
+        outages[step.name] = (
+            traffic.CableOutage(step.name, *stamps)
+            if len(stamps) == 4 and stamps[0] <= stamps[1] < stamps[2] <= stamps[3]
+            else None
+        )
+    return outages
+
+
 def _traffic(
     test: LabTest,
     folder: Path,
@@ -2717,6 +2777,12 @@ def _traffic(
         _transport_path_checks(
             test, pcaps, marks, windows, result, part, clock_ok=clock_ok
         )
+    cable_outages = _cable_outages(test.steps, events, edges)
+    cut_streams: dict[str, list[traffic.CableOutage]] = {}
+    for step in test.steps:
+        if cut := cable_outages.get(step.name):
+            for name in step.outage_after_cable_up:
+                cut_streams.setdefault(name, []).append(cut)
     # Decode each capture once here; everything below judges these frames.
     try:
         frames = traffic.decode_points(pcaps, test.ends())
@@ -2728,7 +2794,9 @@ def _traffic(
             point: None if point in invalid else frames[point]
             for point in _path_points(test)
         }
-        measured = traffic.measure_frames(frames, _streams_of(test), windows, along)
+        measured = traffic.measure_frames(
+            frames, _streams_of(test), windows, along, cable_outages=cut_streams
+        )
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         check(False, f"the captures can be decoded ({error})")
         return
@@ -2902,6 +2970,36 @@ def _traffic(
             control_doubts[stream.name] = "the lab host clock could not be verified"
         elif early.intersection((stream.name, stream.source, stream.destination)):
             control_doubts[stream.name] = "its sender or capture stopped early"
+    cable_readings = measured.pop("cable_outages", {})
+    cut_steps: dict[tuple[str, str], tuple[bool, str | None]] = {}
+    for n, step in enumerate(test.steps):
+        if not step.outage_after_cable_up:
+            continue
+        cut = cable_outages[step.name]
+        streams_in_cut = cable_readings.get(step.name, {})
+        reading: dict[str, Any] = {
+            "down_step": test.steps[n - 1].name,
+            "streams": streams_in_cut,
+        }
+        if cut:
+            reading.update(
+                down_observed_s=traffic.seconds(cut.down_observed_ns - zero),
+                up_started_s=traffic.seconds(cut.up_start_ns - zero),
+                up_observed_s=traffic.seconds(cut.up_observed_ns - zero),
+                disconnected_s=traffic.seconds(cut.up_start_ns - cut.down_observed_ns),
+            )
+        else:
+            reading["reason"] = (
+                "The cable actions or carrier confirmations are missing."
+            )
+        result.setdefault("cable_restoration", {})[step.name] = reading
+        for name in step.outage_after_cable_up:
+            observed = streams_in_cut.get(name, {})
+            reason = reading.get("reason") or control_doubts.get(name)
+            if not reason and (not observed["sent"] or observed["delivered"]):
+                reason = "The pings did not show an interruption during the confirmed cable down interval."
+            cut_steps[test.steps[n - 1].name, name] = (True, reason)
+            cut_steps[step.name, name] = (False, reason)
     mobile_actions = _mobile_actions(test.steps)
     for n, step in enumerate(test.steps):
         window = measured["windows"][step.name]
@@ -2910,25 +3008,28 @@ def _traffic(
             counts = window["streams"][name]
             outage = counts["outage"]
             measured_stream = measured["streams"][name]
-            diagnostic_reason = None
-            if not counts["sent"]:
-                diagnostic_reason = "No sender pings were captured in this step."
-            elif any(
-                overlaps(pause, window) and not covered(name, pause, step.name)
-                for pause in measured_stream["send_pauses"]
-            ):
-                diagnostic_reason = CADENCE_INVALID
-            elif not completed and n == len(starts) - 1:
-                diagnostic_reason = STEP_STOPPED
+            cut_step = cut_steps.get((step.name, name))
+            cuts_cable, diagnostic_reason = cut_step or (False, None)
+            if not diagnostic_reason:
+                if not counts["sent"] and not cuts_cable:
+                    diagnostic_reason = "No sender pings were captured in this step."
+                elif any(
+                    overlaps(pause, window)
+                    and (cut_step is not None or not covered(name, pause, step.name))
+                    for pause in measured_stream["send_pauses"]
+                ):
+                    diagnostic_reason = CADENCE_INVALID
+                elif not completed and n == len(starts) - 1:
+                    diagnostic_reason = STEP_STOPPED
             steady = STEADY_PINGS.get(diagnostic_reason or "")
             above = (
                 _outage_above_limit(
-                    measured_stream["outages"],
+                    measured_stream.get("judged_outages", measured_stream["outages"]),
                     measured_stream["send_pauses"],
                     step.name,
                     limit,
                 )
-                if steady
+                if steady and not (cut_step and diagnostic_reason == CADENCE_INVALID)
                 else None
             )
             if above is not None:
@@ -2981,6 +3082,16 @@ def _traffic(
                     limit,
                     summary=summary if outage is None or cutoff or hidden else None,
                 )
+            if verdict == "pass" and cut_step and not cuts_cable:
+                recovery_upper = cable_readings[step.name][name]["recovery_upper_s"]
+                if recovery_upper is None:
+                    verdict, reason = (
+                        "error",
+                        "No delivered ping was seen in this up step.",
+                    )
+                elif limit and recovery_upper > limit:
+                    verdict = "error"
+                    reason = f"The initial recovery upper bound is {recovery_upper:g} s against a {limit:g} s limit."
             if verdict == "fail" and name in unsound:
                 # Lost frames in a capture look like lost pings, never like delivered ones.
                 verdict, reason = "error", f"{reason}; not judged, as {unsound[name]}"
@@ -3930,6 +4041,35 @@ def _report_traffic(
             "",
             "## State checks" if surviving_traffic else "## Recovery and state checks",
         ]
+    for step_name, restoration in result.get("cable_restoration", {}).items():
+        output += ["", f"## Cable restoration · {_cell(step_name)}", ""]
+        if "reason" in restoration:
+            output.append(_cell(restoration["reason"]))
+            continue
+        output.append(
+            f"Carrier was confirmed down at {restoration['down_observed_s']:.3f} s and the up action "
+            f"started at {restoration['up_started_s']:.3f} s, an interval of "
+            f"{restoration['disconnected_s']:.3f} s. The restoration limit starts at "
+            f"confirmed carrier up at {restoration['up_observed_s']:.3f} s."
+        )
+        output += [
+            "",
+            "| Stream | Pings sent with carrier down | Pings delivered | Initial recovery during the up step |",
+            "| --- | --- | --- | --- |",
+        ]
+        for name, stream in restoration["streams"].items():
+            lower = stream["recovery_lower_s"]
+            upper = stream["recovery_upper_s"]
+            output.append(
+                _row(
+                    points[name],
+                    stream["sent"],
+                    stream["delivered"],
+                    "No pings captured"
+                    if lower is None
+                    else _outage_text(lower, upper),
+                )
+            )
     for step in test.steps:
         measured = measured_steps.get(step.name, {})
         if "state_check" in measured:
