@@ -66,6 +66,9 @@ _ROUTEROS_LICENCE_MESSAGE = (
     "Log in once with an interactive SSH client and answer it, then retry."
 )
 _ROUTEROS_LICENCE_QUESTION = re.compile(rb"software license\? \[Y/n\]:?\s*$")
+_ROUTEROS_X86_TRIAL_PROMPT = re.compile(
+    rb'ROUTER HAS NO SOFTWARE KEY.*?Please press "Enter" to continue!\s*$', re.DOTALL
+)
 _ROUTEROS_CLI_PROMPT = re.compile(rb"\][^\r\n\]]{0,16}>\s*$")
 # Drivers whose native open could not be stopped; their callbacks must stay alive.
 _ABANDONED_DRIVERS: list[Cli] = []
@@ -239,41 +242,47 @@ def _answer_licence_on_pty(command: list[str], timeout: float) -> bool:
 
 
 class _OpenScreen:
-    """Keep the end of what the device sends until the session is open.
-
-    With a driver, it answers "n" to the RouterOS licence question the moment the
-    question arrives, so the open goes on to the CLI prompt without a timeout.
-    """
+    """Read and answer known RouterOS startup prompts before the session opens."""
 
     def __init__(self) -> None:
         self.text = ""
         self.active = True
         self.driver: Cli | None = None
         self.answered = False
+        self.acknowledged_trial_notice = False
 
     def __call__(self, chunk: str) -> None:
         if not self.active:
             return
         self.text = (self.text + chunk)[-512:]
         driver = self.driver
-        if (
-            driver is None
-            or self.answered
-            or not _ROUTEROS_LICENCE_QUESTION.search(self.text.encode())
-        ):
+        if driver is None:
             return
-        self.answered = True
+        screen = self.text.encode()
+        if not self.answered and _ROUTEROS_LICENCE_QUESTION.search(screen):
+            self.answered = True
+            reply = "n"
+        elif not self.acknowledged_trial_notice and _ROUTEROS_X86_TRIAL_PROMPT.search(
+            screen
+        ):
+            self.acknowledged_trial_notice = True
+            reply = ""
+        else:
+            return
         # libscrapli calls the recorder on its read thread while open still owns
         # the session, and its writes take no read lock, so the reply goes out now.
         try:
-            driver.write_and_return("n")
+            if reply:
+                driver.write_and_return(reply)
+            else:
+                driver.write_return()
         except Exception:
-            # The open then fails at its timeout and ScrapliSyncTransport.open answers.
-            logger.debug(
-                "Could not answer the RouterOS licence question", exc_info=True
-            )
+            logger.debug("Could not answer the RouterOS startup prompt", exc_info=True)
             return
-        logger.info("Declined the RouterOS first-login licence text")
+        if reply:
+            logger.info("Declined the RouterOS first-login licence text")
+        else:
+            logger.info("Acknowledged the RouterOS x86 trial notice")
 
 
 class ScrapliSyncTransport:

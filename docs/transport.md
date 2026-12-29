@@ -58,3 +58,5 @@ SFTP. These transfers require a username and password.
 `general.timeout` sets the session opening deadline. `general.command_timeout` sets the command deadline. Prompted operations can set their own deadline. An interrupted operation can already have reached the device. Check device state before repeating it.
 
 Networka uses RouterOS plain-console login and a single carriage return to keep command replies aligned. The command adapter adds the RouterOS console suffix to the SSH username. That suffix is part of the user name, so write SSH config rules for commands and SFTP with `Host` and not with `Match user`. RouterOS 7.20.6 and 7.25.2 and Cisco IOL 17.18.02 were qualified in disposable labs. Cisco IOS and IOS-XE accept a separate enable secret from `NW_ENABLE_PASSWORD_<DEVICE>` or `NW_ENABLE_PASSWORD_DEFAULT`. The device-specific value takes precedence. Device names use the same uppercase form as `NW_PASSWORD_<DEVICE>`. See the [release qualification](development/networka-release-qualification.md).
+
+When a RouterOS x86 device in its trial period asks for Enter, Networka acknowledges the notice and waits for the command prompt before sending a command.
