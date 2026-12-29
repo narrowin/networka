@@ -426,15 +426,21 @@ def proof(
             ),
             "A TAP recorded packets from the guest while QEMU was paused, or a counter reset.",
         )
+        # A paused QEMU stops reading its TAPs, so their own counters stand still.
+        # The switch's cable interfaces keep counting what arrives for the guest.
         toward = sum(
-            closed[p]["tx_packets"] - opened[p]["tx_packets"] for p in tap_points
+            closed[p]["rx_packets"] - opened[p]["rx_packets"] for p in map(str, own)
         )
         from_guest = sum(
             after[p]["rx_packets"] - closed[p]["rx_packets"] for p in tap_points
         )
         _need(
-            toward and from_guest,
-            "The TAP counters did not show traffic toward the paused guest and from the resumed guest.",
+            toward > 0,
+            "The data cables brought no packet toward the paused guest.",
+        )
+        _need(
+            from_guest > 0,
+            "The TAP interfaces counted no packet from the resumed guest.",
         )
         before_uptime = lab_reboot.uptime_ns(start["uptime"], "mikrotik_chr")
         after_uptime = lab_reboot.uptime_ns(verified["uptime"], "mikrotik_chr")

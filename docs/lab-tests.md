@@ -211,7 +211,7 @@ Queued frames can arrive in a burst when the guest resumes. Allow 64 MiB per cap
 
 The guest pause controller resumes QEMU when the test requests it, when the test process closes its pipe or exits, or when the hold plus 5 seconds expires. The extra time allows Networka to read the local interfaces while the guest is paused.
 
-The run saves QEMU's running and paused state, STOP and RESUME events, and RouterOS uptime on both sides of the pause. It saves kernel carrier-change counters at both ends of each data cable and on its QEMU TAP interface. The TAP packet counters must show traffic toward the paused guest, zero packets from it while paused and packets from it after resume. Replay checks these readings and the recovery state checks. Missing or conflicting action evidence gives ERROR.
+The run saves QEMU's running and paused state, STOP and RESUME events, and RouterOS uptime on both sides of the pause. It saves kernel carrier-change counters at both ends of each data cable and on its QEMU TAP interface. The packet counters must show traffic arriving on the paused guest's data cables, zero packets from its TAP interfaces while paused and packets from them after resume. Replay checks these readings and the recovery state checks. Missing or conflicting action evidence gives ERROR.
 
 Reading the impairment back proves the queue settings. For a ping-level delay check, add `delay_stream: stream-name` to the action that sets `delay_ms`. Replay compares the median round-trip time in the source capture before, during, and after the delay.
 
