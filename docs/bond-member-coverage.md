@@ -14,7 +14,7 @@ flowchart LR
 
 ## Before you start
 
-- You can [run and replay a lab test](lab-tests.md#run-and-replay), with a Networka newer than 0.9.0 for the transport streams.
+- You can [run and replay a lab test](lab-tests.md#run-and-replay) with a Networka version that supports the [transport path check](lab-tests.md#transport-path-check).
 - Both hosts are Linux nodes with a two-member 802.3ad bond, and you know their IPv4 addresses.
 - The lab machine runs Linux 5.5 or newer. An older kernel places a ping by its two addresses only, as [a RouterOS bond does](#when-a-routeros-bond-sends-the-pings).
 
@@ -96,7 +96,7 @@ To move a stream to the other member, add 2 to its `from_port`: 41004 becomes 41
 
 ## 4. Prove the placement in the Baseline step
 
-Give the Baseline step a [path check](lab-tests.md#path-check) for each ping stream. It fails the test when a ping uses another member than the one you named. Save the lab file of steps 1 to 3 as `coverage/lab.yaml` in the lab repository, and this test as `coverage/bond-coverage.yaml`:
+Give the Baseline step a [path check](lab-tests.md#path-check) for each ping stream and a [transport path check](lab-tests.md#transport-path-check) for each UDP and TCP transport stream. Save the lab file of steps 1 to 3 as `coverage/lab.yaml` in the lab repository, and save the test below as `coverage/bond-coverage.yaml`.
 
 ```yaml
 name: bond-coverage
@@ -113,7 +113,7 @@ steps:
       tcp-via-switch1: 0
       udp-via-switch2: 0
       tcp-via-switch2: 0
-    expected: Every ping, datagram and record arrives, and each ping stream crosses the cables of its named switch.
+    expected: Every ping, datagram and record arrives, and each stream crosses the cables of its named switch.
     path:
       host1-to-host2-via-switch1:
         requests: [host1:eth1, host2:eth1]
@@ -121,6 +121,19 @@ steps:
       host1-to-host2-via-switch2:
         requests: [host1:eth2, host2:eth2]
         replies: [host2:eth2, host1:eth2]
+    transport_path:
+      udp-via-switch1:
+        forward: [host1:eth1, host2:eth1]
+        reverse: [host2:eth1, host1:eth1]
+      tcp-via-switch1:
+        forward: [host1:eth1, host2:eth1]
+        reverse: [host2:eth1, host1:eth1]
+      udp-via-switch2:
+        forward: [host1:eth2, host2:eth2]
+        reverse: [host2:eth2, host1:eth2]
+      tcp-via-switch2:
+        forward: [host1:eth2, host2:eth2]
+        reverse: [host2:eth2, host1:eth2]
 ```
 
 Run the test from the lab repository root:
@@ -147,27 +160,14 @@ Read the path check in `$out/bond-coverage/report.md`:
 - host1-to-host2-via-switch2 replies at host1:eth2 · 48 of 48 delivered pings.
 ```
 
-A path check follows pings only. The run saves a capture of every point the path check names, so count the datagrams and the TCP segments with data of each port on each member. Count now, before the test has a fault step. After a fault, the moved streams show on the other member too.
+Read **Transport path check · Baseline** in the same report. It shows the two socket addresses and ports for each direction and the UDP datagrams or TCP payload bytes seen on each named member. A pass in both sections proves that every named member carried its assigned traffic during the Baseline step.
 
-```sh
-for port in 41004 41005; do
-  for member in eth1 eth2; do
-    pcap=$out/bond-coverage/captures/host1-$member.pcap
-    udp=$(tshark -r "$pcap" -Y "udp.srcport==$port" | wc -l)
-    tcp=$(tshark -r "$pcap" -Y "tcp.srcport==$port && tcp.len>0" | wc -l)
-    echo "$port $member udp $udp tcp $tcp"
-  done
-done
-```
+These rows are from replaying the guide's 24 December 2026 run on the Small lab with MikroTik CHR 7.26rc4.
 
 ```text
-41004 eth1 udp 196 tcp 196
-41004 eth2 udp 0 tcp 0
-41005 eth1 udp 0 tcp 0
-41005 eth2 udp 196 tcp 196
+- udp-via-switch1 forward (10.0.10.1:41004 → 10.0.10.2:42010) at host1:eth1 · 100 of 100 UDP datagrams.
+- tcp-via-switch2 reverse (10.0.10.2:42020 → 10.0.10.1:41005) at host1:eth2 · 102400 of 102400 TCP payload bytes.
 ```
-
-Each source port of host1 shows on one member and not on the other. For the way back, use `host2-$member.pcap` and the ports 42010 and 42020.
 
 **A stream is on the wrong member:** add 2 to its `from_port`, or move a ping stream to another position in `streams`.
 

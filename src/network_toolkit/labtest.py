@@ -45,6 +45,7 @@ from network_toolkit import (
     lab_power,
     lab_reboot,
     lab_transport,
+    lab_transport_paths,
     lab_watch,
     traffic,
 )
@@ -116,6 +117,7 @@ STEP_FIELDS = (
         "mtu",
         "max_duplicates",
         "control",
+        "transport_path",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -217,6 +219,7 @@ class Step:
     # One limit per transport stream, for both of its directions.
     transport_limits: tuple[tuple[str, float], ...] = ()
     control: str | None = None
+    transport_path: tuple[lab_transport_paths.TransportPath, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -878,6 +881,16 @@ def load_test(
                 crossed = lab_paths.parse(entry["path"], names)
             except (ValueError, lab.LabError) as error:
                 _fail(f"{where}: path", str(error))
+        transport_path: tuple[lab_transport_paths.TransportPath, ...] = ()
+        if "transport_path" in entry:
+            if not isinstance(action, Observe):
+                _fail(where, "transport_path requires an observe step")
+            try:
+                transport_path = lab_transport_paths.parse(
+                    entry["transport_path"], carried
+                )
+            except (ValueError, lab.LabError) as error:
+                _fail(f"{where}: transport_path", str(error))
         mtu: tuple[lab_mtu.Path, ...] = ()
         if "mtu" in entry:
             if not isinstance(action, Observe):
@@ -915,6 +928,7 @@ def load_test(
                     for s in carried
                 ),
                 control,
+                transport_path,
             )
         )
     _fault_pairs(steps)
@@ -1488,11 +1502,13 @@ def _run_steps(
 ) -> None:
     mobile = lab_mobile.Actions(session)
     extra = mobile.points(list(_mobile_actions(test.steps).values()))
+    transport = {spec.name: spec for spec in test.transport}
     for step in test.steps:
         if step.distribution:
             extra.update(step.distribution.points())
         extra.update(lab_paths.points(step.path))
         extra.update(lab_mtu.points(step.mtu))
+        extra.update(lab_transport_paths.points(step.transport_path, transport))
     flood_members = lab_flood.preflight(session, test.flood) if test.flood else ()
     if test.flood:
         extra.update(
@@ -2388,6 +2404,59 @@ def _path_checks(
         )
 
 
+def _transport_path_checks(
+    test: LabTest,
+    pcaps: Mapping[str, Path],
+    marks: Mapping[str, Mapping[str, Any]],
+    windows: Sequence[traffic.Window],
+    result: dict[str, Any],
+    part: Any,
+    *,
+    clock_ok: bool,
+) -> None:
+    checks = {
+        step.name: step.transport_path for step in test.steps if step.transport_path
+    }
+    streams = {spec.name: spec for spec in test.transport}
+    points = {
+        point
+        for paths in checks.values()
+        for point in lab_transport_paths.points(paths, streams)
+    }
+    captures: dict[str, lab_transport_paths.Capture] = {}
+    invalid = (
+        _decode_points(
+            points,
+            pcaps,
+            captures,
+            marks.get("stopped", {}),
+            lab_transport_paths.decode,
+        )
+        if clock_ok
+        else {}
+    )
+    manifests = marks.get("transport_started", {}).get("streams", {})
+    for window in windows:
+        if not (paths := checks.get(window.name)):
+            continue
+        proof = (
+            lab_transport_paths.proof(
+                paths, streams, manifests, captures, window, invalid
+            )
+            if clock_ok
+            else {
+                "verdict": "error",
+                "reason": "The lab machine clock could not be verified.",
+                "streams": {},
+            }
+        )
+        result.setdefault("transport_path", {})[window.name] = proof
+        part(
+            proof["verdict"],
+            f"{window.name}: transport path check {proof.get('reason', proof['verdict'])}",
+        )
+
+
 def _mtu_checks(
     test: LabTest,
     pcaps: Mapping[str, Path],
@@ -2521,6 +2590,10 @@ def _traffic(
         clock_ok,
         "the wall clock and the monotonic clock of the lab host agree within 50 ms",
     )
+    if completed and any(step.transport_path for step in test.steps):
+        _transport_path_checks(
+            test, pcaps, marks, windows, result, part, clock_ok=clock_ok
+        )
     # Decode each capture once here; everything below judges these frames.
     try:
         frames = traffic.decode_points(pcaps, test.ends())
@@ -2822,6 +2895,8 @@ def _traffic(
         verdicts = [s["verdict"] for s in streams.values()] + [
             r["verdict"] for r in rules
         ]
+        if transport_path := result.get("transport_path", {}).get(step.name):
+            verdicts.append(transport_path["verdict"])
         action = step.action
         step_detail: dict[str, Any] = {}
         if control:
@@ -3172,6 +3247,8 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 )
     for step, proof in result.get("mtu", {}).items():
         output += _report_mtu(step, proof)
+    for step, proof in result.get("transport_path", {}).items():
+        output += _report_transport_path(step, proof)
     output += _report_frame_rate(result.get("frame_rate", []))
     if watch := result.get("host_watch"):
         output += ["", "## Bridge host entries", "", f"**{_cell(watch['verdict'])}**"]
@@ -3195,6 +3272,30 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
     output += _report_rules(test, result, measured_steps, log_lines, zero)
     output += _report_events(result, events, log_lines, zero)
     return "\n".join(output) + "\n"
+
+
+def _report_transport_path(step: str, proof: Mapping[str, Any]) -> list[str]:
+    output = [
+        "",
+        f"## Transport path check · {_cell(step)}",
+        "",
+        f"**{proof['verdict']}**",
+    ]
+    for name, stream in proof["streams"].items():
+        for direction, details in stream["directions"].items():
+            src, sport = details["from"]
+            dst, dport = details["to"]
+            for row in details["points"]:
+                seen = (
+                    "no usable comparison"
+                    if row["seen"] is None
+                    else f"{row['seen']} of {details['matched']} {details['unit']}"
+                )
+                output.append(
+                    f"- {_cell(name)} {direction} ({src}:{sport} → {dst}:{dport}) "
+                    f"at {_cell(row['point'])} · {seen}."
+                )
+    return output
 
 
 def _report_transport(transport: Mapping[str, Any]) -> list[str]:

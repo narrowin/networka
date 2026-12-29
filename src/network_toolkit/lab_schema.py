@@ -13,6 +13,7 @@ from network_toolkit import (
     lab_mtu,
     lab_paths,
     lab_transport,
+    lab_transport_paths,
     lab_watch,
     labtest,
 )
@@ -237,6 +238,16 @@ def _path() -> Schema:
     return _stream_map(entry, minProperties=1)
 
 
+def _transport_path() -> Schema:
+    directions = lab_transport_paths.DIRECTIONS
+    entry = _object(
+        (directions, ()),
+        {direction: _list(POINT, uniqueItems=True) for direction in directions},
+        description="Points the transport stream must cross in both directions.",
+    )
+    return _stream_map(entry, minProperties=1)
+
+
 def _mtu() -> Schema:
     path = _object(
         lab_mtu.FIELDS,
@@ -373,7 +384,12 @@ def _step() -> Schema:
     recovery = [actions.pop(kind) for kind in labtest.RECOVERY_ACTION_FIELDS]
     power_off = actions.pop("power_off")
     no_cable = {"cable": False, "state": False}
-    observe_only = {"distribution": False, "path": False, "mtu": False}
+    observe_only = {
+        "distribution": False,
+        "path": False,
+        "mtu": False,
+        "transport_path": False,
+    }
     return _object(
         labtest.STEP_FIELDS,
         {
@@ -395,6 +411,7 @@ def _step() -> Schema:
             "watch_state": _ref("watch_state"),
             "distribution": _ref("distribution"),
             "path": _ref("path"),
+            "transport_path": _ref("transport_path"),
             "mtu": _ref("mtu"),
         },
         dependentSchemas={
@@ -547,6 +564,7 @@ def test_file_schema() -> Schema:
             "log_rule": rule,
             "flood": flood,
             "path": _path(),
+            "transport_path": _transport_path(),
             "mtu": _mtu(),
             "distribution": _distribution(),
             **_watch_schemas(),

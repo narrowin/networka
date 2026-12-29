@@ -133,7 +133,7 @@ UDP sends numbered datagrams in both directions without a connection handshake. 
 
 The default interval is 50 ms. Set `interval_ms` from 20 to 1000 ms. The default size is 1024 bytes for TCP and 256 bytes for UDP, including the record header. Set `size` from 24 to 1200 bytes. The default arrival deadline is 500 ms, the reply deadline of a ping. Set `arrival_ms` from 1 to 5000 ms. Set the source and destination ports explicitly from 1024 to 65535. A lab file takes up to 16 transport streams. Use a fresh source port for back-to-back TCP tests if the previous connection still occupies the tuple.
 
-The run saves numbered worker records under `transport/`. The verdict of a transport stream comes from these records and not from the captures, so a capture that dropped packets does not change it. `nw test replay` judges the records again with the saved times of the quiet window and the steps. A path check covers pings only. [Cover every member of an LACP bond](bond-member-coverage.md) shows how to place transport streams on chosen bond members and prove it.
+The run saves numbered worker records under `transport/`. The outage verdict of a transport stream comes from these records. `nw test replay` judges the records again with the saved times of the quiet window and the steps. Use a [transport path check](#transport-path-check) to prove where TCP or UDP crossed the lab.
 
 The report has one table for each direction of a transport stream: `forward` is `from` to `to`, and `reverse` is the way back. In the same Hub C run, `s2-acme-udp` forward stayed within its limit when the hub lost power and exceeded it when the hub returned:
 
@@ -288,6 +288,21 @@ A path check shows points that a stream's pings cross before a fault, so a test 
 Networka captures at every listed point. A ping counts when its reply returned to the source capture within 500 ms and its request was sent in the step. The check gives `fail` when a counted ping's request or reply is absent from a listed point, and `error` when a point's capture is incomplete or dropped packets, or when the stream delivered no ping in the step. The report gives, per stream and point, how many of the delivered pings crossed it. A bond sends each frame on one member, so a request seen at one member of a two-member bond proves that it did not use the other. The check proves presence at the listed points only: it does not show that a ping crossed no other point, such as a peer link between two listed switches. A stream's `locate` list names points that are only captured, such as that peer link: they are not judged, so a stream need not cross them, but they count in `seen_at` like the checked points.
 
 The captures at the points of every path check of a test run for the whole test, so they also locate lost pings. Each outage in `result.json` gets `seen_at`: for every such point except the stream's own two ends, how many of the outage's lost requests (`requests`) and replies (`replies`) the point saw, or `null` for a point whose capture cannot be used. What happened ends the outage's row with the same counts, such as `lost requests seen at access-switch:eth2 2 of 2, host2:eth1 0 of 2, host2:eth2 0 of 2`; it adds the replies when a lost ping's request reached the destination. A point counts a request or reply it saw in either direction, and the replies share the lost-ping count as their denominator, so `1 of 4` replies means one of the four lost pings' replies. A request seen at the cable into a switch and missing at every cable out of it was lost in that node or sent out a cable without a capture point. In a lab the node is more than the network OS: its container interfaces, its emulator and the host's scheduling can lose a frame too, and a point does not tell them apart. A point shows only whether the ping crossed it, not the reason. A test without a path check has no `seen_at`, and a saved run replays with the new field and text, so replay names `result.json` and `report.md` as different for a saved run with a path check and a lost ping.
+
+### Transport path check
+
+A transport path check shows where a named TCP or UDP transport stream carried data. Add `transport_path` to an `observe: true` step such as the Baseline before a fault. Name the capture points for both `forward`, from the stream's `from` to its `to`, and `reverse`, from `to` to `from`.
+
+```yaml
+    transport_path:
+      host1-host2-udp-via-switch1:
+        forward: [host1:eth1, host2:eth1]
+        reverse: [host2:eth1, host1:eth1]
+```
+
+Networka captures at both stream ends and at every listed point. It matches the protocol, IPv4 addresses and ports of the original sockets in each direction. It compares distinct UDP datagrams by the stream identity and sequence number, and TCP payload by byte sequence ranges so segmentation and retransmissions do not change the count. The check compares only payload seen at both stream ends during the step. The transport stream's own outage limit still measures application delivery.
+
+The run judges the placement after the steps finish. The check gives `fail` when a usable capture at a listed point lacks some or all of that payload. It gives `error` when a required capture is unusable or the captures at the stream ends have no matching payload for a required direction. The report gives the socket addresses, ports and matched count at every point. The check proves presence at those points and accepts a copy seen at another point. Use points where the original IPv4 addresses and transport ports are visible. `nw test replay` judges the saved captures again. See [Cover every member of an LACP bond](bond-member-coverage.md) for a complete Baseline with TCP, UDP and pings.
 
 ### MTU check
 
