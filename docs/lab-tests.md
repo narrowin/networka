@@ -408,7 +408,7 @@ Measure a healthy lab before you choose `max_frames`: run a test with the entry,
 
 In the second run two hosts on different MLAG bonds sent from the same MAC address.
 
-Networka captures at every listed point for the whole test, from before the quiet window to after the closing window, and judges every window of `window_s` seconds in it. A test shorter than the window is judged on the frames it captured.
+Networka captures at every listed point for the whole test, from before the quiet window to after the closing window, and judges every window of `window_s` seconds in it. A test shorter than the window is judged on the frames it captured. To absorb short bursts, Networka requests a 64 MiB capture buffer per frame-rate point. Allow 128 MiB for two points on a peer link. The packet size and the checks for dropped packets stay the same.
 
 - The check gives `fail` when a window at any point holds more than `max_frames`. That stands even when the capture dropped packets, because such a capture can only count too few. It also stands when the run stopped early, for example because the flood lost pings in the quiet window.
 - It gives `pass` when at least one point has a complete capture with frames of the EtherType and no point fails.

@@ -1588,7 +1588,11 @@ def _run_steps(
                 test.flood.receiver: "in",
                 **{str(point): "in" for point in flood_members},
             }
-        pcaps = session.start_captures(sorted(capture_points), directional=directional)
+        pcaps = session.start_captures(
+            sorted(capture_points),
+            directional=directional,
+            frame_rate_points=frame_points,
+        )
         for stream in test.streams:
             session.start_stream(
                 stream.ident,
