@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-29
+
 ### Added
 
 - **Measure recovery when the first cable comes back.** Set [`outage_after_cable_up`](https://narrowin.github.io/networka/lab-tests/#measure-ping-recovery-after-a-cable-comes-back) to list ping streams that deliberately lose their last path in the previous step. The report measures the time with carrier down separately and applies the up step's outage limit from confirmed carrier up. Steps without this option apply their limits to the full outage.
