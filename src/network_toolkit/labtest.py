@@ -3492,7 +3492,7 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
         "guest_resume_start": "requesting guest resumption",
         "guest_resume_observed": "QEMU reported the guest running",
         "guest_resume_verified": "read the recovered guest's uptime and interface counters",
-        "guest_pause_cleanup": "guest pause controller finished cleanup",
+        "guest_pause_cleanup": "guest pause cleanup finished",
     }
     if name in guest:
         return "guest pause", f"{event['switch']}: {guest[name]}"
@@ -4578,7 +4578,7 @@ def _report_guest_pauses(pauses: Mapping[str, Any]) -> list[str]:
             continue
         output += [
             f"- QEMU held the guest paused for {pause['held_s']:.3f} s with carrier on all {pause['cables']} data cables.",
-            f"- The TAP interfaces counted {pause['packets_toward_paused_guest']} packets toward the paused guest and zero from it. They counted {pause['packets_from_resumed_guest']} packets from the guest after it resumed.",
+            f"- The data cables brought {pause['packets_toward_paused_guest']} packets toward the paused guest. Its TAP interfaces counted zero from it, and {pause['packets_from_resumed_guest']} after it resumed.",
             f"- QEMU reported no reset. RouterOS uptime read {pause['uptime_before_s']:g} s before the pause and {pause['uptime_after_s']:g} s after resume.",
             f"- All lab state checks passed {pause['recovered_s']:.3f} s after the resume action started.",
         ]

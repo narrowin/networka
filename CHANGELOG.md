@@ -16,6 +16,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 ### Fixed
 
 - **Open RouterOS x86 sessions during the trial period.** Networka acknowledges the trial notice when RouterOS asks for Enter. Previously the session could time out before the command prompt.
+- **Stop passing a comparison without rows.** [`nw intent compare`](https://narrowin.github.io/networka/intent/#compare-planned-changes-in-two-saved-runs) now gives ERROR when a table has no rows in both runs. It gave PASS before, although no row was compared. Compare again if a saved comparison shows 0 rows before and after; its replay now reports the different result.
 
 ## [0.10.3] - 2026-12-29
 

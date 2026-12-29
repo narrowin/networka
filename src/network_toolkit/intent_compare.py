@@ -227,6 +227,8 @@ def _judge(table: Table, before: Selected, after: Selected) -> Row:
     old, new = _index(table, before), _index(table, after)
     failures: list[str] = []
     errors: list[str] = []
+    if not old and not new:
+        errors.append("both tables are empty, so no row was compared")
     for label, planned, actual in (
         ("addition", table.add, new.keys() - old.keys()),
         ("removal", table.remove, old.keys() - new.keys()),
