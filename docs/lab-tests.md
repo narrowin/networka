@@ -186,6 +186,14 @@ Reading the impairment back proves the queue settings. For a ping-level delay ch
 
 Use the test's optional `flood` mapping to add a flood check, which verifies that broadcast and unknown-unicast frames do not return to their sender. It names `from` (the Linux LACP bond), `to` (a receiver point), the IPv4 `broadcast` and `unicast` destinations, and the reserved `unicast_mac`. The source must start with a permanent neighbor for the unicast destination. Networka verifies that each frame sent during the quiet window reaches the receiver once and counts repeats across the source's two physical bond members through the sender cutoff.
 
+#### Time flood delivery during a reboot
+
+Set `measure_delivery: true` in the test's existing `flood` mapping. Run the test, then read **Timed flood delivery** in its report. Networka saves outbound frames on the sender's bond and inbound frames at the receiver and the sender's bond members. Save the entire run to replay it, including these directional captures and their tcpdump logs.
+
+For each reboot step the report counts sender returns and receiver duplicates by when a copy arrived. It counts frames with no delivery observed by when the sender sent them, using the receiver capture through 500 ms after sender cutoff. A receiver can miss some frames and receive extra copies of others in the same step. The result gives each frame's sequence and times. A missing, incomplete or dropped capture makes the measurement ERROR and leaves the counts that the remaining captures can show. The flood check still judges sender returns and the quiet window.
+
+The report aligns capture times with reboot dispatch, QEMU's reset and guest port start records, and any confirmed carrier return. Carrier stays up in a reboot without `cables: down`. With a switch log, the report times `peer rebooted` when the collector receives it. Add `watch_mlag_state` for the peers to see the interval from a reading that saw a non-connected state to a subsequent connected reading. If the watch only reads connected, the report shows when it read that state and leaves the rejoin time open.
+
 The optional `watch_host_entries` mapping names an `interval_s`, RouterOS `bridge`, `devices` and `macs`. Networka samples those bridge entries during the steps and reports the measured sampling interval. Each step needs an in-window sample and each watched entry must remain present in every sample used to judge that step.
 
 Two optional watches are diagnostic: they never change a verdict, and the report lists what they saw. Each samples its devices every `interval_s` seconds from the start of the streams, so the quiet window is sampled too, to the end of the last step, and the report gives each device's sample count, unreachable samples and longest interval between samples.

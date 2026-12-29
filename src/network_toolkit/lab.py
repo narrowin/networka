@@ -45,6 +45,7 @@ CONFIRM_TIMEOUT_S = 1.0
 CARRIER_POLL_S = 0.03
 # The QEMU monitor answers on the loopback within milliseconds, so 3 s only catches a hung one.
 QMP_TIMEOUT_S = 3.0
+CLOCK_LIMIT_NS = 50_000_000
 
 
 class LabError(NetworkToolkitError):
@@ -686,6 +687,10 @@ def file_name(end: Point) -> str:
     return f"{end.node}-{end.interface}"
 
 
+def directional_capture_name(where: str, direction: str) -> str:
+    return f"{where} ({direction})"
+
+
 @dataclass
 class Process:
     kind: str
@@ -791,17 +796,23 @@ class Session:
         self.processes.append(process)
         return process
 
-    def start_captures(self, points: list[str]) -> dict[str, Path]:
+    def start_captures(
+        self, points: list[str], *, directional: Mapping[str, str] | None = None
+    ) -> dict[str, Path]:
         """Start tcpdump at every capture point, then wait once until all listen.
 
         `-U --immediate-mode` writes each packet when it arrives, so a stop
         loses no buffered tail and a pcap can be read while it is written.
         Returns the pcap path per capture point.
         """
-        started: dict[str, tuple[Process, Path]] = {}
-        for where in points:
+        started: dict[str, tuple[Process, Path, str, str | None]] = {}
+        captures: list[tuple[str, str | None]] = [(where, None) for where in points]
+        captures += list((directional or {}).items())
+        for where, direction in captures:
             end = point(where)
-            pcap = self.directory / "captures" / f"{file_name(end)}.pcap"
+            suffix = f".{direction}" if direction else ""
+            pcap = self.directory / "captures" / f"{file_name(end)}{suffix}.pcap"
+            name = directional_capture_name(where, direction) if direction else where
             command = self.lab.ns(
                 end.node,
                 "tcpdump",
@@ -812,26 +823,45 @@ class Session:
                 "-w",
                 str(pcap),
             )
+            if direction:
+                command.extend(("-Q", direction, "icmp or (vlan and icmp)"))
             log = pcap.with_suffix(".log")
-            started[str(end)] = (self.launch("capture", str(end), command, log), pcap)
+            started[name] = (
+                self.launch(
+                    "directional_capture" if direction else "capture",
+                    name,
+                    command,
+                    log,
+                ),
+                pcap,
+                where,
+                direction,
+            )
         deadline = time.monotonic() + LOCAL_TIMEOUT_S
         waiting = dict(started)
         while waiting:
-            for where, (process, pcap) in list(waiting.items()):
+            for name, (process, pcap, where, direction) in list(waiting.items()):
                 if "listening on" in process.log.read_text(errors="replace"):
-                    del waiting[where]
+                    del waiting[name]
                     self.mark(
-                        "capture_started",
+                        "directional_capture_started"
+                        if direction
+                        else "capture_started",
                         point=where,
                         pcap=str(pcap.relative_to(self.directory)),
+                        **({"direction": direction} if direction else {}),
                     )
                 elif process.child.poll() is not None or time.monotonic() > deadline:
                     text = process.log.read_text(errors="replace").strip()
-                    msg = f"capture at {where} did not start: {text}"
+                    msg = f"capture at {name} did not start: {text}"
                     raise LabError(msg)
             # Poll twice per ping interval so a ready capture starts measuring promptly.
             time.sleep(traffic.INTERVAL_NS / (2 * traffic.NS))
-        return {where: pcap for where, (_, pcap) in started.items()}
+        return {
+            where: pcap
+            for _, pcap, where, direction in started.values()
+            if not direction
+        }
 
     def start_stream(
         self,
@@ -1026,6 +1056,18 @@ class Session:
                 ended = self.senders_ended or time.monotonic()
                 allowance = traffic.LATE_REPLY_NS / traffic.NS
                 time.sleep(max(0.0, allowance - (time.monotonic() - ended)))
+            if kind == "capture":
+                directional = [
+                    p for p in self.processes if p.kind == "directional_capture"
+                ]
+                if directional:
+                    early.extend(
+                        p.name
+                        for p in directional
+                        if p.name not in early and p.child.poll() is not None
+                    )
+                    self.mark("directional_captures_end")
+                    self._end("directional_capture")
             self._end(kind)
         epoch, mono = self.start_clock
         self.stopped = self.mark(

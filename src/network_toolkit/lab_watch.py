@@ -624,6 +624,49 @@ def mlag_changes(
     return result
 
 
+def mlag_rejoin(
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    spec: MlagSpec,
+    device: str,
+    start_ns: int,
+    end_ns: int,
+    zero: int,
+) -> dict[str, Any]:
+    """Bound a sampled non-connected to connected transition by the read intervals."""
+    result: dict[str, Any] = {"after_s": None, "by_s": None}
+    try:
+        disconnected: int | None = None
+        first_connected: int | None = None
+        for row in _rows(folder, events, spec, device):
+            started, done = row["started_ns"], row["done_ns"]
+            if not start_ns <= started <= done < end_ns:
+                continue
+            try:
+                state = routeros.mlag(row["raw"], spec.bridge)["state"]
+            except ValueError:
+                continue
+            if state != "connected":
+                disconnected = started
+            elif disconnected is not None:
+                return {
+                    "after_s": traffic.seconds(disconnected - zero),
+                    "by_s": traffic.seconds(done - zero),
+                }
+            elif first_connected is None:
+                first_connected = done
+        if first_connected is not None:
+            result["first_connected_by_s"] = traffic.seconds(first_connected - zero)
+        result["reason"] = (
+            "The watch did not read connected after a non-connected state."
+            if disconnected is not None
+            else "The watch did not read a non-connected state during the reboot."
+        )
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        result["reason"] = str(error)
+    return result
+
+
 def _word(value: Any) -> str:
     if value is None:
         return "—"

@@ -71,7 +71,7 @@ FIRST_REPLY_S = 5.0
 # The last pings of a step still get their reply within the late reply limit, plus one interval for the last ping.
 SETTLE_S = (traffic.LATE_REPLY_NS + traffic.INTERVAL_NS) / NS
 # The two clocks of the lab host drift microseconds apart in a test, so 50 ms means the wall clock was stepped.
-CLOCK_LIMIT_NS = 50_000_000
+CLOCK_LIMIT_NS = lab.CLOCK_LIMIT_NS
 # UDP on the management bridge arrives within milliseconds, so 1 s is ample for the end markers.
 MARKER_WAIT_S = 1.0
 # Check the collector twice per ping interval to see late switch messages promptly.
@@ -689,10 +689,14 @@ def _mobile_actions(steps: Sequence[Step]) -> dict[int, lab_mobile.Action]:
 
 def _flood(value: Any, where: str) -> lab_flood.Flood:
     keys = lab_flood.FIELDS
-    raw = _fields(value, where, (keys, ()))
+    raw = _fields(value, where, (keys, lab_flood.OPTIONAL_FIELDS))
+    measure_delivery = raw.get("measure_delivery", False)
+    if not isinstance(measure_delivery, bool):
+        _fail(where, "measure_delivery must be true or false")
     try:
         return lab_flood.parse(
-            {key: _text(raw[key], f"{where}: {key}") for key in keys}
+            {key: _text(raw[key], f"{where}: {key}") for key in keys},
+            measure_delivery=measure_delivery,
         )
     except (ValueError, lab.LabError) as error:
         _fail(where, str(error))
@@ -961,6 +965,12 @@ def load_test(
         _state_watch(raw, path, mlag_watch),
         frame_rate,
     )
+    if (
+        test.flood
+        and test.flood.measure_delivery
+        and not any(isinstance(step.action, Reboot) for step in test.steps)
+    ):
+        _fail(f"{path}: flood", "measure_delivery needs a reboot step")
     if validate_inputs:
         try:
             intent.validate_intent(test.all_items())
@@ -1533,7 +1543,14 @@ def _run_steps(
         session.mark(FRAME_RATE_EVENT, not_captured=frame_stopped)
     # The diagnostic watches also sample the quiet window, before any action.
     with lab_watch.sample(client, session, test.diagnostic_watches(), run_options):
-        pcaps = session.start_captures(sorted(capture_points))
+        directional = {}
+        if test.flood and test.flood.measure_delivery:
+            directional = {
+                test.flood.source: "out",
+                test.flood.receiver: "in",
+                **{str(point): "in" for point in flood_members},
+            }
+        pcaps = session.start_captures(sorted(capture_points), directional=directional)
         for stream in test.streams:
             session.start_stream(
                 stream.ident,
@@ -1620,6 +1637,9 @@ def _run_steps(
                         items,
                         run_options,
                         cables_down=action.cables_down,
+                        measure_delivery=bool(
+                            test.flood and test.flood.measure_delivery
+                        ),
                     )
                 elif isinstance(action, lab_mobile.Action):
                     mobile.run(action, number)
@@ -1970,6 +1990,104 @@ def _read_switch_log(
     return SwitchLog(messages, switches, spans), summary
 
 
+def _flood_delivery(
+    test: LabTest,
+    spec: lab_flood.Flood,
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    marks: Mapping[str, Mapping[str, Any]],
+    log: SwitchLog | None,
+) -> dict[str, Any]:
+    spans = {name: (first, last) for name, first, last in lab_watch.windows(events)}
+    zero = _zero(events)
+    timing: dict[str, Any] = {}
+    windows = []
+    for number, step in enumerate(test.steps, 1):
+        action = step.action
+        if not isinstance(action, Reboot):
+            continue
+        bounds = spans.get(step.name)
+        if bounds is None:
+            timing[step.name] = {"reason": "The reboot step did not start."}
+            continue
+        first, last = bounds
+        if last is None:
+            last = (marks.get("actions_end") or marks.get("stream_cutoff") or {}).get(
+                "epoch_ns"
+            )
+        if last is None or last <= first:
+            timing[step.name] = {
+                "reason": "The end of the reboot window was not saved."
+            }
+            continue
+        windows.append(traffic.Window(step.name, first, last))
+        dispatch = next(
+            (
+                e["epoch_ns"]
+                for e in events
+                if e["name"] == "reboot_start"
+                and e["switch"] == action.switch
+                and e["number"] == number
+                and first <= e["epoch_ns"] < last
+            ),
+            None,
+        )
+        timing[step.name] = {
+            "start_s": traffic.seconds(first - zero),
+            "end_s": traffic.seconds(last - zero),
+            "ended_early": bounds[1] is None,
+            "switch": action.switch,
+            "cables_down": action.cables_down,
+            "dispatch_s": None
+            if dispatch is None
+            else traffic.seconds(dispatch - zero),
+        }
+        row = timing[step.name]
+        if dispatch is None:
+            row["reason"] = "The reboot was not dispatched in this window."
+            continue
+        row["announcements"] = (
+            [
+                {"switch": line.switch, "time_s": traffic.seconds(line.epoch_ns - zero)}
+                for line in log.lines
+                if line.switch != action.switch
+                and line.switch in log.spans
+                and dispatch <= line.epoch_ns < last
+                and log.spans[line.switch][0]
+                <= line.epoch_ns
+                <= log.spans[line.switch][1]
+                and re.fullmatch(r'(?:bridge,\S+ )?"[^"]+" peer rebooted', line.text)
+            ]
+            if log
+            else []
+        )
+        row["guest"] = lab_reboot.guest_timing(
+            events,
+            action.switch,
+            number,
+            dispatch,
+            last,
+            zero,
+            cables_down=action.cables_down,
+        )
+        watch = test.mlag_watch
+        row["mlag_rejoin"] = (
+            {
+                device: lab_watch.mlag_rejoin(
+                    folder, events, watch, device, dispatch, last, zero
+                )
+                for device in watch.devices
+            }
+            if watch
+            else {}
+        )
+    result = lab_flood.delivery_proof(
+        spec, folder, events, windows, len(test.streams) + 1, zero
+    )
+    result["timing"] = timing
+    return result
+
+
 def _report_frame_rate(checks: Sequence[Mapping[str, Any]]) -> list[str]:
     output: list[str] = []
     for check in checks:
@@ -2150,6 +2268,11 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     )
     if completed or recovery_stopped:
         _traffic(test, folder, events, marks, result, log, part)
+    if test.flood and test.flood.measure_delivery:
+        delivery = _flood_delivery(test, test.flood, folder, events, marks, log)
+        result["flood_delivery"] = delivery
+        if delivery["verdict"] == "error":
+            part("error", delivery["reason"])
     if test.transport:
         transport = lab_transport.proof(
             test.transport,
@@ -3269,6 +3392,8 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 f"{sent['quiet_sent'] - len(sent['quiet_exceptions'])} reached "
                 f"the witness {_cell(flood['receiver'])} once."
             )
+    if delivery := result.get("flood_delivery"):
+        output += _report_flood_delivery(delivery)
     output += _report_rules(test, result, measured_steps, log_lines, zero)
     output += _report_events(result, events, log_lines, zero)
     return "\n".join(output) + "\n"
@@ -3295,6 +3420,117 @@ def _report_transport_path(step: str, proof: Mapping[str, Any]) -> list[str]:
                     f"- {_cell(name)} {direction} ({src}:{sport} → {dst}:{dport}) "
                     f"at {_cell(row['point'])} · {seen}."
                 )
+    return output
+
+
+def _report_flood_delivery(delivery: Mapping[str, Any]) -> list[str]:
+    output = [
+        "",
+        "## Timed flood delivery",
+        "",
+        f"**{delivery['verdict'].upper()}** · Seconds from the start of the quiet window.",
+        "QEMU port starts report guest receive filter changes. Announcement times are collector receipts. MLAG readings bound when a peer rejoined.",
+    ]
+
+    def at(value: float | None) -> str:
+        return "—" if value is None else f"+{value:.3f} s"
+
+    def copies(times: Sequence[float], frames: int) -> str:
+        if not times:
+            return "0"
+        return f"{frames} ({len(times)} copies), {at(min(times))} to {at(max(times))}"
+
+    if reason := delivery.get("reason"):
+        output += ["", _cell(reason)]
+    for point, reason in delivery["captures"].items():
+        if reason:
+            output.append(f"- {_cell(point)} · {_cell(reason)}")
+    for step, timing in delivery["timing"].items():
+        output += ["", f"### {_cell(step)}", ""]
+        if reason := timing.get("reason"):
+            output.append(_cell(reason))
+        if timing.get("ended_early"):
+            output.append("The run ended during this reboot window.")
+        if "guest" in timing:
+            guest = timing["guest"]
+            carrier = (
+                "cables follow the guest"
+                if timing["cables_down"]
+                else "carrier kept up"
+            )
+            output += [
+                f"- {_cell(timing['switch'])} dispatch {at(timing['dispatch_s'])} · {carrier}.",
+                f"- QEMU reset {at(guest['reset_s'])}."
+                + (f" {_cell(guest['reason'])}" if guest.get("reason") else ""),
+            ]
+            for point, port in guest["ports"].items():
+                returned = (
+                    f", carrier confirmed up {at(port['carrier_up_s'])}"
+                    if timing["cables_down"]
+                    else ""
+                )
+                reason = f" {_cell(port['reason'])}" if port.get("reason") else ""
+                output.append(
+                    f"- {_cell(point)} guest port start {at(port['guest_start_s'])}{returned}.{reason}"
+                )
+            if not timing["announcements"]:
+                output.append(
+                    "- No peer reboot announcement was saved within the collector markers."
+                )
+            for notice in timing["announcements"]:
+                output.append(
+                    f"- {_cell(notice['switch'])} peer reboot announcement received {at(notice['time_s'])}."
+                )
+            if not timing["mlag_rejoin"]:
+                output.append("- MLAG rejoin has no watch readings.")
+            for device, read in timing["mlag_rejoin"].items():
+                if read["after_s"] is not None:
+                    summary = f"MLAG rejoined between {at(read['after_s'])} and {at(read['by_s'])}."
+                else:
+                    first = read.get("first_connected_by_s")
+                    summary = _cell(read["reason"])
+                    if first is not None:
+                        summary += f" First connected reading by {at(first)}."
+                output.append(f"- {_cell(device)} · {summary}")
+        rows = delivery["steps"].get(step, ())
+        if not rows:
+            continue
+        output += [
+            "",
+            "| Destination | Sent | Returned frames (copies) | Duplicated frames at receiver (extra copies) | Frames with no delivery observed |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for row in rows:
+            destination = row["destination"]
+            if "sent" not in row:
+                output.append(_row(destination, row["reason"], "—", "—", "—"))
+                continue
+            returned = row["sender_returns"]
+            return_times = [
+                copy["time_s"] for frame in returned for copy in frame["copies"]
+            ]
+            returns = copies(return_times, len(returned))
+            if not row["sender_returns_complete"]:
+                returns = f"At least {returns}" if return_times else "Unknown"
+            duplicated = row["receiver_duplicates"]
+            extras = [
+                stamp for frame in (duplicated or []) for stamp in frame["copies_s"]
+            ]
+            missing = row["receiver_missing"]
+            sent = row["sent"]
+            if "reason" in row:
+                sent = f"{sent} observed. {_cell(row['reason'])}"
+            output.append(
+                _row(
+                    destination,
+                    sent,
+                    returns,
+                    "Unknown"
+                    if duplicated is None
+                    else copies(extras, len(duplicated)),
+                    "Unknown" if missing is None else len(missing),
+                )
+            )
     return output
 
 

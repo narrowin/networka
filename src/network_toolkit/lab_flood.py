@@ -15,6 +15,7 @@ from typing import Any
 from network_toolkit import intent, lab, traffic
 
 FIELDS = ("from", "to", "broadcast", "unicast", "unicast_mac")
+OPTIONAL_FIELDS = ("measure_delivery",)
 
 
 @dataclass(frozen=True)
@@ -24,9 +25,10 @@ class Flood:
     broadcast: str
     unicast: str
     unicast_mac: str
+    measure_delivery: bool = False
 
 
-def parse(raw: Mapping[str, str]) -> Flood:
+def parse(raw: Mapping[str, str], *, measure_delivery: bool = False) -> Flood:
     mac = intent.mac(raw["unicast_mac"])
     if int(mac[:2], 16) & 3 != 2:
         msg = "unicast_mac must be a locally administered unicast address reserved for this lab"
@@ -37,6 +39,7 @@ def parse(raw: Mapping[str, str]) -> Flood:
         str(ipaddress.IPv4Address(raw["broadcast"])),
         str(ipaddress.IPv4Address(raw["unicast"])),
         mac,
+        measure_delivery,
     )
 
 
@@ -336,4 +339,242 @@ def proof(
         result["reason"] = "; ".join(f"{p['destination']} {p['reason']}" for p in bad)
     else:
         result["verdict"] = "pass"
+    return result
+
+
+def _directional_frames(
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    directions: Mapping[str, str],
+    *,
+    start_ns: int,
+    early: Sequence[str],
+) -> tuple[dict[str, traffic.Frames], dict[str, str]]:
+    frames: dict[str, traffic.Frames] = {}
+    problems = {}
+    for point, direction in sorted(directions.items()):
+        name = lab.directional_capture_name(point, direction)
+        try:
+            captures = [
+                event
+                for event in events
+                if event["name"] == "directional_capture_started"
+                and event["point"] == point
+                and event["direction"] == direction
+            ]
+            _require(len(captures) == 1, "The saved capture is missing or ambiguous.")
+            [capture] = captures
+            _require(
+                name not in early and capture["epoch_ns"] <= start_ns,
+                "The capture did not run throughout the measurement.",
+            )
+            path = folder / capture["pcap"]
+            status = traffic.check_capture(path, path.with_suffix(".log"))
+            _require(status["present"], "The capture file is missing.")
+            _require(
+                status["kernel_dropped"] == 0,
+                "The capture dropped packets or has no final drop count.",
+            )
+            frames[point] = traffic.decode(path, partial=False)
+        except (
+            OSError,
+            KeyError,
+            TypeError,
+            ValueError,
+            lab.LabError,
+            subprocess.SubprocessError,
+        ) as error:
+            problems[name] = traffic.tshark_failure(error)
+    return frames, problems
+
+
+def _delivery_window(
+    window: traffic.Window,
+    sent: Mapping[tuple[int, int, traffic.Ping], list[int]],
+    receiver: traffic.Frames | None,
+    members: Mapping[str, traffic.Frames],
+    *,
+    zero: int,
+    capture_end_ns: int,
+) -> dict[str, Any]:
+    """Count absence at the receiver by send time and extra copies by arrival time."""
+    first, last = window.start_ns, window.end_ns
+    returns = []
+    duplicates = []
+    missing = []
+    stamps = []
+    for frame, [sent_ns, *_] in sent.items():
+        if sent_ns >= last:
+            continue
+        inside = first <= sent_ns
+        received = sorted(
+            stamp
+            for stamp in (receiver or {}).get(frame, ())
+            if sent_ns <= stamp < capture_end_ns
+        )
+        row = {"sequence": frame[2][0], "sent_s": traffic.seconds(sent_ns - zero)}
+        if inside:
+            stamps.append(sent_ns)
+            if receiver is not None and not received:
+                missing.append(row)
+        copies = sorted(
+            (stamp, point)
+            for point, capture in members.items()
+            for stamp in capture.get(frame, ())
+            if max(sent_ns, first) <= stamp < last
+        )
+        if copies:
+            returns.append(
+                {
+                    **row,
+                    "copies": [
+                        {"point": point, "time_s": traffic.seconds(stamp - zero)}
+                        for stamp, point in copies
+                    ],
+                }
+            )
+        extra = [
+            traffic.seconds(stamp - zero)
+            for stamp in received[1:]
+            if first <= stamp < last
+        ]
+        if extra:
+            duplicates.append(
+                {
+                    **row,
+                    "first_received_s": traffic.seconds(received[0] - zero),
+                    "copies_s": extra,
+                }
+            )
+    pace = max(b - a for a, b in itertools.pairwise([first, *sorted(stamps), last]))
+    return {
+        "sent": len(stamps),
+        "max_send_interval_s": traffic.seconds(pace),
+        "sender_returns": returns,
+        "receiver_duplicates": duplicates if receiver is not None else None,
+        "receiver_missing": missing if receiver is not None else None,
+    }
+
+
+def delivery_proof(
+    spec: Flood,
+    folder: Path,
+    events: Sequence[Mapping[str, Any]],
+    windows: Sequence[traffic.Window],
+    first_ident: int,
+    zero: int,
+) -> dict[str, Any]:
+    """Measure timed copies from directional captures independently of the flood verdict."""
+    result: dict[str, Any] = {"verdict": "error", "captures": {}, "steps": {}}
+    try:
+        _require(windows, "No reboot window was recorded.")
+        [ready] = [e for e in events if e["name"] == "flood_ready"]
+        [stopped] = [e for e in events if e["name"] == "stopped"]
+        [cutoff] = [e for e in events if e["name"] == "stream_cutoff"]
+        ended = [e for e in events if e["name"] == "directional_captures_end"]
+        _require(
+            len(ended) == 1
+            and ended[0]["mono_ns"] - cutoff["mono_ns"] >= traffic.LATE_REPLY_NS
+            and ended[0]["epoch_ns"] - cutoff["epoch_ns"] >= traffic.LATE_REPLY_NS,
+            "The end of the flood captures did not cover the delivery window.",
+        )
+        _require(
+            abs(stopped["clock_delta_ns"]) < lab.CLOCK_LIMIT_NS,
+            "The wall clock and monotonic clock differed by at least 50 ms over the run.",
+        )
+        members = tuple(str(member) for member in _members(spec, ready["readings"]))
+        directions = {
+            spec.source: "out",
+            spec.receiver: "in",
+            **dict.fromkeys(members, "in"),
+        }
+        streams = _flood_streams(spec, first_ident)
+        sender_names = {name for name, _, _ in streams}
+        senders = [
+            event
+            for event in events
+            if event["name"] == "stream_started" and event["stream"] in sender_names
+        ]
+        start = min(
+            (event["epoch_ns"] for event in senders), default=windows[0].start_ns
+        )
+        frames, problems = _directional_frames(
+            folder, events, directions, start_ns=start, early=stopped["early_exits"]
+        )
+        captures = [lab.directional_capture_name(p, d) for p, d in directions.items()]
+        result["captures"] = {name: problems.get(name) for name in captures}
+        source = frames.get(spec.source)
+        _require(
+            source is not None,
+            "The sender's outbound capture could not establish which frames were sent.",
+        )
+        assert source is not None
+        capture_end = cutoff["epoch_ns"] + traffic.LATE_REPLY_NS
+        member_frames = {point: frames[point] for point in members if point in frames}
+        for window in windows:
+            rows: list[dict[str, Any]] = []
+            result["steps"][window.name] = rows
+            for name, ident, destination in streams:
+                began = [event for event in senders if event["stream"] == name]
+                if (
+                    len(began) != 1
+                    or began[0]["ident"] != ident
+                    or began[0]["source"] != spec.source
+                    or began[0]["address"] != destination
+                    or began[0]["epoch_ns"] > window.start_ns
+                    or window.end_ns > cutoff["epoch_ns"]
+                    or name in stopped["early_exits"]
+                ):
+                    rows.append(
+                        {
+                            "destination": destination,
+                            "reason": "The flood sender did not run throughout the window.",
+                        }
+                    )
+                    continue
+                sent = {
+                    frame: stamps
+                    for frame, stamps in source.items()
+                    if frame[:2] == (ident, traffic.REQUEST) and stamps
+                }
+                measured = _delivery_window(
+                    window,
+                    sent,
+                    frames.get(spec.receiver),
+                    member_frames,
+                    zero=zero,
+                    capture_end_ns=capture_end,
+                )
+                rows.append(
+                    {
+                        "destination": destination,
+                        "sender_returns_complete": len(member_frames) == len(members),
+                        **measured,
+                    }
+                )
+                if not measured["sent"]:
+                    rows[-1]["reason"] = (
+                        "The outbound capture recorded no frames sent within the window."
+                    )
+                elif measured["max_send_interval_s"] > traffic.seconds(
+                    traffic.SEND_GAP_LIMIT_NS
+                ):
+                    rows[-1]["reason"] = (
+                        "The outbound capture shows a pause in sending."
+                    )
+        if problems or any(
+            "reason" in row for rows in result["steps"].values() for row in rows
+        ):
+            result["reason"] = "Some flood delivery evidence is incomplete."
+        else:
+            result["verdict"] = "pass"
+    except (
+        OSError,
+        KeyError,
+        IndexError,
+        TypeError,
+        ValueError,
+        lab.LabError,
+    ) as error:
+        result["reason"] = str(error)
     return result

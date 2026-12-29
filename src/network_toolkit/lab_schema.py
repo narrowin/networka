@@ -489,7 +489,7 @@ def test_file_schema() -> Schema:
         minProperties=1,
     )
     flood = _object(
-        (lab_flood.FIELDS, ()),
+        (lab_flood.FIELDS, lab_flood.OPTIONAL_FIELDS),
         {
             "from": POINT,
             "to": POINT,
@@ -499,6 +499,7 @@ def test_file_schema() -> Schema:
                 "allOf": [MAC, {"pattern": r"^[0-9A-Fa-f][26AaEe]:"}],
                 "description": "A locally administered unicast MAC address.",
             },
+            "measure_delivery": {"type": "boolean"},
         },
     )
     return _file_schema(
