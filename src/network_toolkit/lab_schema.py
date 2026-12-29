@@ -196,6 +196,7 @@ def _watch_schemas() -> dict[str, Schema]:
         "type": "string",
         "pattern": full_match_pattern(NAME_PATTERN).pattern,
     }
+    ingress_point = {**POINT, "not": {"pattern": r"[/\u0000]"}}
     properties = {
         "interval_s": POSITIVE_SECONDS,
         "devices": _list(
@@ -211,6 +212,18 @@ def _watch_schemas() -> dict[str, Schema]:
             "additionalProperties": object_name,
             "description": "Map watched MAC addresses to their expected bridge ports.",
         },
+        "ingress": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": ingress_point,
+            "additionalProperties": object_name,
+            "description": "Map watched nodes' ingress capture points to bridge ports.",
+        },
+        "sync_points": _list(
+            ingress_point,
+            uniqueItems=True,
+            description="Ingress points that also capture MLAG sync frames.",
+        ),
         "bond": {"type": "string", "pattern": full_match_pattern(LINUX_NAME).pattern},
         "macs": _list(
             MAC,
@@ -220,7 +233,23 @@ def _watch_schemas() -> dict[str, Schema]:
     }
     return {
         watch: _object(
-            (fields, ("ports",) if watch == "watch_host_entries" else ()), properties
+            (
+                fields,
+                lab_watch.HOST_ENTRY_WATCH_OPTIONAL
+                if watch == "watch_host_entries"
+                else (),
+            ),
+            properties,
+            **(
+                {
+                    "dependentRequired": {
+                        "ingress": ["ports"],
+                        "sync_points": ["ingress"],
+                    }
+                }
+                if watch == "watch_host_entries"
+                else {}
+            ),
         )
         for watch, fields in lab_watch.WATCH_FIELDS.items()
     }

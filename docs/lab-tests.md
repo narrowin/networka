@@ -264,7 +264,25 @@ watch_host_entries:
   macs: ["00:00:5e:00:01:14"]
   ports:
     "00:00:5e:00:01:14": bond-vrrp-primary
+  ingress:
+    switch1:eth2: bond-vrrp-primary
+    switch2:eth2: bond-vrrp-primary
+    switch1:eth3: bond-vrrp-backup
+    switch2:eth3: bond-vrrp-backup
+    switch1:eth1: ether2
+    switch2:eth1: ether2
+  sync_points: [switch1:eth1, switch2:eth1]
 ```
+
+### Identify frames around a host-entry move
+
+Add `ingress` to a host-entry watch with `ports`. Map each switch-side cable end to the RouterOS bridge port that receives its frames. Use the same port name on both MLAG peers for the same bond. The example above observes both routers and the peer link. Add any other cable that could carry the watched source address. Networka captures only incoming frames with a source MAC listed in `ports`. This distinguishes a frame arriving from a router from a copy sent back out by the switch.
+
+Add `sync_points` to include untagged EtherType `0x88b5` frames at the listed ingress points on the peer link. Networka reports recognized RouterOS host-entry records for each watched address, including the VLAN and MLAG ID. A record describes what one peer sent to the other. It cannot establish when the receiving peer applied the update. Unrecognized record layouts can go undetected.
+
+Read **Ingress frames at watched bridge ports** in `report.md`. A candidate has the watched source MAC and entered a point mapped to the new port on either switch. The interval spans the start of the last read on the old port through the end of the first read on the new port. The report marks frames that overlap a read. Multiple candidates can fit the same change. A brief move between samples can leave frames and sync records without a sampled change.
+
+`host_ingress` in `result.json` includes counts by protocol, up to 20 examples per point, address and protocol, all ARP frames, all candidates and all matching sync records. Use the point, capture frame number and time together. Identical frames sent at different times share a SHA-256 digest. The capture check reports ERROR if a required capture ended early, dropped frames or could not be decoded. Check this verdict even when the test already failed a traffic or placement check.
 
 ### Watch bridge state during a fault
 

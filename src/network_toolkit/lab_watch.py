@@ -13,7 +13,7 @@ import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -37,6 +37,7 @@ WATCH_FIELDS = {
     "watch_host_bonds": ("interval_s", "devices", "bond"),
     "watch_vrrp": ("interval_s", "devices", "interface"),
 }
+HOST_ENTRY_WATCH_OPTIONAL = ("ports", "ingress", "sync_points")
 # The member fields whose change the timeline shows, with their words.
 MEMBER_FIELDS = {
     "carrier": "carrier",
@@ -71,6 +72,8 @@ class Spec(_Watch):
     bridge: str
     macs: tuple[str, ...]
     ports: tuple[tuple[str, str], ...] = ()
+    ingress: dict[str, str] = field(default_factory=dict)
+    sync_points: tuple[str, ...] = ()
 
     folder = "host-entries"
     event = "host_watch"
@@ -232,15 +235,70 @@ def _ports(raw: Any, macs: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
     return tuple((mac, ports[mac]) for mac in macs if mac in ports)
 
 
+def _ingress(raw: Any, devices: tuple[str, ...]) -> dict[str, str]:
+    if not isinstance(raw, dict) or not raw:
+        msg = "ingress must map watched nodes' capture points to bridge ports"
+        raise ValueError(msg)
+    ingress: dict[str, str] = {}
+    file_names: set[str] = set()
+    for point, port in raw.items():
+        if not isinstance(point, str) or "/" in point or "\0" in point:
+            msg = f"ingress needs a node:interface point, got {point!r}"
+            raise ValueError(msg)
+        try:
+            end = lab.point(point)
+        except lab.LabError as error:
+            raise ValueError(str(error)) from None
+        if end.node not in devices:
+            msg = f"ingress point {point!r} must name a watched node"
+            raise ValueError(msg)
+        file_name = lab.file_name(end)
+        if file_name in file_names:
+            msg = (
+                f"ingress point {point!r} shares a capture file name with another point"
+            )
+            raise ValueError(msg)
+        file_names.add(file_name)
+        ingress[point] = intent.name(port, "ingress bridge port")
+    return ingress
+
+
+def _sync_points(raw: Any, ingress: Mapping[str, str]) -> tuple[str, ...]:
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or any(not isinstance(point, str) or point not in ingress for point in raw)
+    ):
+        msg = "sync_points must be a non-empty list of ingress points"
+        raise ValueError(msg)
+    if len(set(raw)) != len(raw):
+        msg = "sync_points must be distinct"
+        raise ValueError(msg)
+    return tuple(raw)
+
+
 def parse(raw: Any, where: str) -> Spec:
-    """Read the bridge, MACs and optional expected ports for live and replay."""
-    period, devices = _common(raw, where, "watch_host_entries", optional=("ports",))
+    """Read the host-entry watch and its optional ingress capture points."""
+    period, devices = _common(
+        raw, where, "watch_host_entries", optional=HOST_ENTRY_WATCH_OPTIONAL
+    )
     bridge = _checked(where, lambda: intent.name(raw["bridge"], "bridge"))
     macs = _checked(where, lambda: _macs(raw["macs"]))
     ports = (
         _checked(where, lambda: _ports(raw["ports"], macs)) if "ports" in raw else ()
     )
-    return Spec(period, devices, bridge, macs, ports)
+    ingress = {}
+    if "ingress" in raw:
+        if not ports:
+            msg = f"{where}: ingress requires ports for the watched MAC addresses"
+            raise lab.LabError(msg)
+        ingress = _checked(where, lambda: _ingress(raw["ingress"], devices))
+    sync_points = (
+        _checked(where, lambda: _sync_points(raw["sync_points"], ingress))
+        if "sync_points" in raw
+        else ()
+    )
+    return Spec(period, devices, bridge, macs, ports, ingress, sync_points)
 
 
 def parse_vrrp(raw: Any, where: str) -> VrrpSpec:
@@ -456,6 +514,7 @@ def proof(
                 mac: {"expected_port": port, "steps": {}, "changes": []}
                 for mac, port in spec.ports
             }
+            previous: Mapping[str, Any] | None = None
             for n, (name, lower) in enumerate(starts):
                 upper = starts[n + 1][1] if n + 1 < len(starts) else end
                 # Cable command and confirmation time are outside the hold.
@@ -495,7 +554,9 @@ def proof(
                                 traffic.seconds(row["started_ns"] - first)
                             )
                         if mac in entries:
-                            _placement(entries[mac], row, port, name, zero)
+                            _placement(entries[mac], row, port, name, zero, previous)
+                    if spec.ingress:
+                        previous = row
             details[device] = {
                 "samples_per_step": counts,
                 "missing_samples_s": missing,
@@ -526,6 +587,7 @@ def _placement(
     port: str | None,
     step: str,
     zero: int,
+    previous: Mapping[str, Any] | None,
 ) -> None:
     """Count proven placements and moves between successive observed ports."""
     window = entry["steps"][step]
@@ -537,7 +599,13 @@ def _placement(
         return
     if changes and changes[-1]["port"] is not None and port is not None:
         window["moves"] += 1
-    changes.append({"step": step, "port": port, **_read_times(row, zero)})
+    change = {"step": step, "port": port, **_read_times(row, zero)}
+    if previous is not None:
+        change.update(
+            previous_start_s=traffic.seconds(previous["started_ns"] - zero),
+            previous_done_s=traffic.seconds(previous["done_ns"] - zero),
+        )
+    changes.append(change)
 
 
 def _read_times(row: Mapping[str, Any], zero: int) -> dict[str, float]:

@@ -42,6 +42,7 @@ from network_toolkit import (
     lab_frame_counts,
     lab_frames,
     lab_guest,
+    lab_ingress,
     lab_mobile,
     lab_mtu,
     lab_paths,
@@ -1613,9 +1614,20 @@ def _run_steps(
         )
     capture_points = test.ends() | set(cables) | extra
     stopped_nodes = {node for plan in power_layouts.values() for node in plan.switches}
-    all_points = capture_points | {
-        point for spec in test.transport for point in (spec.source, spec.destination)
-    }
+    ingress = (
+        lab_ingress.filters(test.watch) if test.watch and test.watch.ingress else {}
+    )
+    for where in ingress:
+        session.lab.peer(lab.point(where))
+    all_points = (
+        capture_points
+        | set(ingress)
+        | {
+            point
+            for spec in test.transport
+            for point in (spec.source, spec.destination)
+        }
+    )
     if stopped_nodes & {lab.point(point).node for point in all_points}:
         msg = "Power actions need capture points outside the switches they stop"
         raise lab.LabError(msg)
@@ -1643,6 +1655,7 @@ def _run_steps(
         pcaps = session.start_captures(
             sorted(capture_points),
             directional=directional,
+            ingress=ingress,
             burst_points=burst_points,
         )
         for stream in test.streams:
@@ -2441,6 +2454,13 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
                 watch["verdict"],
                 f"Bridge host entries: {watch.get('reason', watch['verdict'])}",
             )
+            if test.watch.ingress:
+                ingress = lab_ingress.measure(
+                    folder, events, test.watch, watch, _zero(events)
+                )
+                result["host_ingress"] = ingress
+                if ingress["verdict"] == "error":
+                    part("error", ingress["reason"])
         if test.state_watch:
             _judge_watch(test.state_watch, folder, events, marks, result, part)
         after = _state(test.state_checks, folder / "state-after")
@@ -3691,6 +3711,8 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 f"longest interval {details['max_sample_interval_s']:g} s."
             )
         output += _report_host_placements(watch["devices"])
+    if ingress := result.get("host_ingress"):
+        output += _report_ingress(ingress)
     output += _report_watches(result, test)
     if flood := result.get("flood"):
         output += ["", "## Flood check", "", f"**{_cell(flood['verdict'])}**"]
@@ -3904,6 +3926,75 @@ def _watch_lines(watch: Mapping[str, Any]) -> list[str]:
         for device, details in watch["devices"].items()
     ]
     return output
+
+
+def _report_ingress(ingress: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Ingress frames at watched bridge ports", ""]
+    if ingress["verdict"] == "error":
+        return [*lines, f"ERROR · {_cell(ingress['reason'])}"]
+    lines += [
+        "The counts cover Ethernet source frames during the host-entry watch. Frame numbers refer to the ingress capture at each point. A sync record names the watched address in its payload.",
+        "",
+        "| Point | Source MAC | Frames by protocol |",
+        "| --- | --- | --- |",
+    ]
+    for point, macs in ingress["counts"].items():
+        for mac, totals in macs.items():
+            lines.append(
+                _row(
+                    point,
+                    mac,
+                    ", ".join(f"{key} {count}" for key, count in totals.items()) or "0",
+                )
+            )
+    if ingress["moves"]:
+        lines += [
+            "",
+            "Each interval spans the start of the last read on the old port through the end of the first read on the new port. Candidates entered the new port on either peer. A read can overlap a frame. Timing alone cannot establish what the bridge learned.",
+            "",
+            "| Device | MAC | From | To | Interval (s) | Candidates at the new port |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for move in ingress["moves"]:
+            candidates = [
+                f"{c['point']} #{c['number']} ({'local' if c['local'] else 'other switch'}, {'between reads' if c['between_reads'] else 'overlaps read'})"
+                for c in move["candidates"]
+            ]
+            lines.append(
+                _row(
+                    move["device"],
+                    move["mac"],
+                    move["from"],
+                    move["to"],
+                    f"{move['previous_start_s']:.6f} to {move['done_s']:.6f}",
+                    ", ".join(candidates) or "none",
+                )
+            )
+    lines += [
+        "",
+        f"Shown below are up to {ingress['examples_per_protocol']} examples per point, address and protocol, all ARP frames, all candidates and all matching sync records. The result includes the capture times and full SHA-256 digests.",
+        "",
+        "| Time (s) | Point | Frame | Source | Destination | Bytes | Protocol | Detail | SHA-256 prefix |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for f in sorted(
+        [*ingress["frames"], *ingress["sync"]],
+        key=lambda item: (item["epoch_ns"], item["point"], item["number"]),
+    ):
+        lines.append(
+            _row(
+                f"{f['time_s']:.6f}",
+                f["point"],
+                f["number"],
+                f["source"],
+                f["destination"],
+                f["length"],
+                f["protocol"],
+                f["detail"],
+                f["sha256"][:16],
+            )
+        )
+    return lines
 
 
 def _report_host_placements(devices: Mapping[str, Any]) -> list[str]:
@@ -4640,6 +4731,32 @@ def _report_events(
                         f"{port} (read ended at {change['done_s']:.3f} s)",
                     )
                 )
+    ingress = result.get("host_ingress", {})
+    candidates = {
+        (c["point"], c["number"])
+        for move in ingress.get("moves", [])
+        for c in move["candidates"]
+    }
+    for frame in ingress.get("frames", []):
+        if (
+            frame["protocol"] == "ARP"
+            or (frame["point"], frame["number"]) in candidates
+        ):
+            rows.append(
+                (
+                    frame["epoch_ns"] - zero,
+                    f"{frame['point']} ingress #{frame['number']}",
+                    f"{frame['protocol']} · {frame['detail']}",
+                )
+            )
+    for frame in ingress.get("sync", []):
+        rows.append(
+            (
+                frame["epoch_ns"] - zero,
+                f"{frame['point']} ingress #{frame['number']}",
+                frame["detail"],
+            )
+        )
     for line in log_lines:
         rows.append((line.epoch_ns - zero, f"{line.switch} log", line.text))
     output.extend(

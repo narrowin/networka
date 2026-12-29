@@ -691,6 +691,10 @@ def directional_capture_name(where: str, direction: str) -> str:
     return f"{where} ({direction})"
 
 
+def ingress_capture_name(where: str) -> str:
+    return f"{where} (ingress)"
+
+
 @dataclass
 class Process:
     kind: str
@@ -802,21 +806,53 @@ class Session:
         *,
         directional: Mapping[str, str] | None = None,
         burst_points: set[str] | None = None,
+        ingress: Mapping[str, str] | None = None,
     ) -> dict[str, Path]:
         """Start tcpdump at every capture point, then wait once until all listen.
 
         `-U --immediate-mode` writes each packet when it arrives, so a stop
         loses no buffered tail and a pcap can be read while it is written.
-        Returns the pcap path per capture point.
+        `ingress` maps capture points to BPF filters for full inbound frames.
+        Returns the pcap path per bidirectional capture point.
         """
-        started: dict[str, tuple[Process, Path, str, str | None]] = {}
-        captures: list[tuple[str, str | None]] = [(where, None) for where in points]
-        captures += list((directional or {}).items())
-        for where, direction in captures:
+        started: dict[str, tuple[Process, Path, str, dict[str, str]]] = {}
+        captures: list[tuple[str, str | None, str | None]] = [
+            (where, None, None) for where in points
+        ]
+        captures.extend(
+            (where, direction, None) for where, direction in (directional or {}).items()
+        )
+        captures.extend((where, None, bpf) for where, bpf in (ingress or {}).items())
+        for where, direction, bpf in captures:
             end = point(where)
-            suffix = f".{direction}" if direction else ""
+            kind, name, suffix = "capture", where, ""
+            flags: tuple[str, ...] = ()
+            evidence: dict[str, str] = {}
+            if bpf is not None:
+                kind = "ingress_capture"
+                name = ingress_capture_name(where)
+                suffix = ".ingress"
+                flags = (
+                    "-Q",
+                    "in",
+                    "-s",
+                    "0",
+                    "-B",
+                    "65536",
+                    "--time-stamp-precision=nano",
+                    bpf,
+                )
+                evidence["bpf"] = bpf
+            elif direction:
+                kind = "directional_capture"
+                name = directional_capture_name(where, direction)
+                suffix = f".{direction}"
+                flags = ("-Q", direction, "icmp or (vlan and icmp)")
+                evidence["direction"] = direction
+            elif burst_points and where in burst_points:
+                # Immediate mode can exhaust the default capture buffer during a burst.
+                flags = ("-B", "65536")
             pcap = self.directory / "captures" / f"{file_name(end)}{suffix}.pcap"
-            name = directional_capture_name(where, direction) if direction else where
             command = self.lab.ns(
                 end.node,
                 "tcpdump",
@@ -826,39 +862,26 @@ class Session:
                 end.interface,
                 "-w",
                 str(pcap),
+                *flags,
             )
-            # Immediate mode can exhaust the default capture buffer during a
-            # burst. Reserve 64 MiB on captures exposed to bursts, retaining
-            # full packets and leaving any directional capture unchanged.
-            if not direction and burst_points and where in burst_points:
-                command.extend(("-B", "65536"))
-            if direction:
-                command.extend(("-Q", direction, "icmp or (vlan and icmp)"))
             log = pcap.with_suffix(".log")
             started[name] = (
-                self.launch(
-                    "directional_capture" if direction else "capture",
-                    name,
-                    command,
-                    log,
-                ),
+                self.launch(kind, name, command, log),
                 pcap,
                 where,
-                direction,
+                evidence,
             )
         deadline = time.monotonic() + LOCAL_TIMEOUT_S
         waiting = dict(started)
         while waiting:
-            for name, (process, pcap, where, direction) in list(waiting.items()):
+            for name, (process, pcap, where, evidence) in list(waiting.items()):
                 if "listening on" in process.log.read_text(errors="replace"):
                     del waiting[name]
                     self.mark(
-                        "directional_capture_started"
-                        if direction
-                        else "capture_started",
+                        f"{process.kind}_started",
                         point=where,
                         pcap=str(pcap.relative_to(self.directory)),
-                        **({"direction": direction} if direction else {}),
+                        **evidence,
                     )
                 elif process.child.poll() is not None or time.monotonic() > deadline:
                     text = process.log.read_text(errors="replace").strip()
@@ -868,8 +891,8 @@ class Session:
             time.sleep(traffic.INTERVAL_NS / (2 * traffic.NS))
         return {
             where: pcap
-            for _, pcap, where, direction in started.values()
-            if not direction
+            for process, pcap, where, _ in started.values()
+            if process.kind == "capture"
         }
 
     def start_stream(
@@ -1066,17 +1089,17 @@ class Session:
                 allowance = traffic.LATE_REPLY_NS / traffic.NS
                 time.sleep(max(0.0, allowance - (time.monotonic() - ended)))
             if kind == "capture":
-                directional = [
-                    p for p in self.processes if p.kind == "directional_capture"
-                ]
-                if directional:
+                for extra_kind in ("directional_capture", "ingress_capture"):
+                    extra = [p for p in self.processes if p.kind == extra_kind]
+                    if not extra:
+                        continue
                     early.extend(
                         p.name
-                        for p in directional
+                        for p in extra
                         if p.name not in early and p.child.poll() is not None
                     )
-                    self.mark("directional_captures_end")
-                    self._end("directional_capture")
+                    self.mark(f"{extra_kind}s_end")
+                    self._end(extra_kind)
             self._end(kind)
         epoch, mono = self.start_clock
         self.stopped = self.mark(
