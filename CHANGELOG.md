@@ -8,6 +8,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Added
+
+- **Time flood delivery during reboot.** Set [`flood.measure_delivery: true`](docs/lab-tests.md#time-flood-delivery-during-a-reboot) to measure when frames return to the sender, when extra copies reach the receiver and which frames have no delivery observed. The report aligns those times with the saved reboot, carrier and MLAG evidence. Older tests keep their existing flood check.
+
 ## [0.10.1] - 2026-12-28
 
 ### Added

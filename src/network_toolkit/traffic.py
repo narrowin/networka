@@ -164,12 +164,12 @@ def tshark_failure(error: Exception) -> str:
     return lines[-1] if lines else str(error)
 
 
-def decode(pcap: Path) -> Frames:
+def decode(pcap: Path, *, partial: bool = True) -> Frames:
     """Every echo request and reply in one capture, in capture order."""
     args = ["-Y", "icmp", "-T", "fields", "-E", "occurrence=f"]
     for name in FIELDS:
         args.extend(("-e", name))
-    output = tshark(pcap, args, partial=True)
+    output = tshark(pcap, args, partial=partial)
     frames: Frames = defaultdict(list)
     for line in output.splitlines():
         stamp, ident, kind, seq, raw = line.split("\t")

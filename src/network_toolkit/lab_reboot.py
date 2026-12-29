@@ -9,7 +9,7 @@ import socket
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -172,6 +172,8 @@ def _cables_follow_guest(
     switch: str,
     number: int,
     nics: Mapping[lab.Point, lab.Qemu],
+    *,
+    change_cables: bool = True,
 ) -> None:
     """Take the switch's cables down when its guest resets and each back up when the guest starts that port.
 
@@ -190,11 +192,16 @@ def _cables_follow_guest(
         while (reset := monitor.event())["event"] != "RESET":
             pass
         session.mark(
-            "reboot_reset",
+            "reboot_reset" if change_cables else "reboot_guest_reset",
             switch=switch,
             number=number,
             cables=[str(end) for end in nics],
             qemu=reset,
+            **(
+                {"nics": {str(end): nic.nic for end, nic in nics.items()}}
+                if not change_cables
+                else {}
+            ),
         )
         missing = f"no port start behind {', '.join(map(str, nics))}"
         asked = {
@@ -205,8 +212,11 @@ def _cables_follow_guest(
         for reply in asked.values():
             for nic_filter in reply["reply"]["return"]:
                 nic_filter.pop("vlan-table", None)
-        session.mark("reboot_ports_watched", switch=switch, number=number, qmp=asked)
-        _set_cables(session, list(nics), "down")
+        if change_cables:
+            session.mark(
+                "reboot_ports_watched", switch=switch, number=number, qmp=asked
+            )
+            _set_cables(session, list(nics), "down")
         waiting = {nic.nic: end for end, nic in nics.items()}
         with ThreadPoolExecutor(max_workers=len(nics)) as jobs:
             up = []
@@ -221,7 +231,9 @@ def _cables_follow_guest(
                 if end is None:
                     continue
                 session.mark(
-                    "reboot_port_started",
+                    "reboot_port_started"
+                    if change_cables
+                    else "reboot_guest_port_started",
                     switch=switch,
                     number=number,
                     point=str(end),
@@ -229,13 +241,129 @@ def _cables_follow_guest(
                 )
                 # The ports start within a fraction of a second of each other, so
                 # no cable waits for the one before it.
-                up.append(jobs.submit(session.set_link, str(end), "up"))
+                if change_cables:
+                    up.append(jobs.submit(session.set_link, str(end), "up"))
             errors = [error for job in up if (error := job.exception())]
     except _Deadline:
         msg = f"QEMU reported {missing} before the recovery deadline."
         raise lab.LabError(msg) from None
     if errors:
         raise lab.LabError("; ".join(str(error) for error in errors))
+
+
+@contextmanager
+def _observe_guest(session: lab.Session, switch: str, number: int) -> Iterator[None]:
+    """Observe the reboot while carrier stays up and management checks proceed."""
+    try:
+        nics = _guest_nics(session.lab, switch)
+        monitor = lab.Monitor(next(iter(nics.values())))
+    except (OSError, ValueError, lab.LabError) as error:
+        session.mark(
+            "reboot_guest_error", switch=switch, number=number, reason=str(error)
+        )
+        yield
+        return
+    with ThreadPoolExecutor(max_workers=1) as jobs:
+        observed = jobs.submit(
+            _cables_follow_guest,
+            session,
+            monitor,
+            switch,
+            number,
+            nics,
+            change_cables=False,
+        )
+        try:
+            yield
+        finally:
+            monitor.close()
+            try:
+                observed.result()
+            except (OSError, KeyError, TypeError, ValueError, lab.LabError) as error:
+                session.mark(
+                    "reboot_guest_error",
+                    switch=switch,
+                    number=number,
+                    reason=str(error),
+                )
+
+
+def guest_timing(
+    events: Sequence[Mapping[str, Any]],
+    switch: str,
+    number: int,
+    start_ns: int,
+    end_ns: int,
+    zero: int,
+    *,
+    cables_down: bool,
+) -> dict[str, Any]:
+    """Use QEMU's event times and independently record carrier confirmation."""
+    own = [e for e in events if e.get("switch") == switch and e.get("number") == number]
+    reset_name = "reboot_reset" if cables_down else "reboot_guest_reset"
+    port_name = "reboot_port_started" if cables_down else "reboot_guest_port_started"
+    result: dict[str, Any] = {"reset_s": None, "ports": {}}
+
+    def qemu_time(row: Mapping[str, Any], kind: str) -> int:
+        event = row["qemu"]
+        stamp = event["timestamp"]
+        epoch = stamp["seconds"] * NS + stamp["microseconds"] * 1000
+        if event["event"] != kind or not start_ns <= epoch <= min(
+            row["epoch_ns"], end_ns
+        ):
+            msg = f"The QEMU {kind} time is outside its recorded window."
+            raise ValueError(msg)
+        return int(epoch)
+
+    try:
+        resets = [e for e in own if e["name"] == reset_name]
+        if len(resets) != 1:
+            msg = next(
+                (str(e["reason"]) for e in own if e["name"] == "reboot_guest_error"),
+                "No QEMU reset was recorded for this reboot.",
+            )
+            raise ValueError(msg)
+        [reset] = resets
+        reset_ns = qemu_time(reset, "RESET")
+        result["reset_s"] = (reset_ns - zero) / NS
+        watched: Mapping[str, Any] = next(
+            (e["qmp"] for e in own if e["name"] == "reboot_ports_watched"), {}
+        )
+        for point in reset["cables"]:
+            ports = [e for e in own if e["name"] == port_name and e["point"] == point]
+            row: dict[str, Any] = {"guest_start_s": None, "carrier_up_s": None}
+            result["ports"][point] = row
+            if not ports:
+                row["reason"] = "No QEMU port start was recorded."
+                continue
+            [port] = ports
+            started = qemu_time(port, "NIC_RX_FILTER_CHANGED")
+            nic = (
+                watched[point]["request"]["arguments"]["name"]
+                if cables_down
+                else reset["nics"][point]
+            )
+            if started < reset_ns or port["qemu"]["data"]["name"] != nic:
+                msg = f"The QEMU port start at {point} does not match the recorded reboot."
+                raise ValueError(msg)
+            row["guest_start_s"] = (started - zero) / NS
+            if cables_down:
+                changes = [
+                    e["epoch_ns"]
+                    for e in events
+                    if e["name"] == "cable_observed"
+                    and e["point"] == point
+                    and e["state"] == "up"
+                    and e["confirmed"]
+                    and port["epoch_ns"] <= e["epoch_ns"] < end_ns
+                ]
+                if len(changes) == 1:
+                    row["carrier_up_s"] = (changes[0] - zero) / NS
+                else:
+                    row["reason"] = "Carrier return was not confirmed."
+    except (KeyError, TypeError, ValueError) as error:
+        result["reason"] = str(error)
+    return result
 
 
 def run(
@@ -248,6 +376,7 @@ def run(
     options: Mapping[str, Any],
     *,
     cables_down: bool = False,
+    measure_delivery: bool = False,
 ) -> None:
     validate_target(client, session.lab, switch)
     nics = _guest_nics(session.lab, switch) if cables_down else {}
@@ -262,7 +391,12 @@ def run(
         command = routeros.reboot(client, switch, **options)
         session.mark("reboot_command", switch=switch, number=number, reply=command)
 
-    with _deadline(recovery_deadline_s, since_ns=dispatch["mono_ns"]):
+    with (
+        _deadline(recovery_deadline_s, since_ns=dispatch["mono_ns"]),
+        _observe_guest(session, switch, number)
+        if measure_delivery and not cables_down
+        else nullcontext(),
+    ):
         if cables_down:
             # Held before the command is sent, so the reset cannot be missed.
             with session.hold_monitor(next(iter(nics.values()))) as monitor:
