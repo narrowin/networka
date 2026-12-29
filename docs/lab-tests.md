@@ -62,6 +62,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `control` | Optional [control stream](#check-a-ping-outage-with-a-control-stream) for this step. Name one ping stream that the action should leave unaffected. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
 | `log` | Optional step-specific log rules. |
+| `frame_counts` | Optional on an observe step. [Count frames by source MAC or EtherType](#count-frames-during-one-step) and check a minimum or maximum. |
 | `distribution` | Optional on an `observe: true` step: a distribution check of how the members of a bond carry UDP flows. [Distribution check](#distribution-check) |
 | `path` | Optional on an `observe: true` step: a path check of the points that the pings of named streams cross. [Path check](#path-check) |
 | `mtu` | Optional on an `observe: true` step: an MTU check of how the path treats packets larger than its MTU. [MTU check](#mtu-check) |
@@ -387,6 +388,20 @@ Networka captures at every listed point for the whole test, from before the quie
 - It gives `error` when no point has a usable capture, or when no point saw a frame of the EtherType. Then check the points and the EtherType.
 - It gives no verdict when the test stops the switch of every listed point with a power loss. The report lists the check as not captured, and the test verdict ignores it.
 
+### Count frames during one step
+
+To check whether traffic continues after a sender stops, add `frame_counts` to an `observe: true` step. A count covers both directions at one point from the start of the step up to the next step or the end of the steps. For each point, select one source MAC or one outer EtherType. Use separate entries to count both.
+
+```yaml
+    frame_counts:
+      - {point: switch2:eth2, source_mac: "02:00:00:00:00:01", max_frames: 0}
+      - {point: switch1:eth1, ethertype: 0x88B5}
+```
+
+Here the first point must see no frames from the given address. The second reports how many frames of EtherType `0x88B5` crossed the cable. To show that the sender was active before this step, put the same source MAC on the earlier step with `min_frames: 1`. The bounds are inclusive. Omit both bounds to record just the count. Use a [frame-rate check](#frame-rate-check) for a limit over every moving window of the whole test.
+
+The report gives the first and last matches in each step and the last match before the end of that step, even if it occurred earlier. Times are seconds from the start of the quiet window. A missing, incomplete or unreadable capture, a reported capture drop or an unreliable clock gives the count an error. Check the count verdict before using a zero as evidence of silence.
+
 ### Distribution check
 
 A distribution check measures how parallel members, such as the two members of an LACP bond, carry UDP flows. Add a `distribution` mapping with all five keys to an `observe: true` step:
@@ -398,6 +413,8 @@ A distribution check measures how parallel members, such as the two members of a
 | `member_groups` | A list of groups of two capture points each, for example the two members of a bond. All groups together must see every packet exactly once. |
 | `ports` | Flows per source, at least 1. All sources together send at most 256 flows. |
 | `min_percent` | The smallest share, from 1 to 50 percent, that each member must carry of its group's packets. `null` makes the step a control, in which only one member may carry packets. |
+
+Optionally add `companion: host1:shared-mac` to `distribution` to send pings from another Linux host to the UDP destination every 100 ms. That host must differ from the sender and receiver. The pings start just before the UDP burst and stop when it finishes. Set `continue_companion: true` to keep sending through the remaining steps. The pings stimulate traffic and have no outage limit of their own. Use [frame counts](#count-frames-during-one-step) to verify their presence or absence on the wire and independent streams to measure availability.
 
 ```yaml
 - name: spread across members

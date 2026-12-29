@@ -6,10 +6,12 @@ from __future__ import annotations
 import json
 import secrets
 import select
+import signal
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ PORT = 47000
 ROUNDS = 8
 UDP_PAYLOAD_BYTES = 11
 FIELDS = ("from", "to", "member_groups", "ports", "min_percent")
+OPTIONAL = ("companion", "continue_companion")
 MEMBER_GROUP_SIZE = 2
 MAX_FLOWS = 256
 MAX_MIN_PERCENT = 50
@@ -70,17 +73,24 @@ class Distribution:
     groups: tuple[tuple[str, ...], ...]
     ports: int
     min_percent: int | None
+    companion: str | None = None
+    continue_companion: bool = False
 
     def points(self) -> set[str]:
         return {
             *self.sources,
+            *((self.companion,) if self.companion else ()),
             self.destination,
             *(p for group in self.groups for p in group),
         }
 
 
 def parse(raw: Any) -> Distribution:
-    if not isinstance(raw, dict) or set(raw) != set(FIELDS):
+    if (
+        not isinstance(raw, dict)
+        or not set(FIELDS).issubset(raw)
+        or set(raw).difference(FIELDS, OPTIONAL)
+    ):
         msg = f"distribution needs {', '.join(sorted(FIELDS))}"
         raise ValueError(msg)
 
@@ -126,10 +136,63 @@ def parse(raw: Any) -> Distribution:
     ):
         msg = "min_percent must be null or an integer from 1 to 50"
         raise ValueError(msg)
-    return Distribution(sources, destination, groups, ports, minimum)
+    companion = point(raw["companion"]) if "companion" in raw else None
+    if companion and (
+        lab.point(companion).node in (sender, lab.point(destination).node)
+        or companion in endpoints
+    ):
+        msg = "companion needs a separate Linux host and point"
+        raise ValueError(msg)
+    keep = raw.get("continue_companion", False)
+    if "continue_companion" in raw and (not companion or not isinstance(keep, bool)):
+        msg = "continue_companion needs a boolean and a companion"
+        raise ValueError(msg)
+    return Distribution(sources, destination, groups, ports, minimum, companion, keep)
 
 
-def run(session: lab.Session, spec: Distribution, number: int) -> None:
+@contextmanager
+def _companion(
+    session: lab.Session, source: str, address: str, number: int
+) -> Iterator[None]:
+    """Keep control traffic on a separate Linux host while the UDP sender runs."""
+    start = lab.point(source)
+    if session.lab.node(start.node).kind != "linux":
+        msg = "distribution companion needs a Linux host"
+        raise lab.LabError(msg)
+    command = session.lab.ns(
+        start.node, "ping", "-n", "-i", "0.1", "-I", start.interface, address
+    )
+    log = session.directory / "streams" / f"distribution-{number}-companion.log"
+    with (
+        log.open("wb") as file,
+        subprocess.Popen(
+            command, stdout=file, stderr=subprocess.STDOUT, start_new_session=True
+        ) as child,
+    ):
+        try:
+            session.mark(
+                "companion_started", number=number, source=source, address=address
+            )
+            yield
+            if child.poll() is not None:
+                msg = f"distribution companion at {source} exited early"
+                raise lab.LabError(msg)
+        finally:
+            if child.poll() is None:
+                child.send_signal(signal.SIGINT)
+                try:
+                    child.wait(timeout=lab.LOCAL_TIMEOUT_S)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+                    msg = f"distribution companion at {source} did not stop"
+                    raise lab.LabError(msg) from None
+            session.mark("companion_stopped", number=number, source=source)
+
+
+def run(
+    session: lab.Session, spec: Distribution, number: int, remaining: ExitStack
+) -> None:
     topology = session.lab
     sources = tuple(map(lab.point, spec.sources))
     destination = lab.point(spec.destination)
@@ -169,7 +232,13 @@ def run(session: lab.Session, spec: Distribution, number: int) -> None:
             if not ready or child.stdout.readline().strip() != "ready":
                 msg = f"UDP receiver at {destination} did not start"
                 raise lab.LabError(msg)
-            lab.run(sender, timeout=40)
+            with ExitStack() as burst:
+                if spec.companion:
+                    lifetime = remaining if spec.continue_companion else burst
+                    lifetime.enter_context(
+                        _companion(session, spec.companion, address, number)
+                    )
+                lab.run(sender, timeout=40)
         finally:
             child.stdin.close()
             try:
@@ -214,6 +283,25 @@ def proof(
             "verdict": "error",
             "reason": "The UDP send record is missing or ambiguous.",
         }
+    if spec.companion:
+        records = [
+            e
+            for e in events
+            if e["name"] in ("companion_started", "companion_stopped")
+            and e.get("number") == number
+            and e.get("source") == spec.companion
+        ]
+        if (
+            len(records) != 2
+            or records[0]["name"] != "companion_started"
+            or records[1]["name"] != "companion_stopped"
+            or not records[0]["mono_ns"] < records[1]["mono_ns"]
+            or (records[1]["mono_ns"] > sent[0]["mono_ns"]) != spec.continue_companion
+        ):
+            return {
+                "verdict": "error",
+                "reason": "Missing or inconsistent companion sender events.",
+            }
     pcaps = {
         e["point"]: folder / e["pcap"] for e in events if e["name"] == "capture_started"
     }

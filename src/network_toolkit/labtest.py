@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -38,6 +39,7 @@ from network_toolkit import (
     lab_distribution,
     lab_faults,
     lab_flood,
+    lab_frame_counts,
     lab_frames,
     lab_mobile,
     lab_mtu,
@@ -118,6 +120,7 @@ STEP_FIELDS = (
         "max_duplicates",
         "control",
         "transport_path",
+        "frame_counts",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -220,6 +223,7 @@ class Step:
     transport_limits: tuple[tuple[str, float], ...] = ()
     control: str | None = None
     transport_path: tuple[lab_transport_paths.TransportPath, ...] = ()
+    frame_counts: tuple[lab_frame_counts.Count, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -869,6 +873,14 @@ def load_test(
         )
         if stream is not None and stream not in names:
             _fail(where, f"no stream named {stream!r} in {lab_path}")
+        frame_counts: tuple[lab_frame_counts.Count, ...] = ()
+        if "frame_counts" in entry:
+            if not isinstance(action, Observe):
+                _fail(where, "frame_counts requires an observe step")
+            try:
+                frame_counts = lab_frame_counts.parse(entry["frame_counts"])
+            except (ValueError, lab.LabError) as error:
+                _fail(f"{where}: frame_counts", str(error))
         distribution = None
         if "distribution" in entry:
             if not isinstance(action, Observe):
@@ -933,6 +945,7 @@ def load_test(
                 ),
                 control,
                 transport_path,
+                frame_counts,
             )
         )
     _fault_pairs(steps)
@@ -1516,6 +1529,7 @@ def _run_steps(
     for step in test.steps:
         if step.distribution:
             extra.update(step.distribution.points())
+        extra.update(c.point for c in step.frame_counts)
         extra.update(lab_paths.points(step.path))
         extra.update(lab_mtu.points(step.mtu))
         extra.update(lab_transport_paths.points(step.transport_path, transport))
@@ -1611,6 +1625,7 @@ def _run_steps(
                 client, session, [test.watch] if test.watch else [], run_options
             ),
             _mark_actions_end(session),
+            ExitStack() as companions,
             ExitStack() as step_readers,
         ):
             for number, step in enumerate(test.steps, 1):
@@ -1671,7 +1686,7 @@ def _run_steps(
                             )
                         faults.install(action, number, addresses)
                 if step.distribution:
-                    lab_distribution.run(session, step.distribution, number)
+                    lab_distribution.run(session, step.distribution, number, companions)
                 if step.mtu:
                     lab_mtu.run(session, step.mtu, step.name)
                 time.sleep(step.hold_s)
@@ -2854,6 +2869,25 @@ def _traffic(
             "none lost or duplicated",
         )
     zero = measured["start_ns"]
+    counted: dict[str, dict[str, list[int]]] = {}
+    doubtful: dict[str, dict[str, str]] = {}
+    for selector in sorted(
+        {c.selector for step in test.steps for c in step.frame_counts}
+    ):
+        points = {
+            c.point
+            for step in test.steps
+            for c in step.frame_counts
+            if c.selector == selector
+        }
+        counted[selector] = {}
+        doubtful[selector] = _decode_points(
+            points,
+            pcaps,
+            counted[selector],
+            stopped,
+            partial(lab_frame_counts.decode, selector=selector),
+        )
     fault_steps: dict[int, dict[str, Any]] = {}
     for opening, clearing in _fault_pairs(test.steps).items():
         initial = test.steps[opening - 1]
@@ -3052,6 +3086,22 @@ def _traffic(
             proof = fault_steps[n + 1]
             step_detail["fault"] = proof
             verdicts.append(proof["verdict"])
+        if step.frame_counts:
+            rows = []
+            for count in step.frame_counts:
+                problem = doubtful[count.selector].get(count.point)
+                if not clock_ok or not completed:
+                    problem = "incomplete steps or unreliable capture clock"
+                row = lab_frame_counts.proof(
+                    count,
+                    counted[count.selector].get(count.point, []),
+                    windows[n + 1],
+                    zero,
+                    problem,
+                )
+                rows.append(row)
+                verdicts.append(row["verdict"])
+            step_detail["frame_counts"] = rows
         if step.state_checks:
             observed = _state(step.state_checks, folder / "step-state" / str(n + 1))
             step_detail["state_check"] = observed
@@ -3372,6 +3422,33 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
         output += _report_mtu(step, proof)
     for step, proof in result.get("transport_path", {}).items():
         output += _report_transport_path(step, proof)
+    for measured_step in result["steps"]:
+        if "frame_counts" not in measured_step:
+            continue
+        output += [
+            "",
+            f"## Frame counts · {_cell(measured_step['name'])}",
+            "",
+            "Seconds from the start of the quiet window. The last match before the end can be in an earlier step.",
+            "",
+            "| Point | Match | Frames | First (s) | Last (s) | Last before end (s) | Verdict |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for row in measured_step["frame_counts"]:
+            cells = [
+                row["point"],
+                row["selector"],
+                *(
+                    row.get(k)
+                    for k in ("frames", "first_s", "last_s", "last_before_end_s")
+                ),
+                row["verdict"] + " " + row.get("reason", ""),
+            ]
+            output.append(
+                "| "
+                + " | ".join("—" if c is None else _cell(str(c).strip()) for c in cells)
+                + " |"
+            )
     output += _report_frame_rate(result.get("frame_rate", []))
     if watch := result.get("host_watch"):
         output += ["", "## Bridge host entries", "", f"**{_cell(watch['verdict'])}**"]

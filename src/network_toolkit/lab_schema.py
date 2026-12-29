@@ -8,6 +8,7 @@ from network_toolkit import (
     intent,
     lab_distribution,
     lab_flood,
+    lab_frame_counts,
     lab_frames,
     lab_mobile,
     lab_mtu,
@@ -278,7 +279,7 @@ def _distribution() -> Schema:
     max_flows = lab_distribution.MAX_FLOWS
     group_size = lab_distribution.MEMBER_GROUP_SIZE
     return _object(
-        (lab_distribution.FIELDS, ()),
+        (lab_distribution.FIELDS, lab_distribution.OPTIONAL),
         {
             "from": _list(POINT, uniqueItems=True, maxItems=max_flows),
             "to": POINT,
@@ -289,12 +290,15 @@ def _distribution() -> Schema:
                 uniqueItems=True,
             ),
             "ports": {"type": "integer", "minimum": 1, "maximum": max_flows},
+            "companion": POINT,
+            "continue_companion": {"type": "boolean"},
             "min_percent": {
                 "type": ["integer", "null"],
                 "minimum": 1,
                 "maximum": lab_distribution.MAX_MIN_PERCENT,
             },
         },
+        dependentRequired={"continue_companion": ["companion"]},
         description=(
             f"Sources must share a node, the destination uses another node, "
             f"and all capture points are distinct. Sources times ports cannot exceed "
@@ -389,6 +393,7 @@ def _step() -> Schema:
         "path": False,
         "mtu": False,
         "transport_path": False,
+        "frame_counts": False,
     }
     return _object(
         labtest.STEP_FIELDS,
@@ -412,6 +417,23 @@ def _step() -> Schema:
             "distribution": _ref("distribution"),
             "path": _ref("path"),
             "transport_path": _ref("transport_path"),
+            "frame_counts": _list(
+                _object(
+                    lab_frame_counts.FIELDS,
+                    {
+                        "point": POINT,
+                        "source_mac": MAC,
+                        "ethertype": {
+                            "type": "integer",
+                            "minimum": lab_frames.ETHERTYPE_MIN,
+                            "maximum": lab_frames.ETHERTYPE_MAX,
+                        },
+                        "min_frames": WHOLE,
+                        "max_frames": WHOLE,
+                    },
+                    oneOf=[{"required": ["source_mac"]}, {"required": ["ethertype"]}],
+                )
+            ),
             "mtu": _ref("mtu"),
         },
         dependentSchemas={

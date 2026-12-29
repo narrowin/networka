@@ -42,6 +42,7 @@ and command usage.
 - `lab_mtu.py` runs the MTU check: it sends packets of a path's MTU and one
   byte larger, then judges from the captures at both ends how the path treats
   them.
+- `lab_frame_counts.py` counts frames matching a source MAC or outer EtherType in each observe step that names the point. It checks inclusive bounds and records the last match before the step ended.
 - `lab_frames.py` runs the frame-rate check: it counts the frames of one
   EtherType in the captures of a cable and compares the fullest window with
   the number the lab file allows.
