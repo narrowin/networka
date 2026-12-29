@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-29
+
 ### Fixed
 
 - **Keep more frames during bursts.** `nw test run` now requests a larger capture buffer at each [frame-rate point](https://narrowin.github.io/networka/lab-tests/#frame-rate-check). Allow 64 MiB per point. Run the test again if a previous capture dropped packets. Replay cannot recover missing frames.
