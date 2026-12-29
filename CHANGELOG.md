@@ -10,6 +10,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Added
 
+- **Measure recovery when the first cable comes back.** Set [`outage_after_cable_up`](docs/lab-tests.md#measure-ping-recovery-after-a-cable-comes-back) to list ping streams that deliberately lose their last path in the previous step. The report measures the time with carrier down separately and applies the up step's outage limit from confirmed carrier up. Steps without this option apply their limits to the full outage.
+
 - **Check where TCP and UDP cross a lab.** Set [`transport_path`](https://narrowin.github.io/networka/lab-tests/#transport-path-check) on an observe step to name the capture points that each direction of a transport stream must cross. The report shows the addresses, ports and payload seen at each point, and `nw test replay` checks those captures again.
 
 - **Time flood delivery during reboot.** Set [`flood.measure_delivery: true`](https://narrowin.github.io/networka/lab-tests/#time-flood-delivery-during-a-reboot) to measure when frames return to the sender, when extra copies reach the receiver and which frames have no delivery observed. The report aligns those times with the saved reboot, carrier and MLAG evidence. The capture completeness verdict tells you whether the counts are reliable. The existing flood check still judges sender returns and delivery in the quiet window.

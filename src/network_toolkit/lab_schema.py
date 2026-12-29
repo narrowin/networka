@@ -405,6 +405,11 @@ def _step() -> Schema:
                 **NAME,
                 "description": "Independent ping stream that must meet its outage limit for the other ping outages in this step to count.",
             },
+            "outage_after_cable_up": _list(
+                NAME,
+                uniqueItems=True,
+                description="Ping streams to measure from confirmed carrier up after a deliberate cable interruption.",
+            ),
             "max_duplicates": _stream_map(WHOLE),
             "expected": TEXT,
             "cable": POINT,
@@ -437,7 +442,11 @@ def _step() -> Schema:
             "mtu": _ref("mtu"),
         },
         dependentSchemas={
-            "control": {"properties": {"max_outage_s": {"minProperties": 2}}}
+            "control": {"properties": {"max_outage_s": {"minProperties": 2}}},
+            "outage_after_cable_up": {
+                "required": ["cable", "state"],
+                "properties": {"state": {"const": "up"}, "hold_s": POSITIVE_SECONDS},
+            },
         },
         oneOf=[
             {
