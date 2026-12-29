@@ -16,6 +16,7 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 ### Fixed
 
 - **Open RouterOS x86 sessions during the trial period.** Networka acknowledges the trial notice when RouterOS asks for Enter. Previously the session could time out before the command prompt.
+- **Breaking:** **Stop showing a pass for a cable you cut on purpose.** The row of a step that takes down the last path of an [`outage_after_cable_up`](https://narrowin.github.io/networka/lab-tests/#measure-ping-recovery-after-a-cable-comes-back) stream now says how many pings were lost with carrier down and which step judges the recovery. It said 0 pings lost and pass before, although no ping got through. The verdict of the test does not change. In `result.json` this stream now has `verdict: null`, null outage bounds and the step in `recovery_step`; allow for the null in tooling that reads these fields. Replay of a run saved with 0.10.2 or 0.10.3 that has such a step exits 2 because the row differs; replay it with the build that recorded it.
 - **Stop passing a comparison without rows.** [`nw intent compare`](https://narrowin.github.io/networka/intent/#compare-planned-changes-in-two-saved-runs) now gives ERROR when a table has no rows in both runs. It gave PASS before, although no row was compared. Compare again if a saved comparison shows 0 rows before and after; its replay now reports the different result.
 
 ## [0.10.3] - 2026-12-29

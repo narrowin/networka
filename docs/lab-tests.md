@@ -102,7 +102,7 @@ steps:
     expected: The stream recovers on this cable and stays reachable.
 ```
 
-For the listed streams, the down step's outage limit applies to pings sent before the down action. On the up step, the limit applies from confirmed carrier up and covers both initial recovery and any later outage during the step. The recovery interval runs from confirmed carrier up to the last lost ping for its lower bound and to the first delivered ping's request for its upper bound. An immediate delivery gives a lower bound of zero.
+For the listed streams, the down step's outage limit applies to pings sent before the down action. An outage above that limit gives FAIL. When the measurement is sound and no limit is exceeded, the stream gets no verdict in the down step: its row says “deliberate interruption”, counts the pings lost with carrier down and names the up step that judges the recovery. On the up step, the limit applies from confirmed carrier up and covers both initial recovery and any later outage during the step. The recovery interval runs from confirmed carrier up to the last lost ping for its lower bound and to the first delivered ping's request for its upper bound. An immediate delivery gives a lower bound of zero.
 
 The report gives the interval from confirmed carrier down to the start of the up action, and it counts pings sent and delivered during that interval. Missing carrier confirmation, no captured pings during the confirmed interruption, delivery during that interval or unsound measurements give ERROR for the affected streams. Duplicate limits still apply. Replay uses the saved cable events and captures.
 
@@ -543,7 +543,7 @@ An outage spans consecutive undelivered pings. Its lower bound is the time from 
 
 | Step verdict | Condition |
 | --- | --- |
-| `pass` | Every stream’s upper bound is within its limit and the applicable state, action and log checks pass. |
+| `pass` | Every stream’s upper bound is within its limit and the applicable state, action and log checks pass. A stream in a [deliberate interruption](#measure-ping-recovery-after-a-cable-comes-back) has no verdict and does not count. |
 | `fail` | A lower bound exceeds its limit, or reaches it with a lost ping, because traffic stopped for longer than that lower bound. A zero limit allows no lost or late ping. More duplicated pings than the step's duplicate limit, none by default, or a broken log rule also fail the step. The report's verdict cell names the count and any duplicate limit, such as `fail. 3 duplicated pings` or `pass. 2 duplicated pings, 3 allowed`. |
 | `error` | The bounds cannot decide the limit or the required evidence is unusable. |
 

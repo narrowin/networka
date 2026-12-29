@@ -76,8 +76,8 @@ def _print_result(ctx: CommandContext, result: dict[str, Any]) -> None:
                     name,
                     stream["summary"],
                     f"{stream['limit_s']:g} s",
-                    stream["verdict"]
-                    if stream["verdict"] == "pass"
+                    stream["verdict"] or "none"
+                    if stream["verdict"] in ("pass", None)
                     else f"{stream['verdict']}: {stream['reason']}",
                 )
             for rule in step["log"]:
