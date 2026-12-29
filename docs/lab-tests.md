@@ -51,6 +51,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `check_state` | Named state checks read after the hold. A RouterOS bridge check can [compare with the test start](#watch-bridge-state-during-a-fault). |
 | `watch_state` | Check [bridge state](#watch-bridge-state-during-a-fault) or [the active gateway](#watch-the-active-gateway) during this action and hold. Put the group at test level to cover every step. |
 | `max_outage_s` | The longest allowed outage in seconds. Give a nonnegative limit for every entry in `streams` and in `transport_streams`. |
+| `max_rejoin_outage_s` | Optional additional ping outage limits for [rejoin after a reboot](#measure-failover-and-rejoin-during-a-reboot). |
 | `outage_after_cable_up` | Optional list of ping streams whose outage limit starts at confirmed carrier up after a [deliberate interruption](#measure-ping-recovery-after-a-cable-comes-back). |
 | `control` | Optional [control stream](#check-a-ping-outage-with-a-control-stream) for this step. Name one ping stream that the action should leave unaffected. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
@@ -105,6 +106,23 @@ steps:
 For the listed streams, the down step's outage limit applies to pings sent before the down action. On the up step, the limit applies from confirmed carrier up and covers both initial recovery and any later outage during the step. The recovery interval runs from confirmed carrier up to the last lost ping for its lower bound and to the first delivered ping's request for its upper bound. An immediate delivery gives a lower bound of zero.
 
 The report gives the interval from confirmed carrier down to the start of the up action, and it counts pings sent and delivered during that interval. Missing carrier confirmation, no captured pings during the confirmed interruption, delivery during that interval or unsound measurements give ERROR for the affected streams. Duplicate limits still apply. Replay uses the saved cable events and captures.
+
+### Measure failover and rejoin during a reboot
+
+Add `max_rejoin_outage_s` to a reboot step with `cables: down` to catch a shorter outage when the rebooted switch rejoins the lab. Map one or more ping streams to their rejoin limits in seconds. Keep `max_outage_s` for the whole step.
+
+```yaml
+- name: Reboot the secondary switch
+  action: {reboot: switch-a2, cables: down}
+  recovery_deadline_s: 60
+  hold_s: 15
+  max_outage_s: {host1-to-host2: 5}
+  # Allow up to 1 second for traffic to settle when the switch rejoins.
+  max_rejoin_outage_s: {host1-to-host2: 1}
+  expected: The surviving switch carries traffic during reboot, and the pair resumes forwarding.
+```
+
+The report and `result.json` give each named stream's lost pings and longest outage separately for failover, from reboot dispatch to confirmed carrier up on the last cable, and for rejoin, from that confirmation to the end of the step. An outage spanning the boundary contributes only its portion on each side. The rejoin verdict uses the same ping bounds as the full step, including zero lost pings for a 0 s limit. Missing or unreliable carrier timing or ping evidence gives ERROR. Replay uses the saved cable confirmations and captures.
 
 ### Continuous TCP and UDP
 

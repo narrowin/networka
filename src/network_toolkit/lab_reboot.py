@@ -604,7 +604,7 @@ def _cable_change(
     end: lab.Point,
     state: str,
     window: tuple[int, int],
-) -> tuple[int, str]:
+) -> tuple[Mapping[str, Any], str]:
     """Prove one cable change of the switch's end inside `window`; return when it was seen and its guest NIC."""
     low, high = window
     peer = topology.peer(end)
@@ -642,7 +642,7 @@ def _cable_change(
         msg = f"The saved {state} change of {end} does not show both ends {state}."
         raise ValueError(msg)
     nic = applied["qmp"][str(end)]["request"]["arguments"]["name"]
-    return int(observed["mono_ns"]), str(nic)
+    return observed, str(nic)
 
 
 def _saved_cables(
@@ -663,6 +663,8 @@ def cables_proof(
     number: int,
     start: Mapping[str, Any],
     booted_ns: int,
+    *,
+    rejoin_timing: bool = False,
 ) -> dict[str, Any]:
     """Prove every cable of the switch went down at its guest's reset and up when the guest started that port."""
     own = [e for e in events if e.get("number") == number and e.get("switch") == switch]
@@ -683,12 +685,13 @@ def cables_proof(
         raise ValueError(msg)
     origin = start["mono_ns"]
     ports = []
+    up_times = []
     for end in ends:
         [port] = [e for e in started if e["point"] == str(end)]
-        down_ns, nic = _cable_change(
+        down, nic = _cable_change(
             events, topology, end, "down", (watched["mono_ns"], port["mono_ns"])
         )
-        up_ns, _ = _cable_change(
+        up, up_nic = _cable_change(
             events, topology, end, "up", (port["mono_ns"], booted_ns)
         )
         asked = watched["qmp"][str(end)]
@@ -700,22 +703,37 @@ def cables_proof(
         ):
             msg = f"The saved port start of {end} is not that of its guest NIC {nic}."
             raise ValueError(msg)
+        if rejoin_timing:
+            elapsed = up["mono_ns"] - origin
+            if (
+                up_nic != nic
+                or type(stamp := up.get("epoch_ns")) is not int
+                or type(dispatch := start.get("epoch_ns")) is not int
+                or not dispatch < stamp
+                or abs(stamp - dispatch - elapsed) >= lab.CLOCK_LIMIT_NS
+            ):
+                msg = f"The saved carrier up time of {end} cannot be matched to reboot dispatch."
+                raise ValueError(msg)
+            up_times.append(stamp)
         ports.append(
             {
                 "cable": str(end),
                 "nic": nic,
-                "down_s": (down_ns - origin) / NS,
+                "down_s": (down["mono_ns"] - origin) / NS,
                 "started_s": (port["mono_ns"] - origin) / NS,
-                "up_s": (up_ns - origin) / NS,
+                "up_s": (up["mono_ns"] - origin) / NS,
             }
         )
-    return {
+    result = {
         "cables": [str(end) for end in ends],
         "reset_s": (reset["mono_ns"] - origin) / NS,
         "down_s": max(port["down_s"] for port in ports),
         "up_s": max(port["up_s"] for port in ports),
         "ports": ports,
     }
+    if up_times:
+        result.update(dispatch_ns=start["epoch_ns"], cables_up_ns=max(up_times))
+    return result
 
 
 def proof(
@@ -727,6 +745,7 @@ def proof(
     items: list[intent.IntentItem],
     *,
     cables_down: bool = False,
+    rejoin_timing: bool = False,
 ) -> dict[str, Any]:
     """Recheck the raw switch readings and complete lab state against the deadline."""
     result: dict[str, Any] = {
@@ -748,7 +767,13 @@ def proof(
         if cables_down:
             result.update(
                 cables_proof(
-                    folder, events, switch, number, start, start["mono_ns"] + elapsed_ns
+                    folder,
+                    events,
+                    switch,
+                    number,
+                    start,
+                    start["mono_ns"] + elapsed_ns,
+                    rejoin_timing=rejoin_timing,
                 )
             )
         elif any(e["name"] == "reboot_reset" for e in own):
