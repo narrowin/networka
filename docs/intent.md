@@ -603,7 +603,7 @@ uv run --locked nw intent replay compared
 
 Use `add` and `remove` to list the exact changes you require. An omitted list means no changes of that kind. Both a missing planned change and an unexpected change give FAIL. For retained peers, `unchanged` compares only the named fields. A decrease in `uptime` gives FAIL. An increase cannot rule out a restart between readings. The comparison reads RouterOS durations such as `00:01:49` and `1d02:03:04`.
 
-For an unnamed item, replace `item` with the exact `reading` from both runs, for example `reading: {reader: read_print, args: [/routing/bfd/session, {remote-address: 192.0.2.2}, state]}`. Use the same menu in both runs. Missing, duplicated or ambiguous keys, missing comparison fields and unusable readings give ERROR. Select a single reading from each run. A watch or a wait cannot supply a table for comparison.
+For an unnamed item, replace `item` with the exact `reading` from both runs, for example `reading: {reader: read_print, args: [/routing/bfd/session, {remote-address: 192.0.2.2}, state]}`. Use the same menu in both runs. Missing, duplicated or ambiguous keys, missing comparison fields and unusable readings give ERROR. A table without rows in both runs also gives ERROR, because no row was compared. Select a single reading from each run. A watch or a wait cannot supply a table for comparison.
 
 Use `--json` for the source verdicts, row counts, additions, removals and reasons. Choose a new directory outside both runs for `--save`. Networka saves the plan and selected raw replies in `comparison.json` beside `results.json`. Keep this directory private because the full table can contain sensitive fields. Replay reads only those files and checks the result byte for byte.
 
