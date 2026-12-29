@@ -58,8 +58,15 @@ def _status(reply: Mapping[str, Any], status: str) -> bool:
     )
 
 
+def _resume_anew(qemu: lab.Qemu) -> dict[str, Any]:
+    """Resume the guest over a new monitor connection."""
+    resumed = lab.qmp_command(qemu, "cont", {})
+    running = lab.qmp_command(qemu, "query-status", {})
+    _need(_status(running, "running"), "QEMU did not return to running.")
+    return {"resume": resumed, "running": running}
+
+
 def _resume(qemu: lab.Qemu, monitor: lab.Monitor) -> dict[str, Any]:
-    events = []
     try:
         resumed = monitor.command("cont", {})
         running = monitor.command("query-status", {})
@@ -67,11 +74,10 @@ def _resume(qemu: lab.Qemu, monitor: lab.Monitor) -> dict[str, Any]:
         # A lost monitor must not leave the guest paused. A reconnect loses the
         # event sequence, which invalidates the action evidence.
         monitor.close()
-        resumed = lab.qmp_command(qemu, "cont", {})
-        running = lab.qmp_command(qemu, "query-status", {})
-    else:
-        while not monitor.events.empty():
-            events.append(monitor.event())
+        return {**_resume_anew(qemu), "events": []}
+    events = []
+    while not monitor.events.empty():
+        events.append(monitor.event())
     _need(_status(running, "running"), "QEMU did not return to running.")
     return {"resume": resumed, "running": running, "events": events}
 
@@ -171,6 +177,8 @@ class GuestActions:
     ) -> None:
         self.client, self.session, self.options = client, session, options
         self.controller: subprocess.Popen[str] | None = None
+        # Set once a pause is requested: the guest to resume if its controller fails.
+        self.qemu: lab.Qemu | None = None
         self.switch = ""
         self.number = 0
         self.points: tuple[lab.Point, ...] = ()
@@ -184,10 +192,9 @@ class GuestActions:
         if self.controller is None:
             return
         with lab.holding_stop_signal(raise_held=original is None):
-            errors = []
+            errors: list[str] = []
             try:
-                replies = self._close()
-                resume = next((reply for reply in replies if "running" in reply), None)
+                resume = self._end_pause(errors)
                 self.session.mark(
                     "guest_pause_cleanup",
                     switch=self.switch,
@@ -198,6 +205,24 @@ class GuestActions:
                 errors.append(f"{self.switch} guest pause cleanup: {error}")
             self.session.record_restore_errors(errors, original)
 
+    def _end_pause(self, errors: list[str]) -> dict[str, Any] | None:
+        """Let the controller resume the guest, or resume it from here."""
+        try:
+            replies = self._close()
+        except Exception as error:
+            if self.qemu is None:
+                raise
+            try:
+                resume = _resume_anew(self.qemu)
+            except Exception as failure:
+                msg = f"{error} The guest may still be paused: {failure}"
+                raise lab.LabError(msg) from failure
+            errors.append(
+                f"{self.switch} guest pause cleanup: {error} Networka resumed the guest itself."
+            )
+            return resume
+        return next((reply for reply in replies if "running" in reply), None)
+
     def _close(self) -> list[dict[str, Any]]:
         controller, self.controller = self.controller, None
         assert controller is not None
@@ -207,7 +232,12 @@ class GuestActions:
         controller.stdin = None
         # Drain the reply pipe while the controller resumes. A signal can
         # interrupt the test before it reads any of the controller's replies.
-        output, _ = controller.communicate(timeout=4 * lab.QMP_TIMEOUT_S)
+        try:
+            output, _ = controller.communicate(timeout=4 * lab.QMP_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            # Free the QEMU monitor, which serves one client at a time.
+            controller.kill()
+            output, _ = controller.communicate()
         if controller.returncode:
             msg = f"The guest pause controller exited with status {controller.returncode}."
             raise lab.LabError(msg)
@@ -261,6 +291,7 @@ class GuestActions:
             running=ready,
         )
         assert controller.stdin is not None
+        self.qemu = qemu
         controller.stdin.write("pause\n")
         controller.stdin.flush()
         paused = _reply(controller)
@@ -284,8 +315,11 @@ class GuestActions:
             "guest_resume_start", switch=switch, number=number, interfaces=before
         )
         with lab_reboot._deadline(deadline_s, "Guest recovery", dispatch["mono_ns"]):
-            controller.stdin.write("resume\n")
-            controller.stdin.flush()
+            # An early resume or a dead controller has closed the pipe already.
+            # The waiting reply, or its absence, then gives the reason.
+            with suppress(BrokenPipeError):
+                controller.stdin.write("resume\n")
+                controller.stdin.flush()
             reply = _reply(controller)
             self._close()
             self.session.mark(

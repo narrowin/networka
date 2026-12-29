@@ -3492,7 +3492,7 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
         "guest_resume_start": "requesting guest resumption",
         "guest_resume_observed": "QEMU reported the guest running",
         "guest_resume_verified": "read the recovered guest's uptime and interface counters",
-        "guest_pause_cleanup": "guest pause controller finished cleanup",
+        "guest_pause_cleanup": "guest pause cleanup finished",
     }
     if name in guest:
         return "guest pause", f"{event['switch']}: {guest[name]}"
