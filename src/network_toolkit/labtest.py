@@ -3428,7 +3428,7 @@ def _report_flood_delivery(delivery: Mapping[str, Any]) -> list[str]:
         "",
         "## Timed flood delivery",
         "",
-        f"**{delivery['verdict'].upper()}** · Seconds from the start of the quiet window.",
+        f"**Capture completeness · {delivery['verdict'].upper()}**. Times are seconds from the start of the quiet window.",
         "QEMU port starts report guest receive filter changes. Announcement times are collector receipts. MLAG readings bound when a peer rejoined.",
     ]
 
