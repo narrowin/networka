@@ -122,9 +122,11 @@ def decode(path: Path, mac: str) -> list[dict[str, Any]]:
         msg = f"Invalid Ethernet MAC address: {mac!r}"
         raise ValueError(msg)
     source = bytes.fromhex(mac.replace(":", ""))
+    source_mac = source.hex(":")
+    # Match the outer source bytes even if a dissector finds another Ethernet header.
     # Select invalid records even if a truncated record does not expose a source MAC.
     selector = (
-        f"eth.src == {source.hex(':')} || frame.cap_len != frame.len "
+        f"frame[6:6] == {source_mac} || frame.cap_len != frame.len "
         f"|| frame.cap_len < {_ETHERNET_HEADER} || frame.encap_type != {_ETHERNET}"
     )
     args = ["-Y", selector, "-T", "json"]
@@ -136,7 +138,7 @@ def decode(path: Path, mac: str) -> list[dict[str, Any]]:
         msg = f"Cannot decode {path}: {traffic.tshark_failure(error)}"
         raise ValueError(msg) from error
 
-    frames = []
+    frames: list[dict[str, Any]] = []
     for packet in packets:
         layers = packet["_source"]["layers"]
         number = int(_first(layers, "frame.number"))
@@ -151,15 +153,14 @@ def decode(path: Path, mac: str) -> list[dict[str, Any]]:
                 f"{path} frame {number} is incomplete ({len(frame)} of {length} bytes)"
             )
             raise ValueError(msg)
-        # A display filter also matches a source in an encapsulated Ethernet header.
         if frame[6:12] != source:
             continue
         ethertype, vlans = _ethernet_payload(frame)
         protocol, detail = _describe(layers, ethertype)
-        row = {
+        row: dict[str, Any] = {
             "number": number,
             "epoch_ns": int(Decimal(_first(layers, "frame.time_epoch")) * traffic.NS),
-            "source": source.hex(":"),
+            "source": source_mac,
             "destination": frame[:6].hex(":"),
             "length": length,
             "protocol": protocol,
