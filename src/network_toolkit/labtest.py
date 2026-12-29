@@ -2796,6 +2796,36 @@ def _ping_verdicts(
     return result
 
 
+def _deliberate_interruption(
+    cut: Mapping[str, Any], back: str, before: str | None
+) -> dict[str, Any]:
+    """The row of a stream whose last path this step cut: the cut, and no verdict.
+
+    The step's limit covers only pings sent before the down action, so a pass
+    would say nothing about the cut. The counts are those with carrier down.
+    `before` keeps the reading of an outage within that limit.
+    """
+    text = (
+        f"Deliberate interruption: {cut['sent']} pings sent and "
+        f"{cut['delivered']} delivered with carrier down. "
+        f"Recovery is judged from confirmed carrier up in step {back}."
+    )
+    if before:
+        text += f" Before the cut: {before}."
+    return {
+        "lower_s": None,
+        "upper_s": None,
+        "lost": cut["sent"] - cut["delivered"],
+        "sent": cut["sent"],
+        "delivered": cut["delivered"],
+        "summary": text,
+        "verdict": None,
+        "reason": text,
+        "recovery_step": back,
+        **({"before_cut": before} if before else {}),
+    }
+
+
 def _cable_outages(
     steps: Sequence[Step],
     events: Sequence[Mapping[str, Any]],
@@ -3262,6 +3292,13 @@ def _traffic(
                 streams[name]["duplicate_limit"] = allowed
             if diagnostic_reason:
                 streams[name]["diagnostic_only"] = True
+            if cuts_cable and verdict == "pass":
+                back = test.steps[n + 1].name
+                streams[name].update(
+                    _deliberate_interruption(
+                        cable_readings[back][name], back, reason if outage else None
+                    )
+                )
         control = _ping_verdicts(step.control, streams, control_doubts)
         span = (edges[n], edges[n + 1] - 1)
         spans = (
@@ -4232,7 +4269,9 @@ def intentional_outages(
 
 def _stream_verdict(counts: Mapping[str, Any]) -> str:
     """A stream's verdict for the report, with its duplicated pings when it has any."""
-    verdict = str(counts["verdict"])
+    verdict = str(
+        counts["verdict"] or f"none, recovery judged in step {counts['recovery_step']}"
+    )
     if duplicates := counts.get("duplicates"):
         verdict += f". {duplicates} duplicated {'ping' if duplicates == 1 else 'pings'}"
         if allowed := counts.get("duplicate_limit"):
@@ -4326,6 +4365,13 @@ def _report_traffic(
                 lower, upper = counts["lower_s"], counts["upper_s"]
                 outage = "error" if lower is None else _outage_text(lower, upper)
                 loss = f"{counts['lost']} at one ping every {traffic.INTERVAL_NS // 1_000_000} ms"
+                if "recovery_step" in counts:
+                    outage = "deliberate interruption"
+                    loss = (
+                        f"{counts['lost']} of {counts['sent']} sent with carrier down"
+                    )
+                    if before := counts.get("before_cut"):
+                        loss += f". Before the cut: {before}"
                 verdict = _stream_verdict(counts)
                 if counts.get("diagnostic_only"):
                     if lower is None:
