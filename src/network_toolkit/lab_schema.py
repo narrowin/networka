@@ -10,6 +10,7 @@ from network_toolkit import (
     lab_flood,
     lab_frame_counts,
     lab_frames,
+    lab_guest,
     lab_mobile,
     lab_mtu,
     lab_paths,
@@ -202,6 +203,14 @@ def _watch_schemas() -> dict[str, Schema]:
             uniqueItems=True,
         ),
         "bridge": object_name,
+        "interface": object_name,
+        "ports": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": MAC,
+            "additionalProperties": object_name,
+            "description": "Map watched MAC addresses to their expected bridge ports.",
+        },
         "bond": {"type": "string", "pattern": full_match_pattern(LINUX_NAME).pattern},
         "macs": _list(
             MAC,
@@ -210,7 +219,9 @@ def _watch_schemas() -> dict[str, Schema]:
         ),
     }
     return {
-        watch: _object((fields, ()), properties)
+        watch: _object(
+            (fields, ("ports",) if watch == "watch_host_entries" else ()), properties
+        )
         for watch, fields in lab_watch.WATCH_FIELDS.items()
     }
 
@@ -315,6 +326,8 @@ def _actions() -> dict[str, Schema]:
         "observe": TRUE,
         "power_off": power_nodes,
         "power_on": power_nodes,
+        "pause_guest": TEXT,
+        "resume_guest": TEXT,
         "impair": POINT,
         "direction": {"enum": list(labtest.IMPAIR_DIRECTIONS), "default": "out"},
         "loss_percent": {
@@ -387,6 +400,7 @@ def _step() -> Schema:
     observe = actions.pop("observe")
     recovery = [actions.pop(kind) for kind in labtest.RECOVERY_ACTION_FIELDS]
     power_off = actions.pop("power_off")
+    pause_guest = actions.pop("pause_guest")
     no_cable = {"cable": False, "state": False}
     observe_only = {
         "distribution": False,
@@ -468,7 +482,7 @@ def _step() -> Schema:
                 },
             },
             {
-                "title": "Reboot or power on",
+                "title": "Reboot, power on or resume a guest",
                 "required": ["action", "recovery_deadline_s"],
                 "properties": {
                     "action": {"oneOf": recovery},
@@ -492,6 +506,22 @@ def _step() -> Schema:
                 "properties": {
                     "action": power_off,
                     "hold_s": POSITIVE_SECONDS,
+                    "recovery_deadline_s": False,
+                    **no_cable,
+                    **observe_only,
+                },
+            },
+            {
+                "title": "Pause a guest",
+                "required": ["action"],
+                "properties": {
+                    "action": pause_guest,
+                    "hold_s": {
+                        **SECONDS,
+                        "minimum": lab_guest.MIN_HOLD_S,
+                        "maximum": lab_guest.MAX_HOLD_S,
+                    },
+                    "check_state": False,
                     "recovery_deadline_s": False,
                     **no_cable,
                     **observe_only,

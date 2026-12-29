@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Sample device state at a fixed interval alongside timed lab steps.
 
-The host-entry watch judges RouterOS bridge host entries. The MLAG-state
-watch and the host-bond watch are diagnostic: they save timed replies, and
-the report lists each change they saw. They never change a verdict.
+The host-entry watch judges RouterOS bridge host entries. The MLAG-state,
+host-bond and VRRP watches save timed diagnostic replies and report changes.
 """
 
 from __future__ import annotations
@@ -36,6 +35,7 @@ WATCH_FIELDS = {
     "watch_host_entries": ("interval_s", "devices", "bridge", "macs"),
     "watch_mlag_state": ("interval_s", "devices", "bridge"),
     "watch_host_bonds": ("interval_s", "devices", "bond"),
+    "watch_vrrp": ("interval_s", "devices", "interface"),
 }
 # The member fields whose change the timeline shows, with their words.
 MEMBER_FIELDS = {
@@ -70,6 +70,7 @@ class Spec(_Watch):
 
     bridge: str
     macs: tuple[str, ...]
+    ports: tuple[tuple[str, str], ...] = ()
 
     folder = "host-entries"
     event = "host_watch"
@@ -98,6 +99,18 @@ class GatewaySpec(StateSpec):
 
     def commands(self) -> tuple[str, ...]:
         return (routeros.gateway_print(self.table, self.prefix),)
+
+
+@dataclass(frozen=True)
+class VrrpSpec(StateSpec):
+    """Timed VRRP roles on RouterOS."""
+
+    interface: str
+    folder = "vrrp-state"
+    event = "vrrp_watch"
+
+    def commands(self) -> tuple[str, ...]:
+        return (routeros.menu_print("/interface/vrrp"),)
 
 
 @dataclass(frozen=True)
@@ -146,10 +159,12 @@ class BondSpec(_Watch):
         return {command: intent.read(client, device, command, options)}
 
 
-def _common(raw: Any, where: str, watch: str) -> tuple[float, tuple[str, ...]]:
+def _common(
+    raw: Any, where: str, watch: str, *, optional: tuple[str, ...] = ()
+) -> tuple[float, tuple[str, ...]]:
     """Check the keys, `interval_s` and `devices` that every watch has."""
-    keys = WATCH_FIELDS[watch]
-    if not isinstance(raw, dict) or set(raw) != set(keys):
+    keys = set(WATCH_FIELDS[watch])
+    if not isinstance(raw, dict) or not keys <= raw.keys() <= keys.union(optional):
         msg = f"{where}: requires {', '.join(sorted(keys))}"
         raise lab.LabError(msg)
     period = raw["interval_s"]
@@ -203,11 +218,35 @@ def _macs(raw: Any) -> tuple[str, ...]:
     return macs
 
 
+def _ports(raw: Any, macs: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
+    if not isinstance(raw, dict) or not raw:
+        msg = "ports must map watched MAC addresses to expected ports"
+        raise ValueError(msg)
+    ports: dict[str, str] = {}
+    for key, port in raw.items():
+        mac = intent.mac(key).lower()
+        if mac not in macs or mac in ports:
+            msg = f"ports must name each watched MAC at most once: {key}"
+            raise ValueError(msg)
+        ports[mac] = intent.name(port, "expected port")
+    return tuple((mac, ports[mac]) for mac in macs if mac in ports)
+
+
 def parse(raw: Any, where: str) -> Spec:
-    """Read the interval, bridge, devices and MACs, once for live and replay."""
-    period, devices = _common(raw, where, "watch_host_entries")
+    """Read the bridge, MACs and optional expected ports for live and replay."""
+    period, devices = _common(raw, where, "watch_host_entries", optional=("ports",))
     bridge = _checked(where, lambda: intent.name(raw["bridge"], "bridge"))
-    return Spec(period, devices, bridge, _checked(where, lambda: _macs(raw["macs"])))
+    macs = _checked(where, lambda: _macs(raw["macs"]))
+    ports = (
+        _checked(where, lambda: _ports(raw["ports"], macs)) if "ports" in raw else ()
+    )
+    return Spec(period, devices, bridge, macs, ports)
+
+
+def parse_vrrp(raw: Any, where: str) -> VrrpSpec:
+    period, devices = _common(raw, where, "watch_vrrp")
+    interface = _checked(where, lambda: intent.name(raw["interface"], "VRRP interface"))
+    return VrrpSpec(period, devices, interface)
 
 
 def parse_mlag(raw: Any, where: str) -> MlagSpec:
@@ -383,7 +422,7 @@ def _longest(rows: Sequence[Mapping[str, Any]]) -> float:
 
 
 def proof(
-    folder: Path, events: Sequence[Mapping[str, Any]], spec: Spec
+    folder: Path, events: Sequence[Mapping[str, Any]], spec: Spec, zero: int
 ) -> dict[str, Any]:
     """Require a decisive sample on both peers in each step and each target MAC to remain present."""
     problems: list[str] = []
@@ -413,6 +452,10 @@ def proof(
             rows = _rows(folder, events, spec, device)
             counts: dict[str, int] = {}
             missing: dict[str, list[float]] = {mac: [] for mac in spec.macs}
+            entries: dict[str, Any] = {
+                mac: {"expected_port": port, "steps": {}, "changes": []}
+                for mac, port in spec.ports
+            }
             for n, (name, lower) in enumerate(starts):
                 upper = starts[n + 1][1] if n + 1 < len(starts) else end
                 # Cable command and confirmation time are outside the hold.
@@ -434,20 +477,37 @@ def proof(
                     msg = f"{device}: no host-table sample in {name}"
                     raise ValueError(msg)
                 counts[name] = len(samples)
+                for entry in entries.values():
+                    entry["steps"][name] = {
+                        "moves": 0,
+                        "missing": 0,
+                        "unexpected": 0,
+                        "last_port": None,
+                    }
                 for row in samples:
                     if not row["started_ns"] <= row["done_ns"] <= stopped["epoch_ns"]:
                         msg = f"{device}: host sample timestamps are inconsistent"
                         raise ValueError(msg)
                     for mac in spec.macs:
-                        if routeros.host_entry(row["raw"], spec.bridge, mac) is None:
+                        port = routeros.host_entry(row["raw"], spec.bridge, mac)
+                        if port is None:
                             missing[mac].append(
                                 traffic.seconds(row["started_ns"] - first)
                             )
+                        if mac in entries:
+                            _placement(entries[mac], row, port, name, zero)
             details[device] = {
                 "samples_per_step": counts,
                 "missing_samples_s": missing,
                 "max_sample_interval_s": _longest(rows),
             }
+            if entries:
+                details[device]["entries"] = entries
+                problems.extend(
+                    f"{device} learned {mac} away from {entry['expected_port']}"
+                    for mac, entry in entries.items()
+                    if any(step["unexpected"] for step in entry["steps"].values())
+                )
             problems.extend(
                 f"{device} lost {mac} from its bridge host table"
                 for mac, times in missing.items()
@@ -458,6 +518,33 @@ def proof(
     if problems:
         return {**result, "verdict": "fail", "reason": ". ".join(problems)}
     return {**result, "verdict": "pass"}
+
+
+def _placement(
+    entry: dict[str, Any],
+    row: Mapping[str, Any],
+    port: str | None,
+    step: str,
+    zero: int,
+) -> None:
+    """Count proven placements and moves between successive observed ports."""
+    window = entry["steps"][step]
+    window["last_port"] = port
+    window["missing"] += port is None
+    window["unexpected"] += port is not None and port != entry["expected_port"]
+    changes = entry["changes"]
+    if changes and changes[-1]["port"] == port:
+        return
+    if changes and changes[-1]["port"] is not None and port is not None:
+        window["moves"] += 1
+    changes.append({"step": step, "port": port, **_read_times(row, zero)})
+
+
+def _read_times(row: Mapping[str, Any], zero: int) -> dict[str, float]:
+    return {
+        "time_s": traffic.seconds(row["started_ns"] - zero),
+        "done_s": traffic.seconds(row["done_ns"] - zero),
+    }
 
 
 def _states(
@@ -490,6 +577,38 @@ def _summary(
 def _key(kind: str, value: Any) -> Any:
     """What a change compares: an unreachable device is one state, whatever the error."""
     return kind if kind == UNREACHABLE else (kind, value)
+
+
+def vrrp_changes(
+    folder: Path, events: Sequence[Mapping[str, Any]], spec: VrrpSpec, zero: int
+) -> dict[str, Any]:
+    """Time the first read of each role and any interruption to role readings."""
+    details: dict[str, Any] = {}
+    result: dict[str, Any] = {
+        "interval_s": spec.interval_s,
+        "interface": spec.interface,
+        "devices": details,
+    }
+    try:
+        for device in spec.devices:
+            rows = _rows(folder, events, spec, device)
+            states = _states(rows, lambda raw: routeros.vrrp_role(raw, spec.interface))
+            changes = []
+            last = None
+            for row, (kind, value) in zip(rows, states, strict=True):
+                key = _key(kind, value)
+                if key != last:
+                    changes.append(
+                        {
+                            **_read_times(row, zero),
+                            "detail": value if kind == "read" else f"{kind}: {value}",
+                        }
+                    )
+                last = key
+            details[device] = {**_summary(rows, states), "changes": changes}
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        return {**result, "reason": str(error)}
+    return result
 
 
 def windows(events: Sequence[Mapping[str, Any]]) -> list[tuple[str, int, int | None]]:

@@ -16,21 +16,13 @@ sudo nw test run "tests/small/tests/$test_name.yaml" \
 sudo nw test replay "$out/$test_name"
 ```
 
-Use `nw test check` to validate test files before deploying a lab. It loads
-each test and its lab file, resolves every state-check item against inventory,
-and validates the fields and values against the selected platform. It
-checks the lab's starting and final state items as well as items in steps.
-An invalid file produces a diagnostic on stderr and exit 1. All valid
-files give exit 0. `nw test run` performs this validation for all supplied
-files before starting the first test. Only a live run resolves deployed
-nodes and cables and measures device state and traffic.
+Use `nw test check` to validate test files before deploying a lab. It loads each test and its lab file, resolves every state-check item against inventory, and validates the fields and values against the selected platform. It checks the lab's starting and final state items as well as items in steps. An invalid file produces a diagnostic on stderr and exit 1. All valid files give exit 0. `nw test run` performs this validation for all supplied files before starting the first test. Only a live run resolves deployed nodes and cables and measures device state and traffic.
 
 ```sh
 nw test check tests/small/tests/*.yaml --config tests/small/lab/devices.yml
 ```
 
-Use [`nw test schema`](reference/cli.md#nw-test-schema) to export editor
-schemas for lab and test files. [YAML editor associations and validation limits](intent.md#complete-yaml-in-an-editor)
+Use [`nw test schema`](reference/cli.md#nw-test-schema) to export editor schemas for lab and test files. [YAML editor associations and validation limits](intent.md#complete-yaml-in-an-editor)
 
 Each input test gets a directory named after its filename without the extension under `--save`. An existing nonempty evidence directory is refused. Pass multiple test files to run them in order. Use `--interactive-auth` to prompt for SSH credentials. Replay needs `tshark` 4.4 or newer and permission to read the evidence. [CLI reference](reference/cli.md#nw-test) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
@@ -54,7 +46,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `name`, `expected` | Step title and expected behaviour. |
 | `cable`, `state` | For a cable change, supply one point and its required state, `down` or `up`. |
 | `action` | One of the typed actions below. |
-| `recovery_deadline_s` | The recovery deadline: a positive number of seconds for every state check to pass again after a reboot or the end of a power loss. Optional when clearing a traffic fault. |
+| `recovery_deadline_s` | The recovery deadline: a positive number of seconds for every state check to pass again after a reboot, the end of a power loss or a guest resume. Optional when clearing a traffic fault. |
 | `hold_s` | The hold: seconds to keep measuring after the action and, when the action needs them, after the state checks pass again. |
 | `check_state` | Named state checks read after the hold. A RouterOS bridge check can [compare with the test start](#watch-bridge-state-during-a-fault). |
 | `watch_state` | Check [bridge state](#watch-bridge-state-during-a-fault) or [the active gateway](#watch-the-active-gateway) during this action and hold. Put the group at test level to cover every step. |
@@ -204,11 +196,22 @@ A `cisco_iol` switch needs a `cisco_iosxe` inventory entry and can also be the n
 | `reboot: switch1` with `cables: down` | Reboot with carrier loss, in the order of a switch on hardware: the switch shuts down with its cables up, every data cable of the switch goes down at once when its QEMU guest resets, and each cable comes back when the booted RouterOS starts that port. Then verify a fresh boot and wait for every lab state check to pass. Networka reads both moments from the switch's QEMU monitor; [What the run measures](#what-the-run-measures) says how, and what the step does not show. |
 | `power_off: switch1`, then `power_on: switch1` | Stop the named switch with containerlab and start it on `power_on`. Verify a fresh boot and wait for every lab state check to pass. |
 | `power_off: [switch1, switch2, client1]`, then `power_on` with the same list | Power off several nodes in one step, such as a whole site. The value can also name an inventory group that is not a lab node. Containerlab stops the switches, and Networka takes carrier down on the RouterOS guest NICs that face them. A Linux node keeps running with all its data cables down, so its kernel keeps state such as bond and neighbour entries. On `power_on`, Networka brings the nodes and cables back, verifies a fresh boot of each switch and then waits for every lab state check to pass. |
+| `pause_guest: switch1`, then `resume_guest: switch1` | Pause the QEMU guest of a RouterOS CHR while its data cables keep carrier. The pause needs `hold_s` from 1 to 120 seconds and the very next step must resume the same switch. Put `recovery_deadline_s` and any step state checks on the resume step. |
 | `impair: client1:eth1` with `loss_percent`, `delay_ms`, or both | By default (`direction: out`), add an impairment to traffic leaving the given point. Use `in` for traffic leaving the far end or `both` for both ends. Set optional `jitter_ms` with delay. Verify the installed values and read its counters. Repeat `impair` with `clear: true` to remove the impairment and put back the default queue. |
 | `cut_ping: stream-name` with `at: client2:eth3` | Drop the named stream’s IPv4 echo requests at the cable ingress. Repeat `cut_ping` with `clear: true`. Replay checks the filter counters and whether the capture brackets the cut as one continuous outage. |
 | `silence_lacp: client1:eth1` with `bond: bond0` | Drop outbound LACP slow-protocol frames at the named Linux bond member. Repeat `silence_lacp` with `clear: true`. Verify the drops, that the member loses eligibility while carrier stays up, and that eligibility comes back. |
 | `active_member: client3:bond0` with `member: eth2` | Select a member of an active-backup Linux bond. Repeat the action with the original member. Replay uses the bond state and the captures on the switches' TAP interfaces to verify movement. |
 | `silence_host: client3:bond0` with `relearn_s: 1` | Suppress egress from both members of an active-backup Linux bond. Repeat `silence_host` with `clear: true`. Replay checks wire silence, flooding and resumed delivery against the stated relearn deadline. |
+
+#### Pause a guest with carrier up
+
+Use a guest pause to measure forwarding when a RouterOS CHR stops processing packets with carrier still up. Add observe steps with [path checks](#path-check) before and after the pause to identify which streams pass through the guest. Keep an independent stream active to observe forwarding elsewhere in the lab.
+
+Queued frames can arrive in a burst when the guest resumes. Allow 64 MiB per capture point for a test with a guest pause. Networka still rejects path evidence from a capture that dropped packets.
+
+The guest pause controller resumes QEMU when the test requests it, when the test process closes its pipe or exits, or when the hold plus 5 seconds expires. The extra time allows Networka to read the local interfaces while the guest is paused.
+
+The run saves QEMU's running and paused state, STOP and RESUME events, and RouterOS uptime on both sides of the pause. It saves kernel carrier-change counters at both ends of each data cable and on its QEMU TAP interface. The TAP packet counters must show traffic toward the paused guest, zero packets from it while paused and packets from it after resume. Replay checks these readings and the recovery state checks. Missing or conflicting action evidence gives ERROR.
 
 Reading the impairment back proves the queue settings. For a ping-level delay check, add `delay_stream: stream-name` to the action that sets `delay_ms`. Replay compares the median round-trip time in the source capture before, during, and after the delay.
 
@@ -224,10 +227,13 @@ The report aligns capture times with reboot dispatch, QEMU's reset and guest por
 
 The optional `watch_host_entries` mapping names an `interval_s`, RouterOS `bridge`, `devices` and `macs`. Networka samples those bridge entries during the steps and reports the measured sampling interval. Each step needs an in-window sample and each watched entry must remain present in every sample used to judge that step.
 
-Two optional watches are diagnostic: they never change a verdict, and the report lists what they saw. Each samples its devices every `interval_s` seconds from the start of the streams, so the quiet window is sampled too, to the end of the last step, and the report gives each device's sample count, unreachable samples and longest interval between samples.
+Add `ports` under `watch_host_entries` when a MAC address should stay on one port on every watched switch. A sample on another port fails the watch. The report lists each selected address's first placement and changes in **What happened**. The **Bridge host entries** section gives the last placement per step and counts missing entries, entries on unexpected ports and moves between successive observed ports. A move requires an observed port on both samples. Faster changes can occur between samples.
+
+The diagnostic watches sample their devices every `interval_s` seconds from the start of the streams through the end of the last step. The report gives each device's sample count, unreachable samples and longest interval between samples.
 
 - `watch_mlag_state` names an `interval_s`, a RouterOS `bridge` and `devices`, the switches. Each sample reads the bridge print, `/interface/bridge/monitor <bridge> once` and `/interface/print stats`. What happened shows each switch's first `mlag-state` and `mlag-active-role` and every change, with the time the sample started. The MLAG state section gives, for the quiet window and each step, the tx and rx packets of every switch interface that counted any, so a reader sees which ports carried the streams. For each reboot or power step it gives one line: the first sample in the step in which a watched switch reported a state other than `connected`, the first unreachable sample, when each stream's traffic came back (the end of its longest outage in the step, or no outage), whether a state other than `connected` appeared before traffic came back, and whether every watched switch reported `connected` in its last sample of the step. The line takes all watched switches together, so watch one MLAG pair per test to read it per pair. A sample whose read fails, as while the switch reboots, shows as unreachable and the watch keeps sampling; after a failed read the next one waits for the switch's SSH greeting, so a booting switch gets no login attempts from the watch.
 - `watch_host_bonds` names an `interval_s`, a Linux `bond` and `devices`, the hosts. Each sample reads `/proc/net/bonding/<bond>` and, for each member, `carrier` and `statistics/tx_packets` and `rx_packets` under `/sys/class/net/<bond>/lower_<member>/`. What happened shows each member's first carrier, aggregator, eligibility and partner system MAC and every change, at the time the sample started. Each change ends with its bounds, rounded outward to the millisecond: between the start of the last sample that saw the old value and the end of the sample that saw the new one. For a member that is the last sample that read the member, so a failed read in between widens the bounds; a member's first value has none. Order a change against an outage by these bounds, not by the row time. Each host keeps one SSH session for the watch, and one read takes tens of milliseconds, so an `interval_s` of 0.1 gives about ten samples a second; a read that outlasts the interval delays the next sample instead of queueing it, and the longest interval shows that. Eligible has the meaning of the `bond_member` check. The Host bonds section gives the tx and rx packets of each member for the quiet window and each step, so a reader sees which cable carried each direction.
+- `watch_vrrp` names an `interval_s`, a RouterOS VRRP `interface` and `devices`, the routers. The watch reads the interface's master and backup flags. **What happened** gives the start and end of the reads that first saw each role, a change of role or an unreadable reply. The watch keeps sampling through a reboot and records when commands stop answering and when role readings resume. Use [`property` state checks](intent.md#checks) to require VRRP roles before and after the steps.
 
 A window's packet count runs from the last sample at or before its start, or else its first sample, to its last sample before its end. It adds the increase between each two samples, and a counter that went back, as after a reboot, counts from zero.
 
@@ -240,6 +246,24 @@ watch_host_bonds:
   interval_s: 1
   bond: bond0
   devices: [host1, host2, host3]
+```
+
+#### Track VRRP roles and virtual MAC placement
+
+To observe VRRP during a backup reboot, add both watches below to the test. The expected port is the MLAG bond to the primary router on each switch.
+
+```yaml
+watch_vrrp:
+  interval_s: 0.5
+  interface: vrrp-lan
+  devices: [vrrp-primary, vrrp-backup]
+watch_host_entries:
+  interval_s: 0.5
+  bridge: bridge
+  devices: [switch1, switch2]
+  macs: ["00:00:5e:00:01:14"]
+  ports:
+    "00:00:5e:00:01:14": bond-vrrp-primary
 ```
 
 ### Watch bridge state during a fault
@@ -566,9 +590,10 @@ The cell shows the number of `pass` tests out of all tests and the number of `er
 | `test.yaml`, `lab.yaml` | Inputs used for this run. |
 | `state-before/`, `state-after/`, `step-state/<step-number>/` | Saved device replies for the state checks that ran. |
 | `recovery/<step-number>/<try-number>/` | Device replies from each try of the full state check during recovery. Step number 0 holds the tries within the start deadline. |
-| `topology-data.json` | Copy of the topology data that replay of a power loss or of a reboot with `cables: down` uses to verify data cables. |
+| `topology-data.json` | Copy of the topology data that replay of a power loss, a guest pause or a reboot with `cables: down` uses to verify data cables. |
 | `gateway-state/<switch>.jsonl` | Timed replies for an active gateway watch. |
 | `bridge-state/<switch>.jsonl` | Timed bridge replies for `watch_state`. A shared MLAG-state watch saves them under `mlag-state/` instead. |
+| `vrrp-state/<router>.jsonl` | Timed replies for a configured VRRP watch. |
 | `host-entries/<switch>.jsonl` | Timed raw replies for a configured host-entry watch. |
 | `mlag-state/<switch>.jsonl` | Timed raw replies for a configured MLAG-state watch. |
 | `host-bonds/<host>.jsonl` | Timed raw replies for a configured host-bond watch. |

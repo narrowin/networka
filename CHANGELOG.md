@@ -8,6 +8,11 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Added
+
+- **Measure failover when a switch stops processing frames.** Pair [`pause_guest` and `resume_guest`](https://narrowin.github.io/networka/lab-tests/#pause-a-guest-with-carrier-up) in a RouterOS CHR lab. The report checks that the guest stopped sending, its data cables kept carrier and the same guest resumed without a reboot.
+- **Compare VRRP roles with virtual MAC placement.** Use [`watch_vrrp` and `watch_host_entries.ports`](https://narrowin.github.io/networka/lab-tests/#track-vrrp-roles-and-virtual-mac-placement) to see when a router changed roles and when a switch learned an address on another port. The optional port check flags unexpected placements.
+
 ## [0.10.3] - 2026-12-29
 
 ### Fixed

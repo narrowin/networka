@@ -850,6 +850,24 @@ def property_rows(evidence: Mapping[str, Any], menu: str) -> list[dict]:
     return _rows(evidence, menu_print(menu), f"{menu} print")
 
 
+def vrrp_role(evidence: Mapping[str, Any], interface: str) -> str:
+    """Return the role reported for one configured VRRP interface."""
+    rows = property_rows(evidence, "/interface/vrrp")
+    row = _one([r for r in rows if r.get("name") == interface], f"VRRP {interface}")
+    roles = []
+    for role in ("master", "backup"):
+        flag = row.get(role, False)
+        if not isinstance(flag, bool):
+            msg = f"VRRP {interface} {role} is not a JSON Boolean"
+            raise ValueError(msg)
+        if flag:
+            roles.append(role)
+    if len(roles) > 1:
+        msg = f"VRRP {interface} reports both master and backup"
+        raise ValueError(msg)
+    return roles[0] if roles else "neither master nor backup"
+
+
 def _matches(row: Mapping[str, Any], where: Mapping[str, Any]) -> bool:
     return all(
         key in row and intent.same(value, row[key]) for key, value in where.items()

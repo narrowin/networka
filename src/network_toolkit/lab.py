@@ -801,7 +801,7 @@ class Session:
         points: list[str],
         *,
         directional: Mapping[str, str] | None = None,
-        frame_rate_points: set[str] | None = None,
+        burst_points: set[str] | None = None,
     ) -> dict[str, Path]:
         """Start tcpdump at every capture point, then wait once until all listen.
 
@@ -828,9 +828,9 @@ class Session:
                 str(pcap),
             )
             # Immediate mode can exhaust the default capture buffer during a
-            # burst. Reserve 64 MiB only on the frame-rate capture, retaining
+            # burst. Reserve 64 MiB on captures exposed to bursts, retaining
             # full packets and leaving any directional capture unchanged.
-            if not direction and frame_rate_points and where in frame_rate_points:
+            if not direction and burst_points and where in burst_points:
                 command.extend(("-B", "65536"))
             if direction:
                 command.extend(("-Q", direction, "icmp or (vlan and icmp)"))

@@ -41,6 +41,7 @@ from network_toolkit import (
     lab_flood,
     lab_frame_counts,
     lab_frames,
+    lab_guest,
     lab_mobile,
     lab_mtu,
     lab_paths,
@@ -97,6 +98,7 @@ TEST_FIELDS = (
         "watch_mlag_state",
         "watch_state",
         "watch_host_bonds",
+        "watch_vrrp",
     ),
 )
 LAB_FIELDS = (
@@ -135,6 +137,7 @@ IMPAIR_LOSS_DECIMALS = 2
 RECOVERY_ACTION_FIELDS = {
     "reboot": (("reboot",), ("cables",)),
     "power_on": (("power_on",), ()),
+    "resume_guest": (("resume_guest",), ()),
 }
 TRAFFIC_ACTION_FIELDS = {
     "impair": (
@@ -148,6 +151,7 @@ CLEAR_ACTION_FIELDS = {kind: ((kind, "clear"), ()) for kind in TRAFFIC_ACTION_FI
 ACTION_FIELDS = {
     "observe": (("observe",), ()),
     "power_off": (("power_off",), ()),
+    "pause_guest": (("pause_guest",), ()),
     **RECOVERY_ACTION_FIELDS,
     **TRAFFIC_ACTION_FIELDS,
 }
@@ -201,6 +205,7 @@ Action = (
     | lab_faults.TrafficFault
     | Observe
     | lab_power.Power
+    | lab_guest.Pause
     | lab_mobile.Action
 )
 
@@ -266,11 +271,12 @@ class LabTest:
     transport: tuple[lab_transport.Spec, ...] = ()
     state_watch: StateWatch | None = None
     frame_rate: tuple[lab_frames.Check, ...] = ()
+    vrrp_watch: lab_watch.VrrpSpec | None = None
 
     def diagnostic_watches(self) -> list[lab_watch.StateSpec | lab_watch.BondSpec]:
         """Diagnostic readers and any whole-test watch not already covered."""
         watches: list[lab_watch.StateSpec | lab_watch.BondSpec] = [
-            w for w in (self.mlag_watch, self.bond_watch) if w
+            w for w in (self.mlag_watch, self.bond_watch, self.vrrp_watch) if w
         ]
         if (
             self.state_watch
@@ -561,6 +567,14 @@ def _action(entry: Mapping[str, Any], where: str, deadline: float) -> Action:
         if len(set(nodes)) != len(nodes):
             _fail(f"{at}: {kind}", "lists a node twice")
         return lab_power.Power(", ".join(nodes), on, nodes)
+    if kind in ("pause_guest", "resume_guest"):
+        _fields(action, at, ACTION_FIELDS[kind])
+        resume = kind == "resume_guest"
+        if resume and not deadline:
+            _fail(where, "resume_guest needs a positive recovery_deadline_s")
+        if not resume and "recovery_deadline_s" in entry:
+            _fail(where, "recovery_deadline_s belongs to resume_guest")
+        return lab_guest.Pause(_text(action[kind], f"{at}: {kind}"), resume)
     if kind == "reboot":
         _fields(action, at, ACTION_FIELDS[kind])
         if not deadline:
@@ -691,6 +705,33 @@ def _mobile_actions(steps: Sequence[Step]) -> dict[int, lab_mobile.Action]:
         for number, step in enumerate(steps, 1)
         if isinstance(step.action, lab_mobile.Action)
     }
+
+
+def _guest_pairs(steps: Sequence[Step]) -> dict[int, int]:
+    pairs = {}
+    for n, step in enumerate(steps, 1):
+        if not isinstance(action := step.action, lab_guest.Pause):
+            continue
+        if action.resume:
+            if n - 1 not in pairs:
+                _fail(
+                    step.name, "resume_guest needs an immediately preceding pause_guest"
+                )
+            continue
+        if not lab_guest.MIN_HOLD_S <= step.hold_s <= lab_guest.MAX_HOLD_S:
+            _fail(
+                step.name,
+                f"pause_guest needs hold_s between {lab_guest.MIN_HOLD_S} and {lab_guest.MAX_HOLD_S}",
+            )
+        if step.state_checks:
+            _fail(step.name, "check_state belongs after resume_guest")
+        if n == len(steps) or steps[n].action != lab_guest.Pause(action.switch, True):
+            _fail(
+                step.name,
+                "pause_guest needs a following resume_guest for the same switch",
+            )
+        pairs[n] = n + 1
+    return pairs
 
 
 def _flood(value: Any, where: str) -> lab_flood.Flood:
@@ -974,6 +1015,7 @@ def load_test(
         )
     _fault_pairs(steps)
     _power_pairs(steps)
+    _guest_pairs(steps)
     try:
         lab_mobile.validate(list(_mobile_actions(steps).values()))
     except lab.LabError as error:
@@ -1001,6 +1043,7 @@ def load_test(
         transport,
         _state_watch(raw, path, mlag_watch),
         frame_rate,
+        _watch(raw, "watch_vrrp", path, lab_watch.parse_vrrp),
     )
     if (
         test.flood
@@ -1304,6 +1347,7 @@ def run_test(
         (test.watch, "Host entry"),
         (test.mlag_watch, "MLAG-state"),
         (test.state_watch.reader if test.state_watch else None, "State"),
+        (test.vrrp_watch, "VRRP"),
     ):
         for device in watch.devices if watch else ():
             lab_reboot.validate_target(client, the_lab, device, f"{what} watch")
@@ -1311,6 +1355,10 @@ def run_test(
     for step in test.steps:
         if isinstance(step.action, Reboot):
             lab_reboot.validate_target(client, the_lab, step.action.switch)
+        if isinstance(step.action, lab_guest.Pause) and not step.action.resume:
+            lab_reboot.validate_target(
+                client, the_lab, step.action.switch, "Guest pause"
+            )
         if isinstance(step.action, lab_power.Power) and not step.action.on:
             nodes = lab_power.resolve(client, the_lab, step.action)
             for node in nodes:
@@ -1333,9 +1381,10 @@ def run_test(
     folder.mkdir(parents=True, exist_ok=True)
     (folder / TEST_FILE).write_text(test.text, encoding="utf-8")
     (folder / LAB_FILE).write_text(test.lab_text, encoding="utf-8")
-    # Replay finds the cables of a power loss or of a reboot with its cables down here.
+    # Replay uses the topology to check which data cables the action covers.
     if power_layouts or any(
-        isinstance(step.action, Reboot) and step.action.cables_down
+        isinstance(step.action, lab_guest.Pause)
+        or (isinstance(step.action, Reboot) and step.action.cables_down)
         for step in test.steps
     ):
         (folder / lab.TOPOLOGY_DATA).write_bytes(
@@ -1588,10 +1637,13 @@ def _run_steps(
                 test.flood.receiver: "in",
                 **{str(point): "in" for point in flood_members},
             }
+        # Resuming a paused guest can release queued frames at once, including
+        # on the host bond members that prove the path before and after the pause.
+        burst_points = capture_points if _guest_pairs(test.steps) else frame_points
         pcaps = session.start_captures(
             sorted(capture_points),
             directional=directional,
-            frame_rate_points=frame_points,
+            burst_points=burst_points,
         )
         for stream in test.streams:
             session.start_stream(
@@ -1648,6 +1700,7 @@ def _run_steps(
             lab_power.PowerActions(
                 client, session, power_layouts, run_options
             ) as power,
+            lab_guest.GuestActions(client, session, run_options) as guests,
             mobile,
             lab_watch.sample(
                 client, session, [test.watch] if test.watch else [], run_options
@@ -1691,6 +1744,11 @@ def _run_steps(
                         power.on(action.target, number, step.recovery_deadline_s, items)
                     else:
                         power.off(action.target, number)
+                elif isinstance(action, lab_guest.Pause):
+                    if action.resume:
+                        guests.resume(number, step.recovery_deadline_s, items)
+                    else:
+                        guests.pause(action.switch, number, step.hold_s)
                 elif isinstance(action, lab_faults.TrafficFault):
                     if action.clear:
                         faults.clear(
@@ -2300,13 +2358,41 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
             )
     if reboots:
         result["reboots"] = reboots
+    started_steps = {e["step"] for e in events if e["name"] == "step_start"}
+    for opening, restoring in _guest_pairs(test.steps).items():
+        initial = test.steps[opening - 1]
+        if initial.name not in started_steps:
+            continue
+        guest_action = initial.action
+        assert isinstance(guest_action, lab_guest.Pause)
+        final = test.steps[restoring - 1]
+        proof = lab_guest.proof(
+            folder,
+            events,
+            guest_action.switch,
+            opening,
+            restoring,
+            initial.hold_s,
+            final.recovery_deadline_s,
+            test.items(),
+        )
+        result.setdefault("guest_pauses", {})[initial.name] = {
+            **proof,
+            "resume_step": final.name,
+        }
+        part(
+            proof["verdict"], f"{initial.name}: {proof.get('reason', proof['verdict'])}"
+        )
     completed = "steps_end" in marks
     # An action may apply and produce valid traffic evidence before recovery
     # times out. Only judge the full set of started steps through sender cutoff.
     recovery_stopped = (
         "run_error" in marks
         and "stream_cutoff" in marks
-        and ("fault_cleared" in marks or "power_on_start" in marks)
+        and any(
+            event in marks
+            for event in ("fault_cleared", "power_on_start", "guest_resume_start")
+        )
         and sum(e["name"] == "step_start" for e in events) == len(test.steps)
     )
     if completed or recovery_stopped:
@@ -2349,7 +2435,7 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
                     f"{step.name}: {proof.get('reason', proof['verdict'])}",
                 )
         if test.watch:
-            watch = lab_watch.proof(folder, events, test.watch)
+            watch = lab_watch.proof(folder, events, test.watch, _zero(events))
             result["host_watch"] = watch
             part(
                 watch["verdict"],
@@ -2373,6 +2459,10 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
     if test.bond_watch and "bond_watch_started" in marks:
         result["bond_watch"] = lab_watch.bond_changes(
             folder, events, test.bond_watch, _zero(events)
+        )
+    if test.vrrp_watch and "vrrp_watch_started" in marks:
+        result["vrrp_watch"] = lab_watch.vrrp_changes(
+            folder, events, test.vrrp_watch, _zero(events)
         )
     untried = "run_error" in marks or before is None or before["verdict"] != "pass"
     result["verdict"] = _test_verdict(parts, result, untried=untried)
@@ -3197,6 +3287,13 @@ def _traffic(
             proof = power_steps[n + 1]
             step_detail["power"] = {**proof, "state": "on" if action.on else "off"}
             verdicts.append(proof["verdict"])
+        elif isinstance(action, lab_guest.Pause):
+            pause_step = test.steps[n - int(action.resume)].name
+            proof = result["guest_pauses"][pause_step]
+            step_detail["resume_guest" if action.resume else "pause_guest"] = (
+                action.switch
+            )
+            verdicts.append(proof["verdict"])
         elif isinstance(action, lab_faults.TrafficFault):
             proof = fault_steps[n + 1]
             step_detail["fault"] = proof
@@ -3264,6 +3361,10 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
         return "state", f"watching host bonds on {', '.join(event['devices'])}"
     if name == "bond_watch_stopped":
         return "state", "host-bond sampling stopped"
+    if name == "vrrp_watch_started":
+        return "state", f"watching VRRP roles on {', '.join(event['devices'])}"
+    if name == "vrrp_watch_stopped":
+        return "state", "VRRP sampling stopped"
     if name.startswith("mobile_"):
         return lab_mobile.event_row(event)
     if name == "test_started":
@@ -3364,6 +3465,21 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
         return (
             "recovery",
             f"full lab state after the power loss of {event['switch']}: {event['verdict']}",
+        )
+    guest = {
+        "guest_pause_start": "requesting a guest pause",
+        "guest_pause_observed": "QEMU reported the guest paused",
+        "guest_resume_start": "requesting guest resumption",
+        "guest_resume_observed": "QEMU reported the guest running",
+        "guest_resume_verified": "read the recovered guest's uptime and interface counters",
+        "guest_pause_cleanup": "guest pause controller finished cleanup",
+    }
+    if name in guest:
+        return "guest pause", f"{event['switch']}: {guest[name]}"
+    if name == "guest_resume_state_checked":
+        return (
+            "recovery",
+            f"lab state after {event['switch']} resumed: {event['verdict']}",
         )
     if name == "fault_installing":
         return (
@@ -3502,6 +3618,7 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
             ),
         ]
     measured_steps = {s["name"]: s for s in result["steps"]}
+    output += _report_guest_pauses(result.get("guest_pauses", {}))
     if test.streams:
         output += _report_traffic(test, result, measured_steps)
     output += _report_transport(result.get("transport", {}))
@@ -3573,6 +3690,7 @@ def report(folder: Path, result: Mapping[str, Any]) -> str:
                 f"- {_cell(device)} · {sum(counts.values())} samples across {len(counts)} steps, "
                 f"longest interval {details['max_sample_interval_s']:g} s."
             )
+        output += _report_host_placements(watch["devices"])
     output += _report_watches(result, test)
     if flood := result.get("flood"):
         output += ["", "## Flood check", "", f"**{_cell(flood['verdict'])}**"]
@@ -3788,6 +3906,36 @@ def _watch_lines(watch: Mapping[str, Any]) -> list[str]:
     return output
 
 
+def _report_host_placements(devices: Mapping[str, Any]) -> list[str]:
+    entries = [
+        (device, mac, entry)
+        for device, details in devices.items()
+        for mac, entry in details.get("entries", {}).items()
+    ]
+    if not entries:
+        return []
+    output = [
+        "",
+        "| Switch | MAC | Step | Expected port | Last port | Moves | Missing | Unexpected |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for device, mac, entry in entries:
+        for step, reading in entry["steps"].items():
+            output.append(
+                _row(
+                    device,
+                    mac,
+                    step,
+                    entry["expected_port"],
+                    reading["last_port"] or "absent",
+                    reading["moves"],
+                    reading["missing"],
+                    reading["unexpected"],
+                )
+            )
+    return output
+
+
 def _delta_table(
     devices: Mapping[str, Any], what: str, part: str, *, hide_idle: bool
 ) -> list[str]:
@@ -3869,6 +4017,15 @@ def _after_action(step: str, found: Mapping[str, Any]) -> str:
 def _report_watches(result: Mapping[str, Any], test: LabTest) -> list[str]:
     """The diagnostic watches: sampling per device and per-window packet counts."""
     output: list[str] = []
+    if watch := result.get("vrrp_watch"):
+        output += [
+            "",
+            "## VRRP roles",
+            "",
+            f"Sampled {_cell(watch['interface'])} every {watch['interval_s']:g} s.",
+            "",
+            *_watch_lines(watch),
+        ]
     if watch := result.get("mlag_watch"):
         label = (
             "Sampled"
@@ -4315,6 +4472,28 @@ def _report_traffic(
     return output
 
 
+def _report_guest_pauses(pauses: Mapping[str, Any]) -> list[str]:
+    if not pauses:
+        return []
+    output = ["", "## Guest pauses"]
+    for step, pause in pauses.items():
+        output += [
+            "",
+            f"**{_cell(step)}** · {_cell(pause['switch'])} · {_cell(pause['verdict'])}",
+            "",
+        ]
+        if pause["verdict"] != "pass":
+            output.append(_cell(pause["reason"]))
+            continue
+        output += [
+            f"- QEMU held the guest paused for {pause['held_s']:.3f} s with carrier on all {pause['cables']} data cables.",
+            f"- The TAP interfaces counted {pause['packets_toward_paused_guest']} packets toward the paused guest and zero from it. They counted {pause['packets_from_resumed_guest']} packets from the guest after it resumed.",
+            f"- QEMU reported no reset. RouterOS uptime read {pause['uptime_before_s']:g} s before the pause and {pause['uptime_after_s']:g} s after resume.",
+            f"- All lab state checks passed {pause['recovered_s']:.3f} s after the resume action started.",
+        ]
+    return output
+
+
 def _report_rules(
     test: LabTest,
     result: Mapping[str, Any],
@@ -4441,6 +4620,26 @@ def _report_events(
             for change in details["changes"]:
                 what = f"{device} {label or change['member']}"
                 rows.append((round(change["time_s"] * NS), what, change["detail"]))
+    for device, details in (result.get("vrrp_watch") or {}).get("devices", {}).items():
+        for change in details["changes"]:
+            rows.append(
+                (
+                    round(change["time_s"] * NS),
+                    f"{device} VRRP",
+                    f"{change['detail']} (read ended at {change['done_s']:.3f} s)",
+                )
+            )
+    for device, details in (result.get("host_watch") or {}).get("devices", {}).items():
+        for mac, entry in details.get("entries", {}).items():
+            for change in entry["changes"]:
+                port = change["port"] or "absent"
+                rows.append(
+                    (
+                        round(change["time_s"] * NS),
+                        f"{device} {mac}",
+                        f"{port} (read ended at {change['done_s']:.3f} s)",
+                    )
+                )
     for line in log_lines:
         rows.append((line.epoch_ns - zero, f"{line.switch} log", line.text))
     output.extend(
