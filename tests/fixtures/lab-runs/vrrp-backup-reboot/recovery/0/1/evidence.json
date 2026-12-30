@@ -1,0 +1,447 @@
+{
+  "format": 2,
+  "networka_version": "0.10.3",
+  "devices": {
+    "switch1": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_version",
+          "args": [],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]",
+              "output": "{\"architecture-name\":\"arm64\",\"board-name\":\"CHR QEMU QEMU Virtual Machine\",\"build-time\":\"2026-12-22 11:26:36\",\"cpu\":\"ARM64\",\"cpu-count\":1,\"cpu-load\":7,\"free-hdd-space\":71749632,\"free-memory\":86323200,\"platform\":\"MikroTik\",\"total-hdd-space\":86183936,\"total-memory\":335544320,\"uptime\":\"00:00:49\",\"version\":\"7.26rc4\",\"write-sect-since-reboot\":2504,\"write-sect-total\":2504}",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bridge",
+          "args": [
+            "bridge"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:06:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":10,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            },
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/monitor \"bridge\" once as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/monitor \"bridge\" once as-value]]",
+              "output": "{\".id\":\"*F\",\"bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"current-mac-address\":\"52:54:00:7F:06:01\",\"designated-port-count\":6,\"fast-forward\":false,\"forward-delay\":15,\"hello-time\":2,\"last-topology-change\":\"00:00:12\",\"max-age\":20,\"mlag-active-role\":\"primary\",\"mlag-state\":\"connected\",\"port-count\":6,\"root-bridge\":true,\"root-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"root-path-cost\":0,\"root-port\":\"none\",\"state\":\"enabled\",\"topology-changes\":1}",
+              "error": null
+            },
+            "stats": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/port/print stats as-value]]",
+              "output": "[{\".id\":\"*0\",\".nextid\":\"*1\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"auto\",\"edge-port\":false,\"edge-port-discovery\":true,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":0,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"ether2\",\"last-topology-change\":\"00:00:12\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1\",\"priority\":\"0x80\",\"pvid\":1,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":1,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*1\",\".nextid\":\"*2\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1025\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"bond-vrrp-primary\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1025\",\"priority\":\"0x80\",\"pvid\":20,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*2\",\".nextid\":\"*3\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1026\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"bond-vrrp-backup\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1026\",\"priority\":\"0x80\",\"pvid\":20,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*3\",\".nextid\":\"*4\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1027\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"host3\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1027\",\"priority\":\"0x80\",\"pvid\":20,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*4\",\".nextid\":\"*5\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1028\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"host4\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1028\",\"priority\":\"0x80\",\"pvid\":10,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*5\",\".nextid\":\"*FFFFFFFF\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1029\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"host5\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1029\",\"priority\":\"0x80\",\"pvid\":10,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_stp_mode",
+          "args": [
+            "bridge"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:06:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":10,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/bridge",
+            {
+              "name": "bridge"
+            },
+            "mlag-lacp-fallback"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:06:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":10,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_host_entry",
+          "args": [
+            "bridge",
+            "00:00:5e:00:01:14"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/host/print as-value where mac-address=00:00:5e:00:01:14]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/host/print as-value where mac-address=00:00:5e:00:01:14]]",
+              "output": "[{\".id\":\"*17\",\"bridge\":\"bridge\",\"disabled\":false,\"dynamic\":true,\"external\":false,\"invalid\":false,\"local\":false,\"mac-address\":\"00:00:5E:00:01:14\",\"on-interface\":\"bond-vrrp-primary\",\"vid\":20}]",
+              "error": null
+            },
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:06:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":10,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.307458+00:00",
+      "finished": "2026-12-29T12:29:26.175019+00:00"
+    },
+    "switch2": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_version",
+          "args": [],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]",
+              "output": "{\"architecture-name\":\"arm64\",\"board-name\":\"CHR QEMU QEMU Virtual Machine\",\"build-time\":\"2026-12-22 11:26:36\",\"cpu\":\"ARM64\",\"cpu-count\":1,\"cpu-load\":8,\"free-hdd-space\":71749632,\"free-memory\":86429696,\"platform\":\"MikroTik\",\"total-hdd-space\":86183936,\"total-memory\":335544320,\"uptime\":\"00:00:49\",\"version\":\"7.26rc4\",\"write-sect-since-reboot\":2464,\"write-sect-total\":2464}",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bridge",
+          "args": [
+            "bridge"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:07:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":20,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            },
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/monitor \"bridge\" once as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/monitor \"bridge\" once as-value]]",
+              "output": "{\".id\":\"*F\",\"bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"current-mac-address\":\"52:54:00:7F:06:01\",\"designated-port-count\":6,\"fast-forward\":false,\"forward-delay\":15,\"hello-time\":2,\"last-topology-change\":\"00:00:12\",\"max-age\":20,\"mlag-active-role\":\"secondary\",\"mlag-state\":\"connected\",\"port-count\":6,\"root-bridge\":true,\"root-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"root-path-cost\":0,\"root-port\":\"none\",\"state\":\"enabled\",\"topology-changes\":1}",
+              "error": null
+            },
+            "stats": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/port/print stats as-value]]",
+              "output": "[{\".id\":\"*0\",\".nextid\":\"*1\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.2048\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"auto\",\"edge-port\":false,\"edge-port-discovery\":true,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":0,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"ether2\",\"last-topology-change\":\"00:00:12\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.2048\",\"priority\":\"0x80\",\"pvid\":1,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":1,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*1\",\".nextid\":\"*2\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1025\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"bond-vrrp-primary\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1025\",\"priority\":\"0x80\",\"pvid\":20,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*2\",\".nextid\":\"*3\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1026\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"bond-vrrp-backup\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1026\",\"priority\":\"0x80\",\"pvid\":20,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*3\",\".nextid\":\"*4\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1027\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"host3\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1027\",\"priority\":\"0x80\",\"pvid\":20,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*4\",\".nextid\":\"*5\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1028\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"host4\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1028\",\"priority\":\"0x80\",\"pvid\":10,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*5\",\".nextid\":\"*FFFFFFFF\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.52:54:00:7F:06:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1029\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"host5\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1029\",\"priority\":\"0x80\",\"pvid\":10,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_stp_mode",
+          "args": [
+            "bridge"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:07:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":20,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/bridge",
+            {
+              "name": "bridge"
+            },
+            "mlag-lacp-fallback"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:07:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":20,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_host_entry",
+          "args": [
+            "bridge",
+            "00:00:5e:00:01:14"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/host/print as-value where mac-address=00:00:5e:00:01:14]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/host/print as-value where mac-address=00:00:5e:00:01:14]]",
+              "output": "[{\".id\":\"*15\",\"bridge\":\"bridge\",\"disabled\":false,\"dynamic\":true,\"external\":true,\"invalid\":false,\"local\":false,\"mac-address\":\"00:00:5E:00:01:14\",\"on-interface\":\"bond-vrrp-primary\",\"vid\":20}]",
+              "error": null
+            },
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print as-value where name=\"bridge\"]]",
+              "output": "[{\".id\":\"*F\",\"actual-mtu\":1500,\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":true,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-delay\":\"00:00:15\",\"frame-types\":\"admit-all\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"52:54:00:7F:07:01\",\"managed\":false,\"max-learned-entries\":\"auto\",\"max-message-age\":\"00:00:20\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":true,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":20,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"priority\":\"0x1000\",\"protocol-mode\":\"rstp\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"transmit-hold-count\":6,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.308064+00:00",
+      "finished": "2026-12-29T12:29:26.165195+00:00"
+    },
+    "vrrp-primary": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_version",
+          "args": [],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]",
+              "output": "{\"architecture-name\":\"arm64\",\"board-name\":\"CHR QEMU QEMU Virtual Machine\",\"build-time\":\"2026-12-22 11:26:36\",\"cpu\":\"ARM64\",\"cpu-count\":1,\"cpu-load\":7,\"free-hdd-space\":71757824,\"free-memory\":62861312,\"platform\":\"MikroTik\",\"total-hdd-space\":86183936,\"total-memory\":301989888,\"uptime\":\"00:00:49\",\"version\":\"7.26rc4\",\"write-sect-since-reboot\":2320,\"write-sect-total\":2320}",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "uplink",
+            "ether2"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]",
+              "output": "[{\".id\":\"*3\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:02\",\"partner-sys-priority\":65535,\"port\":\"ether2\"},{\".id\":\"*4\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:02\",\"partner-sys-priority\":65535,\"port\":\"ether3\"}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "uplink",
+            "ether3"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]",
+              "output": "[{\".id\":\"*3\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:02\",\"partner-sys-priority\":65535,\"port\":\"ether2\"},{\".id\":\"*4\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:02\",\"partner-sys-priority\":65535,\"port\":\"ether3\"}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/vrrp",
+            {
+              "name": "vrrp-lan"
+            },
+            "master"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/vrrp/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/vrrp/print detail as-value]]",
+              "output": "[{\".id\":\"*8\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"authentication\":\"none\",\"connection-tracking-mode\":\"passive-active\",\"disabled\":false,\"group-authority\":\"\",\"hw-offloaded\":false,\"interface\":\"lan\",\"interval\":\"00:00:01\",\"invalid\":false,\"mac-address\":\"00:00:5E:00:01:14\",\"master\":true,\"mtu\":1500,\"name\":\"vrrp-lan\",\"on-backup\":\"\",\"on-fail\":\"\",\"on-master\":\"\",\"preemption-mode\":true,\"priority\":200,\"running\":true,\"sync-connection-tracking\":false,\"v3-checksum-as-v2\":false,\"v3-protocol\":\"ipv4\",\"version\":\"3\",\"vrid\":20}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.309555+00:00",
+      "finished": "2026-12-29T12:29:26.132387+00:00"
+    },
+    "vrrp-backup": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_version",
+          "args": [],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/system/resource/print as-value]]",
+              "output": "{\"architecture-name\":\"arm64\",\"board-name\":\"CHR QEMU QEMU Virtual Machine\",\"build-time\":\"2026-12-22 11:26:36\",\"cpu\":\"ARM64\",\"cpu-count\":1,\"cpu-load\":29,\"free-hdd-space\":71757824,\"free-memory\":63295488,\"platform\":\"MikroTik\",\"total-hdd-space\":86183936,\"total-memory\":301989888,\"uptime\":\"00:00:49\",\"version\":\"7.26rc4\",\"write-sect-since-reboot\":2192,\"write-sect-total\":2192}",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "uplink",
+            "ether2"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]",
+              "output": "[{\".id\":\"*3\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:03\",\"partner-sys-priority\":65535,\"port\":\"ether2\"},{\".id\":\"*4\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:03\",\"partner-sys-priority\":65535,\"port\":\"ether3\"}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "uplink",
+            "ether3"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]",
+              "output": "[{\".id\":\"*3\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:03\",\"partner-sys-priority\":65535,\"port\":\"ether2\"},{\".id\":\"*4\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:7F:06:03\",\"partner-sys-priority\":65535,\"port\":\"ether3\"}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/vrrp",
+            {
+              "name": "vrrp-lan"
+            },
+            "backup"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/vrrp/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/vrrp/print detail as-value]]",
+              "output": "[{\".id\":\"*8\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"authentication\":\"none\",\"backup\":true,\"connection-tracking-mode\":\"passive-active\",\"disabled\":false,\"group-authority\":\"\",\"hw-offloaded\":false,\"interface\":\"lan\",\"interval\":\"00:00:01\",\"invalid\":false,\"mac-address\":\"00:00:5E:00:01:14\",\"mtu\":1500,\"name\":\"vrrp-lan\",\"on-backup\":\"\",\"on-fail\":\"\",\"on-master\":\"\",\"preemption-mode\":true,\"priority\":100,\"running\":false,\"sync-connection-tracking\":false,\"v3-checksum-as-v2\":false,\"v3-protocol\":\"ipv4\",\"version\":\"3\",\"vrid\":20}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.309759+00:00",
+      "finished": "2026-12-29T12:29:26.136861+00:00"
+    },
+    "host3": {
+      "device_type": "linux",
+      "readings": [
+        {
+          "reader": "read_bond",
+          "args": [
+            "bond0",
+            "eth1"
+          ],
+          "replies": {
+            "ip -j -d link show dev bond0": {
+              "command": "ip -j -d link show dev bond0",
+              "output": "[{\"ifindex\":2,\"ifname\":\"bond0\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"MASTER\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:03\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"bond\",\"info_data\":{\"mode\":\"802.3ad\",\"miimon\":100,\"updelay\":0,\"downdelay\":0,\"peer_notify_delay\":0,\"use_carrier\":1,\"arp_interval\":0,\"arp_missed_max\":2,\"arp_validate\":null,\"arp_all_targets\":\"any\",\"primary_reselect\":\"always\",\"fail_over_mac\":\"none\",\"xmit_hash_policy\":\"layer2\",\"resend_igmp\":1,\"num_peer_notif\":1,\"all_slaves_active\":0,\"min_links\":0,\"lp_interval\":1,\"packets_per_slave\":1,\"ad_lacp_active\":\"on\",\"ad_lacp_rate\":\"fast\",\"coupled_control\":true,\"ad_select\":\"stable\",\"ad_info\":{\"aggregator\":2,\"num_ports\":2,\"actor_key\":15,\"partner_key\":15,\"partner_mac\":\"52:54:00:7f:06:04\"},\"ad_actor_sys_prio\":65535,\"ad_user_port_key\":0,\"ad_actor_system\":\"00:00:00:00:00:00\",\"tlb_dynamic_lb\":1}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":16,\"num_rx_queues\":16,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536}]",
+              "error": null
+            },
+            "ip -j -d link show master bond0": {
+              "command": "ip -j -d link show master bond0",
+              "output": "[{\"ifindex\":352,\"link_index\":353,\"ifname\":\"eth2\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:03\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":2,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:f3:54:b2\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":2,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-af9ff77434ab40db\"]},{\"ifindex\":358,\"link_index\":359,\"ifname\":\"eth1\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:03\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":1,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:1e:90:37\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":2,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-2cf392eee059562d\"]}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "bond0",
+            "eth2"
+          ],
+          "replies": {
+            "ip -j -d link show dev bond0": {
+              "command": "ip -j -d link show dev bond0",
+              "output": "[{\"ifindex\":2,\"ifname\":\"bond0\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"MASTER\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:03\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"bond\",\"info_data\":{\"mode\":\"802.3ad\",\"miimon\":100,\"updelay\":0,\"downdelay\":0,\"peer_notify_delay\":0,\"use_carrier\":1,\"arp_interval\":0,\"arp_missed_max\":2,\"arp_validate\":null,\"arp_all_targets\":\"any\",\"primary_reselect\":\"always\",\"fail_over_mac\":\"none\",\"xmit_hash_policy\":\"layer2\",\"resend_igmp\":1,\"num_peer_notif\":1,\"all_slaves_active\":0,\"min_links\":0,\"lp_interval\":1,\"packets_per_slave\":1,\"ad_lacp_active\":\"on\",\"ad_lacp_rate\":\"fast\",\"coupled_control\":true,\"ad_select\":\"stable\",\"ad_info\":{\"aggregator\":2,\"num_ports\":2,\"actor_key\":15,\"partner_key\":15,\"partner_mac\":\"52:54:00:7f:06:04\"},\"ad_actor_sys_prio\":65535,\"ad_user_port_key\":0,\"ad_actor_system\":\"00:00:00:00:00:00\",\"tlb_dynamic_lb\":1}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":16,\"num_rx_queues\":16,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536}]",
+              "error": null
+            },
+            "ip -j -d link show master bond0": {
+              "command": "ip -j -d link show master bond0",
+              "output": "[{\"ifindex\":352,\"link_index\":353,\"ifname\":\"eth2\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:03\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":2,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:f3:54:b2\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":2,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-af9ff77434ab40db\"]},{\"ifindex\":358,\"link_index\":359,\"ifname\":\"eth1\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:03\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":1,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:1e:90:37\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":2,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-2cf392eee059562d\"]}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.309960+00:00",
+      "finished": "2026-12-29T12:29:25.821025+00:00"
+    },
+    "host4": {
+      "device_type": "linux",
+      "readings": [
+        {
+          "reader": "read_bond",
+          "args": [
+            "bond0",
+            "eth1"
+          ],
+          "replies": {
+            "ip -j -d link show dev bond0": {
+              "command": "ip -j -d link show dev bond0",
+              "output": "[{\"ifindex\":2,\"ifname\":\"bond0\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"MASTER\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:04\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"bond\",\"info_data\":{\"mode\":\"802.3ad\",\"miimon\":100,\"updelay\":0,\"downdelay\":0,\"peer_notify_delay\":0,\"use_carrier\":1,\"arp_interval\":0,\"arp_missed_max\":2,\"arp_validate\":null,\"arp_all_targets\":\"any\",\"primary_reselect\":\"always\",\"fail_over_mac\":\"none\",\"xmit_hash_policy\":\"layer3+4\",\"resend_igmp\":1,\"num_peer_notif\":1,\"all_slaves_active\":0,\"min_links\":0,\"lp_interval\":1,\"packets_per_slave\":1,\"ad_lacp_active\":\"on\",\"ad_lacp_rate\":\"fast\",\"coupled_control\":true,\"ad_select\":\"stable\",\"ad_info\":{\"aggregator\":1,\"num_ports\":2,\"actor_key\":15,\"partner_key\":15,\"partner_mac\":\"52:54:00:7f:06:05\"},\"ad_actor_sys_prio\":65535,\"ad_user_port_key\":0,\"ad_actor_system\":\"00:00:00:00:00:00\",\"tlb_dynamic_lb\":1}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":16,\"num_rx_queues\":16,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536}]",
+              "error": null
+            },
+            "ip -j -d link show master bond0": {
+              "command": "ip -j -d link show master bond0",
+              "output": "[{\"ifindex\":356,\"link_index\":357,\"ifname\":\"eth2\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:04\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":2,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:01:5d:f0\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-f36e2a3d2127f78c\"]},{\"ifindex\":360,\"link_index\":361,\"ifname\":\"eth1\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:04\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":1,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:f6:40:c9\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-027d21defcba6a90\"]}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "bond0",
+            "eth2"
+          ],
+          "replies": {
+            "ip -j -d link show dev bond0": {
+              "command": "ip -j -d link show dev bond0",
+              "output": "[{\"ifindex\":2,\"ifname\":\"bond0\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"MASTER\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:04\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"bond\",\"info_data\":{\"mode\":\"802.3ad\",\"miimon\":100,\"updelay\":0,\"downdelay\":0,\"peer_notify_delay\":0,\"use_carrier\":1,\"arp_interval\":0,\"arp_missed_max\":2,\"arp_validate\":null,\"arp_all_targets\":\"any\",\"primary_reselect\":\"always\",\"fail_over_mac\":\"none\",\"xmit_hash_policy\":\"layer3+4\",\"resend_igmp\":1,\"num_peer_notif\":1,\"all_slaves_active\":0,\"min_links\":0,\"lp_interval\":1,\"packets_per_slave\":1,\"ad_lacp_active\":\"on\",\"ad_lacp_rate\":\"fast\",\"coupled_control\":true,\"ad_select\":\"stable\",\"ad_info\":{\"aggregator\":1,\"num_ports\":2,\"actor_key\":15,\"partner_key\":15,\"partner_mac\":\"52:54:00:7f:06:05\"},\"ad_actor_sys_prio\":65535,\"ad_user_port_key\":0,\"ad_actor_system\":\"00:00:00:00:00:00\",\"tlb_dynamic_lb\":1}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":16,\"num_rx_queues\":16,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536}]",
+              "error": null
+            },
+            "ip -j -d link show master bond0": {
+              "command": "ip -j -d link show master bond0",
+              "output": "[{\"ifindex\":356,\"link_index\":357,\"ifname\":\"eth2\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:04\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":2,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:01:5d:f0\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-f36e2a3d2127f78c\"]},{\"ifindex\":360,\"link_index\":361,\"ifname\":\"eth1\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:04\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":1,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:f6:40:c9\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-027d21defcba6a90\"]}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.311757+00:00",
+      "finished": "2026-12-29T12:29:25.825926+00:00"
+    },
+    "host5": {
+      "device_type": "linux",
+      "readings": [
+        {
+          "reader": "read_bond",
+          "args": [
+            "bond0",
+            "eth1"
+          ],
+          "replies": {
+            "ip -j -d link show dev bond0": {
+              "command": "ip -j -d link show dev bond0",
+              "output": "[{\"ifindex\":2,\"ifname\":\"bond0\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"MASTER\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:05\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"bond\",\"info_data\":{\"mode\":\"802.3ad\",\"miimon\":100,\"updelay\":0,\"downdelay\":0,\"peer_notify_delay\":0,\"use_carrier\":1,\"arp_interval\":0,\"arp_missed_max\":2,\"arp_validate\":null,\"arp_all_targets\":\"any\",\"primary_reselect\":\"always\",\"fail_over_mac\":\"none\",\"xmit_hash_policy\":\"layer3+4\",\"resend_igmp\":1,\"num_peer_notif\":1,\"all_slaves_active\":0,\"min_links\":0,\"lp_interval\":1,\"packets_per_slave\":1,\"ad_lacp_active\":\"on\",\"ad_lacp_rate\":\"fast\",\"coupled_control\":true,\"ad_select\":\"stable\",\"ad_info\":{\"aggregator\":1,\"num_ports\":2,\"actor_key\":15,\"partner_key\":15,\"partner_mac\":\"52:54:00:7f:06:06\"},\"ad_actor_sys_prio\":65535,\"ad_user_port_key\":0,\"ad_actor_system\":\"00:00:00:00:00:00\",\"tlb_dynamic_lb\":1}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":16,\"num_rx_queues\":16,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536}]",
+              "error": null
+            },
+            "ip -j -d link show master bond0": {
+              "command": "ip -j -d link show master bond0",
+              "output": "[{\"ifindex\":362,\"link_index\":363,\"ifname\":\"eth2\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:05\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":2,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:2e:96:b4\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-84fd9b5d6b755f7c\"]},{\"ifindex\":364,\"link_index\":365,\"ifname\":\"eth1\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:05\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":1,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:48:c7:66\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-248f95617ee185ed\"]}]",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "bond0",
+            "eth2"
+          ],
+          "replies": {
+            "ip -j -d link show dev bond0": {
+              "command": "ip -j -d link show dev bond0",
+              "output": "[{\"ifindex\":2,\"ifname\":\"bond0\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"MASTER\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:05\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"bond\",\"info_data\":{\"mode\":\"802.3ad\",\"miimon\":100,\"updelay\":0,\"downdelay\":0,\"peer_notify_delay\":0,\"use_carrier\":1,\"arp_interval\":0,\"arp_missed_max\":2,\"arp_validate\":null,\"arp_all_targets\":\"any\",\"primary_reselect\":\"always\",\"fail_over_mac\":\"none\",\"xmit_hash_policy\":\"layer3+4\",\"resend_igmp\":1,\"num_peer_notif\":1,\"all_slaves_active\":0,\"min_links\":0,\"lp_interval\":1,\"packets_per_slave\":1,\"ad_lacp_active\":\"on\",\"ad_lacp_rate\":\"fast\",\"coupled_control\":true,\"ad_select\":\"stable\",\"ad_info\":{\"aggregator\":1,\"num_ports\":2,\"actor_key\":15,\"partner_key\":15,\"partner_mac\":\"52:54:00:7f:06:06\"},\"ad_actor_sys_prio\":65535,\"ad_user_port_key\":0,\"ad_actor_system\":\"00:00:00:00:00:00\",\"tlb_dynamic_lb\":1}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":16,\"num_rx_queues\":16,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536}]",
+              "error": null
+            },
+            "ip -j -d link show master bond0": {
+              "command": "ip -j -d link show master bond0",
+              "output": "[{\"ifindex\":362,\"link_index\":363,\"ifname\":\"eth2\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:05\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":2,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:2e:96:b4\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-84fd9b5d6b755f7c\"]},{\"ifindex\":364,\"link_index\":365,\"ifname\":\"eth1\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"SLAVE\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"bond0\",\"operstate\":\"UP\",\"linkmode\":\"DEFAULT\",\"group\":\"default\",\"link_type\":\"ether\",\"address\":\"02:00:00:00:00:05\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"link_netnsid\":1,\"promiscuity\":0,\"allmulti\":0,\"min_mtu\":68,\"max_mtu\":65535,\"linkinfo\":{\"info_kind\":\"veth\",\"info_slave_kind\":\"bond\",\"info_slave_data\":{\"state\":\"ACTIVE\",\"mii_status\":\"UP\",\"link_failure_count\":0,\"perm_hwaddr\":\"aa:c1:ab:48:c7:66\",\"queue_id\":0,\"prio\":0,\"ad_aggregator_id\":1,\"ad_actor_oper_port_state\":63,\"ad_actor_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"],\"ad_partner_oper_port_state\":63,\"ad_partner_oper_port_state_str\":[\"active\",\"short_timeout\",\"aggregating\",\"in_sync\",\"collecting\",\"distributing\"]}},\"inet6_addr_gen_mode\":\"eui64\",\"num_tx_queues\":14,\"num_rx_queues\":14,\"gso_max_size\":65536,\"gso_max_segs\":65535,\"tso_max_size\":524280,\"tso_max_segs\":65535,\"gro_max_size\":65536,\"gso_ipv4_max_size\":65536,\"gro_ipv4_max_size\":65536,\"altnames\":[\"clab-o-248f95617ee185ed\"]}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:25.312080+00:00",
+      "finished": "2026-12-29T12:29:25.813605+00:00"
+    }
+  }
+}

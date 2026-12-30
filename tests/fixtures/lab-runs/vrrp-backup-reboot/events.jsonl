@@ -1,0 +1,26 @@
+{"name": "test_started", "epoch_ns": 1798547365305048564, "mono_ns": 82542255197796, "test": "backup-reboot", "lab": "small-rstp-vrrp", "format": 4}
+{"name": "start_state_checked", "epoch_ns": 1798547366177744749, "mono_ns": 82543127894398, "switch": "small-rstp-vrrp", "number": 0, "try_number": 1, "verdict": "pass"}
+{"name": "log_marker", "epoch_ns": 1798547366381381547, "mono_ns": 82543331531070, "which": "start", "text": "networka backup-reboot start", "switches": ["switch1", "switch2", "vrrp-backup", "vrrp-primary"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1798547366664735926, "mono_ns": 82543614885616, "when": "before", "verdict": "pass"}
+{"name": "capture_started", "epoch_ns": 1798547366673896278, "mono_ns": 82543624046010, "point": "host4:bond0", "pcap": "captures/host4-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798547366674323571, "mono_ns": 82543624472803, "point": "host5:bond0", "pcap": "captures/host5-bond0.pcap"}
+{"name": "stream_started", "epoch_ns": 1798547366779988582, "mono_ns": 82543730138105, "stream": "host4-to-host5-via-switch1", "ident": 1, "source": "host4:bond0", "destination": "host5:bond0", "address": "10.0.10.5", "log": "streams/host4-to-host5-via-switch1.log"}
+{"name": "quiet_checked", "epoch_ns": 1798547370588886357, "mono_ns": 82547539035922, "start_ns": 1798547366786465000, "problems": []}
+{"name": "host_watch_started", "epoch_ns": 1798547370589229566, "mono_ns": 82547539378798, "devices": ["switch1", "switch2"], "interval_s": 4.0}
+{"name": "step_start", "epoch_ns": 1798547370589936734, "mono_ns": 82547540085966, "step": "Steady traffic"}
+{"name": "step_start", "epoch_ns": 1798547380591624104, "mono_ns": 82557541773961, "step": "Reboot the VRRP backup"}
+{"name": "reboot_start", "epoch_ns": 1798547380665378590, "mono_ns": 82557615528030, "switch": "vrrp-backup", "number": 2, "uptime": {":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]": {"command": ":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]", "output": "64000000000", "error": null}}}
+{"name": "reboot_command", "epoch_ns": 1798547380702926959, "mono_ns": 82557653076525, "switch": "vrrp-backup", "number": 2, "reply": {"command": ":execute {/system reboot}", "output": "", "error": null}}
+{"name": "reboot_uptime", "epoch_ns": 1798547399586668668, "mono_ns": 82576536817942, "switch": "vrrp-backup", "number": 2, "uptime": {":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]": {"command": ":put [:serialize to=json [:tonsec [/system/resource/get uptime]]]", "output": "12000000000", "error": null}}}
+{"name": "reboot_state_checked", "epoch_ns": 1798547401578892175, "mono_ns": 82578529041866, "switch": "vrrp-backup", "number": 2, "try_number": 1, "verdict": "fail"}
+{"name": "reboot_state_checked", "epoch_ns": 1798547408771730011, "mono_ns": 82585721879576, "switch": "vrrp-backup", "number": 2, "try_number": 2, "verdict": "fail"}
+{"name": "reboot_state_checked", "epoch_ns": 1798547415800579506, "mono_ns": 82592750729113, "switch": "vrrp-backup", "number": 2, "try_number": 3, "verdict": "pass"}
+{"name": "step_start", "epoch_ns": 1798547425801475582, "mono_ns": 82602751625939, "step": "After the backup rejoins"}
+{"name": "step_start", "epoch_ns": 1798547545802429877, "mono_ns": 82722752579693, "step": "Final observation"}
+{"name": "actions_end", "epoch_ns": 1798547575802934065, "mono_ns": 82752753084631}
+{"name": "host_watch_stopped", "epoch_ns": 1798547575803732150, "mono_ns": 82752753881466, "samples": {"switch1": 52, "switch2": 52}}
+{"name": "steps_end", "epoch_ns": 1798547575805623154, "mono_ns": 82752755772345}
+{"name": "state_checked", "epoch_ns": 1798547576699226380, "mono_ns": 82753649376279, "when": "after", "verdict": "pass"}
+{"name": "stream_cutoff", "epoch_ns": 1798547576699460923, "mono_ns": 82753649610071}
+{"name": "stopped", "epoch_ns": 1798547577204919136, "mono_ns": 82754155068368, "early_exits": [], "restore_errors": [], "clock_delta_ns": -1500}
+{"name": "log_marker", "epoch_ns": 1798547577400560000, "mono_ns": 82754350709815, "which": "end", "text": "networka backup-reboot end", "switches": ["switch1", "switch2", "vrrp-backup", "vrrp-primary"], "errors": {}}

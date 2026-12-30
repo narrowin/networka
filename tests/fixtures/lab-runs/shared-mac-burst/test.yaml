@@ -1,0 +1,58 @@
+name: duplicate-burst-secondary-long-silent
+purpose: >-
+  Measure whether the sync exchange or an interruption between independent
+  hosts persists after both senders using the same MAC stop.
+source: https://forum.mikrotik.com/t/ros-mlag-use-cases-known-issues-and-fixes/274744/123
+lab: ../lab/sender-stop.yaml
+steps:
+  - name: Baseline before either shared MAC sender starts
+    action: {observe: true}
+    hold_s: 10
+    max_outage_s: &independent
+      # Host4 and host5 have their own MACs and MLAG bonds. Every ping should arrive in every step.
+      host4-to-host5-via-switch1: 0
+    expected: Every ping arrives. One stream uses each bond member in both directions.
+  - name: Both hosts send the shared MAC through the MLAG secondary
+    action: {observe: true}
+    distribution:
+      from: ["host2:shared-mac"]
+      to: "host3:bond0"
+      companion: "host1:shared-mac"
+      member_groups: [["switch1:eth3", "switch2:eth3"]]
+      ports: 175  # Eight rounds of 175 flows produce the original 1,400-datagram burst.
+      min_percent: null
+    hold_s: 1  # Separate the burst and any in-flight frames from the first observation window.
+    max_outage_s: *independent
+    frame_counts:
+      # Require wire evidence that the companion reached the selected peer during the burst.
+      - {point: switch2:eth2, source_mac: &shared-mac "02:00:00:00:00:01", min_frames: 1}
+      - {point: switch1:eth2, source_mac: *shared-mac}
+      # The selected peer should see every one of host2's 1,400 datagrams.
+      - {point: switch2:eth3, source_mac: *shared-mac, min_frames: 1400}
+      - {point: switch1:eth3, source_mac: *shared-mac}
+    expected: Both senders use the MLAG secondary and every ping between host4 and host5 arrives.
+  - name: Both shared MAC senders are silent, first 10 s
+    action: {observe: true}
+    hold_s: 10
+    max_outage_s: *independent
+    # Check the shared source MAC on the data cables of host1 and host2.
+    frame_counts: &after-burst
+      - {point: switch1:eth2, source_mac: *shared-mac, max_frames: 0}
+      - {point: switch1:eth3, source_mac: *shared-mac, max_frames: 0}
+      - {point: switch2:eth2, source_mac: *shared-mac, max_frames: 0}
+      - {point: switch2:eth3, source_mac: *shared-mac, max_frames: 0}
+    expected: &after-burst-expected >-
+      No frame from the shared MAC appears on any data cable and every ping
+      between host4 and host5 arrives.
+  - name: Both shared MAC senders are silent, next 120 s
+    action: {observe: true}
+    hold_s: 5  # Give a storm time to end and expose any accompanying outage.
+    max_outage_s: *independent
+    frame_counts: *after-burst
+    expected: *after-burst-expected
+  - name: Both shared MAC senders are silent, last 30 s
+    action: {observe: true}
+    hold_s: 5  # Measure late sync frames separately from the burst and early recovery.
+    max_outage_s: *independent
+    frame_counts: *after-burst
+    expected: *after-burst-expected

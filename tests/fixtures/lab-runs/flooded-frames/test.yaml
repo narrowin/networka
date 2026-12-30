@@ -1,0 +1,47 @@
+name: reboot-a-secondary
+purpose: Reboot switch-a2 in its checked MLAG secondary role of pair A and measure
+  two streams through the MLAG primaries and one through the MLAG secondaries, with
+  their paths proven first.
+source: https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/
+lab: ../lab/lab.yaml
+flood:
+  from: host2:bond0
+  to: host1:bond0
+  broadcast: 10.110.0.255
+  unicast: 10.110.0.99
+  unicast_mac: 02:00:00:11:00:99
+  measure_delivery: true
+log:
+  must_not:
+  - switch: every
+    text: heartbeat timeout
+steps:
+- name: Baseline
+  action:
+    observe: true
+  hold_s: 4
+  max_outage_s:
+    host1-to-host2: 0
+    host2-to-host1: 0
+    host1-via-secondaries-to-host2: 0
+  expected: Every ping arrives once before the reboot.
+- name: Reboot switch-a2
+  action:
+    reboot: switch-a2
+  recovery_deadline_s: 120
+  hold_s: 16
+  max_outage_s:
+    host1-to-host2: 5
+    host2-to-host1: 5
+    host1-via-secondaries-to-host2: 5
+  expected: switch-a2 has a new boot. Its peer keeps the shared LACP system ID, and
+    every bond returns to service.
+- name: Reboot recovery
+  action:
+    observe: true
+  hold_s: 3
+  max_outage_s:
+    host1-to-host2: 0
+    host2-to-host1: 0
+    host1-via-secondaries-to-host2: 0
+  expected: Every stream keeps delivering after the reboot.

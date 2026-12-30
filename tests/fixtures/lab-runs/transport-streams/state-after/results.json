@@ -1,0 +1,57 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "version",
+      "expected": "7.26rc4",
+      "observed": "7.26rc4",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "version",
+      "expected": "7.26rc4",
+      "observed": "7.26rc4",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "primary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "primary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}

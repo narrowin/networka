@@ -1,0 +1,580 @@
+PING 10.110.0.12 (10.110.0.12) from 10.110.0.11 bond0: 56(84) bytes of data.
+[1798547358.222175] 64 bytes from 10.110.0.12: icmp_seq=1 ttl=64 time=1.53 ms
+[1798547358.322700] 64 bytes from 10.110.0.12: icmp_seq=2 ttl=64 time=1.16 ms
+[1798547358.425188] 64 bytes from 10.110.0.12: icmp_seq=3 ttl=64 time=1.36 ms
+[1798547358.525444] 64 bytes from 10.110.0.12: icmp_seq=4 ttl=64 time=1.12 ms
+[1798547358.625826] 64 bytes from 10.110.0.12: icmp_seq=5 ttl=64 time=1.18 ms
+[1798547358.728930] 64 bytes from 10.110.0.12: icmp_seq=6 ttl=64 time=1.56 ms
+[1798547358.830407] 64 bytes from 10.110.0.12: icmp_seq=7 ttl=64 time=0.976 ms
+[1798547358.930564] 64 bytes from 10.110.0.12: icmp_seq=8 ttl=64 time=1.05 ms
+[1798547359.031582] 64 bytes from 10.110.0.12: icmp_seq=9 ttl=64 time=1.26 ms
+[1798547359.132704] 64 bytes from 10.110.0.12: icmp_seq=10 ttl=64 time=1.93 ms
+[1798547359.233813] 64 bytes from 10.110.0.12: icmp_seq=11 ttl=64 time=1.26 ms
+[1798547359.333997] 64 bytes from 10.110.0.12: icmp_seq=12 ttl=64 time=1.12 ms
+[1798547359.434259] 64 bytes from 10.110.0.12: icmp_seq=13 ttl=64 time=1.12 ms
+[1798547359.534561] 64 bytes from 10.110.0.12: icmp_seq=14 ttl=64 time=1.13 ms
+[1798547359.637479] 64 bytes from 10.110.0.12: icmp_seq=15 ttl=64 time=1.80 ms
+[1798547359.739257] 64 bytes from 10.110.0.12: icmp_seq=16 ttl=64 time=1.38 ms
+[1798547359.839415] 64 bytes from 10.110.0.12: icmp_seq=17 ttl=64 time=0.998 ms
+[1798547359.940945] 64 bytes from 10.110.0.12: icmp_seq=18 ttl=64 time=0.875 ms
+[1798547360.042422] 64 bytes from 10.110.0.12: icmp_seq=19 ttl=64 time=1.19 ms
+[1798547360.143795] 64 bytes from 10.110.0.12: icmp_seq=20 ttl=64 time=2.14 ms
+[1798547360.244520] 64 bytes from 10.110.0.12: icmp_seq=21 ttl=64 time=2.42 ms
+[1798547360.344341] 64 bytes from 10.110.0.12: icmp_seq=22 ttl=64 time=1.68 ms
+[1798547360.444691] 64 bytes from 10.110.0.12: icmp_seq=23 ttl=64 time=1.19 ms
+[1798547360.545031] 64 bytes from 10.110.0.12: icmp_seq=24 ttl=64 time=1.16 ms
+[1798547360.646997] 64 bytes from 10.110.0.12: icmp_seq=25 ttl=64 time=2.69 ms
+[1798547360.758470] 64 bytes from 10.110.0.12: icmp_seq=26 ttl=64 time=8.91 ms
+[1798547360.865279] 64 bytes from 10.110.0.12: icmp_seq=27 ttl=64 time=11.4 ms
+[1798547360.960994] 64 bytes from 10.110.0.12: icmp_seq=28 ttl=64 time=4.20 ms
+[1798547361.058539] 64 bytes from 10.110.0.12: icmp_seq=29 ttl=64 time=1.45 ms
+[1798547361.159280] 64 bytes from 10.110.0.12: icmp_seq=30 ttl=64 time=0.979 ms
+[1798547361.259627] 64 bytes from 10.110.0.12: icmp_seq=31 ttl=64 time=1.08 ms
+[1798547361.362213] 64 bytes from 10.110.0.12: icmp_seq=32 ttl=64 time=0.928 ms
+[1798547361.465881] 64 bytes from 10.110.0.12: icmp_seq=33 ttl=64 time=2.22 ms
+[1798547361.565202] 64 bytes from 10.110.0.12: icmp_seq=34 ttl=64 time=1.07 ms
+[1798547361.667950] 64 bytes from 10.110.0.12: icmp_seq=35 ttl=64 time=3.44 ms
+[1798547361.767428] 64 bytes from 10.110.0.12: icmp_seq=36 ttl=64 time=0.890 ms
+[1798547361.874278] 64 bytes from 10.110.0.12: icmp_seq=37 ttl=64 time=1.06 ms
+[1798547361.976043] 64 bytes from 10.110.0.12: icmp_seq=38 ttl=64 time=2.06 ms
+[1798547362.076408] 64 bytes from 10.110.0.12: icmp_seq=39 ttl=64 time=1.10 ms
+[1798547362.178301] 64 bytes from 10.110.0.12: icmp_seq=40 ttl=64 time=0.993 ms
+[1798547362.280690] 64 bytes from 10.110.0.12: icmp_seq=41 ttl=64 time=3.22 ms
+[1798547362.380488] 64 bytes from 10.110.0.12: icmp_seq=42 ttl=64 time=1.50 ms
+[1798547362.481745] 64 bytes from 10.110.0.12: icmp_seq=43 ttl=64 time=1.05 ms
+[1798547362.582099] 64 bytes from 10.110.0.12: icmp_seq=44 ttl=64 time=1.14 ms
+[1798547362.682623] 64 bytes from 10.110.0.12: icmp_seq=45 ttl=64 time=1.17 ms
+[1798547362.783178] 64 bytes from 10.110.0.12: icmp_seq=46 ttl=64 time=1.29 ms
+[1798547362.883949] 64 bytes from 10.110.0.12: icmp_seq=47 ttl=64 time=1.28 ms
+[1798547362.984253] 64 bytes from 10.110.0.12: icmp_seq=48 ttl=64 time=0.940 ms
+[1798547363.084575] 64 bytes from 10.110.0.12: icmp_seq=49 ttl=64 time=0.940 ms
+[1798547363.185808] 64 bytes from 10.110.0.12: icmp_seq=50 ttl=64 time=1.97 ms
+[1798547363.284980] 64 bytes from 10.110.0.12: icmp_seq=51 ttl=64 time=1.07 ms
+[1798547363.390805] 64 bytes from 10.110.0.12: icmp_seq=52 ttl=64 time=3.62 ms
+[1798547363.489514] 64 bytes from 10.110.0.12: icmp_seq=53 ttl=64 time=1.12 ms
+[1798547363.590497] 64 bytes from 10.110.0.12: icmp_seq=54 ttl=64 time=1.10 ms
+[1798547363.692417] 64 bytes from 10.110.0.12: icmp_seq=55 ttl=64 time=1.22 ms
+[1798547363.795876] 64 bytes from 10.110.0.12: icmp_seq=56 ttl=64 time=1.40 ms
+[1798547363.897775] 64 bytes from 10.110.0.12: icmp_seq=57 ttl=64 time=1.82 ms
+[1798547363.998246] 64 bytes from 10.110.0.12: icmp_seq=58 ttl=64 time=1.18 ms
+[1798547364.103230] 64 bytes from 10.110.0.12: icmp_seq=59 ttl=64 time=4.52 ms
+[1798547364.202389] 64 bytes from 10.110.0.12: icmp_seq=60 ttl=64 time=1.21 ms
+[1798547364.303746] 64 bytes from 10.110.0.12: icmp_seq=61 ttl=64 time=0.992 ms
+[1798547364.404930] 64 bytes from 10.110.0.12: icmp_seq=62 ttl=64 time=0.887 ms
+[1798547364.514248] 64 bytes from 10.110.0.12: icmp_seq=63 ttl=64 time=0.891 ms
+[1798547364.620716] 64 bytes from 10.110.0.12: icmp_seq=64 ttl=64 time=1.81 ms
+[1798547364.721370] 64 bytes from 10.110.0.12: icmp_seq=65 ttl=64 time=1.07 ms
+[1798547364.824356] 64 bytes from 10.110.0.12: icmp_seq=66 ttl=64 time=1.05 ms
+[1798547364.924736] 64 bytes from 10.110.0.12: icmp_seq=67 ttl=64 time=1.11 ms
+[1798547365.025388] 64 bytes from 10.110.0.12: icmp_seq=68 ttl=64 time=0.931 ms
+[1798547365.131945] 64 bytes from 10.110.0.12: icmp_seq=69 ttl=64 time=1.23 ms
+[1798547365.231882] 64 bytes from 10.110.0.12: icmp_seq=70 ttl=64 time=1.75 ms
+[1798547365.332882] 64 bytes from 10.110.0.12: icmp_seq=71 ttl=64 time=1.59 ms
+[1798547365.433142] 64 bytes from 10.110.0.12: icmp_seq=72 ttl=64 time=1.06 ms
+[1798547365.534739] 64 bytes from 10.110.0.12: icmp_seq=73 ttl=64 time=1.02 ms
+[1798547365.637926] 64 bytes from 10.110.0.12: icmp_seq=74 ttl=64 time=4.02 ms
+[1798547365.735415] 64 bytes from 10.110.0.12: icmp_seq=75 ttl=64 time=1.25 ms
+[1798547365.837308] 64 bytes from 10.110.0.12: icmp_seq=76 ttl=64 time=1.30 ms
+[1798547365.938323] 64 bytes from 10.110.0.12: icmp_seq=77 ttl=64 time=1.38 ms
+[1798547366.039225] 64 bytes from 10.110.0.12: icmp_seq=78 ttl=64 time=0.972 ms
+[1798547366.139366] 64 bytes from 10.110.0.12: icmp_seq=79 ttl=64 time=0.983 ms
+[1798547366.239906] 64 bytes from 10.110.0.12: icmp_seq=80 ttl=64 time=1.36 ms
+[1798547366.443198] no answer yet for icmp_seq=81
+[1798547366.546155] no answer yet for icmp_seq=82
+[1798547366.650421] no answer yet for icmp_seq=83
+[1798547366.753942] no answer yet for icmp_seq=84
+[1798547366.858891] no answer yet for icmp_seq=85
+[1798547366.963109] no answer yet for icmp_seq=86
+[1798547367.064919] no answer yet for icmp_seq=87
+[1798547367.170182] no answer yet for icmp_seq=88
+[1798547367.274245] no answer yet for icmp_seq=89
+[1798547367.377323] no answer yet for icmp_seq=90
+[1798547367.481095] no answer yet for icmp_seq=91
+[1798547367.585934] no answer yet for icmp_seq=92
+[1798547367.690859] no answer yet for icmp_seq=93
+[1798547367.793895] no answer yet for icmp_seq=94
+[1798547367.896892] no answer yet for icmp_seq=95
+[1798547368.001938] no answer yet for icmp_seq=96
+[1798547368.107850] no answer yet for icmp_seq=97
+[1798547368.208866] no answer yet for icmp_seq=98
+[1798547368.312883] no answer yet for icmp_seq=99
+[1798547368.419343] no answer yet for icmp_seq=100
+[1798547368.522971] no answer yet for icmp_seq=101
+[1798547368.626244] no answer yet for icmp_seq=102
+[1798547368.730920] no answer yet for icmp_seq=103
+[1798547368.833108] no answer yet for icmp_seq=104
+[1798547368.940102] no answer yet for icmp_seq=105
+[1798547369.041086] no answer yet for icmp_seq=106
+[1798547369.145788] no answer yet for icmp_seq=107
+[1798547369.248876] no answer yet for icmp_seq=108
+[1798547369.359155] no answer yet for icmp_seq=109
+[1798547369.465203] no answer yet for icmp_seq=110
+[1798547369.570775] no answer yet for icmp_seq=111
+[1798547369.674126] no answer yet for icmp_seq=112
+[1798547369.777374] no answer yet for icmp_seq=113
+[1798547369.881789] no answer yet for icmp_seq=114
+[1798547369.986088] no answer yet for icmp_seq=115
+[1798547370.090028] no answer yet for icmp_seq=116
+[1798547370.193871] no answer yet for icmp_seq=117
+[1798547370.297863] no answer yet for icmp_seq=118
+[1798547370.402329] no answer yet for icmp_seq=119
+[1798547370.507272] no answer yet for icmp_seq=120
+[1798547370.608912] no answer yet for icmp_seq=121
+[1798547370.713002] no answer yet for icmp_seq=122
+[1798547370.817349] no answer yet for icmp_seq=123
+[1798547370.923711] no answer yet for icmp_seq=124
+[1798547371.029312] no answer yet for icmp_seq=125
+[1798547371.136939] no answer yet for icmp_seq=126
+[1798547371.242281] no answer yet for icmp_seq=127
+[1798547371.344878] no answer yet for icmp_seq=128
+[1798547371.450121] no answer yet for icmp_seq=129
+[1798547371.552867] no answer yet for icmp_seq=130
+[1798547371.657607] no answer yet for icmp_seq=131
+[1798547371.762567] no answer yet for icmp_seq=132
+[1798547371.867506] no answer yet for icmp_seq=133
+[1798547371.970212] no answer yet for icmp_seq=134
+[1798547372.072966] no answer yet for icmp_seq=135
+[1798547372.176908] no answer yet for icmp_seq=136
+[1798547372.280892] no answer yet for icmp_seq=137
+[1798547372.386034] no answer yet for icmp_seq=138
+[1798547372.490926] no answer yet for icmp_seq=139
+[1798547372.593330] no answer yet for icmp_seq=140
+[1798547372.697885] no answer yet for icmp_seq=141
+[1798547372.801729] no answer yet for icmp_seq=142
+[1798547372.906042] no answer yet for icmp_seq=143
+[1798547373.009684] no answer yet for icmp_seq=144
+[1798547373.112950] no answer yet for icmp_seq=145
+[1798547373.217016] no answer yet for icmp_seq=146
+[1798547373.320884] no answer yet for icmp_seq=147
+[1798547373.427249] no answer yet for icmp_seq=148
+[1798547373.529317] no answer yet for icmp_seq=149
+[1798547373.632868] no answer yet for icmp_seq=150
+[1798547373.737923] no answer yet for icmp_seq=151
+[1798547373.842153] no answer yet for icmp_seq=152
+[1798547373.946944] no answer yet for icmp_seq=153
+[1798547374.049803] no answer yet for icmp_seq=154
+[1798547374.153072] no answer yet for icmp_seq=155
+[1798547374.259564] no answer yet for icmp_seq=156
+[1798547374.362742] no answer yet for icmp_seq=157
+[1798547374.469334] no answer yet for icmp_seq=158
+[1798547374.578306] no answer yet for icmp_seq=159
+[1798547374.680867] no answer yet for icmp_seq=160
+[1798547374.786985] no answer yet for icmp_seq=161
+[1798547374.890388] no answer yet for icmp_seq=162
+[1798547374.994262] no answer yet for icmp_seq=163
+[1798547375.098508] no answer yet for icmp_seq=164
+[1798547375.202221] no answer yet for icmp_seq=165
+[1798547375.306745] no answer yet for icmp_seq=166
+[1798547375.411737] no answer yet for icmp_seq=167
+[1798547375.514111] no answer yet for icmp_seq=168
+[1798547375.616866] no answer yet for icmp_seq=169
+[1798547375.723995] no answer yet for icmp_seq=170
+[1798547375.829196] no answer yet for icmp_seq=171
+[1798547375.938078] no answer yet for icmp_seq=172
+[1798547376.041284] no answer yet for icmp_seq=173
+[1798547376.145629] no answer yet for icmp_seq=174
+[1798547376.249272] no answer yet for icmp_seq=175
+[1798547376.352924] no answer yet for icmp_seq=176
+[1798547376.460626] no answer yet for icmp_seq=177
+[1798547376.561507] no answer yet for icmp_seq=178
+[1798547376.666997] no answer yet for icmp_seq=179
+[1798547376.769425] no answer yet for icmp_seq=180
+[1798547376.873278] no answer yet for icmp_seq=181
+[1798547376.979578] no answer yet for icmp_seq=182
+[1798547377.083009] no answer yet for icmp_seq=183
+[1798547377.186347] no answer yet for icmp_seq=184
+[1798547377.290127] no answer yet for icmp_seq=185
+[1798547377.393959] no answer yet for icmp_seq=186
+[1798547377.496896] no answer yet for icmp_seq=187
+[1798547377.601895] no answer yet for icmp_seq=188
+[1798547377.707581] no answer yet for icmp_seq=189
+[1798547377.809890] no answer yet for icmp_seq=190
+[1798547377.914189] no answer yet for icmp_seq=191
+[1798547378.019401] no answer yet for icmp_seq=192
+[1798547378.123186] no answer yet for icmp_seq=193
+[1798547378.226865] no answer yet for icmp_seq=194
+[1798547378.332048] no answer yet for icmp_seq=195
+[1798547378.433106] no answer yet for icmp_seq=196
+[1798547378.540031] no answer yet for icmp_seq=197
+[1798547378.640866] no answer yet for icmp_seq=198
+[1798547378.745309] no answer yet for icmp_seq=199
+[1798547378.849558] no answer yet for icmp_seq=200
+[1798547378.954124] no answer yet for icmp_seq=201
+[1798547379.058049] no answer yet for icmp_seq=202
+[1798547379.162176] no answer yet for icmp_seq=203
+[1798547379.268152] no answer yet for icmp_seq=204
+[1798547379.368891] no answer yet for icmp_seq=205
+[1798547379.473112] no answer yet for icmp_seq=206
+[1798547379.578393] no answer yet for icmp_seq=207
+[1798547379.681598] no answer yet for icmp_seq=208
+[1798547379.785953] no answer yet for icmp_seq=209
+[1798547379.890964] no answer yet for icmp_seq=210
+[1798547379.994714] no answer yet for icmp_seq=211
+[1798547380.097299] no answer yet for icmp_seq=212
+[1798547380.201002] no answer yet for icmp_seq=213
+[1798547380.305977] no answer yet for icmp_seq=214
+[1798547380.409945] no answer yet for icmp_seq=215
+[1798547380.513932] no answer yet for icmp_seq=216
+[1798547380.617072] no answer yet for icmp_seq=217
+[1798547380.722070] no answer yet for icmp_seq=218
+[1798547380.825455] no answer yet for icmp_seq=219
+[1798547380.931318] no answer yet for icmp_seq=220
+[1798547381.034884] no answer yet for icmp_seq=221
+[1798547381.136868] no answer yet for icmp_seq=222
+[1798547381.244950] no answer yet for icmp_seq=223
+[1798547381.349236] no answer yet for icmp_seq=224
+[1798547381.458892] no answer yet for icmp_seq=225
+[1798547381.562562] no answer yet for icmp_seq=226
+[1798547381.666733] no answer yet for icmp_seq=227
+[1798547381.770068] no answer yet for icmp_seq=228
+[1798547381.872867] no answer yet for icmp_seq=229
+[1798547381.979616] no answer yet for icmp_seq=230
+[1798547382.085103] no answer yet for icmp_seq=231
+[1798547382.192875] no answer yet for icmp_seq=232
+[1798547382.297064] no answer yet for icmp_seq=233
+[1798547382.402351] no answer yet for icmp_seq=234
+[1798547382.507054] no answer yet for icmp_seq=235
+[1798547382.608883] no answer yet for icmp_seq=236
+[1798547382.713899] no answer yet for icmp_seq=237
+[1798547382.819902] no answer yet for icmp_seq=238
+[1798547382.921891] no answer yet for icmp_seq=239
+[1798547383.027220] no answer yet for icmp_seq=240
+[1798547383.129867] no answer yet for icmp_seq=241
+[1798547383.235758] no answer yet for icmp_seq=242
+[1798547383.336943] no answer yet for icmp_seq=243
+[1798547383.443151] no answer yet for icmp_seq=244
+[1798547383.545896] no answer yet for icmp_seq=245
+[1798547383.650325] no answer yet for icmp_seq=246
+[1798547383.754767] no answer yet for icmp_seq=247
+[1798547383.857524] no answer yet for icmp_seq=248
+[1798547383.961570] no answer yet for icmp_seq=249
+[1798547384.065202] no answer yet for icmp_seq=250
+[1798547384.170735] no answer yet for icmp_seq=251
+[1798547384.274863] no answer yet for icmp_seq=252
+[1798547384.378969] no answer yet for icmp_seq=253
+[1798547384.481753] no answer yet for icmp_seq=254
+[1798547384.586936] no answer yet for icmp_seq=255
+[1798547384.689880] no answer yet for icmp_seq=256
+[1798547384.793861] no answer yet for icmp_seq=257
+[1798547384.896864] no answer yet for icmp_seq=258
+[1798547385.001921] no answer yet for icmp_seq=259
+[1798547385.105318] no answer yet for icmp_seq=260
+[1798547385.209932] no answer yet for icmp_seq=261
+[1798547385.315642] no answer yet for icmp_seq=262
+[1798547385.417209] no answer yet for icmp_seq=263
+[1798547385.522796] no answer yet for icmp_seq=264
+[1798547385.625399] no answer yet for icmp_seq=265
+[1798547385.730206] no answer yet for icmp_seq=266
+[1798547385.832891] no answer yet for icmp_seq=267
+[1798547385.939769] no answer yet for icmp_seq=268
+[1798547386.041028] no answer yet for icmp_seq=269
+[1798547386.144873] no answer yet for icmp_seq=270
+[1798547386.248950] no answer yet for icmp_seq=271
+[1798547386.353615] no answer yet for icmp_seq=272
+[1798547386.461110] no answer yet for icmp_seq=273
+[1798547386.562150] no answer yet for icmp_seq=274
+[1798547386.563547] 64 bytes from 10.110.0.12: icmp_seq=275 ttl=64 time=1.35 ms
+[1798547386.685822] 64 bytes from 10.110.0.12: icmp_seq=276 ttl=64 time=22.1 ms
+[1798547386.767605] 64 bytes from 10.110.0.12: icmp_seq=277 ttl=64 time=1.44 ms
+[1798547386.868834] 64 bytes from 10.110.0.12: icmp_seq=278 ttl=64 time=1.78 ms
+[1798547386.970252] 64 bytes from 10.110.0.12: icmp_seq=279 ttl=64 time=1.19 ms
+[1798547387.072136] 64 bytes from 10.110.0.12: icmp_seq=280 ttl=64 time=1.27 ms
+[1798547387.174217] 64 bytes from 10.110.0.12: icmp_seq=281 ttl=64 time=0.918 ms
+[1798547387.284735] 64 bytes from 10.110.0.12: icmp_seq=282 ttl=64 time=3.40 ms
+[1798547387.383360] 64 bytes from 10.110.0.12: icmp_seq=283 ttl=64 time=1.55 ms
+[1798547387.485177] 64 bytes from 10.110.0.12: icmp_seq=284 ttl=64 time=2.62 ms
+[1798547387.589073] 64 bytes from 10.110.0.12: icmp_seq=285 ttl=64 time=5.11 ms
+[1798547387.686155] 64 bytes from 10.110.0.12: icmp_seq=286 ttl=64 time=1.24 ms
+[1798547387.789704] 64 bytes from 10.110.0.12: icmp_seq=287 ttl=64 time=1.36 ms
+[1798547387.890700] 64 bytes from 10.110.0.12: icmp_seq=288 ttl=64 time=1.34 ms
+[1798547387.992125] 64 bytes from 10.110.0.12: icmp_seq=289 ttl=64 time=1.04 ms
+[1798547388.095010] 64 bytes from 10.110.0.12: icmp_seq=290 ttl=64 time=1.12 ms
+[1798547388.195238] 64 bytes from 10.110.0.12: icmp_seq=291 ttl=64 time=1.04 ms
+[1798547388.297705] 64 bytes from 10.110.0.12: icmp_seq=292 ttl=64 time=1.25 ms
+[1798547388.398421] 64 bytes from 10.110.0.12: icmp_seq=293 ttl=64 time=1.52 ms
+[1798547388.501506] 64 bytes from 10.110.0.12: icmp_seq=294 ttl=64 time=1.29 ms
+[1798547388.602810] 64 bytes from 10.110.0.12: icmp_seq=295 ttl=64 time=2.18 ms
+[1798547388.704109] 64 bytes from 10.110.0.12: icmp_seq=296 ttl=64 time=1.53 ms
+[1798547388.805280] 64 bytes from 10.110.0.12: icmp_seq=297 ttl=64 time=1.97 ms
+[1798547388.904622] 64 bytes from 10.110.0.12: icmp_seq=298 ttl=64 time=0.929 ms
+[1798547389.012929] 64 bytes from 10.110.0.12: icmp_seq=299 ttl=64 time=1.17 ms
+[1798547389.115870] 64 bytes from 10.110.0.12: icmp_seq=300 ttl=64 time=2.58 ms
+[1798547389.215522] 64 bytes from 10.110.0.12: icmp_seq=301 ttl=64 time=1.38 ms
+[1798547389.321373] 64 bytes from 10.110.0.12: icmp_seq=302 ttl=64 time=4.02 ms
+[1798547389.417042] 64 bytes from 10.110.0.12: icmp_seq=303 ttl=64 time=1.27 ms
+[1798547389.519347] 64 bytes from 10.110.0.12: icmp_seq=304 ttl=64 time=1.16 ms
+[1798547389.621894] 64 bytes from 10.110.0.12: icmp_seq=305 ttl=64 time=2.23 ms
+[1798547389.720922] 64 bytes from 10.110.0.12: icmp_seq=306 ttl=64 time=0.929 ms
+[1798547389.826964] 64 bytes from 10.110.0.12: icmp_seq=307 ttl=64 time=1.06 ms
+[1798547389.930204] 64 bytes from 10.110.0.12: icmp_seq=308 ttl=64 time=4.09 ms
+[1798547390.029257] 64 bytes from 10.110.0.12: icmp_seq=309 ttl=64 time=1.53 ms
+[1798547390.130167] 64 bytes from 10.110.0.12: icmp_seq=310 ttl=64 time=1.77 ms
+[1798547390.230935] 64 bytes from 10.110.0.12: icmp_seq=311 ttl=64 time=1.57 ms
+[1798547390.331111] 64 bytes from 10.110.0.12: icmp_seq=312 ttl=64 time=1.03 ms
+[1798547390.431476] 64 bytes from 10.110.0.12: icmp_seq=313 ttl=64 time=1.13 ms
+[1798547390.532757] 64 bytes from 10.110.0.12: icmp_seq=314 ttl=64 time=1.23 ms
+[1798547390.636513] 64 bytes from 10.110.0.12: icmp_seq=315 ttl=64 time=4.08 ms
+[1798547390.733669] 64 bytes from 10.110.0.12: icmp_seq=316 ttl=64 time=0.991 ms
+[1798547390.836305] 64 bytes from 10.110.0.12: icmp_seq=317 ttl=64 time=1.10 ms
+[1798547390.938186] 64 bytes from 10.110.0.12: icmp_seq=318 ttl=64 time=2.56 ms
+[1798547391.039523] 64 bytes from 10.110.0.12: icmp_seq=319 ttl=64 time=2.97 ms
+[1798547391.138877] 64 bytes from 10.110.0.12: icmp_seq=320 ttl=64 time=2.13 ms
+[1798547391.239577] 64 bytes from 10.110.0.12: icmp_seq=321 ttl=64 time=1.19 ms
+[1798547391.343318] 64 bytes from 10.110.0.12: icmp_seq=322 ttl=64 time=1.07 ms
+[1798547391.445249] 64 bytes from 10.110.0.12: icmp_seq=323 ttl=64 time=0.988 ms
+[1798547391.546356] 64 bytes from 10.110.0.12: icmp_seq=324 ttl=64 time=1.13 ms
+[1798547391.646769] 64 bytes from 10.110.0.12: icmp_seq=325 ttl=64 time=1.16 ms
+[1798547391.749836] 64 bytes from 10.110.0.12: icmp_seq=326 ttl=64 time=3.71 ms
+[1798547391.850214] 64 bytes from 10.110.0.12: icmp_seq=327 ttl=64 time=1.11 ms
+[1798547391.954078] 64 bytes from 10.110.0.12: icmp_seq=328 ttl=64 time=3.70 ms
+[1798547392.052579] 64 bytes from 10.110.0.12: icmp_seq=329 ttl=64 time=1.37 ms
+[1798547392.153366] 64 bytes from 10.110.0.12: icmp_seq=330 ttl=64 time=1.48 ms
+[1798547392.255073] 64 bytes from 10.110.0.12: icmp_seq=331 ttl=64 time=1.14 ms
+[1798547392.355461] 64 bytes from 10.110.0.12: icmp_seq=332 ttl=64 time=1.22 ms
+[1798547392.456151] 64 bytes from 10.110.0.12: icmp_seq=333 ttl=64 time=0.970 ms
+[1798547392.559035] 64 bytes from 10.110.0.12: icmp_seq=334 ttl=64 time=1.59 ms
+[1798547392.661243] 64 bytes from 10.110.0.12: icmp_seq=335 ttl=64 time=1.92 ms
+[1798547392.762503] 64 bytes from 10.110.0.12: icmp_seq=336 ttl=64 time=1.59 ms
+[1798547392.863395] 64 bytes from 10.110.0.12: icmp_seq=337 ttl=64 time=1.40 ms
+[1798547392.964113] 64 bytes from 10.110.0.12: icmp_seq=338 ttl=64 time=1.63 ms
+[1798547393.064197] 64 bytes from 10.110.0.12: icmp_seq=339 ttl=64 time=0.910 ms
+[1798547393.170369] 64 bytes from 10.110.0.12: icmp_seq=340 ttl=64 time=1.20 ms
+[1798547393.276448] 64 bytes from 10.110.0.12: icmp_seq=341 ttl=64 time=2.77 ms
+[1798547393.376533] 64 bytes from 10.110.0.12: icmp_seq=342 ttl=64 time=1.66 ms
+[1798547393.477323] 64 bytes from 10.110.0.12: icmp_seq=343 ttl=64 time=1.61 ms
+[1798547393.577576] 64 bytes from 10.110.0.12: icmp_seq=344 ttl=64 time=1.10 ms
+[1798547393.680575] 64 bytes from 10.110.0.12: icmp_seq=345 ttl=64 time=3.22 ms
+[1798547393.779775] 64 bytes from 10.110.0.12: icmp_seq=346 ttl=64 time=1.89 ms
+[1798547393.882231] 64 bytes from 10.110.0.12: icmp_seq=347 ttl=64 time=1.94 ms
+[1798547393.982868] 64 bytes from 10.110.0.12: icmp_seq=348 ttl=64 time=1.90 ms
+[1798547394.083913] 64 bytes from 10.110.0.12: icmp_seq=349 ttl=64 time=2.90 ms
+[1798547394.185424] 64 bytes from 10.110.0.12: icmp_seq=350 ttl=64 time=2.83 ms
+[1798547394.285329] 64 bytes from 10.110.0.12: icmp_seq=351 ttl=64 time=1.19 ms
+[1798547394.385550] 64 bytes from 10.110.0.12: icmp_seq=352 ttl=64 time=1.07 ms
+[1798547394.488329] 64 bytes from 10.110.0.12: icmp_seq=353 ttl=64 time=3.52 ms
+[1798547394.587001] 64 bytes from 10.110.0.12: icmp_seq=354 ttl=64 time=0.970 ms
+[1798547394.691046] 64 bytes from 10.110.0.12: icmp_seq=355 ttl=64 time=1.90 ms
+[1798547394.792238] 64 bytes from 10.110.0.12: icmp_seq=356 ttl=64 time=1.11 ms
+[1798547394.893680] 64 bytes from 10.110.0.12: icmp_seq=357 ttl=64 time=1.40 ms
+[1798547394.994787] 64 bytes from 10.110.0.12: icmp_seq=358 ttl=64 time=1.87 ms
+[1798547395.097771] 64 bytes from 10.110.0.12: icmp_seq=359 ttl=64 time=1.40 ms
+[1798547395.198060] 64 bytes from 10.110.0.12: icmp_seq=360 ttl=64 time=1.18 ms
+[1798547395.299175] 64 bytes from 10.110.0.12: icmp_seq=361 ttl=64 time=1.24 ms
+[1798547395.400387] 64 bytes from 10.110.0.12: icmp_seq=362 ttl=64 time=1.31 ms
+[1798547395.501477] 64 bytes from 10.110.0.12: icmp_seq=363 ttl=64 time=1.56 ms
+[1798547395.609099] 64 bytes from 10.110.0.12: icmp_seq=364 ttl=64 time=7.43 ms
+[1798547395.703418] 64 bytes from 10.110.0.12: icmp_seq=365 ttl=64 time=1.19 ms
+[1798547395.804428] 64 bytes from 10.110.0.12: icmp_seq=366 ttl=64 time=0.978 ms
+[1798547395.907270] 64 bytes from 10.110.0.12: icmp_seq=367 ttl=64 time=2.64 ms
+[1798547396.008187] 64 bytes from 10.110.0.12: icmp_seq=368 ttl=64 time=1.20 ms
+[1798547396.109887] 64 bytes from 10.110.0.12: icmp_seq=369 ttl=64 time=1.98 ms
+[1798547396.209223] 64 bytes from 10.110.0.12: icmp_seq=370 ttl=64 time=1.12 ms
+[1798547396.312566] 64 bytes from 10.110.0.12: icmp_seq=371 ttl=64 time=1.22 ms
+[1798547396.414776] 64 bytes from 10.110.0.12: icmp_seq=372 ttl=64 time=1.03 ms
+[1798547396.514818] 64 bytes from 10.110.0.12: icmp_seq=373 ttl=64 time=0.860 ms
+[1798547396.623014] 64 bytes from 10.110.0.12: icmp_seq=374 ttl=64 time=4.79 ms
+[1798547396.720401] 64 bytes from 10.110.0.12: icmp_seq=375 ttl=64 time=1.23 ms
+[1798547396.821065] 64 bytes from 10.110.0.12: icmp_seq=376 ttl=64 time=0.928 ms
+[1798547396.931200] 64 bytes from 10.110.0.12: icmp_seq=377 ttl=64 time=1.29 ms
+[1798547397.033707] 64 bytes from 10.110.0.12: icmp_seq=378 ttl=64 time=1.34 ms
+[1798547397.134716] 64 bytes from 10.110.0.12: icmp_seq=379 ttl=64 time=1.84 ms
+[1798547397.235832] 64 bytes from 10.110.0.12: icmp_seq=380 ttl=64 time=1.43 ms
+[1798547397.336595] 64 bytes from 10.110.0.12: icmp_seq=381 ttl=64 time=1.11 ms
+[1798547397.437221] 64 bytes from 10.110.0.12: icmp_seq=382 ttl=64 time=1.45 ms
+[1798547397.537927] 64 bytes from 10.110.0.12: icmp_seq=383 ttl=64 time=1.02 ms
+[1798547397.639025] 64 bytes from 10.110.0.12: icmp_seq=384 ttl=64 time=2.00 ms
+[1798547397.739983] 64 bytes from 10.110.0.12: icmp_seq=385 ttl=64 time=1.94 ms
+[1798547397.839462] 64 bytes from 10.110.0.12: icmp_seq=386 ttl=64 time=1.15 ms
+[1798547397.939753] 64 bytes from 10.110.0.12: icmp_seq=387 ttl=64 time=1.16 ms
+[1798547398.041144] 64 bytes from 10.110.0.12: icmp_seq=388 ttl=64 time=1.30 ms
+[1798547398.143697] 64 bytes from 10.110.0.12: icmp_seq=389 ttl=64 time=2.49 ms
+[1798547398.245141] 64 bytes from 10.110.0.12: icmp_seq=390 ttl=64 time=2.22 ms
+[1798547398.346921] 64 bytes from 10.110.0.12: icmp_seq=391 ttl=64 time=3.62 ms
+[1798547398.445107] 64 bytes from 10.110.0.12: icmp_seq=392 ttl=64 time=1.01 ms
+[1798547398.547371] 64 bytes from 10.110.0.12: icmp_seq=393 ttl=64 time=1.36 ms
+[1798547398.654843] 64 bytes from 10.110.0.12: icmp_seq=394 ttl=64 time=3.80 ms
+[1798547398.748522] 64 bytes from 10.110.0.12: icmp_seq=395 ttl=64 time=1.03 ms
+[1798547398.852662] 64 bytes from 10.110.0.12: icmp_seq=396 ttl=64 time=4.98 ms
+[1798547398.950630] 64 bytes from 10.110.0.12: icmp_seq=397 ttl=64 time=2.80 ms
+[1798547399.052452] 64 bytes from 10.110.0.12: icmp_seq=398 ttl=64 time=1.97 ms
+[1798547399.153722] 64 bytes from 10.110.0.12: icmp_seq=399 ttl=64 time=2.92 ms
+[1798547399.252344] 64 bytes from 10.110.0.12: icmp_seq=400 ttl=64 time=1.43 ms
+[1798547399.353451] 64 bytes from 10.110.0.12: icmp_seq=401 ttl=64 time=1.84 ms
+[1798547399.456178] 64 bytes from 10.110.0.12: icmp_seq=402 ttl=64 time=1.50 ms
+[1798547399.556848] 64 bytes from 10.110.0.12: icmp_seq=403 ttl=64 time=1.50 ms
+[1798547399.660375] 64 bytes from 10.110.0.12: icmp_seq=404 ttl=64 time=1.22 ms
+[1798547399.760880] 64 bytes from 10.110.0.12: icmp_seq=405 ttl=64 time=1.01 ms
+[1798547399.863660] 64 bytes from 10.110.0.12: icmp_seq=406 ttl=64 time=1.08 ms
+[1798547399.964385] 64 bytes from 10.110.0.12: icmp_seq=407 ttl=64 time=0.794 ms
+[1798547400.068051] 64 bytes from 10.110.0.12: icmp_seq=408 ttl=64 time=1.16 ms
+[1798547400.168369] 64 bytes from 10.110.0.12: icmp_seq=409 ttl=64 time=1.05 ms
+[1798547400.268916] 64 bytes from 10.110.0.12: icmp_seq=410 ttl=64 time=0.938 ms
+[1798547400.371837] 64 bytes from 10.110.0.12: icmp_seq=411 ttl=64 time=1.70 ms
+[1798547400.474163] 64 bytes from 10.110.0.12: icmp_seq=412 ttl=64 time=1.80 ms
+[1798547400.576160] 64 bytes from 10.110.0.12: icmp_seq=413 ttl=64 time=2.76 ms
+[1798547400.679318] 64 bytes from 10.110.0.12: icmp_seq=414 ttl=64 time=4.95 ms
+[1798547400.778505] 64 bytes from 10.110.0.12: icmp_seq=415 ttl=64 time=3.97 ms
+[1798547400.882085] 64 bytes from 10.110.0.12: icmp_seq=416 ttl=64 time=6.11 ms
+[1798547400.977932] 64 bytes from 10.110.0.12: icmp_seq=417 ttl=64 time=1.67 ms
+[1798547401.080979] 64 bytes from 10.110.0.12: icmp_seq=418 ttl=64 time=3.84 ms
+[1798547401.191187] 64 bytes from 10.110.0.12: icmp_seq=419 ttl=64 time=12.9 ms
+[1798547401.281570] 64 bytes from 10.110.0.12: icmp_seq=420 ttl=64 time=1.07 ms
+[1798547401.381886] 64 bytes from 10.110.0.12: icmp_seq=421 ttl=64 time=1.11 ms
+[1798547401.483355] 64 bytes from 10.110.0.12: icmp_seq=422 ttl=64 time=1.53 ms
+[1798547401.584591] 64 bytes from 10.110.0.12: icmp_seq=423 ttl=64 time=1.62 ms
+[1798547401.685266] 64 bytes from 10.110.0.12: icmp_seq=424 ttl=64 time=1.34 ms
+[1798547401.788944] 64 bytes from 10.110.0.12: icmp_seq=425 ttl=64 time=4.51 ms
+[1798547401.889940] 64 bytes from 10.110.0.12: icmp_seq=426 ttl=64 time=2.86 ms
+[1798547401.989798] 64 bytes from 10.110.0.12: icmp_seq=427 ttl=64 time=1.68 ms
+[1798547402.093512] 64 bytes from 10.110.0.12: icmp_seq=428 ttl=64 time=1.16 ms
+[1798547402.194867] 64 bytes from 10.110.0.12: icmp_seq=429 ttl=64 time=2.00 ms
+[1798547402.294025] 64 bytes from 10.110.0.12: icmp_seq=430 ttl=64 time=0.983 ms
+[1798547402.394115] 64 bytes from 10.110.0.12: icmp_seq=431 ttl=64 time=0.941 ms
+[1798547402.499944] 64 bytes from 10.110.0.12: icmp_seq=432 ttl=64 time=1.21 ms
+[1798547402.603051] 64 bytes from 10.110.0.12: icmp_seq=433 ttl=64 time=3.87 ms
+[1798547402.705865] 64 bytes from 10.110.0.12: icmp_seq=434 ttl=64 time=5.99 ms
+[1798547402.803013] 64 bytes from 10.110.0.12: icmp_seq=435 ttl=64 time=1.16 ms
+[1798547402.903924] 64 bytes from 10.110.0.12: icmp_seq=436 ttl=64 time=0.695 ms
+[1798547403.011595] 64 bytes from 10.110.0.12: icmp_seq=437 ttl=64 time=1.61 ms
+[1798547403.111791] 64 bytes from 10.110.0.12: icmp_seq=438 ttl=64 time=1.05 ms
+[1798547403.212114] 64 bytes from 10.110.0.12: icmp_seq=439 ttl=64 time=1.14 ms
+[1798547403.312966] 64 bytes from 10.110.0.12: icmp_seq=440 ttl=64 time=1.20 ms
+[1798547403.412935] 64 bytes from 10.110.0.12: icmp_seq=441 ttl=64 time=0.825 ms
+[1798547403.522006] 64 bytes from 10.110.0.12: icmp_seq=442 ttl=64 time=0.846 ms
+[1798547403.629135] 64 bytes from 10.110.0.12: icmp_seq=443 ttl=64 time=1.38 ms
+[1798547403.729694] 64 bytes from 10.110.0.12: icmp_seq=444 ttl=64 time=1.09 ms
+[1798547403.830793] 64 bytes from 10.110.0.12: icmp_seq=445 ttl=64 time=1.92 ms
+[1798547403.932357] 64 bytes from 10.110.0.12: icmp_seq=446 ttl=64 time=1.43 ms
+[1798547404.032982] 64 bytes from 10.110.0.12: icmp_seq=447 ttl=64 time=1.21 ms
+[1798547404.133538] 64 bytes from 10.110.0.12: icmp_seq=448 ttl=64 time=1.40 ms
+[1798547404.234163] 64 bytes from 10.110.0.12: icmp_seq=449 ttl=64 time=0.973 ms
+[1798547404.335558] 64 bytes from 10.110.0.12: icmp_seq=450 ttl=64 time=1.03 ms
+[1798547404.438568] 64 bytes from 10.110.0.12: icmp_seq=451 ttl=64 time=1.43 ms
+[1798547404.540185] 64 bytes from 10.110.0.12: icmp_seq=452 ttl=64 time=0.893 ms
+[1798547404.642773] 64 bytes from 10.110.0.12: icmp_seq=453 ttl=64 time=0.877 ms
+[1798547404.746006] 64 bytes from 10.110.0.12: icmp_seq=454 ttl=64 time=0.896 ms
+[1798547404.853096] 64 bytes from 10.110.0.12: icmp_seq=455 ttl=64 time=1.04 ms
+[1798547404.953372] 64 bytes from 10.110.0.12: icmp_seq=456 ttl=64 time=0.960 ms
+[1798547405.055109] 64 bytes from 10.110.0.12: icmp_seq=457 ttl=64 time=0.904 ms
+[1798547405.162058] 64 bytes from 10.110.0.12: icmp_seq=458 ttl=64 time=0.789 ms
+[1798547405.267284] 64 bytes from 10.110.0.12: icmp_seq=459 ttl=64 time=1.16 ms
+[1798547405.368260] 64 bytes from 10.110.0.12: icmp_seq=460 ttl=64 time=0.996 ms
+[1798547405.469324] 64 bytes from 10.110.0.12: icmp_seq=461 ttl=64 time=1.37 ms
+[1798547405.570134] 64 bytes from 10.110.0.12: icmp_seq=462 ttl=64 time=1.02 ms
+[1798547405.670373] 64 bytes from 10.110.0.12: icmp_seq=463 ttl=64 time=1.13 ms
+[1798547405.774111] 64 bytes from 10.110.0.12: icmp_seq=464 ttl=64 time=0.839 ms
+[1798547405.883006] 64 bytes from 10.110.0.12: icmp_seq=465 ttl=64 time=1.21 ms
+[1798547405.986281] 64 bytes from 10.110.0.12: icmp_seq=466 ttl=64 time=1.20 ms
+[1798547406.087179] 64 bytes from 10.110.0.12: icmp_seq=467 ttl=64 time=1.72 ms
+[1798547406.189991] 64 bytes from 10.110.0.12: icmp_seq=468 ttl=64 time=1.80 ms
+[1798547406.293429] 64 bytes from 10.110.0.12: icmp_seq=469 ttl=64 time=2.83 ms
+[1798547406.393904] 64 bytes from 10.110.0.12: icmp_seq=470 ttl=64 time=2.00 ms
+[1798547406.493832] 64 bytes from 10.110.0.12: icmp_seq=471 ttl=64 time=1.26 ms
+[1798547406.597433] 64 bytes from 10.110.0.12: icmp_seq=472 ttl=64 time=4.51 ms
+[1798547406.696401] 64 bytes from 10.110.0.12: icmp_seq=473 ttl=64 time=2.66 ms
+[1798547406.798425] 64 bytes from 10.110.0.12: icmp_seq=474 ttl=64 time=2.35 ms
+[1798547406.901868] 64 bytes from 10.110.0.12: icmp_seq=475 ttl=64 time=5.11 ms
+[1798547406.999074] 64 bytes from 10.110.0.12: icmp_seq=476 ttl=64 time=1.49 ms
+[1798547407.100038] 64 bytes from 10.110.0.12: icmp_seq=477 ttl=64 time=1.26 ms
+[1798547407.200593] 64 bytes from 10.110.0.12: icmp_seq=478 ttl=64 time=1.39 ms
+[1798547407.301184] 64 bytes from 10.110.0.12: icmp_seq=479 ttl=64 time=1.39 ms
+[1798547407.402327] 64 bytes from 10.110.0.12: icmp_seq=480 ttl=64 time=1.34 ms
+[1798547407.503418] 64 bytes from 10.110.0.12: icmp_seq=481 ttl=64 time=1.83 ms
+[1798547407.607810] 64 bytes from 10.110.0.12: icmp_seq=482 ttl=64 time=5.14 ms
+[1798547407.707880] 64 bytes from 10.110.0.12: icmp_seq=483 ttl=64 time=2.91 ms
+[1798547407.807517] 64 bytes from 10.110.0.12: icmp_seq=484 ttl=64 time=1.31 ms
+[1798547407.909567] 64 bytes from 10.110.0.12: icmp_seq=485 ttl=64 time=1.58 ms
+[1798547408.012127] 64 bytes from 10.110.0.12: icmp_seq=486 ttl=64 time=2.00 ms
+[1798547408.117839] 64 bytes from 10.110.0.12: icmp_seq=487 ttl=64 time=7.65 ms
+[1798547408.212468] 64 bytes from 10.110.0.12: icmp_seq=488 ttl=64 time=1.45 ms
+[1798547408.314094] 64 bytes from 10.110.0.12: icmp_seq=489 ttl=64 time=2.46 ms
+[1798547408.415518] 64 bytes from 10.110.0.12: icmp_seq=490 ttl=64 time=1.47 ms
+[1798547408.517448] 64 bytes from 10.110.0.12: icmp_seq=491 ttl=64 time=2.61 ms
+[1798547408.619095] 64 bytes from 10.110.0.12: icmp_seq=492 ttl=64 time=3.13 ms
+[1798547408.717278] 64 bytes from 10.110.0.12: icmp_seq=493 ttl=64 time=1.03 ms
+[1798547408.818069] 64 bytes from 10.110.0.12: icmp_seq=494 ttl=64 time=1.62 ms
+[1798547408.919420] 64 bytes from 10.110.0.12: icmp_seq=495 ttl=64 time=2.01 ms
+[1798547409.018734] 64 bytes from 10.110.0.12: icmp_seq=496 ttl=64 time=1.16 ms
+[1798547409.120878] 64 bytes from 10.110.0.12: icmp_seq=497 ttl=64 time=2.07 ms
+[1798547409.222308] 64 bytes from 10.110.0.12: icmp_seq=498 ttl=64 time=3.06 ms
+[1798547409.322774] 64 bytes from 10.110.0.12: icmp_seq=499 ttl=64 time=1.01 ms
+[1798547409.424003] 64 bytes from 10.110.0.12: icmp_seq=500 ttl=64 time=1.04 ms
+[1798547409.524391] 64 bytes from 10.110.0.12: icmp_seq=501 ttl=64 time=1.23 ms
+[1798547409.625887] 64 bytes from 10.110.0.12: icmp_seq=502 ttl=64 time=1.97 ms
+[1798547409.726302] 64 bytes from 10.110.0.12: icmp_seq=503 ttl=64 time=1.87 ms
+[1798547409.830437] 64 bytes from 10.110.0.12: icmp_seq=504 ttl=64 time=3.97 ms
+[1798547409.929567] 64 bytes from 10.110.0.12: icmp_seq=505 ttl=64 time=2.59 ms
+[1798547410.029249] 64 bytes from 10.110.0.12: icmp_seq=506 ttl=64 time=1.54 ms
+[1798547410.129811] 64 bytes from 10.110.0.12: icmp_seq=507 ttl=64 time=1.33 ms
+[1798547410.230755] 64 bytes from 10.110.0.12: icmp_seq=508 ttl=64 time=1.20 ms
+[1798547410.332111] 64 bytes from 10.110.0.12: icmp_seq=509 ttl=64 time=1.53 ms
+[1798547410.432454] 64 bytes from 10.110.0.12: icmp_seq=510 ttl=64 time=1.17 ms
+[1798547410.535341] 64 bytes from 10.110.0.12: icmp_seq=511 ttl=64 time=2.89 ms
+[1798547410.635864] 64 bytes from 10.110.0.12: icmp_seq=512 ttl=64 time=1.98 ms
+[1798547410.737227] 64 bytes from 10.110.0.12: icmp_seq=513 ttl=64 time=3.13 ms
+[1798547410.836426] 64 bytes from 10.110.0.12: icmp_seq=514 ttl=64 time=1.87 ms
+[1798547410.938014] 64 bytes from 10.110.0.12: icmp_seq=515 ttl=64 time=2.24 ms
+[1798547411.039983] 64 bytes from 10.110.0.12: icmp_seq=516 ttl=64 time=2.94 ms
+[1798547411.139342] 64 bytes from 10.110.0.12: icmp_seq=517 ttl=64 time=0.874 ms
+[1798547411.243788] 64 bytes from 10.110.0.12: icmp_seq=518 ttl=64 time=2.32 ms
+[1798547411.344337] 64 bytes from 10.110.0.12: icmp_seq=519 ttl=64 time=1.40 ms
+[1798547411.445618] 64 bytes from 10.110.0.12: icmp_seq=520 ttl=64 time=1.73 ms
+[1798547411.546183] 64 bytes from 10.110.0.12: icmp_seq=521 ttl=64 time=1.33 ms
+[1798547411.647170] 64 bytes from 10.110.0.12: icmp_seq=522 ttl=64 time=1.83 ms
+[1798547411.749645] 64 bytes from 10.110.0.12: icmp_seq=523 ttl=64 time=1.09 ms
+[1798547411.849747] 64 bytes from 10.110.0.12: icmp_seq=524 ttl=64 time=0.946 ms
+[1798547411.955363] 64 bytes from 10.110.0.12: icmp_seq=525 ttl=64 time=1.24 ms
+[1798547412.057460] 64 bytes from 10.110.0.12: icmp_seq=526 ttl=64 time=1.08 ms
+[1798547412.160597] 64 bytes from 10.110.0.12: icmp_seq=527 ttl=64 time=3.63 ms
+[1798547412.260252] 64 bytes from 10.110.0.12: icmp_seq=528 ttl=64 time=2.05 ms
+[1798547412.362657] 64 bytes from 10.110.0.12: icmp_seq=529 ttl=64 time=0.936 ms
+[1798547412.467863] 64 bytes from 10.110.0.12: icmp_seq=530 ttl=64 time=1.44 ms
+[1798547412.567076] 64 bytes from 10.110.0.12: icmp_seq=531 ttl=64 time=1.03 ms
+[1798547412.668637] 64 bytes from 10.110.0.12: icmp_seq=532 ttl=64 time=1.38 ms
+[1798547412.769708] 64 bytes from 10.110.0.12: icmp_seq=533 ttl=64 time=1.78 ms
+[1798547412.870959] 64 bytes from 10.110.0.12: icmp_seq=534 ttl=64 time=1.04 ms
+[1798547412.973878] 64 bytes from 10.110.0.12: icmp_seq=535 ttl=64 time=4.67 ms
+[1798547413.071483] 64 bytes from 10.110.0.12: icmp_seq=536 ttl=64 time=1.46 ms
+[1798547413.172559] 64 bytes from 10.110.0.12: icmp_seq=537 ttl=64 time=1.92 ms
+[1798547413.273774] 64 bytes from 10.110.0.12: icmp_seq=538 ttl=64 time=1.41 ms
+[1798547413.374042] 64 bytes from 10.110.0.12: icmp_seq=539 ttl=64 time=1.03 ms
+[1798547413.474862] 64 bytes from 10.110.0.12: icmp_seq=540 ttl=64 time=1.55 ms
+[1798547413.576093] 64 bytes from 10.110.0.12: icmp_seq=541 ttl=64 time=1.79 ms
+[1798547413.677626] 64 bytes from 10.110.0.12: icmp_seq=542 ttl=64 time=1.17 ms
+[1798547413.781724] 64 bytes from 10.110.0.12: icmp_seq=543 ttl=64 time=1.48 ms
+[1798547413.882237] 64 bytes from 10.110.0.12: icmp_seq=544 ttl=64 time=1.33 ms
+[1798547413.982351] 64 bytes from 10.110.0.12: icmp_seq=545 ttl=64 time=1.04 ms
+[1798547414.086261] 64 bytes from 10.110.0.12: icmp_seq=546 ttl=64 time=2.86 ms
+[1798547414.187761] 64 bytes from 10.110.0.12: icmp_seq=547 ttl=64 time=1.35 ms
+[1798547414.289049] 64 bytes from 10.110.0.12: icmp_seq=548 ttl=64 time=2.15 ms
+[1798547414.391785] 64 bytes from 10.110.0.12: icmp_seq=549 ttl=64 time=1.49 ms
+[1798547414.494246] 64 bytes from 10.110.0.12: icmp_seq=550 ttl=64 time=2.75 ms
+[1798547414.597177] 64 bytes from 10.110.0.12: icmp_seq=551 ttl=64 time=2.91 ms
+[1798547414.695754] 64 bytes from 10.110.0.12: icmp_seq=552 ttl=64 time=1.41 ms
+[1798547414.796021] 64 bytes from 10.110.0.12: icmp_seq=553 ttl=64 time=1.13 ms
+[1798547414.897217] 64 bytes from 10.110.0.12: icmp_seq=554 ttl=64 time=1.97 ms
+[1798547414.999077] 64 bytes from 10.110.0.12: icmp_seq=555 ttl=64 time=1.54 ms
+[1798547415.109903] 64 bytes from 10.110.0.12: icmp_seq=556 ttl=64 time=11.7 ms
+[1798547415.200070] 64 bytes from 10.110.0.12: icmp_seq=557 ttl=64 time=1.00 ms
+[1798547415.300917] 64 bytes from 10.110.0.12: icmp_seq=558 ttl=64 time=0.889 ms
+[1798547415.412119] 64 bytes from 10.110.0.12: icmp_seq=559 ttl=64 time=1.20 ms
+[1798547415.512985] 64 bytes from 10.110.0.12: icmp_seq=560 ttl=64 time=1.11 ms
+[1798547415.613201] 64 bytes from 10.110.0.12: icmp_seq=561 ttl=64 time=1.04 ms
+[1798547415.716241] 64 bytes from 10.110.0.12: icmp_seq=562 ttl=64 time=0.938 ms
+[1798547415.818277] 64 bytes from 10.110.0.12: icmp_seq=563 ttl=64 time=1.37 ms
+[1798547415.920796] 64 bytes from 10.110.0.12: icmp_seq=564 ttl=64 time=1.36 ms
+[1798547416.021180] 64 bytes from 10.110.0.12: icmp_seq=565 ttl=64 time=0.912 ms
+[1798547416.133159] 64 bytes from 10.110.0.12: icmp_seq=566 ttl=64 time=4.14 ms
+[1798547416.231589] 64 bytes from 10.110.0.12: icmp_seq=567 ttl=64 time=1.24 ms
+[1798547416.332370] 64 bytes from 10.110.0.12: icmp_seq=568 ttl=64 time=0.970 ms
+[1798547416.433951] 64 bytes from 10.110.0.12: icmp_seq=569 ttl=64 time=2.24 ms
+[1798547416.534882] 64 bytes from 10.110.0.12: icmp_seq=570 ttl=64 time=1.67 ms
+[1798547416.635089] 64 bytes from 10.110.0.12: icmp_seq=571 ttl=64 time=0.929 ms
+[1798547416.740562] 64 bytes from 10.110.0.12: icmp_seq=572 ttl=64 time=2.52 ms
+[1798547416.843378] 64 bytes from 10.110.0.12: icmp_seq=573 ttl=64 time=4.41 ms
+[1798547416.941635] 64 bytes from 10.110.0.12: icmp_seq=574 ttl=64 time=2.06 ms
+[1798547417.042447] 64 bytes from 10.110.0.12: icmp_seq=575 ttl=64 time=2.57 ms
+
+--- 10.110.0.12 ping statistics ---
+575 packets transmitted, 381 received, 33.7391% packet loss, time 58819ms
+rtt min/avg/max/mdev = 0.695/1.901/22.080/1.768 ms

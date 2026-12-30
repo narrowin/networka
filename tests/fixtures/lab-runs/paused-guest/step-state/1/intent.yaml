@@ -1,0 +1,20 @@
+- device: switch-a1
+  check: property
+  params: &id001
+    menu: /interface/bridge
+    where:
+      name: bridge
+    name: mlag-lacp-fallback
+  expected: false
+- device: switch-a2
+  check: property
+  params: *id001
+  expected: false
+- device: switch-b1
+  check: property
+  params: *id001
+  expected: false
+- device: switch-b2
+  check: property
+  params: *id001
+  expected: false

@@ -1,0 +1,21 @@
+{"name": "test_started", "epoch_ns": 1798543267743433734, "mono_ns": 78444693583049, "test": "baseline", "lab": "small-l34", "format": 4}
+{"name": "start_state_checked", "epoch_ns": 1798543303344811382, "mono_ns": 78480294967448, "switch": "small-l34", "number": 0, "try_number": 1, "verdict": "pass"}
+{"name": "log_marker", "epoch_ns": 1798543303469954127, "mono_ns": 78480420103567, "which": "start", "text": "networka baseline start", "switches": ["switch1", "switch2"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1798543303899424756, "mono_ns": 78480849574529, "when": "before", "verdict": "pass"}
+{"name": "transport_started", "epoch_ns": 1798543304438535177, "mono_ns": 78481388684950, "streams": {"host1-host2-udp-via-switch1": {"name": "host1-host2-udp-via-switch1", "protocol": "udp", "source": "host1:bond0", "destination": "host2:bond0", "source_port": 41004, "destination_port": 42010, "interval_ms": 50, "size": 128, "arrival_ms": 500, "sockets": [["10.0.10.1", 41004], ["10.0.10.2", 42010]], "identity": "2c3c11329e281582eb38144119155a2c"}, "host1-host2-tcp-via-switch1": {"name": "host1-host2-tcp-via-switch1", "protocol": "tcp", "source": "host1:bond0", "destination": "host2:bond0", "source_port": 41004, "destination_port": 42010, "interval_ms": 50, "size": 256, "arrival_ms": 500, "sockets": [["10.0.10.1", 41004], ["10.0.10.2", 42010]], "identity": "9a8fb8497171fe2c8f2989dc24b70150"}}, "time_namespace_inode": 4026531834, "version": 3}
+{"name": "capture_started", "epoch_ns": 1798543304497600946, "mono_ns": 78481447750720, "point": "host1:bond0", "pcap": "captures/host1-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798543304497877113, "mono_ns": 78481448026345, "point": "host1:eth1", "pcap": "captures/host1-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798543304498160987, "mono_ns": 78481448310344, "point": "host1:eth2", "pcap": "captures/host1-eth2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798543304498314446, "mono_ns": 78481448463636, "point": "host2:bond0", "pcap": "captures/host2-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798543304498439071, "mono_ns": 78481448588261, "point": "host2:eth1", "pcap": "captures/host2-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798543304498554237, "mono_ns": 78481448703386, "point": "host2:eth2", "pcap": "captures/host2-eth2.pcap"}
+{"name": "stream_started", "epoch_ns": 1798543304552375259, "mono_ns": 78481502524699, "stream": "host1-to-host2-via-switch2", "ident": 1, "source": "host1:bond0", "destination": "host2:bond0", "address": "10.0.10.2", "log": "streams/host1-to-host2-via-switch2.log"}
+{"name": "quiet_checked", "epoch_ns": 1798543308494164058, "mono_ns": 78485444313373, "start_ns": 1798543304562158000, "problems": [], "transport_checked_at": 78485437239168}
+{"name": "step_start", "epoch_ns": 1798543308494398516, "mono_ns": 78485444547790, "step": "Baseline"}
+{"name": "actions_end", "epoch_ns": 1798543313495062207, "mono_ns": 78490445212314}
+{"name": "steps_end", "epoch_ns": 1798543313495608457, "mono_ns": 78490445758105}
+{"name": "state_checked", "epoch_ns": 1798543314618963073, "mono_ns": 78491569112597, "when": "after", "verdict": "pass"}
+{"name": "transport_cutoff", "epoch_ns": 1798543314619099990, "mono_ns": 78491569249222}
+{"name": "stream_cutoff", "epoch_ns": 1798543314619218531, "mono_ns": 78491569367722}
+{"name": "stopped", "epoch_ns": 1798543316768546069, "mono_ns": 78493718695385, "early_exits": [], "restore_errors": [], "clock_delta_ns": -667}
+{"name": "log_marker", "epoch_ns": 1798543316849213499, "mono_ns": 78493799363314, "which": "end", "text": "networka baseline end", "switches": ["switch1", "switch2"], "errors": {}}

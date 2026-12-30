@@ -6,8 +6,9 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
-        # The captioned demo is served by the documentation site.
-        exclude: ^docs/assets/video/routeros-upgrade\.mp4$
+        # The captioned demo is served by the documentation site. The two captures hold
+        # every ping of a 110 s run, as the judge takes a missing one for an outage.
+        exclude: ^(docs/assets/video/routeros-upgrade\.mp4|tests/fixtures/lab-runs/flooded-frames/captures/host[12]-bond0\.pcap)$
 
   # Validate CITATION.cff using official tool
   - repo: https://github.com/citation-file-format/cffconvert
@@ -75,4 +76,5 @@ repos:
     hooks:
       - id: detect-secrets
         args: ['--baseline', '.secrets.baseline']
-        exclude: ^(uv\.lock|.*\.lock|tests/.*\.py)$
+        # The lab runs hold random markers of the datagrams they sent. gitleaks scans them.
+        exclude: ^(uv\.lock|.*\.lock|tests/.*\.py|tests/fixtures/lab-runs/(shared-mac-burst/events|transport-streams/(events|transport/[^/]+))\.jsonl)$

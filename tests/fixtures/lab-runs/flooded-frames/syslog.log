@@ -1,0 +1,18 @@
+2026-12-29T11:30:03.520708+00:00 switch-a1 script,info networka reboot-a-secondary start
+2026-12-29T11:30:03.599178+00:00 switch-a2 script,info networka reboot-a-secondary start
+2026-12-29T11:30:03.696566+00:00 switch-b1 script,info networka reboot-a-secondary start
+2026-12-29T11:30:03.791812+00:00 switch-b2 script,info networka reboot-a-secondary start
+2026-12-29T11:30:14.439003+00:00 switch-a1 bridge,warning "bridge" peer rebooted
+2026-12-29T11:30:14.445192+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:30:14.580587+00:00 switch-a2 bridge,warning "bridge" peer disconnected
+2026-12-29T11:30:14.584066+00:00 switch-a2 bridge,warning "bridge" peer link down
+2026-12-29T11:30:34.599962+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:30:40.681249+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:30:46.749026+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:30:52.885246+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:30:59.008174+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:31:05.142912+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T11:31:57.545122+00:00 switch-a1 script,info networka reboot-a-secondary end
+2026-12-29T11:31:57.620692+00:00 switch-a2 script,info networka reboot-a-secondary end
+2026-12-29T11:31:57.678864+00:00 switch-b1 script,info networka reboot-a-secondary end
+2026-12-29T11:31:57.734587+00:00 switch-b2 script,info networka reboot-a-secondary end

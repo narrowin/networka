@@ -1,0 +1,102 @@
+{
+  "format": 2,
+  "networka_version": "0.10.3",
+  "devices": {
+    "switch-a1": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/bridge",
+            {
+              "name": "bridge"
+            },
+            "mlag-lacp-fallback"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]",
+              "output": "[{\".id\":\"*9\",\"actual-mtu\":1500,\"admin-mac\":\"02:00:00:21:00:11\",\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":false,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-reserved-addresses\":false,\"frame-types\":\"admit-only-vlan-tagged\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"02:00:00:21:00:11\",\"managed\":false,\"max-learned-entries\":\"auto\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":false,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":10,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"protocol-mode\":\"none\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:26.031318+00:00",
+      "finished": "2026-12-29T12:29:26.090923+00:00"
+    },
+    "switch-a2": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/bridge",
+            {
+              "name": "bridge"
+            },
+            "mlag-lacp-fallback"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]",
+              "output": "[{\".id\":\"*9\",\"actual-mtu\":1500,\"admin-mac\":\"02:00:00:21:00:14\",\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":false,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-reserved-addresses\":false,\"frame-types\":\"admit-only-vlan-tagged\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"02:00:00:21:00:14\",\"managed\":false,\"max-learned-entries\":\"auto\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":false,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":20,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"protocol-mode\":\"none\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:26.032304+00:00",
+      "finished": "2026-12-29T12:29:26.087798+00:00"
+    },
+    "switch-b1": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/bridge",
+            {
+              "name": "bridge"
+            },
+            "mlag-lacp-fallback"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]",
+              "output": "[{\".id\":\"*9\",\"actual-mtu\":1500,\"admin-mac\":\"02:00:00:21:00:12\",\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":false,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-reserved-addresses\":false,\"frame-types\":\"admit-only-vlan-tagged\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"02:00:00:21:00:12\",\"managed\":false,\"max-learned-entries\":\"auto\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":false,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":10,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"protocol-mode\":\"none\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:26.032666+00:00",
+      "finished": "2026-12-29T12:29:26.085292+00:00"
+    },
+    "switch-b2": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_print",
+          "args": [
+            "/interface/bridge",
+            {
+              "name": "bridge"
+            },
+            "mlag-lacp-fallback"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/print detail as-value]]",
+              "output": "[{\".id\":\"*9\",\"actual-mtu\":1500,\"admin-mac\":\"02:00:00:21:00:13\",\"ageing-time\":\"00:05:00\",\"arp\":\"enabled\",\"arp-timeout\":\"auto\",\"auto-mac\":false,\"dhcp-snooping\":false,\"dhcpv6-snooping\":false,\"disabled\":false,\"dynamic\":false,\"ether-type\":\"0x8100\",\"fast-forward\":true,\"forward-reserved-addresses\":false,\"frame-types\":\"admit-only-vlan-tagged\",\"igmp-snooping\":false,\"ingress-filtering\":true,\"l2mtu\":1500,\"mac-address\":\"02:00:00:21:00:13\",\"managed\":false,\"max-learned-entries\":\"auto\",\"mlag-heartbeat\":\"5s\",\"mlag-init-delay\":\"00:01:00\",\"mlag-lacp-fallback\":false,\"mlag-peer-port\":\"ether2\",\"mlag-priority\":20,\"mtu\":0,\"mvrp\":false,\"name\":\"bridge\",\"port-cost-mode\":\"long\",\"protocol-mode\":\"none\",\"pvid\":1,\"ra-guard\":false,\"running\":true,\"vlan-filtering\":true}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T12:29:26.033191+00:00",
+      "finished": "2026-12-29T12:29:26.091102+00:00"
+    }
+  }
+}

@@ -1,0 +1,505 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "version",
+      "expected": "7.26rc4",
+      "observed": "7.26rc4",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "version",
+      "expected": "7.26rc4",
+      "observed": "7.26rc4",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-primary",
+      "check": "version",
+      "expected": "7.26rc4",
+      "observed": "7.26rc4",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-backup",
+      "check": "version",
+      "expected": "7.26rc4",
+      "observed": "7.26rc4",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "primary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "primary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "stp_mode",
+      "expected": "rstp",
+      "observed": "rstp",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "stp_mode",
+      "expected": "rstp",
+      "observed": "rstp",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "stp_bridge",
+      "expected": {
+        "root_bridge": true
+      },
+      "observed": {
+        "root_bridge": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "stp_bridge",
+      "expected": {
+        "root_bridge": true
+      },
+      "observed": {
+        "root_bridge": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "property",
+      "expected": true,
+      "observed": true,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "property",
+      "expected": true,
+      "observed": true,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-primary",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-primary",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-backup",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-backup",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host3",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host3",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host4",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host4",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host5",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host5",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-primary",
+      "check": "property",
+      "expected": true,
+      "observed": true,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "vrrp-backup",
+      "check": "property",
+      "expected": true,
+      "observed": true,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "host_entry",
+      "expected": "bond-vrrp-primary",
+      "observed": "bond-vrrp-primary",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "host_entry",
+      "expected": "bond-vrrp-primary",
+      "observed": "bond-vrrp-primary",
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}

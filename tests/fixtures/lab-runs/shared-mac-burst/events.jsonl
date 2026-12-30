@@ -1,0 +1,29 @@
+{"name": "test_started", "epoch_ns": 1798544550836017077, "mono_ns": 79727786166268, "test": "duplicate-burst-secondary-long-silent", "lab": "small-shared-mac-bystanders", "format": 4}
+{"name": "start_state_checked", "epoch_ns": 1798544551645836607, "mono_ns": 79728595986297, "switch": "small-shared-mac-bystanders", "number": 0, "try_number": 1, "verdict": "pass"}
+{"name": "log_marker", "epoch_ns": 1798544551726320701, "mono_ns": 79728676470183, "which": "start", "text": "networka duplicate-burst-secondary-long-silent start", "switches": ["switch1", "switch2"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1798544551994295777, "mono_ns": 79728944445217, "when": "before", "verdict": "pass"}
+{"name": "capture_started", "epoch_ns": 1798544552019894778, "mono_ns": 79728970044593, "point": "host1:shared-mac", "pcap": "captures/host1-shared-mac.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552020100237, "mono_ns": 79728970249469, "point": "host2:shared-mac", "pcap": "captures/host2-shared-mac.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552020229279, "mono_ns": 79728970378469, "point": "host3:bond0", "pcap": "captures/host3-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552020334820, "mono_ns": 79728970483969, "point": "host4:bond0", "pcap": "captures/host4-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552020734404, "mono_ns": 79728970883595, "point": "host5:bond0", "pcap": "captures/host5-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552021552322, "mono_ns": 79728971701471, "point": "switch1:eth2", "pcap": "captures/switch1-eth2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552021651614, "mono_ns": 79728971800805, "point": "switch1:eth3", "pcap": "captures/switch1-eth3.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552022440866, "mono_ns": 79728972590014, "point": "switch2:eth2", "pcap": "captures/switch2-eth2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544552022527991, "mono_ns": 79728972677139, "point": "switch2:eth3", "pcap": "captures/switch2-eth3.pcap"}
+{"name": "stream_started", "epoch_ns": 1798544552128664503, "mono_ns": 79729078814068, "stream": "host4-to-host5-via-switch1", "ident": 1, "source": "host4:bond0", "destination": "host5:bond0", "address": "10.0.10.5", "log": "streams/host4-to-host5-via-switch1.log"}
+{"name": "quiet_checked", "epoch_ns": 1798544555869572548, "mono_ns": 79732819721864, "start_ns": 1798544552131532000, "problems": []}
+{"name": "step_start", "epoch_ns": 1798544555869755715, "mono_ns": 79732819904989, "step": "Baseline before either shared MAC sender starts"}
+{"name": "step_start", "epoch_ns": 1798544565871386214, "mono_ns": 79742821535946, "step": "Both hosts send the shared MAC through the MLAG secondary"}
+{"name": "companion_started", "epoch_ns": 1798544565886189447, "mono_ns": 79742836339429, "number": 2, "source": "host1:shared-mac", "address": "10.0.10.3"}
+{"name": "companion_stopped", "epoch_ns": 1798544581184896778, "mono_ns": 79758135046468, "number": 2, "source": "host1:shared-mac"}
+{"name": "distribution_sent", "epoch_ns": 1798544581187043406, "mono_ns": 79758137192763, "number": 2, "marker": "06ae14b719c74a04"}
+{"name": "step_start", "epoch_ns": 1798544582190496887, "mono_ns": 79759140646577, "step": "Both shared MAC senders are silent, first 10 s"}
+{"name": "step_start", "epoch_ns": 1798544592194826598, "mono_ns": 79769144976705, "step": "Both shared MAC senders are silent, next 120 s"}
+{"name": "step_start", "epoch_ns": 1798544597195654973, "mono_ns": 79774145804746, "step": "Both shared MAC senders are silent, last 30 s"}
+{"name": "actions_end", "epoch_ns": 1798544602196037680, "mono_ns": 79779146187120}
+{"name": "steps_end", "epoch_ns": 1798544602264173961, "mono_ns": 79779214323443}
+{"name": "state_checked", "epoch_ns": 1798544603154161584, "mono_ns": 79780104311233, "when": "after", "verdict": "pass"}
+{"name": "stream_cutoff", "epoch_ns": 1798544603154313459, "mono_ns": 79780104462608}
+{"name": "stopped", "epoch_ns": 1798544603660892478, "mono_ns": 79780611041752, "early_exits": [], "restore_errors": [], "clock_delta_ns": -1625}
+{"name": "log_marker", "epoch_ns": 1798544603747727499, "mono_ns": 79780697877023, "which": "end", "text": "networka duplicate-burst-secondary-long-silent end", "switches": ["switch1", "switch2"], "errors": {}}

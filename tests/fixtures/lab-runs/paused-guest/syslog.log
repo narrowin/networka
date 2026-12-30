@@ -1,0 +1,14 @@
+2026-12-29T12:29:17.588932+00:00 switch-a1 script,info networka freeze-a-primary start
+2026-12-29T12:29:17.634222+00:00 switch-a2 script,info networka freeze-a-primary start
+2026-12-29T12:29:17.679249+00:00 switch-b1 script,info networka freeze-a-primary start
+2026-12-29T12:29:17.720510+00:00 switch-b2 script,info networka freeze-a-primary start
+2026-12-29T12:29:34.388720+00:00 switch-a2 bridge,warning MLAG: remote heartbeat timeout
+2026-12-29T12:29:34.389068+00:00 switch-a2 bridge,warning "bridge" peer link down
+2026-12-29T12:29:40.405672+00:00 switch-a2 bridge,warning "bridge" peer link down
+2026-12-29T12:29:46.389241+00:00 switch-a1 bridge,warning "bridge" peer disconnected
+2026-12-29T12:29:46.390635+00:00 switch-a1 bridge,warning "bridge" peer link down
+2026-12-29T12:29:46.420556+00:00 switch-a2 bridge,warning "bridge" peer link down
+2026-12-29T12:30:17.692112+00:00 switch-a1 script,info networka freeze-a-primary end
+2026-12-29T12:30:17.764253+00:00 switch-a2 script,info networka freeze-a-primary end
+2026-12-29T12:30:17.821879+00:00 switch-b1 script,info networka freeze-a-primary end
+2026-12-29T12:30:17.856736+00:00 switch-b2 script,info networka freeze-a-primary end

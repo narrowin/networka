@@ -1,0 +1,62 @@
+streams:
+  - name: host4-to-host5-via-switch1
+    from: host4:bond0
+    to: host5:bond0
+state:
+  - name: All four CHRs run the selected RouterOS build.
+    checks:
+      - {device: switch1, check: version, expected: "7.26rc4"}
+      - {device: switch2, check: version, expected: "7.26rc4"}
+      - {device: vrrp-primary, check: version, expected: "7.26rc4"}
+      - {device: vrrp-backup, check: version, expected: "7.26rc4"}
+  - name: Switch1 is the connected MLAG primary and switch2 the connected MLAG secondary.
+    checks:
+      - {device: switch1, check: mlag, params: &bridge {bridge: bridge}, expected: {connected: true, role: primary}}
+      - {device: switch2, check: mlag, params: *bridge, expected: {connected: true, role: secondary}}
+  - name: Both MLAG peers run RSTP and report the MLAG pair as root.
+    checks:
+      - {device: switch1, check: stp_mode, params: *bridge, expected: rstp}
+      - {device: switch2, check: stp_mode, params: *bridge, expected: rstp}
+      - {device: switch1, check: stp_bridge, params: *bridge, expected: {root_bridge: true}}
+      - {device: switch2, check: stp_bridge, params: *bridge, expected: {root_bridge: true}}
+  - name: Both peers use the selected fallback setting.
+    checks:
+      - device: switch1
+        check: property
+        params: &fallback {menu: /interface/bridge, where: {name: bridge}, name: mlag-lacp-fallback}
+        expected: yes
+      - device: switch2
+        check: property
+        params: *fallback
+        expected: yes
+  - name: The two router bonds can collect and distribute on both members.
+    checks:
+      - {device: vrrp-primary, check: lacp_member, params: &router-first {bond: uplink, member: ether2}, expected: &in-use {synchronization: true, collecting: true, distributing: true}}
+      - {device: vrrp-primary, check: lacp_member, params: &router-second {bond: uplink, member: ether3}, expected: *in-use}
+      - {device: vrrp-backup, check: lacp_member, params: *router-first, expected: *in-use}
+      - {device: vrrp-backup, check: lacp_member, params: *router-second, expected: *in-use}
+  - name: Both bond members of all three hosts can collect and distribute.
+    checks:
+      - {device: host3, check: lacp_member, params: &host-first {bond: bond0, member: eth1}, expected: *in-use}
+      - {device: host3, check: lacp_member, params: &host-second {bond: bond0, member: eth2}, expected: *in-use}
+      - {device: host4, check: lacp_member, params: *host-first, expected: *in-use}
+      - {device: host4, check: lacp_member, params: *host-second, expected: *in-use}
+      - {device: host5, check: lacp_member, params: *host-first, expected: *in-use}
+      - {device: host5, check: lacp_member, params: *host-second, expected: *in-use}
+  - name: The primary owns the VRRP address and the backup is ready.
+    checks:
+      - device: vrrp-primary
+        check: property
+        params: {menu: /interface/vrrp, where: {name: vrrp-lan}, name: master}
+        expected: true
+      - device: vrrp-backup
+        check: property
+        params: {menu: /interface/vrrp, where: {name: vrrp-lan}, name: backup}
+        expected: true
+  - name: Both MLAG peers know the virtual MAC on the VRRP primary's bond.
+    checks:
+      - {device: switch1, check: host_entry, params: &virtual-mac {bridge: bridge, mac: "00:00:5e:00:01:14"}, expected: bond-vrrp-primary}
+      - {device: switch2, check: host_entry, params: *virtual-mac, expected: bond-vrrp-primary}
+switch_log: syslog/switches.log
+# Give the four guests time to start, form their bonds and elect the VRRP master.
+start_deadline_s: 120

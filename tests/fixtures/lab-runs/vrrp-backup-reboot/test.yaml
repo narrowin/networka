@@ -1,0 +1,34 @@
+name: backup-reboot
+purpose: Reboot the VRRP backup and measure virtual MAC placement and traffic while the original VRRP primary is in service.
+source: https://forum.mikrotik.com/t/ros-mlag-use-cases-known-issues-and-fixes/274744/97
+lab: ../lab/lab.yaml
+watch_host_entries:
+  interval_s: 4
+  bridge: bridge
+  devices: [switch1, switch2]
+  macs: ["00:00:5e:00:01:14"]
+  ports: {"00:00:5e:00:01:14": bond-vrrp-primary}
+steps:
+  - name: Steady traffic
+    action: {observe: true}
+    hold_s: 10  # Establish one full sync frame-rate window before the reboot.
+    max_outage_s: &continuous
+      # The VRRP primary and both ordinary hosts stay connected throughout the test.
+      host4-to-host5-via-switch1: 0
+    expected: Every ping arrives, with one independent stream on each pair of bond members.
+  - name: Reboot the VRRP backup
+    action: {reboot: vrrp-backup}
+    recovery_deadline_s: 120  # Allow the CHR reboot, SSH retry and the backup to rejoin VRRP and LACP.
+    hold_s: 10  # Observe one full sync frame-rate window after the backup rejoins.
+    max_outage_s: *continuous
+    expected: The primary keeps the virtual address and both MLAG peers retain the virtual MAC on its bond. The backup returns to its former role.
+  - name: After the backup rejoins
+    action: {observe: true}
+    hold_s: 120  # Match the independent-host comparison's extended window for a persistent storm.
+    max_outage_s: *continuous
+    expected: Every ping arrives, the virtual MAC stays on the primary router's bond, and the peer link stays within the sync frame-rate limit.
+  - name: Final observation
+    action: {observe: true}
+    hold_s: 30  # Count late sync frames separately from the extended window.
+    max_outage_s: *continuous
+    expected: Every ping arrives and the virtual MAC remains on the primary router's bond.

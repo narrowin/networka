@@ -1,0 +1,20 @@
+- device: switch1
+  check: version
+  expected: 7.26rc4
+- device: switch2
+  check: version
+  expected: 7.26rc4
+- device: switch1
+  check: mlag
+  params:
+    bridge: bridge
+  expected:
+    connected: true
+    role: primary
+- device: switch2
+  check: mlag
+  params:
+    bridge: bridge
+  expected:
+    connected: true
+    role: secondary

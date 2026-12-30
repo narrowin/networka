@@ -1,0 +1,45 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-a1",
+      "check": "property",
+      "expected": false,
+      "observed": false,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-a2",
+      "check": "property",
+      "expected": false,
+      "observed": false,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-b1",
+      "check": "property",
+      "expected": false,
+      "observed": false,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-b2",
+      "check": "property",
+      "expected": false,
+      "observed": false,
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}

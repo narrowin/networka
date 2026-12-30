@@ -1,0 +1,67 @@
+streams:
+  - name: host1-to-host2
+    from: host1:bond0
+    to: host2:bond0
+  - name: host2-to-host1
+    from: host2:bond0
+    to: host1:bond0
+  # The streams above use the cables of the MLAG primaries. This one leaves host1 from its interface via-secondaries
+  # (tests/two-pair/lab/host-setup.sh), whose MAC and address put both directions on the cables of switch-b2 and switch-a2.
+  - name: host1-via-secondaries-to-host2
+    from: host1:via-secondaries
+    to: host2:bond0
+state:
+  - name: Both MLAG pairs are connected, with switch-a1 and switch-b1 as MLAG primaries.
+    checks:
+      - device: switch-a1
+        check: mlag
+        params: &bridge
+          bridge: bridge
+        expected: &primary
+          connected: true
+          role: primary
+      - device: switch-a2
+        check: mlag
+        params: *bridge
+        expected: &secondary
+          connected: true
+          role: secondary
+      - device: switch-b1
+        check: mlag
+        params: *bridge
+        expected: *primary
+      - device: switch-b2
+        check: mlag
+        params: *bridge
+        expected: *secondary
+  - name: Both cables of every host are eligible in its LACP bond.
+    checks:
+      - device: host1
+        check: bond_member
+        params: &first-member
+          bond: bond0
+          member: eth1
+        expected: &eligible
+          carrier: true
+          eligible: true
+      - device: host1
+        check: bond_member
+        params: &second-member
+          bond: bond0
+          member: eth2
+        expected: *eligible
+      - device: host2
+        check: bond_member
+        params: *first-member
+        expected: *eligible
+      - device: host2
+        check: bond_member
+        params: *second-member
+        expected: *eligible
+switch_log: syslog/switches.log
+# A fresh deploy forms its bonds and MLAG within about a minute. Networka answers
+# the RouterOS licence question at each first login as soon as it is asked and
+# reads the CHRs in parallel, so first logins no longer add about 31 s per CHR
+# (release run 47856735906: Medium passed its first try at 91 s with two such
+# waits, about 31 s without them). 120 s leaves ample margin.
+start_deadline_s: 120

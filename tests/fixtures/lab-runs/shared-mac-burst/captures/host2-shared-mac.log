@@ -1,0 +1,4 @@
+tcpdump: listening on shared-mac, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+1514 packets captured
+1514 packets received by filter
+0 packets dropped by kernel

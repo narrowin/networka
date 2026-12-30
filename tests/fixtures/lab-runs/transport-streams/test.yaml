@@ -1,0 +1,38 @@
+name: baseline
+purpose: Prove that ping, UDP and TCP cross both cables of every host bond in both
+  directions.
+lab: ../lab/lab.yaml
+steps:
+- name: Baseline
+  action:
+    observe: true
+  hold_s: 5
+  max_outage_s:
+    host1-to-host2-via-switch2: 0
+    host1-host2-udp-via-switch1: 0
+    host1-host2-tcp-via-switch1: 0
+  path:
+    host1-to-host2-via-switch2:
+      requests:
+      - host1:eth2
+      - host2:eth2
+      replies:
+      - host2:eth2
+      - host1:eth2
+  expected: Every ping, datagram and record arrives, and each ping stream crosses
+    the cables of its named switch.
+  transport_path:
+    host1-host2-udp-via-switch1:
+      forward:
+      - host1:eth1
+      - host2:eth1
+      reverse:
+      - host2:eth1
+      - host1:eth1
+    host1-host2-tcp-via-switch1:
+      forward:
+      - host1:eth1
+      - host2:eth1
+      reverse:
+      - host2:eth1
+      - host1:eth1

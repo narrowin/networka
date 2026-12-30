@@ -1,0 +1,289 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "primary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "primary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "stp_mode",
+      "expected": "none",
+      "observed": "none",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "stp_mode",
+      "expected": "none",
+      "observed": "none",
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch1",
+      "check": "property",
+      "expected": true,
+      "observed": true,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch2",
+      "check": "property",
+      "expected": true,
+      "observed": true,
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host1",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host1",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host2",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host2",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host3",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host3",
+      "check": "bond_member",
+      "expected": {
+        "eligible": true
+      },
+      "observed": {
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host4",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host4",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host5",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host5",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}

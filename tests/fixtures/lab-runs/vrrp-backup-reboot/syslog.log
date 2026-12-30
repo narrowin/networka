@@ -1,0 +1,11 @@
+2026-12-29T12:29:26.221189+00:00 switch1 script,info networka backup-reboot start
+2026-12-29T12:29:26.278206+00:00 switch2 script,info networka backup-reboot start
+2026-12-29T12:29:26.330633+00:00 vrrp-backup script,info networka backup-reboot start
+2026-12-29T12:29:26.364353+00:00 vrrp-primary script,info networka backup-reboot start
+2026-12-29T12:30:07.285424+00:00 vrrp-backup vrrp,info vrrp-lan now MASTER, master down timer
+2026-12-29T12:30:07.545708+00:00 vrrp-backup vrrp,info vrrp-lan now BACKUP, got higher priority 200 from 10.0.20.101
+2026-12-29T12:30:08.561244+00:00 vrrp-primary interface,warning uplink: bridge RX looped packet - MAC 00:00:5e:00:01:14 -> ff:ff:ff:ff:ff:ff ETHERTYPE 0x0800 IP UDP 10.0.20.254:5678 -> 255.255.255.255:5678
+2026-12-29T12:32:57.255255+00:00 switch1 script,info networka backup-reboot end
+2026-12-29T12:32:57.303321+00:00 switch2 script,info networka backup-reboot end
+2026-12-29T12:32:57.354196+00:00 vrrp-backup script,info networka backup-reboot end
+2026-12-29T12:32:57.397012+00:00 vrrp-primary script,info networka backup-reboot end

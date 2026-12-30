@@ -1,0 +1,133 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-a1",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "primary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "primary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-a2",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-b1",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "primary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "primary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "switch-b2",
+      "check": "mlag",
+      "expected": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "observed": {
+        "connected": true,
+        "role": "secondary"
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host1",
+      "check": "bond_member",
+      "expected": {
+        "carrier": true,
+        "eligible": true
+      },
+      "observed": {
+        "carrier": true,
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host1",
+      "check": "bond_member",
+      "expected": {
+        "carrier": true,
+        "eligible": true
+      },
+      "observed": {
+        "carrier": true,
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host2",
+      "check": "bond_member",
+      "expected": {
+        "carrier": true,
+        "eligible": true
+      },
+      "observed": {
+        "carrier": true,
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "host2",
+      "check": "bond_member",
+      "expected": {
+        "carrier": true,
+        "eligible": true
+      },
+      "observed": {
+        "carrier": true,
+        "eligible": true
+      },
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}

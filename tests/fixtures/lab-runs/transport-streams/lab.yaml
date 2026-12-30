@@ -1,0 +1,24 @@
+# The layer3+4 hash of the host bonds places them:
+# Networka gives a ping stream the ICMP identifier of its position in this list, from 1, so the order matters.
+streams:
+  - name: host1-to-host2-via-switch2
+    from: host1:bond0
+    to: host2:bond0
+# A UDP and a TCP transport stream with the same two ports use the same cable. The records are small, so the
+# streams stay under the 1 Mbit/s per interface that a CHR forwards without a licence.
+transport_streams:
+  - {name: host1-host2-udp-via-switch1, protocol: udp, from: host1:bond0, to: host2:bond0, from_port: 41004, to_port: 42010, size: 128}
+  - {name: host1-host2-tcp-via-switch1, protocol: tcp, from: host1:bond0, to: host2:bond0, from_port: 41004, to_port: 42010, size: 256}
+state:
+  - name: Both switches run the RouterOS version under test.
+    checks:
+      - {device: switch1, check: version, expected: "7.26rc4"}
+      - {device: switch2, check: version, expected: "7.26rc4"}
+  # The role decides what a reboot does to the streams of the other switch; mlag-priority sets it in switch.rsc.
+  - name: Switch1 is the connected MLAG primary and switch2 the connected MLAG secondary.
+    checks:
+      - {device: switch1, check: mlag, params: {bridge: bridge}, expected: {connected: true, role: primary}}
+      - {device: switch2, check: mlag, params: {bridge: bridge}, expected: {connected: true, role: secondary}}
+switch_log: syslog/switches.log
+# A fresh deploy forms its bonds and MLAG within about a minute.
+start_deadline_s: 120

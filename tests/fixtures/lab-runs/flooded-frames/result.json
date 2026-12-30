@@ -1,0 +1,1674 @@
+{
+  "name": "reboot-a-secondary",
+  "purpose": "Reboot switch-a2 in its checked MLAG secondary role of pair A and measure two streams through the MLAG primaries and one through the MLAG secondaries, with their paths proven first.",
+  "source": "https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/",
+  "verdict": "fail",
+  "reasons": [
+    "Flood check: 10.110.0.255 A frame was seen more than once across the sender's bond members.; 10.110.0.99 A frame was seen more than once across the sender's bond members.",
+    "Step Reboot switch-a2 is fail."
+  ],
+  "state": {
+    "before": {
+      "verdict": "pass",
+      "state_checks": [
+        {
+          "name": "Both MLAG pairs are connected, with switch-a1 and switch-b1 as MLAG primaries.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch-a1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "primary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "primary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch-a2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch-b1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "primary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "primary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch-b2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both cables of every host are eligible in its LACP bond.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "host1",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host1",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    },
+    "after": {
+      "verdict": "pass",
+      "state_checks": [
+        {
+          "name": "Both MLAG pairs are connected, with switch-a1 and switch-b1 as MLAG primaries.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch-a1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "primary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "primary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch-a2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch-b1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "primary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "primary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch-b2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both cables of every host are eligible in its LACP bond.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "host1",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host1",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "quiet": {
+    "window": "quiet window",
+    "start_s": 0.0,
+    "end_s": 5.076843,
+    "verdict": "pass",
+    "streams": {
+      "host1-to-host2": {
+        "delivered": 49,
+        "min_delivered": 45,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host2-to-host1": {
+        "delivered": 49,
+        "min_delivered": 45,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host1-via-secondaries-to-host2": {
+        "delivered": 48,
+        "min_delivered": 45,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "Baseline",
+      "expected": "Every ping arrives once before the reboot.",
+      "hold_s": 4.0,
+      "start_s": 5.076843,
+      "end_s": 9.079054,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-secondaries-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Reboot switch-a2",
+      "expected": "switch-a2 has a new boot. Its peer keeps the shared LACP system ID, and every bond returns to service.",
+      "reboot": "switch-a2",
+      "hold_s": 16.0,
+      "start_s": 9.079054,
+      "end_s": 106.046188,
+      "verdict": "fail",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 5.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 940,
+          "delivered": 940,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 5.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 940,
+          "delivered": 940,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-secondaries-to-host2": {
+          "limit_s": 5.0,
+          "lower_s": 56.924224,
+          "upper_s": 57.129028,
+          "lost": 545,
+          "summary": "545 pings lost in total at one ping every 100 ms, longest measured outage 56.9242 to 57.129 s",
+          "duplicates": 0,
+          "sent": 924,
+          "delivered": 379,
+          "verdict": "fail",
+          "reason": "545 pings lost in total at one ping every 100 ms, longest measured outage 56.9242 to 57.129 s, above 5 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Reboot recovery",
+      "expected": "Every stream keeps delivering after the reboot.",
+      "hold_s": 3.0,
+      "start_s": 106.046188,
+      "end_s": 109.578115,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 35,
+          "delivered": 35,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 35,
+          "delivered": 35,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-secondaries-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 34,
+          "delivered": 34,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    }
+  ],
+  "log": [
+    {
+      "kind": "must_not",
+      "switch": "every",
+      "text": "heartbeat timeout",
+      "verdict": "pass",
+      "reason": "not logged",
+      "lines": []
+    }
+  ],
+  "switch_log": {
+    "file": "syslog/switches.log",
+    "saved": true,
+    "lines": {
+      "switch-a1": 10,
+      "switch-a2": 4,
+      "switch-b1": 2,
+      "switch-b2": 2
+    },
+    "markers": {
+      "switch-a1": {
+        "start": -1.487318,
+        "end": 112.537096
+      },
+      "switch-a2": {
+        "start": -1.408848,
+        "end": 112.612666
+      },
+      "switch-b1": {
+        "start": -1.31146,
+        "end": 112.670838
+      },
+      "switch-b2": {
+        "start": -1.216214,
+        "end": 112.726561
+      }
+    }
+  },
+  "validity": [
+    {
+      "check": "capture at host1:bond0 is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "capture at host1:via-secondaries is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "capture at host2:bond0 is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "every stream and its captures stayed up",
+      "ok": true
+    },
+    {
+      "check": "every cable set down was set up again",
+      "ok": true
+    },
+    {
+      "check": "the wall clock and the monotonic clock of the lab host agree within 50 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-to-host2 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-to-host2 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host2-to-host1 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host2-to-host1 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host1-via-secondaries-to-host2 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-via-secondaries-to-host2 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host1-to-host2 delivered 45 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    },
+    {
+      "check": "host2-to-host1 delivered 45 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    },
+    {
+      "check": "host1-via-secondaries-to-host2 delivered 45 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    }
+  ],
+  "traffic": {
+    "start_ns": 1798543805008026000,
+    "end_ns": 1798543916947082778,
+    "interval_s": 0.1,
+    "streams": {
+      "host1-to-host2": {
+        "ident": 1,
+        "source": "host1:bond0",
+        "destination": "host2:bond0",
+        "sent": 1086,
+        "delivered": 1086,
+        "lost_seqs": [],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [],
+        "max_send_interval_s": 0.2151,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true
+      },
+      "host2-to-host1": {
+        "ident": 2,
+        "source": "host2:bond0",
+        "destination": "host1:bond0",
+        "sent": 1086,
+        "delivered": 1086,
+        "lost_seqs": [],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [],
+        "max_send_interval_s": 0.319236,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true
+      },
+      "host1-via-secondaries-to-host2": {
+        "ident": 3,
+        "source": "host1:via-secondaries",
+        "destination": "host2:bond0",
+        "sent": 1068,
+        "delivered": 523,
+        "lost_seqs": [
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119,
+          120,
+          121,
+          122,
+          123,
+          124,
+          125,
+          126,
+          127,
+          128,
+          129,
+          130,
+          131,
+          132,
+          133,
+          134,
+          135,
+          136,
+          137,
+          138,
+          139,
+          140,
+          141,
+          142,
+          143,
+          144,
+          145,
+          146,
+          147,
+          148,
+          149,
+          150,
+          151,
+          152,
+          153,
+          154,
+          155,
+          156,
+          157,
+          158,
+          159,
+          160,
+          161,
+          162,
+          163,
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          237,
+          238,
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245,
+          246,
+          247,
+          248,
+          249,
+          250,
+          251,
+          252,
+          253,
+          254,
+          255,
+          256,
+          257,
+          258,
+          259,
+          260,
+          261,
+          262,
+          263,
+          264,
+          265,
+          266,
+          267,
+          268,
+          269,
+          270,
+          271,
+          272,
+          273,
+          274,
+          275,
+          276,
+          277,
+          278,
+          279,
+          280,
+          281,
+          282,
+          283,
+          284,
+          285,
+          286,
+          287,
+          288,
+          289,
+          290,
+          291,
+          292,
+          293,
+          294,
+          295,
+          296,
+          297,
+          298,
+          299,
+          300,
+          301,
+          302,
+          303,
+          304,
+          305,
+          306,
+          307,
+          308,
+          309,
+          310,
+          311,
+          312,
+          313,
+          314,
+          315,
+          316,
+          317,
+          318,
+          319,
+          320,
+          321,
+          322,
+          323,
+          324,
+          325,
+          326,
+          327,
+          328,
+          329,
+          330,
+          331,
+          332,
+          333,
+          334,
+          335,
+          336,
+          337,
+          338,
+          339,
+          340,
+          341,
+          342,
+          343,
+          344,
+          345,
+          346,
+          347,
+          348,
+          349,
+          350,
+          351,
+          352,
+          353,
+          354,
+          355,
+          356,
+          357,
+          358,
+          359,
+          360,
+          361,
+          362,
+          363,
+          364,
+          365,
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373,
+          374,
+          375,
+          376,
+          377,
+          378,
+          379,
+          380,
+          381,
+          382,
+          383,
+          384,
+          385,
+          386,
+          387,
+          388,
+          389,
+          390,
+          391,
+          392,
+          393,
+          394,
+          395,
+          396,
+          397,
+          398,
+          399,
+          400,
+          401,
+          402,
+          403,
+          404,
+          405,
+          406,
+          407,
+          408,
+          409,
+          410,
+          411,
+          412,
+          413,
+          414,
+          415,
+          416,
+          417,
+          418,
+          419,
+          420,
+          421,
+          422,
+          423,
+          424,
+          425,
+          426,
+          427,
+          428,
+          429,
+          430,
+          431,
+          432,
+          433,
+          434,
+          435,
+          436,
+          437,
+          438,
+          439,
+          440,
+          441,
+          442,
+          443,
+          444,
+          445,
+          446,
+          447,
+          448,
+          449,
+          450,
+          451,
+          452,
+          453,
+          454,
+          455,
+          456,
+          457,
+          458,
+          459,
+          460,
+          461,
+          462,
+          463,
+          464,
+          465,
+          466,
+          467,
+          468,
+          469,
+          470,
+          471,
+          472,
+          473,
+          474,
+          475,
+          476,
+          477,
+          478,
+          479,
+          480,
+          481,
+          482,
+          483,
+          484,
+          485,
+          486,
+          487,
+          488,
+          489,
+          490,
+          491,
+          492,
+          493,
+          494,
+          495,
+          496,
+          497,
+          498,
+          499,
+          500,
+          501,
+          502,
+          503,
+          504,
+          505,
+          506,
+          507,
+          508,
+          509,
+          510,
+          511,
+          512,
+          513,
+          514,
+          515,
+          516,
+          517,
+          518,
+          519,
+          520,
+          521,
+          522,
+          523,
+          524,
+          525,
+          526,
+          527,
+          528,
+          529,
+          530,
+          531,
+          532,
+          533,
+          534,
+          535,
+          536,
+          537,
+          538,
+          539,
+          540,
+          541,
+          542,
+          543,
+          544,
+          545,
+          546,
+          547,
+          548,
+          549,
+          550,
+          551,
+          552,
+          553,
+          554,
+          555,
+          556,
+          557,
+          558,
+          559,
+          560,
+          561,
+          562,
+          563,
+          564,
+          565,
+          566,
+          567,
+          568,
+          569,
+          570,
+          571,
+          572,
+          573,
+          574,
+          575,
+          576,
+          577,
+          578,
+          579,
+          580,
+          581,
+          582,
+          583,
+          584,
+          585,
+          586,
+          587,
+          588,
+          589,
+          590,
+          591,
+          592,
+          593,
+          594,
+          595,
+          596,
+          597,
+          598,
+          599,
+          600,
+          601,
+          602,
+          603,
+          604,
+          605,
+          606,
+          607,
+          608,
+          609,
+          610,
+          611,
+          612,
+          613,
+          614,
+          615,
+          616,
+          617,
+          618,
+          619,
+          620,
+          621,
+          622,
+          623,
+          624,
+          625,
+          626,
+          627,
+          628,
+          629,
+          630,
+          631,
+          632,
+          633,
+          634,
+          635,
+          636,
+          637,
+          638,
+          639,
+          640,
+          641,
+          642,
+          643,
+          644,
+          659,
+          663,
+          664,
+          665
+        ],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [
+          {
+            "first_seq": 104,
+            "last_seq": 644,
+            "lost": 541,
+            "lower_s": 56.924224,
+            "upper_s": 57.129028,
+            "summary": "541 pings lost at one ping every 100 ms, traffic stopped for 56.924 to 57.129 s",
+            "begins_s": 10.613734,
+            "ends_s": 67.537958,
+            "windows": [
+              "Reboot switch-a2"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 659,
+            "last_seq": 659,
+            "lost": 1,
+            "lower_s": 0.0,
+            "upper_s": 0.216177,
+            "summary": "1 ping lost at one ping every 100 ms, traffic stopped for 0 to 0.216 s",
+            "begins_s": 69.171249,
+            "ends_s": 69.171249,
+            "windows": [
+              "Reboot switch-a2"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 663,
+            "last_seq": 665,
+            "lost": 3,
+            "lower_s": 0.245008,
+            "upper_s": 0.449332,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.245 to 0.449 s",
+            "begins_s": 69.589594,
+            "ends_s": 69.834602,
+            "windows": [
+              "Reboot switch-a2"
+            ],
+            "where": [
+              "reply absent at source",
+              "request absent at destination"
+            ]
+          }
+        ],
+        "max_send_interval_s": 0.186144,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true
+      }
+    }
+  },
+  "reboots": {
+    "Reboot switch-a2": {
+      "switch": "switch-a2",
+      "verdict": "pass",
+      "limit_s": 120.0,
+      "before_uptime_s": 97.0,
+      "after_uptime_s": 62.0,
+      "elapsed_s": 72.73770754,
+      "recovered_s": 80.756078579,
+      "state": "pass"
+    }
+  },
+  "flood": {
+    "source": "host2:bond0",
+    "receiver": "host1:bond0",
+    "verdict": "fail",
+    "frames": [
+      {
+        "destination": "10.110.0.255",
+        "ident": 4,
+        "verdict": "fail",
+        "reason": "A frame was seen more than once across the sender's bond members.",
+        "sent": 1044,
+        "quiet_sent": 48,
+        "quiet_exceptions": [],
+        "max_send_interval_s": 0.250946,
+        "sender_returns": [
+          98,
+          99,
+          100,
+          101,
+          661,
+          662
+        ]
+      },
+      {
+        "destination": "10.110.0.99",
+        "ident": 5,
+        "verdict": "fail",
+        "reason": "A frame was seen more than once across the sender's bond members.",
+        "sent": 1046,
+        "quiet_sent": 49,
+        "quiet_exceptions": [],
+        "max_send_interval_s": 0.269542,
+        "sender_returns": [
+          92,
+          98,
+          99,
+          100,
+          101,
+          662,
+          663
+        ]
+      }
+    ],
+    "members": [
+      "host2:eth1",
+      "host2:eth2"
+    ],
+    "reason": "10.110.0.255 A frame was seen more than once across the sender's bond members.; 10.110.0.99 A frame was seen more than once across the sender's bond members."
+  },
+  "closing": {
+    "window": "after the steps",
+    "start_s": 109.578115,
+    "end_s": 111.939057,
+    "verdict": "pass",
+    "streams": {
+      "host1-to-host2": {
+        "delivered": 23,
+        "min_delivered": 20,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host2-to-host1": {
+        "delivered": 23,
+        "min_delivered": 20,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host1-via-secondaries-to-host2": {
+        "delivered": 23,
+        "min_delivered": 20,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      }
+    }
+  },
+  "flood_delivery": {
+    "verdict": "pass",
+    "captures": {
+      "host2:bond0 (out)": null,
+      "host1:bond0 (in)": null,
+      "host2:eth1 (in)": null,
+      "host2:eth2 (in)": null
+    },
+    "steps": {
+      "Reboot switch-a2": [
+        {
+          "destination": "10.110.0.255",
+          "sender_returns_complete": true,
+          "sent": 903,
+          "max_send_interval_s": 0.250946,
+          "sender_returns": [
+            {
+              "sequence": 98,
+              "sent_s": 10.225031,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.280657
+                }
+              ]
+            },
+            {
+              "sequence": 99,
+              "sent_s": 10.329025,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.339237
+                }
+              ]
+            },
+            {
+              "sequence": 100,
+              "sent_s": 10.434563,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.441351
+                }
+              ]
+            },
+            {
+              "sequence": 101,
+              "sent_s": 10.537069,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.539188
+                }
+              ]
+            },
+            {
+              "sequence": 661,
+              "sent_s": 69.884085,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 69.895299
+                }
+              ]
+            },
+            {
+              "sequence": 662,
+              "sent_s": 69.993956,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 70.037768
+                }
+              ]
+            }
+          ],
+          "receiver_duplicates": [
+            {
+              "sequence": 98,
+              "sent_s": 10.225031,
+              "first_received_s": 10.280148,
+              "copies_s": [
+                10.281261
+              ]
+            },
+            {
+              "sequence": 99,
+              "sent_s": 10.329025,
+              "first_received_s": 10.332775,
+              "copies_s": [
+                10.340254
+              ]
+            },
+            {
+              "sequence": 100,
+              "sent_s": 10.434563,
+              "first_received_s": 10.439403,
+              "copies_s": [
+                10.444355
+              ]
+            },
+            {
+              "sequence": 101,
+              "sent_s": 10.537069,
+              "first_received_s": 10.539705,
+              "copies_s": [
+                10.540354
+              ]
+            },
+            {
+              "sequence": 629,
+              "sent_s": 66.257812,
+              "first_received_s": 66.25969,
+              "copies_s": [
+                66.279359
+              ]
+            },
+            {
+              "sequence": 630,
+              "sent_s": 66.366355,
+              "first_received_s": 66.385095,
+              "copies_s": [
+                66.425308
+              ]
+            },
+            {
+              "sequence": 656,
+              "sent_s": 69.351559,
+              "first_received_s": 69.355607,
+              "copies_s": [
+                69.359583
+              ]
+            }
+          ],
+          "receiver_missing": []
+        },
+        {
+          "destination": "10.110.0.99",
+          "sender_returns_complete": true,
+          "sent": 905,
+          "max_send_interval_s": 0.269542,
+          "sender_returns": [
+            {
+              "sequence": 92,
+              "sent_s": 9.570354,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 9.581506
+                }
+              ]
+            },
+            {
+              "sequence": 98,
+              "sent_s": 10.201106,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.210337
+                }
+              ]
+            },
+            {
+              "sequence": 99,
+              "sent_s": 10.305989,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.315383
+                }
+              ]
+            },
+            {
+              "sequence": 100,
+              "sent_s": 10.409188,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.413264
+                }
+              ]
+            },
+            {
+              "sequence": 101,
+              "sent_s": 10.513442,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 10.526289
+                }
+              ]
+            },
+            {
+              "sequence": 662,
+              "sent_s": 69.862754,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 69.865878
+                }
+              ]
+            },
+            {
+              "sequence": 663,
+              "sent_s": 69.964793,
+              "copies": [
+                {
+                  "point": "host2:eth2",
+                  "time_s": 70.010649
+                }
+              ]
+            }
+          ],
+          "receiver_duplicates": [
+            {
+              "sequence": 92,
+              "sent_s": 9.570354,
+              "first_received_s": 9.577075,
+              "copies_s": [
+                9.58627
+              ]
+            },
+            {
+              "sequence": 98,
+              "sent_s": 10.201106,
+              "first_received_s": 10.211442,
+              "copies_s": [
+                10.212615
+              ]
+            },
+            {
+              "sequence": 99,
+              "sent_s": 10.305989,
+              "first_received_s": 10.314722,
+              "copies_s": [
+                10.31591
+              ]
+            },
+            {
+              "sequence": 100,
+              "sent_s": 10.409188,
+              "first_received_s": 10.413389,
+              "copies_s": [
+                10.415049
+              ]
+            },
+            {
+              "sequence": 101,
+              "sent_s": 10.513442,
+              "first_received_s": 10.527194,
+              "copies_s": [
+                10.527314
+              ]
+            },
+            {
+              "sequence": 631,
+              "sent_s": 66.32096,
+              "first_received_s": 66.359885,
+              "copies_s": [
+                66.398768
+              ]
+            },
+            {
+              "sequence": 657,
+              "sent_s": 69.328492,
+              "first_received_s": 69.339514,
+              "copies_s": [
+                69.358823
+              ]
+            }
+          ],
+          "receiver_missing": []
+        }
+      ]
+    },
+    "timing": {
+      "Reboot switch-a2": {
+        "start_s": 9.079054,
+        "end_s": 106.046188,
+        "ended_early": false,
+        "switch": "switch-a2",
+        "cables_down": false,
+        "dispatch_s": 9.284373,
+        "announcements": [
+          {
+            "switch": "switch-a1",
+            "time_s": 9.430977
+          }
+        ],
+        "guest": {
+          "reset_s": 11.386423,
+          "ports": {
+            "switch-a2:eth1": {
+              "guest_start_s": 61.229091,
+              "carrier_up_s": null
+            },
+            "switch-a2:eth2": {
+              "guest_start_s": 61.324824,
+              "carrier_up_s": null
+            },
+            "switch-a2:eth3": {
+              "guest_start_s": 61.721883,
+              "carrier_up_s": null
+            }
+          }
+        },
+        "mlag_rejoin": {}
+      }
+    }
+  }
+}

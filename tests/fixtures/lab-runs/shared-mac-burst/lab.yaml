@@ -1,0 +1,41 @@
+streams:
+  # The hash of 10.0.10.4 and 10.0.10.5 puts ICMP identifier 1 on eth1.
+  - name: host4-to-host5-via-switch1
+    from: host4:bond0
+    to: host5:bond0
+state:
+  - name: Switch1 is the connected MLAG primary and switch2 the connected MLAG secondary.
+    checks:
+      - {device: switch1, check: mlag, params: &bridge {bridge: bridge}, expected: {connected: true, role: primary}}
+      - {device: switch2, check: mlag, params: *bridge, expected: {connected: true, role: secondary}}
+  - name: Both switches run with spanning tree off.
+    checks:
+      - {device: switch1, check: stp_mode, params: *bridge, expected: none}
+      - {device: switch2, check: stp_mode, params: *bridge, expected: none}
+  - name: Both bridges have mlag-lacp-fallback set to yes.
+    checks:
+      - device: switch1
+        check: property
+        params: &fallback {menu: /interface/bridge, where: {name: bridge}, name: mlag-lacp-fallback}
+        expected: yes
+      - device: switch2
+        check: property
+        params: *fallback
+        expected: yes
+  - name: Both bond members of host1, host2 and host3 are eligible.
+    checks:
+      - {device: host1, check: bond_member, params: &first-member {bond: bond0, member: eth1}, expected: &eligible {eligible: true}}
+      - {device: host1, check: bond_member, params: &second-member {bond: bond0, member: eth2}, expected: *eligible}
+      - {device: host2, check: bond_member, params: *first-member, expected: *eligible}
+      - {device: host2, check: bond_member, params: *second-member, expected: *eligible}
+      - {device: host3, check: bond_member, params: *first-member, expected: *eligible}
+      - {device: host3, check: bond_member, params: *second-member, expected: *eligible}
+  - name: Both bond members of host4 and host5 collect and distribute.
+    checks:
+      - {device: host4, check: lacp_member, params: *first-member, expected: &in-use {synchronization: true, collecting: true, distributing: true}}
+      - {device: host4, check: lacp_member, params: *second-member, expected: *in-use}
+      - {device: host5, check: lacp_member, params: *first-member, expected: *in-use}
+      - {device: host5, check: lacp_member, params: *second-member, expected: *in-use}
+switch_log: syslog/switches.log
+# A fresh deploy forms its bonds and MLAG within about a minute.
+start_deadline_s: 120

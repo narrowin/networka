@@ -1,0 +1,131 @@
+{
+  "name": "two-pair",
+  "nodes": {
+    "host1": {
+      "kind": "linux",
+      "longname": "clab-two-pair-host1"
+    },
+    "host2": {
+      "kind": "linux",
+      "longname": "clab-two-pair-host2"
+    },
+    "switch-a1": {
+      "kind": "mikrotik_chr",
+      "longname": "clab-two-pair-switch-a1"
+    },
+    "switch-a2": {
+      "kind": "mikrotik_chr",
+      "longname": "clab-two-pair-switch-a2"
+    },
+    "switch-b1": {
+      "kind": "mikrotik_chr",
+      "longname": "clab-two-pair-switch-b1"
+    },
+    "switch-b2": {
+      "kind": "mikrotik_chr",
+      "longname": "clab-two-pair-switch-b2"
+    },
+    "syslog": {
+      "kind": "linux",
+      "longname": "clab-two-pair-syslog"
+    }
+  },
+  "links": [
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-a1",
+          "interface": "eth1"
+        },
+        "z": {
+          "node": "switch-a2",
+          "interface": "eth1"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-b1",
+          "interface": "eth1"
+        },
+        "z": {
+          "node": "switch-b2",
+          "interface": "eth1"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-a1",
+          "interface": "eth2"
+        },
+        "z": {
+          "node": "switch-b1",
+          "interface": "eth2"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-a2",
+          "interface": "eth2"
+        },
+        "z": {
+          "node": "switch-b2",
+          "interface": "eth2"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-a1",
+          "interface": "eth3"
+        },
+        "z": {
+          "node": "host2",
+          "interface": "eth1"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-a2",
+          "interface": "eth3"
+        },
+        "z": {
+          "node": "host2",
+          "interface": "eth2"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-b1",
+          "interface": "eth3"
+        },
+        "z": {
+          "node": "host1",
+          "interface": "eth1"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "switch-b2",
+          "interface": "eth3"
+        },
+        "z": {
+          "node": "host1",
+          "interface": "eth2"
+        }
+      }
+    }
+  ]
+}
