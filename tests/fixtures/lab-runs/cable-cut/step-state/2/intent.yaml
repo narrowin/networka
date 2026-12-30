@@ -1,0 +1,9 @@
+- device: access-switch
+  check: lacp_member
+  params:
+    bond: uplink
+    member: ether3
+  expected:
+    synchronization: true
+    collecting: true
+    distributing: true

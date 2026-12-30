@@ -1,0 +1,16 @@
+- device: access-switch
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: uplink
+  expected:
+    forwarding: true
+- device: access-switch
+  check: lacp_member
+  params:
+    bond: uplink
+    member: ether3
+  expected:
+    synchronization: true
+    collecting: true
+    distributing: true

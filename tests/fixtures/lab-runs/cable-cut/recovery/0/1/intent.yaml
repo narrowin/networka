@@ -1,0 +1,135 @@
+- device: switch1
+  check: mlag
+  params: &id001
+    bridge: bridge
+  expected:
+    connected: true
+    role: primary
+- device: switch2
+  check: mlag
+  params: *id001
+  expected:
+    connected: true
+    role: secondary
+- device: switch1
+  check: stp_mode
+  params: *id001
+  expected: rstp
+- device: switch2
+  check: stp_mode
+  params: *id001
+  expected: rstp
+- device: access-switch
+  check: stp_mode
+  params: *id001
+  expected: rstp
+- device: switch1
+  check: stp_bridge
+  params: *id001
+  expected:
+    root_bridge: true
+    root_bridge_id: 0x1000.02:00:00:21:01:01
+- device: switch2
+  check: stp_bridge
+  params: *id001
+  expected:
+    root_bridge: true
+    root_bridge_id: 0x1000.02:00:00:21:01:01
+- device: access-switch
+  check: stp_bridge
+  params: *id001
+  expected:
+    root_bridge: false
+    root_bridge_id: 0x1000.02:00:00:21:01:01
+    root_port: uplink
+- device: switch1
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: ether2
+  expected:
+    forwarding: true
+- device: switch1
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: access-switch
+  expected:
+    forwarding: true
+    role: designated
+- device: switch1
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: host2
+  expected:
+    forwarding: true
+    edge: true
+- device: switch2
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: ether2
+  expected:
+    forwarding: true
+- device: switch2
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: access-switch
+  expected:
+    forwarding: true
+    role: designated
+- device: switch2
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: host2
+  expected:
+    forwarding: true
+    edge: true
+- device: access-switch
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: uplink
+  expected:
+    forwarding: true
+    role: root
+- device: access-switch
+  check: bridge_port
+  params:
+    bridge: bridge
+    port: ether4
+  expected:
+    forwarding: true
+    edge: true
+- device: access-switch
+  check: lacp_member
+  params:
+    bond: uplink
+    member: ether2
+  expected: &id002
+    synchronization: true
+    collecting: true
+    distributing: true
+- device: access-switch
+  check: lacp_member
+  params:
+    bond: uplink
+    member: ether3
+  expected: *id002
+- device: host2
+  check: bond_member
+  params:
+    bond: bond0
+    member: eth1
+  expected: &id003
+    carrier: true
+    eligible: true
+- device: host2
+  check: bond_member
+  params:
+    bond: bond0
+    member: eth2
+  expected: *id003

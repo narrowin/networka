@@ -1,0 +1,139 @@
+streams:
+  - name: host1-to-host2
+    from: host1:eth1
+    to: host2:bond0
+  - name: host2-to-host1
+    from: host2:bond0
+    to: host1:eth1
+  # host1's eth1 streams cross switch2 toward host2 and switch1 back. The two streams below
+  # leave host1 from its interfaces via-switch1 and via-switch2 (tests/medium/lab/host-setup.sh), whose MACs
+  # and addresses keep each round trip on one MLAG peer; the reboot tests' path checks prove it.
+  - name: host1-via-switch1-to-host2
+    from: host1:via-switch1
+    to: host2:bond0
+  - name: host1-via-switch2-to-host2
+    from: host1:via-switch2
+    to: host2:bond0
+state:
+  - name: Switch1 is the connected MLAG primary and switch2 the connected MLAG secondary.
+    checks:
+      - device: switch1
+        check: mlag
+        params: &bridge
+          bridge: bridge
+        expected:
+          connected: true
+          role: primary
+      - device: switch2
+        check: mlag
+        params: *bridge
+        expected:
+          connected: true
+          role: secondary
+  - name: All three switches run RSTP.
+    checks:
+      - device: switch1
+        check: stp_mode
+        params: *bridge
+        expected: rstp
+      - device: switch2
+        check: stp_mode
+        params: *bridge
+        expected: rstp
+      - device: access-switch
+        check: stp_mode
+        params: *bridge
+        expected: rstp
+  - name: The MLAG pair is the RSTP root bridge with switch1's bridge ID, and the access switch reaches it through its uplink.
+    checks:
+      - device: switch1
+        check: stp_bridge
+        params: *bridge
+        expected: {root_bridge: true, root_bridge_id: "0x1000.02:00:00:21:01:01"}
+      - device: switch2
+        check: stp_bridge
+        params: *bridge
+        expected: {root_bridge: true, root_bridge_id: "0x1000.02:00:00:21:01:01"}
+      - device: access-switch
+        check: stp_bridge
+        params: *bridge
+        expected: {root_bridge: false, root_bridge_id: "0x1000.02:00:00:21:01:01", root_port: uplink}
+  - name: Every bridge port forwards, the access uplink has its RSTP roles, and the host ports are edge ports.
+    checks:
+      - device: switch1
+        check: bridge_port
+        params: {bridge: bridge, port: ether2}
+        expected: {forwarding: true}
+      - device: switch1
+        check: bridge_port
+        params: {bridge: bridge, port: access-switch}
+        expected: {forwarding: true, role: designated}
+      - device: switch1
+        check: bridge_port
+        params: {bridge: bridge, port: host2}
+        expected: {forwarding: true, edge: true}
+      - device: switch2
+        check: bridge_port
+        params: {bridge: bridge, port: ether2}
+        expected: {forwarding: true}
+      - device: switch2
+        check: bridge_port
+        params: {bridge: bridge, port: access-switch}
+        expected: {forwarding: true, role: designated}
+      - device: switch2
+        check: bridge_port
+        params: {bridge: bridge, port: host2}
+        expected: {forwarding: true, edge: true}
+      - device: access-switch
+        check: bridge_port
+        params: {bridge: bridge, port: uplink}
+        expected: {forwarding: true, role: root}
+      - device: access-switch
+        check: bridge_port
+        params: {bridge: bridge, port: ether4}
+        expected: {forwarding: true, edge: true}
+  - name: Both bond members of the access switch uplink are synchronized, collecting and distributing.
+    checks:
+      - device: access-switch
+        check: lacp_member
+        params:
+          bond: uplink
+          member: ether2
+        expected: &in-use
+          synchronization: true
+          collecting: true
+          distributing: true
+      - device: access-switch
+        check: lacp_member
+        params:
+          bond: uplink
+          member: ether3
+        expected: *in-use
+  - name: Both bond members of host2 have carrier and are eligible in its LACP bond.
+    checks:
+      - device: host2
+        check: bond_member
+        params:
+          bond: bond0
+          member: eth1
+        expected: &eligible
+          carrier: true
+          eligible: true
+      - device: host2
+        check: bond_member
+        params:
+          bond: bond0
+          member: eth2
+        expected: *eligible
+frame_rate:
+  # MLAG sync frames (EtherType 0x88B5) on the peer link, counted at both ends.
+  # At most 300 in any 10 s: 220 captures of healthy peer links held at most 128, and the
+  # lowest of a sync storm held 2,224, both counted on 26 December 2026 (tests/small-shared-mac/README.md).
+  - name: peer-link-sync
+    ethertype: 0x88B5
+    points: [switch1:eth1, switch2:eth1]
+    max_frames: 300
+    window_s: 10
+switch_log: syslog/switches.log
+# A fresh deploy forms its bonds and MLAG within about a minute.
+start_deadline_s: 120

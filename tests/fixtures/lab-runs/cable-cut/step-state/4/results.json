@@ -1,0 +1,51 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "access-switch",
+      "check": "bridge_port",
+      "expected": {
+        "forwarding": true
+      },
+      "observed": {
+        "forwarding": true
+      },
+      "verdict": "pass",
+      "reason": null
+    },
+    {
+      "name": null,
+      "source": null,
+      "device": "access-switch",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "items": [
+    {
+      "name": null,
+      "source": null,
+      "device": "access-switch",
+      "check": "lacp_member",
+      "expected": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "observed": {
+        "actor": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        },
+        "partner": {
+          "synchronization": true,
+          "collecting": true,
+          "distributing": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null
+    }
+  ]
+}
