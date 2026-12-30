@@ -125,6 +125,7 @@ STEP_FIELDS = (
         "transport_path",
         "frame_counts",
         "outage_after_cable_up",
+        "max_rejoin_outage_s",
     ),
 )
 LOG_FIELDS = ((), ("must", "must_not"))
@@ -232,6 +233,7 @@ class Step:
     transport_path: tuple[lab_transport_paths.TransportPath, ...] = ()
     frame_counts: tuple[lab_frame_counts.Count, ...] = ()
     outage_after_cable_up: tuple[str, ...] = ()
+    rejoin_limits: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -908,6 +910,19 @@ def load_test(
             entry.get("recovery_deadline_s", 0), f"{where}: recovery_deadline_s"
         )
         action = _action(entry, where, deadline)
+        rejoin_limits: tuple[tuple[str, float], ...] = ()
+        if "max_rejoin_outage_s" in entry:
+            at = f"{where}: max_rejoin_outage_s"
+            if not isinstance(action, Reboot) or not action.cables_down:
+                _fail(at, "requires a reboot with cables: down")
+            given = entry["max_rejoin_outage_s"]
+            if not isinstance(given, dict) or not given or not set(given) <= set(names):
+                _fail(
+                    at, f"must give limits for one or more ping streams of {lab_path}"
+                )
+            rejoin_limits = tuple(
+                (s, _seconds(given[s], f"{at}: {s}")) for s in names if s in given
+            )
         stream = (
             action.stream
             if isinstance(action, lab_faults.CutPing)
@@ -1012,6 +1027,7 @@ def load_test(
                 transport_path,
                 frame_counts,
                 after_cable_up,
+                rejoin_limits,
             )
         )
     _fault_pairs(steps)
@@ -1118,7 +1134,13 @@ def _test_verdict(
     ping_failed = all(check["ok"] for check in result["validity"]) and any(
         stream["verdict"] == "fail"
         for step in result["steps"]
-        for stream in step["streams"].values()
+        for stream in (
+            *step["streams"].values(),
+            *(
+                row["rejoin"]
+                for row in step.get("reboot_outages", {}).get("streams", {}).values()
+            ),
+        )
     )
     transport_failed = any(
         verdict == "fail"
@@ -2363,6 +2385,7 @@ def evaluate(folder: str | Path) -> dict[str, Any]:
                 action.recovery_deadline_s,
                 test.items(),
                 cables_down=action.cables_down,
+                rejoin_timing=bool(step.rejoin_limits),
             )
             reboots[step.name] = proof
             part(
@@ -2862,6 +2885,84 @@ def _cable_outages(
     return outages
 
 
+def _reboot_windows(
+    test: LabTest, edges: Sequence[int], proofs: Mapping[str, Any]
+) -> dict[str, list[tuple[traffic.Window, traffic.Window]]]:
+    windows: dict[str, list[tuple[traffic.Window, traffic.Window]]] = {}
+    for n, step in enumerate(test.steps):
+        if not step.rejoin_limits:
+            continue
+        proof = proofs[step.name]
+        dispatch, up = proof.get("dispatch_ns"), proof.get("cables_up_ns")
+        if (
+            dispatch is None
+            or up is None
+            or not edges[n] <= dispatch < up < edges[n + 1]
+        ):
+            continue
+        failover = traffic.Window(step.name, dispatch, up)
+        rejoin = traffic.Window(step.name, up, edges[n + 1])
+        for name, _ in step.rejoin_limits:
+            windows.setdefault(name, []).append((failover, rejoin))
+    return windows
+
+
+def _reboot_outage_result(
+    step: Step,
+    proof: Mapping[str, Any],
+    measured: Mapping[str, Any],
+    doubts: Mapping[str, str],
+    problem: str | None,
+    zero: int,
+    *,
+    stopped: bool,
+) -> dict[str, Any]:
+    result: dict[str, Any] = {"streams": {}}
+    if measured:
+        result.update(
+            dispatch_s=traffic.seconds(proof["dispatch_ns"] - zero),
+            cables_up_s=traffic.seconds(proof["cables_up_ns"] - zero),
+        )
+    else:
+        problem = proof.get("reason") or (
+            "The confirmed cable up time could not be placed in this reboot step."
+        )
+    for name, limit in step.rejoin_limits:
+        stream: dict[str, Any] = {}
+        for label in ("failover", "rejoin"):
+            counts = measured.get(name, {}).get(label, {})
+            outage = counts.get("outage")
+            reason = problem or doubts.get(name)
+            if not reason:
+                if not counts.get("sent"):
+                    reason = "No sender pings were captured in this interval."
+                elif not counts["cadence_ok"]:
+                    reason = CADENCE_INVALID
+            row: dict[str, Any] = {
+                "sent": counts.get("sent"),
+                "delivered": counts.get("delivered"),
+                "lost": counts["sent"] - counts["delivered"] if counts else None,
+                "lower_s": outage["lower_s"] if outage else 0.0 if counts else None,
+                "upper_s": outage["upper_s"] if outage else 0.0 if counts else None,
+            }
+            if label == "rejoin":
+                verdict, judged = traffic.judge(outage, limit)
+                if verdict == "pass" and not reason:
+                    if stopped:
+                        reason = STEP_STOPPED
+                    elif not counts["delivered"]:
+                        reason = (
+                            "No delivered ping was seen after the cables came back."
+                        )
+                row.update(limit_s=limit, verdict="error" if reason else verdict)
+                row["reason"] = reason or judged
+            elif reason:
+                row["reason"] = reason
+            stream[label] = row
+        result["streams"][name] = stream
+    return result
+
+
 def _traffic(
     test: LabTest,
     folder: Path,
@@ -2937,6 +3038,7 @@ def _traffic(
             test, pcaps, marks, windows, result, part, clock_ok=clock_ok
         )
     cable_outages = _cable_outages(test.steps, events, edges)
+    reboot_windows = _reboot_windows(test, edges, result.get("reboots", {}))
     cut_streams: dict[str, list[traffic.CableOutage]] = {}
     for step in test.steps:
         if cut := cable_outages.get(step.name):
@@ -2954,7 +3056,12 @@ def _traffic(
             for point in _path_points(test)
         }
         measured = traffic.measure_frames(
-            frames, _streams_of(test), windows, along, cable_outages=cut_streams
+            frames,
+            _streams_of(test),
+            windows,
+            along,
+            cable_outages=cut_streams,
+            reboot_windows=reboot_windows,
         )
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         check(False, f"the captures can be decoded ({error})")
@@ -3149,6 +3256,7 @@ def _traffic(
         elif early.intersection((stream.name, stream.source, stream.destination)):
             control_doubts[stream.name] = "its sender or capture stopped early"
     cable_readings = measured.pop("cable_outages", {})
+    reboot_readings = measured.pop("reboot_outages", {})
     cut_steps: dict[tuple[str, str], tuple[bool, str | None]] = {}
     for n, step in enumerate(test.steps):
         if not step.outage_after_cable_up:
@@ -3331,7 +3439,40 @@ def _traffic(
             step_detail.update(reboot=action.switch)
             if action.cables_down:
                 step_detail.update(cables="down")
-            verdicts.append(result["reboots"][step.name]["verdict"])
+            proof = result["reboots"][step.name]
+            verdicts.append(proof["verdict"])
+            if step.rejoin_limits:
+                problem = None
+                if not clean or "stopped" not in marks:
+                    problem = (
+                        "The validity of the ping captures could not be confirmed."
+                    )
+                elif control and control["verdict"] != "pass":
+                    problem = f"Control {step.control} did not validate this outage measurement."
+                reading = _reboot_outage_result(
+                    step,
+                    proof,
+                    reboot_readings.get(step.name, {}),
+                    control_doubts,
+                    problem,
+                    zero,
+                    stopped=not completed and n == len(starts) - 1,
+                )
+                step_detail["reboot_outages"] = reading
+                for name, stream in reading["streams"].items():
+                    rejoin = stream["rejoin"]
+                    verdicts.append(rejoin["verdict"])
+                    part(
+                        rejoin["verdict"],
+                        f"{step.name}, {name} during rejoin: {rejoin['reason']}",
+                    )
+                    if reason := stream["failover"].get("reason"):
+                        verdicts.append("error")
+                        if reason != rejoin["reason"]:
+                            part(
+                                "error",
+                                f"{step.name}, {name} during failover: {reason}",
+                            )
         elif isinstance(action, lab_mobile.Action):
             proof = lab_mobile.proof(folder, events, mobile_actions, n + 1, measured)
             step_detail["mobile"] = proof
@@ -4446,6 +4587,11 @@ def _report_traffic(
                 )
             )
     for step in test.steps:
+        if step.rejoin_limits:
+            output += _report_reboot_outages(
+                step, measured_steps.get(step.name, {}).get("reboot_outages", {})
+            )
+    for step in test.steps:
         measured = measured_steps.get(step.name, {})
         if "state_check" in measured:
             state = measured["state_check"] or {}
@@ -4606,6 +4752,41 @@ def _report_traffic(
             )
         if "reason" in reboot:
             output.append(f"- {_cell(reboot['reason'])}")
+    return output
+
+
+def _report_reboot_outages(step: Step, reading: Mapping[str, Any]) -> list[str]:
+    output = ["", f"## Failover and rejoin · {_cell(step.name)}", ""]
+    if "cables_up_s" in reading:
+        output += [
+            f"Reboot dispatched at {reading['dispatch_s']:.3f} s. Rejoin starts at {reading['cables_up_s']:.3f} s, when the last cable was confirmed up.",
+            "",
+        ]
+    output += [
+        "| Stream | Failover outage | Rejoin outage | Rejoin limit | Verdict |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+
+    def outage(row: Mapping[str, Any]) -> str:
+        if row.get("lower_s") is None:
+            return "unmeasured"
+        count = row["lost"]
+        unit = "ping" if count == 1 else "pings"
+        return f"{_outage_text(row['lower_s'], row['upper_s'])} ({count} lost {unit} total)"
+
+    for name, limit in step.rejoin_limits:
+        stream = reading.get("streams", {}).get(name, {})
+        failover = stream.get("failover", {})
+        rejoin = stream.get("rejoin", {})
+        early = outage(failover)
+        if reason := failover.get("reason"):
+            early += f". {reason}"
+        verdict = rejoin.get("verdict", "error")
+        if verdict == "error":
+            verdict += (
+                f". {rejoin.get('reason', 'The rejoin outage was not measured.')}"
+            )
+        output.append(_row(name, early, outage(rejoin), f"{limit:g} s", verdict))
     return output
 
 
