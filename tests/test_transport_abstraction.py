@@ -120,6 +120,90 @@ class TestScrapliSyncTransport:
         result = self._transport(reply).send_command(command)
         assert result.failed is True
 
+    @pytest.mark.parametrize(
+        ("command", "reply"),
+        [
+            (
+                "/ip/address/add address=999.1.1.1/24 interface=ether1",
+                "invalid value for argument address",
+            ),
+            (
+                "/interface/bridge/add name=b admin-mac=zz:zz",
+                "invalid value of admin-mac, mac address required",
+            ),
+            (
+                "/system/scheduler/add name=s interval=soon",
+                "invalid time value for argument interval",
+            ),
+            (
+                "/queue/simple/add name=q target=1.1.1.1 max-limit=abc/1",
+                "invalid value abc for upload-max-limit, an integer required",
+            ),
+            (
+                "/routing/ospf/instance/add name=o router-id=nope",
+                (
+                    "invalid value for argument router-id:\r\n"
+                    "    invalid value for argument ip\r\n"
+                    "    input does not match any value of id"
+                ),
+            ),
+            ("/ip/dns/set servers=abc", "invalid or unexpected argument base"),
+            (
+                "/ip/pool/add name=p ranges=abc",
+                "value of range expects range of ip addresses",
+            ),
+            ("/system/clock/set date=foo", "invalid date"),
+            ("/system/identity/set name=x", "not enough permissions (9)"),
+            (
+                "/import file-name=nope.rsc",
+                "Cannot open import file, file does not exist",
+            ),
+            (
+                "/import file-name=bad.rsc",
+                (
+                    "first\r\nScript Error: input does not match any value of interface"
+                    " (/ip/address/add (interface); line 2)"
+                ),
+            ),
+            (":put (1 / 0)", "division by zero"),
+            (':if ("x") do={ :put a }', "conditional is not boolean"),
+            (
+                ':put ("a" + 1)',
+                "Script Error: cannot add string to integer number",
+            ),
+            (
+                ":put before; /system/identity/prnt",
+                "before\r\nbad command name prnt (line 1 column 31)",
+            ),
+            (":put before; /ip/address/remove 99", "before\r\nno such item"),
+            (
+                '/tool/fetch url="http://127.0.0.1:9/x" output=none',
+                (
+                    "      status: failed\r\n  downloaded: 0KiB  \r\n"
+                    "failure: Connection refused"
+                ),
+            ),
+        ],
+    )
+    def test_routeros_chr_rejection_is_failed(self, command: str, reply: str) -> None:
+        """Replies read from CHR 7.24.8, 7.25.3 and 7.26rc4."""
+        result = self._transport(f"{command}\r\n{reply}\r\n").send_command(command)
+        assert result.failed is True
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "a note\nno such item in stock",
+            "a note\nbad command name prnt",
+            "a note about a failure: Connection refused",
+            " 0 R name=v1 comment=failure: Connection refused",
+        ],
+    )
+    def test_routeros_error_phrase_inside_output_is_not_failed(
+        self, reply: str
+    ) -> None:
+        assert self._transport(reply).send_command("/log/print").failed is False
+
     def test_routeros_normal_reply_is_not_failed(self) -> None:
         reply = "/ip/address/print\n 0 10.0.0.1/24  10.0.0.0  ether1"
         result = self._transport(reply).send_command("/ip/address/print")

@@ -76,7 +76,17 @@ Run Summary
 
 `nw run` exits with code 0 when the command or sequence succeeded on every target device. It exits with code 1 when it failed on at least one device. This applies to a single device, a group and a device list. A group run prints the summary for all devices before it exits.
 
-A command fails when Networka cannot connect, the login is rejected or the device rejects the command. On RouterOS, a reply that starts with `syntax error`, `bad command name`, `bad parameter`, `expected end of command`, `input does not match any value`, `failure:` or `no such item` counts as a rejected command. Networka also treats a complete numeric range error such as `value of mlag-priority out of range (0..128)` as a rejection. A sequence stops on a device at its first failed command.
+A command fails when Networka cannot connect, the login is rejected or the device rejects the command. A sequence stops on a device at its first failed command.
+
+On RouterOS, Networka recognizes a rejected command by its message, because RouterOS prints it like any other output:
+
+- **At the start of the reply:** `syntax error`, `bad command name`, `bad parameter`, `expected end of command`, `input does not match any value`, `invalid value for argument`, `invalid value of`, `invalid time value for argument`, `invalid or unexpected argument`, `failure:`, `no such item`, `not enough permissions`, `Script Error:` or `Cannot open import file`.
+- **As the whole last line of the reply:** one of these messages in full, `invalid value ... for ...`, `value of ... out of range (0..128)`, `value of ... expects ...`, `invalid date`, `division by zero` or `conditional is not boolean`. This finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
+
+The text has two limits:
+
+- A script that stops with `:error "text"` prints only its own text, so `nw run` exits with 0. Start the text with `failure:` to make the command fail, as in `:error "failure: no uplink"`.
+- Output that reads like a rejection, such as `:put "failure: only text"`, exits with 1.
 
 ## Upload and download
 
