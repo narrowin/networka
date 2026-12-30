@@ -51,6 +51,7 @@ A test file gives its `name`, `purpose`, `lab` file path relative to the test an
 | `check_state` | Named state checks read after the hold. A RouterOS bridge check can [compare with the test start](#watch-bridge-state-during-a-fault). |
 | `watch_state` | Check [bridge state](#watch-bridge-state-during-a-fault) or [the active gateway](#watch-the-active-gateway) during this action and hold. Put the group at test level to cover every step. |
 | `max_outage_s` | The longest allowed outage in seconds. Give a nonnegative limit for every entry in `streams` and in `transport_streams`. |
+| `max_rejoin_outage_s` | Optional additional ping outage limits for [rejoin after a reboot](#measure-failover-and-rejoin-during-a-reboot). |
 | `outage_after_cable_up` | Optional list of ping streams whose outage limit starts at confirmed carrier up after a [deliberate interruption](#measure-ping-recovery-after-a-cable-comes-back). |
 | `control` | Optional [control stream](#check-a-ping-outage-with-a-control-stream) for this step. Name one ping stream that the action should leave unaffected. |
 | `max_duplicates` | Optional duplicate limits: the most duplicated pings a named stream, or duplicated datagrams a named UDP transport stream, may have in this step, such as `{host1-to-host2: 3}`. A stream not named allows none. Give the reason in a comment, as for a limit ([ADR 0032](adr/0032-a-step-may-state-a-duplicate-limit-and-without-one-a-duplicated-ping-fails.md)). |
@@ -105,6 +106,23 @@ steps:
 For the listed streams, the down step's outage limit applies to pings sent before the down action. An outage above that limit gives FAIL. When the measurement is sound and no limit is exceeded, the stream gets no verdict in the down step: its row says “deliberate interruption”, counts the pings lost with carrier down and names the up step that judges the recovery. On the up step, the limit applies from confirmed carrier up and covers both initial recovery and any later outage during the step. The recovery interval runs from confirmed carrier up to the last lost ping for its lower bound and to the first delivered ping's request for its upper bound. An immediate delivery gives a lower bound of zero.
 
 The report gives the interval from confirmed carrier down to the start of the up action, and it counts pings sent and delivered during that interval. Missing carrier confirmation, no captured pings during the confirmed interruption, delivery during that interval or unsound measurements give ERROR for the affected streams. Duplicate limits still apply. Replay uses the saved cable events and captures.
+
+### Measure failover and rejoin during a reboot
+
+Add `max_rejoin_outage_s` to a reboot step with `cables: down` to catch a shorter outage when the rebooted switch rejoins the lab. Map one or more ping streams to their rejoin limits in seconds. Keep `max_outage_s` for the whole step.
+
+```yaml
+- name: Reboot the secondary switch
+  action: {reboot: switch-a2, cables: down}
+  recovery_deadline_s: 60
+  hold_s: 15
+  max_outage_s: {host1-to-host2: 5}
+  # Allow up to 1 second for traffic to settle when the switch rejoins.
+  max_rejoin_outage_s: {host1-to-host2: 1}
+  expected: The surviving switch carries traffic during reboot, and the pair resumes forwarding.
+```
+
+The report and `result.json` give each named stream's lost pings and longest outage separately for failover, from reboot dispatch to confirmed carrier up on the last cable, and for rejoin, from that confirmation to the end of the step. An outage spanning the boundary contributes only its portion on each side. The rejoin verdict uses the same ping bounds as the full step, including zero lost pings for a 0 s limit. Missing or unreliable carrier timing or ping evidence gives ERROR. Replay uses the saved cable confirmations and captures.
 
 ### Continuous TCP and UDP
 
@@ -203,6 +221,14 @@ A `cisco_iol` switch needs a `cisco_iosxe` inventory entry and can also be the n
 | `active_member: client3:bond0` with `member: eth2` | Select a member of an active-backup Linux bond. Repeat the action with the original member. Replay uses the bond state and the captures on the switches' TAP interfaces to verify movement. |
 | `silence_host: client3:bond0` with `relearn_s: 1` | Suppress egress from both members of an active-backup Linux bond. Repeat `silence_host` with `clear: true`. Replay checks wire silence, flooding and resumed delivery against the stated relearn deadline. |
 
+#### Verify an impairment
+
+With `direction: both`, send traffic in both directions. Networka checks the queue settings at each end of the cable and compares the packet counters after installation and before removal. The report lists each end separately. A silent end, a missing reading or a counter that went backwards gives the impairment check ERROR.
+
+At `loss_percent: 100`, each selected end must drop at least one packet and send none while the impairment is in place. At lower percentages, a short run can drop no packets. The counters must still show traffic at each selected end.
+
+For a ping-level delay check, add `delay_stream: stream-name` to the action that sets `delay_ms`. Replay compares the median round-trip time in the source capture before, during and after the delay.
+
 #### Pause a guest with carrier up
 
 Use a guest pause to measure forwarding when a RouterOS CHR stops processing packets with carrier still up. Add observe steps with [path checks](#path-check) before and after the pause to identify which streams pass through the guest. Keep an independent stream active to observe forwarding elsewhere in the lab.
@@ -212,8 +238,6 @@ Queued frames can arrive in a burst when the guest resumes. Allow 64 MiB per cap
 The guest pause controller resumes QEMU when the test requests it, when the test process closes its pipe or exits, or when the hold plus 5 seconds expires. The extra time allows Networka to read the local interfaces while the guest is paused. If the controller itself fails, Networka resumes the guest before the test ends, and the report names the failure.
 
 The run saves QEMU's running and paused state, STOP and RESUME events, and RouterOS uptime on both sides of the pause. It saves kernel carrier-change counters at both ends of each data cable and on its QEMU TAP interface. The packet counters must show traffic arriving on the paused guest's data cables, zero packets from its TAP interfaces while paused and packets from them after resume. Replay checks these readings and the recovery state checks. Missing or conflicting action evidence gives ERROR.
-
-Reading the impairment back proves the queue settings. For a ping-level delay check, add `delay_stream: stream-name` to the action that sets `delay_ms`. Replay compares the median round-trip time in the source capture before, during, and after the delay.
 
 Use the test's optional `flood` mapping to add a flood check, which verifies that broadcast and unknown-unicast frames do not return to their sender. It names `from` (the Linux LACP bond), `to` (a receiver point), the IPv4 `broadcast` and `unicast` destinations, and the reserved `unicast_mac`. The source must start with a permanent neighbor for the unicast destination. Networka verifies that each frame sent during the quiet window reaches the receiver once and counts repeats across the source's two physical bond members through the sender cutoff.
 

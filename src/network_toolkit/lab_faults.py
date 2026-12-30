@@ -22,6 +22,10 @@ if TYPE_CHECKING:
 
 DROP_COUNT = re.compile(r"\(dropped (\d+),")
 NETEM_HANDLE = "982:"
+NETEM_STATS = re.compile(
+    rf"^qdisc netem {NETEM_HANDLE} root\b[^\n]*\n[ \t]*Sent \d+ bytes (\d+) pkt \(dropped (\d+),",
+    re.MULTILINE,
+)
 # The qualified fast-rate LACP partners transmit once per second.
 LACP_POLL_S = 0.2
 # Read the Linux member without querying the guests; avoid spending the
@@ -137,7 +141,7 @@ def _milliseconds(text: str) -> float:
 
 def _netem_matches(raw: str, fault: Impair) -> bool:
     root = _root(raw)
-    if root[1] != "netem":
+    if root[1:3] != ["netem", NETEM_HANDLE]:
         return False
     delay = jitter = loss = 0.0
     if "delay" in root:
@@ -160,6 +164,43 @@ def _netem_matches(raw: str, fault: Impair) -> bool:
 def _drop_count(raw: str) -> int:
     counts = DROP_COUNT.findall(raw)
     return sum(int(count) for count in counts)
+
+
+def queue_counts(point: str, raw: str) -> tuple[int, int]:
+    # Other queues on the same interface can also report drops.
+    match = NETEM_STATS.search(raw)
+    if match is None:
+        msg = f"{point} did not report packet counters for the impairment"
+        raise lab.LabError(msg)
+    return int(match[1]), int(match[2])
+
+
+def _impairment_proof(
+    fault: Impair,
+    installed: Mapping[str, str],
+    counters: Mapping[str, tuple[int, int]],
+) -> None:
+    """Require traffic at each selected egress while the impairment was held."""
+    for point, (final_sent, final_drops) in counters.items():
+        initial_sent, initial_drops = queue_counts(point, installed[point])
+        sent = final_sent - initial_sent
+        dropped = final_drops - initial_drops
+        _require(
+            sent >= 0 and dropped >= 0,
+            f"{point} packet counters decreased during the impairment",
+        )
+        if fault.loss_percent == 100:
+            _require(
+                dropped > 0 and sent == 0,
+                f"{point} did not prove 100% loss during the impairment "
+                f"({sent} sent, {dropped} dropped)",
+            )
+        else:
+            # A short run at a low loss percentage can legitimately drop nothing.
+            _require(
+                sent + dropped > 0,
+                f"{point} recorded no traffic during the impairment",
+            )
 
 
 def _has_classifier(raw: str) -> bool:
@@ -739,12 +780,19 @@ def proofs(
         _require(
             result["held_s"] >= hold_s, "The requested fault hold was not completed"
         )
-        result["dropped"] = {
-            point: _drop_count(raw) for point, raw in cleared["counters"].items()
-        }
-        if not isinstance(fault, Impair) or fault.loss_percent == 100:
+        if isinstance(fault, Impair):
+            counts = {
+                point: queue_counts(point, raw)
+                for point, raw in cleared["counters"].items()
+            }
+            result["dropped"] = {point: drops for point, (_, drops) in counts.items()}
+            _impairment_proof(fault, applied["raw"], counts)
+        else:
+            result["dropped"] = {
+                point: _drop_count(raw) for point, raw in cleared["counters"].items()
+            }
             _require(
-                any(result["dropped"].values()),
+                result["dropped"][fault.point] > 0,
                 "The rule did not record a dropped packet",
             )
         if isinstance(fault, SilenceLacp):

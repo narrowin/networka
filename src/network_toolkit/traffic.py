@@ -251,6 +251,7 @@ def measure_frames(
     along: Mapping[str, Frames | None] | None = None,
     *,
     cable_outages: Mapping[str, Sequence[CableOutage]] | None = None,
+    reboot_windows: Mapping[str, Sequence[tuple[Window, Window]]] | None = None,
 ) -> dict[str, Any]:
     """Measure every stream from decoded frames.
 
@@ -260,6 +261,8 @@ def measure_frames(
     stream's ends, how many of its lost requests and replies the point saw,
     or None for a point whose capture cannot be used. For each named cable
     outage, keep the full evidence and judge the intervals on either side.
+    Each pair of reboot windows measures the outage before and after the
+    cables come back without changing the full step measurement.
     """
     start, end = windows[0].start_ns, windows[-1].end_ns
     result: dict[str, Any] = {
@@ -292,6 +295,15 @@ def measure_frames(
         result["streams"][stream.name] = measured
         good = sends.keys() - bad.keys()
         outages = measured["outages"]
+        if reboot_windows and stream.name in reboot_windows:
+            seen = sorted(sends, key=sends.__getitem__)
+            for failover, rejoin in reboot_windows[stream.name]:
+                result.setdefault("reboot_outages", {}).setdefault(rejoin.name, {})[
+                    stream.name
+                ] = {
+                    label: _reboot_outage(seen, sends, bad, windows, stream.ident, span)
+                    for label, span in (("failover", failover), ("rejoin", rejoin))
+                }
         expected = (cable_outages or {}).get(stream.name, ())
         judged_pings: AbstractSet[Ping] = sends.keys()
         if expected:
@@ -478,6 +490,7 @@ def _outages(
     along: Mapping[str, Frames | None],
     *,
     restored_ns: int | None = None,
+    within: Window | None = None,
 ) -> list[dict[str, Any]]:
     """Locate outages between delivered pings, leaving slots for unseen sequences."""
     start = windows[0].start_ns
@@ -508,6 +521,27 @@ def _outages(
             )
             lower = sends[lost[-1]] - first_lost
         upper = nxt - prev if prev is not None and nxt is not None else None
+        if within is not None:
+            # Use the same consecutive loss across the boundary, excluding the
+            # time and lost pings outside this part of the reboot.
+            inside = [p for p in lost if within.start_ns <= sends[p] < within.end_ns]
+            if not inside:
+                continue
+            lower = min(sends[lost[-1]], within.end_ns) - max(
+                sends[lost[0]], within.start_ns
+            )
+            if nxt is not None:
+                upper = min(nxt, within.end_ns) - max(
+                    within.start_ns, prev if prev is not None else within.start_ns
+                )
+            outages.append(
+                {
+                    "lost": len(inside),
+                    "lower_s": seconds(lower),
+                    "upper_s": seconds(upper) if upper is not None else None,
+                }
+            )
+            continue
         if lost:
             begins, ends = sends[lost[0]], sends[lost[-1]]
         else:
@@ -536,6 +570,35 @@ def _outages(
             outage["seen_at"] = _seen_at(lost, ident, along)
         outages.append(outage)
     return outages
+
+
+def _reboot_outage(
+    seen: Sequence[Ping],
+    sends: Mapping[Ping, int],
+    bad: Mapping[Ping, str],
+    windows: Sequence[Window],
+    ident: int,
+    span: Window,
+) -> dict[str, Any]:
+    inside = [p for p in seen if span.start_ns <= sends[p] < span.end_ns]
+    outages = _outages(seen, sends, bad, windows, ident, {}, within=span)
+    edges_ok = (
+        bool(inside)
+        and max(sends[inside[0]] - span.start_ns, span.end_ns - sends[inside[-1]])
+        <= SEND_GAP_LIMIT_NS
+    )
+    return {
+        "sent": len(inside),
+        "delivered": sum(p not in bad for p in inside),
+        "outage": _longest(outages),
+        "cadence_ok": edges_ok
+        and all(
+            sends[b] - sends[a] <= SEND_GAP_LIMIT_NS
+            and b[0] == (a[0] + 1) % ICMP_SEQUENCE_MODULUS
+            for a, b in itertools.pairwise(seen)
+            if sends[a] < span.end_ns and span.start_ns < sends[b]
+        ),
+    }
 
 
 def _seen_at(

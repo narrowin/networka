@@ -444,6 +444,11 @@ def _step() -> Schema:
             "name": {**TEXT, "not": {"enum": [labtest.QUIET, labtest.CLOSING]}},
             "hold_s": SECONDS,
             "max_outage_s": _stream_map(SECONDS),
+            "max_rejoin_outage_s": _stream_map(
+                SECONDS,
+                minProperties=1,
+                description="Additional ping stream limits from confirmed carrier up on the last reboot cable.",
+            ),
             "control": {
                 **NAME,
                 "description": "Independent ping stream that must meet its outage limit for the other ping outages in this step to count.",
@@ -486,6 +491,10 @@ def _step() -> Schema:
         },
         dependentSchemas={
             "control": {"properties": {"max_outage_s": {"minProperties": 2}}},
+            "max_rejoin_outage_s": {
+                "required": ["action"],
+                "properties": {"action": {"required": ["reboot", "cables"]}},
+            },
             "outage_after_cable_up": {
                 "required": ["cable", "state"],
                 "properties": {"state": {"const": "up"}, "hold_s": POSITIVE_SECONDS},
