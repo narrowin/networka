@@ -18,7 +18,6 @@ import itertools
 import json
 import os
 import queue
-import re
 import shutil
 import signal
 import socket
@@ -313,22 +312,6 @@ class Lab:
                     return str(address["local"])
         msg = f"{end} has no IPv4 address"
         raise LabError(msg)
-
-    def follows_carrier(self, end: Point) -> bool:
-        """Does the deployed CHR launcher copy this veth's carrier to QEMU?"""
-        if self.node(end.node).kind != "mikrotik_chr":
-            return False
-        match = re.fullmatch(r"eth([1-9]\d*)", end.interface)
-        if not match or self.link_state(end).get("master") != f"br{match[1]}":
-            return False
-        # The installed containerlab can change without redeploying this node.
-        # Inspect the launcher mounted when this container was created.
-        launcher = Path(f"/proc/{self.pids[end.node]}/root/chr-launch.sh")
-        try:
-            with launcher.open() as script:
-                return any(line.strip() == "follow_carrier" for line in script)
-        except FileNotFoundError:
-            return False
 
     def qemu(self, end: Point) -> Qemu | None:
         """The QEMU NIC behind `end`, or None when the node runs no QEMU.
@@ -960,9 +943,12 @@ class Session:
     def set_link(self, where: str, state: str) -> dict[str, Any]:
         """Set the cable with end `where` down or up.
 
-        Change the container interfaces and let a carrier-aware CHR launcher
-        update its guest. Other QEMU guests need an explicit monitor command.
-        Return the `cable_observed` event after confirming carrier.
+        An end on a node that runs in QEMU gets the change on its container
+        interface and on its QEMU NIC through the QEMU monitor, because the guest
+        sees a carrier change only that way. When no end runs in QEMU, both
+        container interfaces change. The carrier is then confirmed at each end
+        the engine did not set itself, the far end. Returns the `cable_observed`
+        event.
         """
         if state not in ("down", "up"):
             msg = f"a cable state is down or up, not {state!r}"
@@ -973,13 +959,6 @@ class Session:
         qemu = {end: nic for end in ends if (nic := self.lab.qemu(end)) is not None}
         changed = [end for end in ends if end in qemu] or list(ends)
         far = [end for end in ends if end not in changed]
-        # A reboot with cables down holds the monitor across reset and port
-        # startup. Its separate proof needs the replies on that connection.
-        native = [
-            end
-            for end in qemu
-            if self.monitor is None and self.lab.follows_carrier(end)
-        ]
         if not up:
             self.down.add(first)
         self.mark(
@@ -1002,7 +981,6 @@ class Session:
             guest = {
                 end: jobs.submit(self.qmp, nic, "set_link", {"name": nic.nic, "up": up})
                 for end, nic in qemu.items()
-                if end not in native
             }
             every: list[Future[Any]] = [*linux, *guest.values()]
             errors = [job.exception() for job in every if job.exception()]
@@ -1016,7 +994,6 @@ class Session:
             point=str(first),
             state=state,
             ip_link=[str(e) for e in changed],
-            launcher=[str(e) for e in native],
             qmp=replies,
             errors=[str(e) for e in errors],
         )
@@ -1025,16 +1002,14 @@ class Session:
         flags: dict[str, list[str]] = {}
 
         def read() -> dict[str, list[str]]:
-            flags.update(
-                {str(end): self.lab.link_state(end)["flags"] for end in (*far, *native)}
-            )
+            flags.update({str(end): self.lab.link_state(end)["flags"] for end in far})
             return flags
 
         try:
             poll(
                 read,
                 lambda found: all(("LOWER_UP" in f) == up for f in found.values()),
-                f"carrier of {first} is not {state}",
+                f"carrier of {first} is not {state} at the far end",
             )
             confirmed, seen_ns = True, time.monotonic_ns()
         except LabError:
@@ -1049,7 +1024,7 @@ class Session:
             confirmed=confirmed,
         )
         if not confirmed:
-            msg = f"carrier of {first} is not {state} after {CONFIRM_TIMEOUT_S:g} s: {flags}"
+            msg = f"carrier of {first} is not {state} at the far end after {CONFIRM_TIMEOUT_S:g} s: {flags}"
             raise LabError(msg)
         if up:
             self.down.discard(first)
