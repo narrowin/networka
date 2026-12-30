@@ -49,6 +49,7 @@ from network_toolkit.transport.recovery_logging import (
     report_native_retries,
     retry_reporter,
 )
+from network_toolkit.transport.routeros_rejection import routeros_rejected
 
 logger = logging.getLogger(__name__)
 _ROUTEROS_SUFFIX = "+ct511w4098h"
@@ -71,45 +72,6 @@ _ROUTEROS_X86_TRIAL_PROMPT = re.compile(
 _ROUTEROS_CLI_PROMPT = re.compile(rb"\][^\r\n\]]{0,16}>\s*$")
 # Drivers whose native open could not be stopped; their callbacks must stay alive.
 _ABANDONED_DRIVERS: list[Cli] = []
-# On a terminal RouterOS prints a rejection like any other output, so its text is
-# the only sign. A reply that starts with one of these is a rejected command.
-_ROUTEROS_ERROR_PREFIXES = (
-    "syntax error",
-    "bad command name",
-    "bad parameter",
-    "expected end of command",
-    "input does not match any value",
-    "invalid value for argument",
-    "invalid value of",
-    "invalid time value for argument",
-    "invalid or unexpected argument",
-    "failure:",
-    "no such item",
-    "not enough permissions",
-    "Script Error:",
-    "Cannot open import file",
-)
-
-# RouterOS stops at the first rejection, so it can also follow earlier output as
-# the last line. Only a whole message counts there, because output may quote one.
-_ROUTEROS_ERROR_LINE = re.compile(
-    r"(?:syntax error|bad command name \S+|bad parameter \S+|expected end of command)"
-    r" \(line [0-9]+ column [0-9]+\)"
-    r"|input does not match any value of \S+"
-    r"|invalid (?:time )?value for argument \S+"
-    r"|invalid value of \S+, .+"
-    r"|invalid value \S+ for \S+, .+"
-    r"|invalid or unexpected argument \S+"
-    r"|value of [a-zA-Z0-9_-]+ out of range \(-?[0-9]+\.\.-?[0-9]+\)"
-    r"|value of [a-zA-Z0-9_-]+ expects .+"
-    r"|(?:no such item|not enough permissions)(?: \([0-9]+\))?"
-    r"|(?:failure|Script Error): .+"
-    r"|Cannot open import file, .+"
-    r"|invalid date"
-    r"|division by zero"
-    r"|conditional is not boolean"
-)
-
 # None lets Scrapli select its default and preserves generic connection options.
 SCRAPLI_PLATFORM_ALIASES: dict[str, str | None] = {
     "cisco_ios": "cisco_iosxe",
@@ -176,16 +138,6 @@ def _transport_options(params: dict[str, Any]) -> Options:
         f"Unsupported Scrapli 2 transport {backend!r}. Choose system, ssh2, or telnet."
     )
     raise ValueError(msg)
-
-
-def _routeros_rejected(output: str) -> bool:
-    """Return whether a RouterOS reply reports a rejected command."""
-    reply = output.strip()
-    last_line = reply.rpartition("\n")[2].rstrip("\r")
-    return (
-        reply.startswith(_ROUTEROS_ERROR_PREFIXES)
-        or _ROUTEROS_ERROR_LINE.fullmatch(last_line) is not None
-    )
 
 
 class _LicencePromptError(Exception):
@@ -488,7 +440,7 @@ class ScrapliSyncTransport:
                 r"\[[^\]\r\n]+\][^>\r\n]*>\s*" + re.escape(command), first
             ):
                 output = remainder
-            failed = failed or _routeros_rejected(output)
+            failed = failed or routeros_rejected(output)
         return CommandResult(result=output, failed=failed)
 
     def answers(self) -> bool:

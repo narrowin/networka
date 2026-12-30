@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Recognize a command that RouterOS rejected from the text of its reply.
+
+On a terminal RouterOS prints a rejection like any other output, so its text is
+the only sign. The messages here were read from the RouterOS console program,
+`/nova/bin/parser`, of 7.25.3 and 7.26rc4. What another part of RouterOS reports
+usually arrives behind `failure: `.
+"""
+
+from __future__ import annotations
+
+import re
+
+# A reply that starts with one of these is a rejected command, whatever follows.
+_PREFIXES = (
+    "syntax error",
+    "bad command name",
+    "bad parameter",
+    "expected end of command",
+    "input does not match any value",
+    "invalid value for argument",
+    "invalid value of",
+    "invalid time value for argument",
+    "invalid or unexpected argument",
+    "failure:",
+    "no such item",
+    "not enough permissions",
+    "Script Error:",
+    "Cannot open import file",
+)
+
+# Messages that RouterOS prints on a line of their own. NAME stands for one word,
+# such as an argument, and `...` for any text. Networka compares the whole line,
+# because output may quote a part of one.
+_MESSAGES = (
+    # Any command, script or import
+    "failure: ...",
+    "Script Error: ...",
+    "Cannot open import file, ...",
+    "Cannot read import file",
+    "Cannot read import file, ...",
+    "no such item",
+    "item already exists",
+    "item with this name already exists",
+    "item with such name already exists",
+    "item referred by 'place-before' does not exist",
+    "destination item in source list",
+    "invalid internal item number",
+    "not enough permissions",
+    "action failed",
+    "action timed out - try again, ...",
+    "request timed out",
+    "system is busy",
+    "error - contact MikroTik support and send a supout file",
+    "cannot open file",
+    "cannot open output file",
+    "cannot write file",
+    "cannot set NAME",
+    # The value of an argument
+    "input does not match any value of NAME",
+    "ambiguous value of NAME, more than one possible value matches input",
+    "invalid value for argument NAME",
+    "invalid time value for argument NAME",
+    "invalid or unexpected ...",
+    "invalid interface value",
+    "invalid prefix route distinguisher value",
+    "unexpected interface value",
+    "unexpected route distinguisher value",
+    "invalid value of NAME, ...",
+    "invalid value NAME for NAME, ...",
+    "invalid netmask value NAME for NAME",
+    "incorrectly formed hexadecimal value of NAME",
+    "separator character should not be last in the value of NAME",
+    "NAME must be an even number",
+    "value of NAME out of range",
+    "value of NAME out of range (...)",
+    "value of NAME is out of range",
+    "value of NAME is out of range (...)",
+    "value of NAME expects ...",
+    "value of NAME contains ...",
+    "value of NAME cannot ...",
+    "value of NAME must ...",
+    "value of NAME should ...",
+    "start value of NAME should be less than end value, like ...",
+    "while resolving NAME: could not get answer from dns server",
+    "while resolving NAME: name does not exist",
+    "missing value of argument NAME",
+    "missing value(s) of argument(s) ...",
+    "missing values",
+    "invalid date",
+    "invalid time",
+    "invalid file name",
+    "invalid filename",
+    "invalid log topic",
+    "invalid regex pattern",
+    # Options of print and import that exclude each other
+    "NAME and NAME cannot be used together",
+    "config and default-config flags cannot be used together",
+    "group-by is to be used with count-only or show-ids",
+    "order-by can be used with up to three columns",
+    "maximum of 3 arguments can be used in group-by",
+    "cannot use both as-value and filename parameters",
+    "dry-run parameter cannot be used in non-verbose mode",
+    # Scripts
+    "conditional is not boolean",
+    "division by zero",
+    "shift count is negative",
+    "shift count out of range",
+    "shift count too big",
+    "step value of ':for' loop can't be zero",
+    "invalid array index",
+    "invalid assignment target",
+    "invalid json",
+    "invalid json options",
+    "invalid script",
+    "invalid delimiter value",
+    "size of the ranged array is too large (max ...)",
+    "value out of range",
+    "too many parallel jobs",
+    "not allowed to change script owner",
+    "user's policy does not allow ...",
+)
+
+# The command parser ends each of its messages with the position.
+_PARSER = r"(?:syntax error|(?:bad|expected|missing) .+) \(line [0-9]+ column [0-9]+\)"
+
+
+def _pattern(message: str) -> str:
+    return re.escape(message).replace("NAME", r"\S+").replace(r"\.\.\.", ".+")
+
+
+# Some messages carry the number of the RouterOS error, as in `no such item (4)`.
+_ERROR_LINE = re.compile(
+    rf"{_PARSER}|(?:{'|'.join(map(_pattern, _MESSAGES))})(?: \([0-9]+\))?"
+)
+# When every accepted form of a value fails, RouterOS indents the reason for each.
+_NESTED_ERROR = re.compile(r"invalid value for argument \S+:(?:\r?\n {4,}\S.*)+\Z")
+
+
+def routeros_rejected(output: str) -> bool:
+    """Return whether a RouterOS reply reports a rejected command.
+
+    RouterOS stops at the first rejection, so its message can also be the last
+    line after earlier output, as in an import that stops partway.
+    """
+    reply = output.strip()
+    last_line = reply.rpartition("\n")[2]
+    if reply.startswith(_PREFIXES) or _ERROR_LINE.fullmatch(last_line):
+        return True
+    nested = reply.rfind("\ninvalid value for argument ")
+    return nested >= 0 and _NESTED_ERROR.match(reply, nested + 1) is not None

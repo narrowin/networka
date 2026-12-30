@@ -183,6 +183,53 @@ class TestScrapliSyncTransport:
                     "failure: Connection refused"
                 ),
             ),
+            (
+                "/ip/address/print where disabled=maybe",
+                "expected yes or no (line 1 column 34)",
+            ),
+            (":put before; = 1", "before\r\nexpected command name (line 1 column 14)"),
+            (
+                "/interface/bridge/add name=b forward-delay=1s",
+                "value of forward-delay is out of range (00:00:04 .. 00:00:30)",
+            ),
+            (
+                "/system/ssh 1.1.1.1 port=zz",
+                "value of port contains invalid trailing characters",
+            ),
+            (
+                "/ip/firewall/filter/add chain=input src-address=1.1.1.1-",
+                "value of range cannot begin or end with '-'",
+            ),
+            (
+                "/ip/firewall/filter/add chain=input protocol=tcp dst-port=9-1",
+                "start value of range should be less than end value, like 1-9",
+            ),
+            (
+                "/ip/firewall/filter/add chain=input place-before=*FF",
+                "item referred by 'place-before' does not exist (11)",
+            ),
+            (
+                "/interface/print order-by=a,b,c,d",
+                (
+                    "ambiguous value of value-name, more than one possible value"
+                    " matches input"
+                ),
+            ),
+            (
+                "/interface/print follow order-by=name",
+                "follow and order-by cannot be used together",
+            ),
+            ("/interface/get [find] name", "invalid internal item number"),
+            ("/export file=/nosuch/dir/x", "invalid file name"),
+            (':put [:deserialize from=json value="{"]', "invalid json"),
+            (
+                ":put before; /routing/ospf/instance/add name=o router-id=nope",
+                (
+                    "before\r\ninvalid value for argument router-id:\r\n"
+                    "    invalid value for argument ip\r\n"
+                    "    input does not match any value of id"
+                ),
+            ),
         ],
     )
     def test_routeros_chr_rejection_is_failed(self, command: str, reply: str) -> None:
@@ -197,12 +244,35 @@ class TestScrapliSyncTransport:
             "a note\nbad command name prnt",
             "a note about a failure: Connection refused",
             " 0 R name=v1 comment=failure: Connection refused",
+            " 0 name=nwbad source=\n      no such item",
+            "a note about the value of mtu out of range",
+            "a note\ninvalid value for argument router-id:\n    see below\nready",
+            "(<%% bad command name nosuch (line 1 column 2) x)",
         ],
     )
     def test_routeros_error_phrase_inside_output_is_not_failed(
         self, reply: str
     ) -> None:
         assert self._transport(reply).send_command("/log/print").failed is False
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "item already exists",
+            "system is busy",
+            "error - contact MikroTik support and send a supout file (2)",
+            (
+                "action timed out - try again, if error continues contact MikroTik"
+                " support and send a supout file (13)"
+            ),
+            "missing value(s) of argument(s) address interface",
+            "while resolving address: name does not exist",
+            "cannot open output file",
+        ],
+    )
+    def test_routeros_console_message_is_failed(self, reply: str) -> None:
+        """Messages read from the console program of RouterOS 7.25.3 and 7.26rc4."""
+        assert self._transport(f"before\r\n{reply}\r\n").send_command("/x").failed
 
     def test_routeros_normal_reply_is_not_failed(self) -> None:
         reply = "/ip/address/print\n 0 10.0.0.1/24  10.0.0.0  ether1"

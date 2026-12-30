@@ -78,10 +78,18 @@ Run Summary
 
 A command fails when Networka cannot connect, the login is rejected or the device rejects the command. A sequence stops on a device at its first failed command.
 
-On RouterOS, Networka recognizes a rejected command by its message, because RouterOS prints it like any other output:
+On RouterOS, Networka recognizes a rejected command by its message, because RouterOS prints it like any other output. It knows the messages of the RouterOS console, such as:
 
-- **At the start of the reply:** `syntax error`, `bad command name`, `bad parameter`, `expected end of command`, `input does not match any value`, `invalid value for argument`, `invalid value of`, `invalid time value for argument`, `invalid or unexpected argument`, `failure:`, `no such item`, `not enough permissions`, `Script Error:` or `Cannot open import file`.
-- **As the whole last line of the reply:** one of these messages in full, `invalid value ... for ...`, `value of ... out of range (0..128)`, `value of ... expects ...`, `invalid date`, `division by zero` or `conditional is not boolean`. This finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
+| Rejected because of | Example message |
+| --- | --- |
+| The command itself | `bad command name prnt (line 1 column 13)` |
+| The value of an argument | `value of mtu out of range (0..65536)` |
+| A missing item | `no such item` |
+| Missing permissions | `not enough permissions (9)` |
+| Another part of RouterOS | `failure: already have such address` |
+| A script or import | `Script Error: ...` or `Cannot open import file, file does not exist` |
+
+The message counts at the start of the reply or as its whole last line. The last line finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
 
 The text has two limits:
 
