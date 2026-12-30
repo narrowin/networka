@@ -1,0 +1,104 @@
+name: access-uplink-loss
+purpose: Disconnect both access uplink cables and measure traffic recovery with RSTP after each cable returns.
+source: https://forum.mikrotik.com/t/ros-mlag-use-cases-known-issues-and-fixes/274744/80
+lab: ../lab/lab.yaml
+steps:
+  - name: Baseline
+    action: {observe: true}
+    hold_s: 4  # Match the single-member control's steady traffic observation.
+    max_outage_s: &loss-free
+      host1-to-host2: 0  # No fault is in effect, so every ping must arrive.
+      host2-to-host1: 0  # No fault is in effect, so every ping must arrive.
+      host1-via-switch1-to-host2: 0  # No fault is in effect, so every ping must arrive.
+      host1-via-switch2-to-host2: 0  # No fault is in effect, so every ping must arrive.
+    path:
+      host1-to-host2:
+        requests: [access-switch:eth2, host2:eth2]
+        replies: [host2:eth1, access-switch:eth1]
+      host2-to-host1:
+        requests: [host2:eth1, access-switch:eth1]
+        replies: [access-switch:eth2, host2:eth2]
+      host1-via-switch1-to-host2:
+        requests: &switch1-path [access-switch:eth1, host2:eth1]
+        replies: *switch1-path
+      host1-via-switch2-to-host2:
+        requests: &switch2-path [access-switch:eth2, host2:eth2]
+        replies: *switch2-path
+        locate: [switch1:eth1, switch2:eth1]
+    expected: Every ping arrives. The via streams each use their named MLAG peer in both directions.
+  - name: Disconnect the primary access uplink cable
+    cable: access-switch:eth1
+    state: down
+    hold_s: 8  # Match the single-member control and observe past two fast LACP timeouts.
+    max_outage_s:
+      host1-to-host2: 1  # Same local carrier-loss limit as the single-member control.
+      host2-to-host1: 1  # Its requests cross the disconnected cable, so use the same carrier-loss limit.
+      host1-via-switch1-to-host2: 1  # Both directions cross the disconnected cable, so use the same carrier-loss limit.
+      host1-via-switch2-to-host2: 0  # Its cable to switch2 stays connected.
+    check_state:
+      - name: The access switch can use the bond member to switch2.
+        checks:
+          - device: access-switch
+            check: lacp_member
+            params: {bond: uplink, member: ether3}
+            expected: &in-use {synchronization: true, collecting: true, distributing: true}
+    expected: Traffic through switch1 moves to the surviving cable. The stream through switch2 keeps delivering.
+  - name: Disconnect the secondary access uplink cable
+    cable: access-switch:eth2
+    state: down
+    hold_s: 6  # Hold both cables down for two fast LACP timeouts before restoring the first.
+    max_outage_s: *loss-free  # Require continuity until the disconnect starts. All four streams then have no physical path.
+    expected: Both access uplink cables are down and the access switch has no physical path to the MLAG pair.
+  - name: Reconnect the secondary access uplink cable
+    cable: access-switch:eth2
+    state: up
+    hold_s: 8  # Allow the 4 s return limit and observe the single restored cable before reconnecting the other.
+    outage_after_cable_up:
+      - host1-to-host2
+      - host2-to-host1
+      - host1-via-switch1-to-host2
+      - host1-via-switch2-to-host2
+    max_outage_s:
+      host1-to-host2: 4  # Same local return limit as the control, allowing three fast LACP intervals and one late message.
+      host2-to-host1: 4  # Same return limit from confirmed carrier on the first restored cable.
+      host1-via-switch1-to-host2: 4  # Same return limit while the cable to switch1 is still down.
+      host1-via-switch2-to-host2: 4  # Same return limit for the path that normally uses the first restored cable.
+    check_state:
+      - name: The access uplink forwards over its eligible bond member to switch2.
+        checks:
+          - device: access-switch
+            check: bridge_port
+            params: {bridge: bridge, port: uplink}
+            expected: {forwarding: true}
+          - device: access-switch
+            check: lacp_member
+            params: {bond: uplink, member: ether3}
+            expected: *in-use
+    expected: All four streams recover over the cable to switch2 within the return limit.
+  - name: Verify the single restored cable
+    action: {observe: true}
+    hold_s: 4  # Match the baseline hold while only the secondary access uplink cable is connected.
+    max_outage_s: *loss-free  # Every ping must arrive once the first cable has recovered.
+    path:
+      host1-to-host2: &secondary-uplink
+        requests: [access-switch:eth2]
+        replies: [access-switch:eth2]
+      host2-to-host1: *secondary-uplink
+      host1-via-switch1-to-host2: *secondary-uplink
+      host1-via-switch2-to-host2: *secondary-uplink
+    expected: Every stream crosses the single restored access uplink cable in both directions without an outage.
+  - name: Reconnect the primary access uplink cable
+    cable: access-switch:eth1
+    state: up
+    hold_s: 6  # Observe two 15 s forwarding delays and a 20 s max-age interval as in the single-member control.
+    max_outage_s:
+      host1-to-host2: 4  # Same local return limit as the single-member control.
+      host2-to-host1: 4  # Its requests may move to the restored cable, so use the same return limit.
+      host1-via-switch1-to-host2: 4  # This stream may move to the restored cable, so use the same return limit.
+      host1-via-switch2-to-host2: 0  # Its cable to switch2 stays connected.
+    expected: Both bond members rejoin and any outage during the return stays within the limits of the single-member control.
+  - name: Verify recovery with both cables
+    action: {observe: true}
+    hold_s: 3  # Verify continuous delivery for one fast LACP timeout after the return observation.
+    max_outage_s: *loss-free  # Every ping must arrive in the recovered lab.
+    expected: All four streams keep delivering. The final lab state check confirms the configured root, the port roles, forwarding and both eligible bond members.

@@ -1,0 +1,49 @@
+{"name": "test_started", "epoch_ns": 1798544674574184080, "mono_ns": 79851524333354, "test": "access-uplink-loss", "lab": "medium-mlag-rstp", "format": 4}
+{"name": "start_state_checked", "epoch_ns": 1798544675593599500, "mono_ns": 79852543749441, "switch": "medium-mlag-rstp", "number": 0, "try_number": 1, "verdict": "pass"}
+{"name": "log_marker", "epoch_ns": 1798544675750407972, "mono_ns": 79852700557371, "which": "start", "text": "networka access-uplink-loss start", "switches": ["access-switch", "switch1", "switch2"], "errors": {}}
+{"name": "state_checked", "epoch_ns": 1798544676230050111, "mono_ns": 79853180199676, "when": "before", "verdict": "pass"}
+{"name": "frame_rate_points", "epoch_ns": 1798544676230215986, "mono_ns": 79853180365177, "not_captured": []}
+{"name": "capture_started", "epoch_ns": 1798544676237515707, "mono_ns": 79853187665397, "point": "access-switch:eth1", "pcap": "captures/access-switch-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676237786666, "mono_ns": 79853187935898, "point": "access-switch:eth2", "pcap": "captures/access-switch-eth2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676237928666, "mono_ns": 79853188077940, "point": "host1:eth1", "pcap": "captures/host1-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676238047499, "mono_ns": 79853188196648, "point": "host1:via-switch1", "pcap": "captures/host1-via-switch1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676238162291, "mono_ns": 79853188311482, "point": "host1:via-switch2", "pcap": "captures/host1-via-switch2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676238275333, "mono_ns": 79853188424482, "point": "host2:bond0", "pcap": "captures/host2-bond0.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676238396500, "mono_ns": 79853188545649, "point": "host2:eth1", "pcap": "captures/host2-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676238501917, "mono_ns": 79853188651107, "point": "host2:eth2", "pcap": "captures/host2-eth2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676238594250, "mono_ns": 79853188743441, "point": "switch1:eth1", "pcap": "captures/switch1-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676289386086, "mono_ns": 79853239535609, "point": "switch1:eth2", "pcap": "captures/switch1-eth2.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676289562586, "mono_ns": 79853239711818, "point": "switch2:eth1", "pcap": "captures/switch2-eth1.pcap"}
+{"name": "capture_started", "epoch_ns": 1798544676289685961, "mono_ns": 79853239835110, "point": "switch2:eth2", "pcap": "captures/switch2-eth2.pcap"}
+{"name": "stream_started", "epoch_ns": 1798544676344140886, "mono_ns": 79853294290493, "stream": "host1-to-host2", "ident": 1, "source": "host1:eth1", "destination": "host2:bond0", "address": "10.110.0.12", "log": "streams/host1-to-host2.log"}
+{"name": "stream_started", "epoch_ns": 1798544676345645388, "mono_ns": 79853295794704, "stream": "host2-to-host1", "ident": 2, "source": "host2:bond0", "destination": "host1:eth1", "address": "10.110.0.11", "log": "streams/host2-to-host1.log"}
+{"name": "stream_started", "epoch_ns": 1798544676347019891, "mono_ns": 79853297169289, "stream": "host1-via-switch1-to-host2", "ident": 3, "source": "host1:via-switch1", "destination": "host2:bond0", "address": "10.110.0.12", "log": "streams/host1-via-switch1-to-host2.log"}
+{"name": "stream_started", "epoch_ns": 1798544676348461935, "mono_ns": 79853298611375, "stream": "host1-via-switch2-to-host2", "ident": 4, "source": "host1:via-switch2", "destination": "host2:bond0", "address": "10.110.0.12", "log": "streams/host1-via-switch2-to-host2.log"}
+{"name": "quiet_checked", "epoch_ns": 1798544680230325037, "mono_ns": 79857180474478, "start_ns": 1798544676349746000, "problems": []}
+{"name": "step_start", "epoch_ns": 1798544680230520704, "mono_ns": 79857180669936, "step": "Baseline"}
+{"name": "step_start", "epoch_ns": 1798544684232186883, "mono_ns": 79861182336199, "step": "Disconnect the primary access uplink cable"}
+{"name": "cable_start", "epoch_ns": 1798544684238445685, "mono_ns": 79861188595167, "point": "access-switch:eth1", "state": "down", "ends": ["access-switch:eth1", "switch1:eth2"]}
+{"name": "cable_applied", "epoch_ns": 1798544684244150903, "mono_ns": 79861194300385, "point": "access-switch:eth1", "state": "down", "ip_link": ["access-switch:eth1", "switch1:eth2"], "qmp": {"access-switch:eth1": {"started_ns": 1798544684241909650, "done_ns": 1798544684242679109, "request": {"execute": "set_link", "arguments": {"name": "nic1", "up": false}, "id": 2}, "reply": {"return": {}, "id": 2}}, "switch1:eth2": {"started_ns": 1798544684241936441, "done_ns": 1798544684242197067, "request": {"execute": "set_link", "arguments": {"name": "nic2", "up": false}, "id": 2}, "reply": {"return": {}, "id": 2}}}, "errors": []}
+{"name": "cable_observed", "epoch_ns": 1798544684244311820, "mono_ns": 79861194461011, "point": "access-switch:eth1", "state": "down", "far": [], "flags": {}, "latency_s": 0.000113792, "confirmed": true}
+{"name": "step_state_checked", "epoch_ns": 1798544692336282618, "mono_ns": 79869286432225, "number": 2, "step": "Disconnect the primary access uplink cable", "verdict": "pass"}
+{"name": "step_start", "epoch_ns": 1798544692336348702, "mono_ns": 79869286497934, "step": "Disconnect the secondary access uplink cable"}
+{"name": "cable_start", "epoch_ns": 1798544692342042753, "mono_ns": 79869292192360, "point": "access-switch:eth2", "state": "down", "ends": ["access-switch:eth2", "switch2:eth2"]}
+{"name": "cable_applied", "epoch_ns": 1798544692349350849, "mono_ns": 79869299500706, "point": "access-switch:eth2", "state": "down", "ip_link": ["access-switch:eth2", "switch2:eth2"], "qmp": {"access-switch:eth2": {"started_ns": 1798544692344060423, "done_ns": 1798544692344443090, "request": {"execute": "set_link", "arguments": {"name": "nic2", "up": false}, "id": 2}, "reply": {"return": {}, "id": 2}}, "switch2:eth2": {"started_ns": 1798544692344626091, "done_ns": 1798544692344915841, "request": {"execute": "set_link", "arguments": {"name": "nic2", "up": false}, "id": 2}, "reply": {"return": {}, "id": 2}}}, "errors": []}
+{"name": "cable_observed", "epoch_ns": 1798544692349505349, "mono_ns": 79869299654581, "point": "access-switch:eth2", "state": "down", "far": [], "flags": {}, "latency_s": 0.000107, "confirmed": true}
+{"name": "step_start", "epoch_ns": 1798544698350191510, "mono_ns": 79875300341200, "step": "Reconnect the secondary access uplink cable"}
+{"name": "cable_start", "epoch_ns": 1798544698356909771, "mono_ns": 79875307059170, "point": "access-switch:eth2", "state": "up", "ends": ["access-switch:eth2", "switch2:eth2"]}
+{"name": "cable_applied", "epoch_ns": 1798544698358984150, "mono_ns": 79875309133465, "point": "access-switch:eth2", "state": "up", "ip_link": ["access-switch:eth2", "switch2:eth2"], "qmp": {"access-switch:eth2": {"started_ns": 1798544698358117815, "done_ns": 1798544698358604607, "request": {"execute": "set_link", "arguments": {"name": "nic2", "up": true}, "id": 2}, "reply": {"return": {}, "id": 2}}, "switch2:eth2": {"started_ns": 1798544698358191190, "done_ns": 1798544698358348690, "request": {"execute": "set_link", "arguments": {"name": "nic2", "up": true}, "id": 2}, "reply": {"return": {}, "id": 2}}}, "errors": []}
+{"name": "cable_observed", "epoch_ns": 1798544698359130858, "mono_ns": 79875309280090, "point": "access-switch:eth2", "state": "up", "far": [], "flags": {}, "latency_s": 9.1458e-05, "confirmed": true}
+{"name": "step_state_checked", "epoch_ns": 1798544706524278154, "mono_ns": 79883474427553, "number": 4, "step": "Reconnect the secondary access uplink cable", "verdict": "pass"}
+{"name": "step_start", "epoch_ns": 1798544706524348863, "mono_ns": 79883474498053, "step": "Verify the single restored cable"}
+{"name": "step_start", "epoch_ns": 1798544710525098165, "mono_ns": 79887475248105, "step": "Reconnect the primary access uplink cable"}
+{"name": "cable_start", "epoch_ns": 1798544710531574342, "mono_ns": 79887481723991, "point": "access-switch:eth1", "state": "up", "ends": ["access-switch:eth1", "switch1:eth2"]}
+{"name": "cable_applied", "epoch_ns": 1798544710535364016, "mono_ns": 79887485513373, "point": "access-switch:eth1", "state": "up", "ip_link": ["access-switch:eth1", "switch1:eth2"], "qmp": {"access-switch:eth1": {"started_ns": 1798544710533015637, "done_ns": 1798544710534099055, "request": {"execute": "set_link", "arguments": {"name": "nic1", "up": true}, "id": 2}, "reply": {"return": {}, "id": 2}}, "switch1:eth2": {"started_ns": 1798544710533141012, "done_ns": 1798544710533314345, "request": {"execute": "set_link", "arguments": {"name": "nic2", "up": true}, "id": 2}, "reply": {"return": {}, "id": 2}}}, "errors": []}
+{"name": "cable_observed", "epoch_ns": 1798544710535499974, "mono_ns": 79887485649164, "point": "access-switch:eth1", "state": "up", "far": [], "flags": {}, "latency_s": 8.7791e-05, "confirmed": true}
+{"name": "step_start", "epoch_ns": 1798544716537500179, "mono_ns": 79893487650036, "step": "Verify recovery with both cables"}
+{"name": "actions_end", "epoch_ns": 1798544719538174677, "mono_ns": 79896488324409}
+{"name": "steps_end", "epoch_ns": 1798544719539210137, "mono_ns": 79896489359577}
+{"name": "state_checked", "epoch_ns": 1798544720588823524, "mono_ns": 79897538973506, "when": "after", "verdict": "pass"}
+{"name": "stream_cutoff", "epoch_ns": 1798544720588967525, "mono_ns": 79897539116757}
+{"name": "stopped", "epoch_ns": 1798544721091883536, "mono_ns": 79898042032768, "early_exits": [], "restore_errors": [], "clock_delta_ns": -1833}
+{"name": "log_marker", "epoch_ns": 1798544721216183953, "mono_ns": 79898166333435, "which": "end", "text": "networka access-uplink-loss end", "switches": ["access-switch", "switch1", "switch2"], "errors": {}}

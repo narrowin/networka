@@ -1,0 +1,3252 @@
+{
+  "name": "access-uplink-loss",
+  "purpose": "Disconnect both access uplink cables and measure traffic recovery with RSTP after each cable returns.",
+  "source": "https://forum.mikrotik.com/t/ros-mlag-use-cases-known-issues-and-fixes/274744/80",
+  "verdict": "pass",
+  "reasons": [],
+  "state": {
+    "before": {
+      "verdict": "pass",
+      "state_checks": [
+        {
+          "name": "Switch1 is the connected MLAG primary and switch2 the connected MLAG secondary.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "primary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "primary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "All three switches run RSTP.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "rstp",
+              "observed": "rstp",
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "rstp",
+              "observed": "rstp",
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "rstp",
+              "observed": "rstp",
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "The MLAG pair is the RSTP root bridge with switch1's bridge ID, and the access switch reaches it through its uplink.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "stp_bridge",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "observed": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "stp_bridge",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "observed": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "stp_bridge",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "root_bridge": false,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01",
+                "root_port": "uplink"
+              },
+              "observed": {
+                "root_bridge": false,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01",
+                "root_port": "uplink"
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Every bridge port forwards, the access uplink has its RSTP roles, and the host ports are edge ports.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "ether2"
+              },
+              "expected": {
+                "forwarding": true
+              },
+              "observed": {
+                "forwarding": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "access-switch"
+              },
+              "expected": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "observed": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "host2"
+              },
+              "expected": {
+                "forwarding": true,
+                "edge": true
+              },
+              "observed": {
+                "forwarding": true,
+                "edge": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "ether2"
+              },
+              "expected": {
+                "forwarding": true
+              },
+              "observed": {
+                "forwarding": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "access-switch"
+              },
+              "expected": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "observed": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "host2"
+              },
+              "expected": {
+                "forwarding": true,
+                "edge": true
+              },
+              "observed": {
+                "forwarding": true,
+                "edge": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "uplink"
+              },
+              "expected": {
+                "forwarding": true,
+                "role": "root"
+              },
+              "observed": {
+                "forwarding": true,
+                "role": "root"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "ether4"
+              },
+              "expected": {
+                "forwarding": true,
+                "edge": true
+              },
+              "observed": {
+                "forwarding": true,
+                "edge": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both bond members of the access switch uplink are synchronized, collecting and distributing.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "lacp_member",
+              "params": {
+                "bond": "uplink",
+                "member": "ether2"
+              },
+              "expected": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "observed": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "lacp_member",
+              "params": {
+                "bond": "uplink",
+                "member": "ether3"
+              },
+              "expected": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "observed": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both bond members of host2 have carrier and are eligible in its LACP bond.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    },
+    "after": {
+      "verdict": "pass",
+      "state_checks": [
+        {
+          "name": "Switch1 is the connected MLAG primary and switch2 the connected MLAG secondary.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "primary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "primary"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "mlag",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "observed": {
+                "connected": true,
+                "role": "secondary"
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "All three switches run RSTP.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "rstp",
+              "observed": "rstp",
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "rstp",
+              "observed": "rstp",
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "stp_mode",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": "rstp",
+              "observed": "rstp",
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "The MLAG pair is the RSTP root bridge with switch1's bridge ID, and the access switch reaches it through its uplink.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "stp_bridge",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "observed": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "stp_bridge",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "observed": {
+                "root_bridge": true,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "stp_bridge",
+              "params": {
+                "bridge": "bridge"
+              },
+              "expected": {
+                "root_bridge": false,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01",
+                "root_port": "uplink"
+              },
+              "observed": {
+                "root_bridge": false,
+                "root_bridge_id": "0x1000.02:00:00:21:01:01",
+                "root_port": "uplink"
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Every bridge port forwards, the access uplink has its RSTP roles, and the host ports are edge ports.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "ether2"
+              },
+              "expected": {
+                "forwarding": true
+              },
+              "observed": {
+                "forwarding": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "access-switch"
+              },
+              "expected": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "observed": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch1",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "host2"
+              },
+              "expected": {
+                "forwarding": true,
+                "edge": true
+              },
+              "observed": {
+                "forwarding": true,
+                "edge": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "ether2"
+              },
+              "expected": {
+                "forwarding": true
+              },
+              "observed": {
+                "forwarding": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "access-switch"
+              },
+              "expected": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "observed": {
+                "forwarding": true,
+                "role": "designated"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "switch2",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "host2"
+              },
+              "expected": {
+                "forwarding": true,
+                "edge": true
+              },
+              "observed": {
+                "forwarding": true,
+                "edge": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "uplink"
+              },
+              "expected": {
+                "forwarding": true,
+                "role": "root"
+              },
+              "observed": {
+                "forwarding": true,
+                "role": "root"
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "bridge_port",
+              "params": {
+                "bridge": "bridge",
+                "port": "ether4"
+              },
+              "expected": {
+                "forwarding": true,
+                "edge": true
+              },
+              "observed": {
+                "forwarding": true,
+                "edge": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both bond members of the access switch uplink are synchronized, collecting and distributing.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "lacp_member",
+              "params": {
+                "bond": "uplink",
+                "member": "ether2"
+              },
+              "expected": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "observed": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "access-switch",
+              "check": "lacp_member",
+              "params": {
+                "bond": "uplink",
+                "member": "ether3"
+              },
+              "expected": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "observed": {
+                "actor": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                },
+                "partner": {
+                  "synchronization": true,
+                  "collecting": true,
+                  "distributing": true
+                }
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Both bond members of host2 have carrier and are eligible in its LACP bond.",
+          "source": null,
+          "verdict": "pass",
+          "checks": [
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth1"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            },
+            {
+              "name": null,
+              "device": "host2",
+              "check": "bond_member",
+              "params": {
+                "bond": "bond0",
+                "member": "eth2"
+              },
+              "expected": {
+                "carrier": true,
+                "eligible": true
+              },
+              "observed": {
+                "carrier": true,
+                "eligible": true
+              },
+              "verdict": "pass",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "quiet": {
+    "window": "quiet window",
+    "start_s": 0.0,
+    "end_s": 3.880775,
+    "verdict": "pass",
+    "streams": {
+      "host1-to-host2": {
+        "delivered": 38,
+        "min_delivered": 34,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host2-to-host1": {
+        "delivered": 38,
+        "min_delivered": 34,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host1-via-switch1-to-host2": {
+        "delivered": 37,
+        "min_delivered": 34,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host1-via-switch2-to-host2": {
+        "delivered": 37,
+        "min_delivered": 34,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "Baseline",
+      "expected": "Every ping arrives. The via streams each use their named MLAG peer in both directions.",
+      "hold_s": 4.0,
+      "start_s": 3.880775,
+      "end_s": 7.882441,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 40,
+          "delivered": 40,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Disconnect the primary access uplink cable",
+      "expected": "Traffic through switch1 moves to the surviving cable. The stream through switch2 keeps delivering.",
+      "cable": "access-switch:eth1",
+      "state": "down",
+      "state_check": {
+        "verdict": "pass",
+        "state_checks": [
+          {
+            "name": "The access switch can use the bond member to switch2.",
+            "source": null,
+            "verdict": "pass",
+            "checks": [
+              {
+                "name": null,
+                "device": "access-switch",
+                "check": "lacp_member",
+                "params": {
+                  "bond": "uplink",
+                  "member": "ether3"
+                },
+                "expected": {
+                  "actor": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  },
+                  "partner": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  }
+                },
+                "observed": {
+                  "actor": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  },
+                  "partner": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  }
+                },
+                "verdict": "pass",
+                "reason": null
+              }
+            ]
+          }
+        ]
+      },
+      "hold_s": 8.0,
+      "start_s": 7.882441,
+      "end_s": 15.986603,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 1.0,
+          "lower_s": 0.101247,
+          "upper_s": 0.307137,
+          "lost": 2,
+          "summary": "2 pings lost in total at one ping every 100 ms, longest measured outage 0.101247 to 0.307137 s",
+          "duplicates": 0,
+          "sent": 80,
+          "delivered": 78,
+          "verdict": "pass",
+          "reason": "2 pings lost in total at one ping every 100 ms, longest measured outage 0.101247 to 0.307137 s, within 1 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 1.0,
+          "lower_s": 0.0,
+          "upper_s": 0.210968,
+          "lost": 1,
+          "summary": "1 ping lost in total at one ping every 100 ms, longest measured outage 0 to 0.210968 s",
+          "duplicates": 0,
+          "sent": 80,
+          "delivered": 79,
+          "verdict": "pass",
+          "reason": "1 ping lost in total at one ping every 100 ms, longest measured outage 0 to 0.210968 s, within 1 s"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 1.0,
+          "lower_s": 0.0,
+          "upper_s": 0.20625,
+          "lost": 1,
+          "summary": "1 ping lost in total at one ping every 100 ms, longest measured outage 0 to 0.20625 s",
+          "duplicates": 0,
+          "sent": 79,
+          "delivered": 78,
+          "verdict": "pass",
+          "reason": "1 ping lost in total at one ping every 100 ms, longest measured outage 0 to 0.20625 s, within 1 s"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 80,
+          "delivered": 80,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Disconnect the secondary access uplink cable",
+      "expected": "Both access uplink cables are down and the access switch has no physical path to the MLAG pair.",
+      "cable": "access-switch:eth2",
+      "state": "down",
+      "hold_s": 6.0,
+      "start_s": 15.986603,
+      "end_s": 22.000446,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": null,
+          "upper_s": null,
+          "lost": 58,
+          "summary": "Deliberate interruption: 58 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "duplicates": 0,
+          "sent": 58,
+          "delivered": 0,
+          "verdict": null,
+          "reason": "Deliberate interruption: 58 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "recovery_step": "Reconnect the secondary access uplink cable"
+        },
+        "host2-to-host1": {
+          "limit_s": 0.0,
+          "lower_s": null,
+          "upper_s": null,
+          "lost": 57,
+          "summary": "Deliberate interruption: 57 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "duplicates": 0,
+          "sent": 57,
+          "delivered": 0,
+          "verdict": null,
+          "reason": "Deliberate interruption: 57 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "recovery_step": "Reconnect the secondary access uplink cable"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": null,
+          "upper_s": null,
+          "lost": 57,
+          "summary": "Deliberate interruption: 57 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "duplicates": 0,
+          "sent": 57,
+          "delivered": 0,
+          "verdict": null,
+          "reason": "Deliberate interruption: 57 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "recovery_step": "Reconnect the secondary access uplink cable"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": null,
+          "upper_s": null,
+          "lost": 58,
+          "summary": "Deliberate interruption: 58 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "duplicates": 0,
+          "sent": 58,
+          "delivered": 0,
+          "verdict": null,
+          "reason": "Deliberate interruption: 58 pings sent and 0 delivered with carrier down. Recovery is judged from confirmed carrier up in step Reconnect the secondary access uplink cable.",
+          "recovery_step": "Reconnect the secondary access uplink cable"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Reconnect the secondary access uplink cable",
+      "expected": "All four streams recover over the cable to switch2 within the return limit.",
+      "cable": "access-switch:eth2",
+      "state": "up",
+      "state_check": {
+        "verdict": "pass",
+        "state_checks": [
+          {
+            "name": "The access uplink forwards over its eligible bond member to switch2.",
+            "source": null,
+            "verdict": "pass",
+            "checks": [
+              {
+                "name": null,
+                "device": "access-switch",
+                "check": "bridge_port",
+                "params": {
+                  "bridge": "bridge",
+                  "port": "uplink"
+                },
+                "expected": {
+                  "forwarding": true
+                },
+                "observed": {
+                  "forwarding": true
+                },
+                "verdict": "pass",
+                "reason": null
+              },
+              {
+                "name": null,
+                "device": "access-switch",
+                "check": "lacp_member",
+                "params": {
+                  "bond": "uplink",
+                  "member": "ether3"
+                },
+                "expected": {
+                  "actor": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  },
+                  "partner": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  }
+                },
+                "observed": {
+                  "actor": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  },
+                  "partner": {
+                    "synchronization": true,
+                    "collecting": true,
+                    "distributing": true
+                  }
+                },
+                "verdict": "pass",
+                "reason": null
+              }
+            ]
+          }
+        ]
+      },
+      "hold_s": 8.0,
+      "start_s": 22.000446,
+      "end_s": 30.174603,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 4.0,
+          "lower_s": 1.499456,
+          "upper_s": 1.601771,
+          "lost": 18,
+          "summary": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.49946 to 1.60177 s",
+          "duplicates": 0,
+          "sent": 80,
+          "delivered": 62,
+          "verdict": "pass",
+          "reason": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.49946 to 1.60177 s, within 4 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 4.0,
+          "lower_s": 1.469849,
+          "upper_s": 1.580089,
+          "lost": 18,
+          "summary": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.46985 to 1.58009 s",
+          "duplicates": 0,
+          "sent": 80,
+          "delivered": 62,
+          "verdict": "pass",
+          "reason": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.46985 to 1.58009 s, within 4 s"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 4.0,
+          "lower_s": 1.499566,
+          "upper_s": 1.601773,
+          "lost": 18,
+          "summary": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.49957 to 1.60177 s",
+          "duplicates": 0,
+          "sent": 80,
+          "delivered": 62,
+          "verdict": "pass",
+          "reason": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.49957 to 1.60177 s, within 4 s"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 4.0,
+          "lower_s": 1.555002,
+          "upper_s": 1.658674,
+          "lost": 18,
+          "summary": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.555 to 1.65867 s",
+          "duplicates": 0,
+          "sent": 79,
+          "delivered": 61,
+          "verdict": "pass",
+          "reason": "18 pings lost in total at one ping every 100 ms, longest measured outage 1.555 to 1.65867 s, within 4 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Verify the single restored cable",
+      "expected": "Every stream crosses the single restored access uplink cable in both directions without an outage.",
+      "hold_s": 4.0,
+      "start_s": 30.174603,
+      "end_s": 34.175352,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 40,
+          "delivered": 40,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 39,
+          "delivered": 39,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 40,
+          "delivered": 40,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Reconnect the primary access uplink cable",
+      "expected": "Both bond members rejoin and any outage during the return stays within the limits of the single-member control.",
+      "cable": "access-switch:eth1",
+      "state": "up",
+      "hold_s": 6.0,
+      "start_s": 34.175352,
+      "end_s": 40.187754,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 4.0,
+          "lower_s": 3.748929,
+          "upper_s": 3.952022,
+          "lost": 37,
+          "summary": "37 pings lost in total at one ping every 100 ms, longest measured outage 3.74893 to 3.95202 s",
+          "duplicates": 0,
+          "sent": 59,
+          "delivered": 22,
+          "verdict": "pass",
+          "reason": "37 pings lost in total at one ping every 100 ms, longest measured outage 3.74893 to 3.95202 s, within 4 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 4.0,
+          "lower_s": 3.758422,
+          "upper_s": 3.961991,
+          "lost": 37,
+          "summary": "37 pings lost in total at one ping every 100 ms, longest measured outage 3.75842 to 3.96199 s",
+          "duplicates": 0,
+          "sent": 58,
+          "delivered": 21,
+          "verdict": "pass",
+          "reason": "37 pings lost in total at one ping every 100 ms, longest measured outage 3.75842 to 3.96199 s, within 4 s"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 4.0,
+          "lower_s": 3.756302,
+          "upper_s": 3.962545,
+          "lost": 37,
+          "summary": "37 pings lost in total at one ping every 100 ms, longest measured outage 3.7563 to 3.96254 s",
+          "duplicates": 0,
+          "sent": 58,
+          "delivered": 21,
+          "verdict": "pass",
+          "reason": "37 pings lost in total at one ping every 100 ms, longest measured outage 3.7563 to 3.96254 s, within 4 s"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 58,
+          "delivered": 58,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    },
+    {
+      "name": "Verify recovery with both cables",
+      "expected": "All four streams keep delivering. The final lab state check confirms the configured root, the port roles, forwarding and both eligible bond members.",
+      "hold_s": 3.0,
+      "start_s": 40.187754,
+      "end_s": 43.189464,
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 29,
+          "delivered": 29,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host2-to-host1": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 29,
+          "delivered": 29,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-switch1-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 29,
+          "delivered": 29,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        },
+        "host1-via-switch2-to-host2": {
+          "limit_s": 0.0,
+          "lower_s": 0.0,
+          "upper_s": 0.0,
+          "lost": 0,
+          "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+          "duplicates": 0,
+          "sent": 30,
+          "delivered": 30,
+          "verdict": "pass",
+          "reason": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s"
+        }
+      },
+      "log": []
+    }
+  ],
+  "log": [],
+  "switch_log": {
+    "file": "syslog/switches.log",
+    "saved": true,
+    "lines": {
+      "access-switch": 74,
+      "switch1": 37,
+      "switch2": 48
+    },
+    "markers": {
+      "access-switch": {
+        "start": -0.706868,
+        "end": 44.786115
+      },
+      "switch1": {
+        "start": -0.659262,
+        "end": 44.81679
+      },
+      "switch2": {
+        "start": -0.606555,
+        "end": 44.854196
+      }
+    }
+  },
+  "validity": [
+    {
+      "check": "capture at host1:eth1 is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "capture at host1:via-switch1 is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "capture at host1:via-switch2 is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "capture at host2:bond0 is complete and dropped no packet",
+      "ok": true
+    },
+    {
+      "check": "every stream and its captures stayed up",
+      "ok": true
+    },
+    {
+      "check": "every cable set down was set up again",
+      "ok": true
+    },
+    {
+      "check": "the wall clock and the monotonic clock of the lab host agree within 50 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-to-host2 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-to-host2 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host2-to-host1 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host2-to-host1 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host1-via-switch1-to-host2 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-via-switch1-to-host2 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host1-via-switch2-to-host2 sent a ping at least every 450 ms",
+      "ok": true
+    },
+    {
+      "check": "host1-via-switch2-to-host2 shows the same replies at both capture points",
+      "ok": true
+    },
+    {
+      "check": "host1-to-host2 delivered 34 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    },
+    {
+      "check": "host2-to-host1 delivered 34 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    },
+    {
+      "check": "host1-via-switch1-to-host2 delivered 34 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    },
+    {
+      "check": "host1-via-switch2-to-host2 delivered 34 pings or more in the quiet window at one ping every 100 ms, none lost or duplicated",
+      "ok": true
+    }
+  ],
+  "traffic": {
+    "start_ns": 1798544676349746000,
+    "end_ns": 1798544720588967525,
+    "interval_s": 0.1,
+    "streams": {
+      "host1-to-host2": {
+        "ident": 1,
+        "source": "host1:eth1",
+        "destination": "host2:bond0",
+        "sent": 432,
+        "delivered": 317,
+        "lost_seqs": [
+          79,
+          80,
+          159,
+          160,
+          161,
+          162,
+          163,
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          240,
+          241,
+          242,
+          338,
+          339,
+          340,
+          341,
+          342,
+          343,
+          344,
+          345,
+          346,
+          347,
+          348,
+          349,
+          350,
+          351,
+          352,
+          353,
+          354,
+          355,
+          356,
+          357,
+          358,
+          359,
+          360,
+          361,
+          362,
+          363,
+          364,
+          365,
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373,
+          374
+        ],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [
+          {
+            "first_seq": 79,
+            "last_seq": 80,
+            "lost": 2,
+            "lower_s": 0.101247,
+            "upper_s": 0.307137,
+            "summary": "2 pings lost at one ping every 100 ms, traffic stopped for 0.101 to 0.307 s",
+            "begins_s": 7.909956,
+            "ends_s": 8.011203,
+            "windows": [
+              "Disconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 2,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 2
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 2,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 1
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 1
+              }
+            ]
+          },
+          {
+            "first_seq": 159,
+            "last_seq": 231,
+            "lost": 73,
+            "lower_s": 7.500714,
+            "upper_s": 7.704183,
+            "summary": "73 pings lost at one ping every 100 ms, traffic stopped for 7.501 to 7.704 s",
+            "begins_s": 16.008127,
+            "ends_s": 23.508841,
+            "windows": [
+              "Disconnect the secondary access uplink cable",
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 240,
+            "last_seq": 242,
+            "lost": 3,
+            "lower_s": 0.2119,
+            "upper_s": 0.418651,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.212 to 0.419 s",
+            "begins_s": 24.424547,
+            "ends_s": 24.636447,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 2,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 338,
+            "last_seq": 374,
+            "lost": 37,
+            "lower_s": 3.748929,
+            "upper_s": 3.952022,
+            "summary": "37 pings lost at one ping every 100 ms, traffic stopped for 3.749 to 3.952 s",
+            "begins_s": 34.385273,
+            "ends_s": 38.134202,
+            "windows": [
+              "Reconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 37,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 37
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 37,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          }
+        ],
+        "max_send_interval_s": 0.110513,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true,
+        "judged_outages": [
+          {
+            "first_seq": 79,
+            "last_seq": 80,
+            "lost": 2,
+            "absent_at_source": 0,
+            "lower_s": 0.101247,
+            "upper_s": 0.307137,
+            "summary": "2 pings lost at one ping every 100 ms, traffic stopped for 0.101 to 0.307 s",
+            "begins_s": 7.909956,
+            "ends_s": 8.011203,
+            "windows": [
+              "Disconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source"
+            ]
+          },
+          {
+            "first_seq": 217,
+            "last_seq": 231,
+            "lost": 15,
+            "absent_at_source": 0,
+            "lower_s": 1.499456,
+            "upper_s": 1.601771,
+            "summary": "15 pings lost at one ping every 100 ms, traffic stopped for 1.499 to 1.602 s",
+            "begins_s": 22.053536,
+            "ends_s": 23.508841,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 240,
+            "last_seq": 242,
+            "lost": 3,
+            "absent_at_source": 0,
+            "lower_s": 0.2119,
+            "upper_s": 0.418651,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.212 to 0.419 s",
+            "begins_s": 24.424547,
+            "ends_s": 24.636447,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 338,
+            "last_seq": 374,
+            "lost": 37,
+            "absent_at_source": 0,
+            "lower_s": 3.748929,
+            "upper_s": 3.952022,
+            "summary": "37 pings lost at one ping every 100 ms, traffic stopped for 3.749 to 3.952 s",
+            "begins_s": 34.385273,
+            "ends_s": 38.134202,
+            "windows": [
+              "Reconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source"
+            ]
+          }
+        ]
+      },
+      "host2-to-host1": {
+        "ident": 2,
+        "source": "host2:bond0",
+        "destination": "host1:eth1",
+        "sent": 432,
+        "delivered": 319,
+        "lost_seqs": [
+          79,
+          159,
+          160,
+          161,
+          162,
+          163,
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          239,
+          240,
+          241,
+          337,
+          338,
+          339,
+          340,
+          341,
+          342,
+          343,
+          344,
+          345,
+          346,
+          347,
+          348,
+          349,
+          350,
+          351,
+          352,
+          353,
+          354,
+          355,
+          356,
+          357,
+          358,
+          359,
+          360,
+          361,
+          362,
+          363,
+          364,
+          365,
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373
+        ],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [
+          {
+            "first_seq": 79,
+            "last_seq": 79,
+            "lost": 1,
+            "lower_s": 0.0,
+            "upper_s": 0.210968,
+            "summary": "1 ping lost at one ping every 100 ms, traffic stopped for 0 to 0.211 s",
+            "begins_s": 7.937695,
+            "ends_s": 7.937695,
+            "windows": [
+              "Disconnect the primary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 1,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 159,
+            "last_seq": 230,
+            "lost": 72,
+            "lower_s": 7.416733,
+            "upper_s": 7.629009,
+            "summary": "72 pings lost at one ping every 100 ms, traffic stopped for 7.417 to 7.629 s",
+            "begins_s": 16.062501,
+            "ends_s": 23.479234,
+            "windows": [
+              "Disconnect the secondary access uplink cable",
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 72,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 72,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 72,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 239,
+            "last_seq": 241,
+            "lost": 3,
+            "lower_s": 0.212103,
+            "upper_s": 0.416049,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.212 to 0.416 s",
+            "begins_s": 24.401131,
+            "ends_s": 24.613234,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 3,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 3,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 3,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 337,
+            "last_seq": 373,
+            "lost": 37,
+            "lower_s": 3.758422,
+            "upper_s": 3.961991,
+            "summary": "37 pings lost at one ping every 100 ms, traffic stopped for 3.758 to 3.962 s",
+            "begins_s": 34.367526,
+            "ends_s": 38.125948,
+            "windows": [
+              "Reconnect the primary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 37,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          }
+        ],
+        "max_send_interval_s": 0.110836,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true,
+        "judged_outages": [
+          {
+            "first_seq": 79,
+            "last_seq": 79,
+            "lost": 1,
+            "absent_at_source": 0,
+            "lower_s": 0.0,
+            "upper_s": 0.210968,
+            "summary": "1 ping lost at one ping every 100 ms, traffic stopped for 0 to 0.211 s",
+            "begins_s": 7.937695,
+            "ends_s": 7.937695,
+            "windows": [
+              "Disconnect the primary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 216,
+            "last_seq": 230,
+            "lost": 15,
+            "absent_at_source": 0,
+            "lower_s": 1.469849,
+            "upper_s": 1.580089,
+            "summary": "15 pings lost at one ping every 100 ms, traffic stopped for 1.47 to 1.58 s",
+            "begins_s": 22.021649,
+            "ends_s": 23.479234,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 239,
+            "last_seq": 241,
+            "lost": 3,
+            "absent_at_source": 0,
+            "lower_s": 0.212103,
+            "upper_s": 0.416049,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.212 to 0.416 s",
+            "begins_s": 24.401131,
+            "ends_s": 24.613234,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 337,
+            "last_seq": 373,
+            "lost": 37,
+            "absent_at_source": 0,
+            "lower_s": 3.758422,
+            "upper_s": 3.961991,
+            "summary": "37 pings lost at one ping every 100 ms, traffic stopped for 3.758 to 3.962 s",
+            "begins_s": 34.367526,
+            "ends_s": 38.125948,
+            "windows": [
+              "Reconnect the primary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          }
+        ]
+      },
+      "host1-via-switch1-to-host2": {
+        "ident": 3,
+        "source": "host1:via-switch1",
+        "destination": "host2:bond0",
+        "sent": 431,
+        "delivered": 317,
+        "lost_seqs": [
+          79,
+          158,
+          159,
+          160,
+          161,
+          162,
+          163,
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          239,
+          240,
+          241,
+          337,
+          338,
+          339,
+          340,
+          341,
+          342,
+          343,
+          344,
+          345,
+          346,
+          347,
+          348,
+          349,
+          350,
+          351,
+          352,
+          353,
+          354,
+          355,
+          356,
+          357,
+          358,
+          359,
+          360,
+          361,
+          362,
+          363,
+          364,
+          365,
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373
+        ],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [
+          {
+            "first_seq": 79,
+            "last_seq": 79,
+            "lost": 1,
+            "lower_s": 0.0,
+            "upper_s": 0.20625,
+            "summary": "1 ping lost at one ping every 100 ms, traffic stopped for 0 to 0.206 s",
+            "begins_s": 7.977126,
+            "ends_s": 7.977126,
+            "windows": [
+              "Disconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 1,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 1
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 1,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 158,
+            "last_seq": 230,
+            "lost": 73,
+            "lower_s": 7.509557,
+            "upper_s": 7.712498,
+            "summary": "73 pings lost at one ping every 100 ms, traffic stopped for 7.51 to 7.712 s",
+            "begins_s": 15.999394,
+            "ends_s": 23.508951,
+            "windows": [
+              "Disconnect the secondary access uplink cable",
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 239,
+            "last_seq": 241,
+            "lost": 3,
+            "lower_s": 0.212568,
+            "upper_s": 0.41865,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.213 to 0.419 s",
+            "begins_s": 24.423916,
+            "ends_s": 24.636484,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 2,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 337,
+            "last_seq": 373,
+            "lost": 37,
+            "lower_s": 3.756302,
+            "upper_s": 3.962545,
+            "summary": "37 pings lost at one ping every 100 ms, traffic stopped for 3.756 to 3.963 s",
+            "begins_s": 34.407857,
+            "ends_s": 38.164159,
+            "windows": [
+              "Reconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source",
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 14,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 23,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 23
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 23,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          }
+        ],
+        "max_send_interval_s": 0.11082,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true,
+        "judged_outages": [
+          {
+            "first_seq": 79,
+            "last_seq": 79,
+            "lost": 1,
+            "absent_at_source": 0,
+            "lower_s": 0.0,
+            "upper_s": 0.20625,
+            "summary": "1 ping lost at one ping every 100 ms, traffic stopped for 0 to 0.206 s",
+            "begins_s": 7.977126,
+            "ends_s": 7.977126,
+            "windows": [
+              "Disconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source"
+            ]
+          },
+          {
+            "first_seq": 216,
+            "last_seq": 230,
+            "lost": 15,
+            "absent_at_source": 0,
+            "lower_s": 1.499566,
+            "upper_s": 1.601773,
+            "summary": "15 pings lost at one ping every 100 ms, traffic stopped for 1.5 to 1.602 s",
+            "begins_s": 22.044294,
+            "ends_s": 23.508951,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 239,
+            "last_seq": 241,
+            "lost": 3,
+            "absent_at_source": 0,
+            "lower_s": 0.212568,
+            "upper_s": 0.41865,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.213 to 0.419 s",
+            "begins_s": 24.423916,
+            "ends_s": 24.636484,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 337,
+            "last_seq": 373,
+            "lost": 37,
+            "absent_at_source": 0,
+            "lower_s": 3.756302,
+            "upper_s": 3.962545,
+            "summary": "37 pings lost at one ping every 100 ms, traffic stopped for 3.756 to 3.963 s",
+            "begins_s": 34.407857,
+            "ends_s": 38.164159,
+            "windows": [
+              "Reconnect the primary access uplink cable"
+            ],
+            "where": [
+              "reply absent at source",
+              "request absent at destination"
+            ]
+          }
+        ]
+      },
+      "host1-via-switch2-to-host2": {
+        "ident": 4,
+        "source": "host1:via-switch2",
+        "destination": "host2:bond0",
+        "sent": 431,
+        "delivered": 355,
+        "lost_seqs": [
+          158,
+          159,
+          160,
+          161,
+          162,
+          163,
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          239,
+          240,
+          241
+        ],
+        "duplicates": [],
+        "capture_mismatches": [],
+        "outages": [
+          {
+            "first_seq": 158,
+            "last_seq": 230,
+            "lost": 73,
+            "lower_s": 7.509117,
+            "upper_s": 7.713772,
+            "summary": "73 pings lost at one ping every 100 ms, traffic stopped for 7.509 to 7.714 s",
+            "begins_s": 16.05527,
+            "ends_s": 23.564387,
+            "windows": [
+              "Disconnect the secondary access uplink cable",
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          },
+          {
+            "first_seq": 239,
+            "last_seq": 241,
+            "lost": 3,
+            "lower_s": 0.207507,
+            "upper_s": 0.411895,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.208 to 0.412 s",
+            "begins_s": 24.475987,
+            "ends_s": 24.683494,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ],
+            "seen_at": [
+              {
+                "point": "access-switch:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "access-switch:eth2",
+                "requests": 2,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "host2:eth2",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch1:eth1",
+                "requests": 0,
+                "replies": 0
+              },
+              {
+                "point": "switch2:eth1",
+                "requests": 0,
+                "replies": 0
+              }
+            ]
+          }
+        ],
+        "max_send_interval_s": 0.110666,
+        "send_gap_limit_s": 0.45,
+        "send_pauses": [],
+        "cadence_ok": true,
+        "judged_outages": [
+          {
+            "first_seq": 216,
+            "last_seq": 230,
+            "lost": 15,
+            "absent_at_source": 0,
+            "lower_s": 1.555002,
+            "upper_s": 1.658674,
+            "summary": "15 pings lost at one ping every 100 ms, traffic stopped for 1.555 to 1.659 s",
+            "begins_s": 22.108392,
+            "ends_s": 23.564387,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          },
+          {
+            "first_seq": 239,
+            "last_seq": 241,
+            "lost": 3,
+            "absent_at_source": 0,
+            "lower_s": 0.207507,
+            "upper_s": 0.411895,
+            "summary": "3 pings lost at one ping every 100 ms, traffic stopped for 0.208 to 0.412 s",
+            "begins_s": 24.475987,
+            "ends_s": 24.683494,
+            "windows": [
+              "Reconnect the secondary access uplink cable"
+            ],
+            "where": [
+              "request absent at destination"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "path": {
+    "Baseline": {
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "delivered": 39,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "requests",
+              "point": "host2:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "host2:eth1",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth1",
+              "seen": 39
+            }
+          ]
+        },
+        "host2-to-host1": {
+          "delivered": 39,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "host2:eth1",
+              "seen": 39
+            },
+            {
+              "kind": "requests",
+              "point": "access-switch:eth1",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "host2:eth2",
+              "seen": 39
+            }
+          ]
+        },
+        "host1-via-switch1-to-host2": {
+          "delivered": 40,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth1",
+              "seen": 40
+            },
+            {
+              "kind": "requests",
+              "point": "host2:eth1",
+              "seen": 40
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth1",
+              "seen": 40
+            },
+            {
+              "kind": "replies",
+              "point": "host2:eth1",
+              "seen": 40
+            }
+          ]
+        },
+        "host1-via-switch2-to-host2": {
+          "delivered": 39,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "requests",
+              "point": "host2:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "host2:eth2",
+              "seen": 39
+            }
+          ]
+        }
+      }
+    },
+    "Verify the single restored cable": {
+      "verdict": "pass",
+      "streams": {
+        "host1-to-host2": {
+          "delivered": 39,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth2",
+              "seen": 39
+            }
+          ]
+        },
+        "host2-to-host1": {
+          "delivered": 40,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth2",
+              "seen": 40
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth2",
+              "seen": 40
+            }
+          ]
+        },
+        "host1-via-switch1-to-host2": {
+          "delivered": 39,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth2",
+              "seen": 39
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth2",
+              "seen": 39
+            }
+          ]
+        },
+        "host1-via-switch2-to-host2": {
+          "delivered": 40,
+          "points": [
+            {
+              "kind": "requests",
+              "point": "access-switch:eth2",
+              "seen": 40
+            },
+            {
+              "kind": "replies",
+              "point": "access-switch:eth2",
+              "seen": 40
+            }
+          ]
+        }
+      }
+    }
+  },
+  "closing": {
+    "window": "after the steps",
+    "start_s": 43.189464,
+    "end_s": 44.239222,
+    "verdict": "pass",
+    "streams": {
+      "host1-to-host2": {
+        "delivered": 10,
+        "min_delivered": 8,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host2-to-host1": {
+        "delivered": 11,
+        "min_delivered": 8,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host1-via-switch1-to-host2": {
+        "delivered": 11,
+        "min_delivered": 8,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      },
+      "host1-via-switch2-to-host2": {
+        "delivered": 10,
+        "min_delivered": 8,
+        "lost": 0,
+        "duplicates": 0,
+        "summary": "0 pings lost at one ping every 100 ms, traffic stopped for 0 s",
+        "ok": true
+      }
+    }
+  },
+  "cable_restoration": {
+    "Reconnect the secondary access uplink cable": {
+      "down_step": "Disconnect the secondary access uplink cable",
+      "streams": {
+        "host1-to-host2": {
+          "sent": 58,
+          "delivered": 0,
+          "recovery_lower_s": 1.499456,
+          "recovery_upper_s": 1.601771
+        },
+        "host2-to-host1": {
+          "sent": 57,
+          "delivered": 0,
+          "recovery_lower_s": 1.469849,
+          "recovery_upper_s": 1.580089
+        },
+        "host1-via-switch1-to-host2": {
+          "sent": 57,
+          "delivered": 0,
+          "recovery_lower_s": 1.499566,
+          "recovery_upper_s": 1.601773
+        },
+        "host1-via-switch2-to-host2": {
+          "sent": 58,
+          "delivered": 0,
+          "recovery_lower_s": 1.555002,
+          "recovery_upper_s": 1.658674
+        }
+      },
+      "down_observed_s": 15.999759,
+      "up_started_s": 22.007164,
+      "up_observed_s": 22.009385,
+      "disconnected_s": 6.007404
+    }
+  },
+  "frame_rate": [
+    {
+      "name": "peer-link-sync",
+      "ethertype": "0x88b5",
+      "max_frames": 300,
+      "window_s": 10.0,
+      "points": [
+        {
+          "point": "switch1:eth1",
+          "frames": 250,
+          "highest_window": 78,
+          "highest_second": 36,
+          "sources": {
+            "52:54:00:71:05:01": 125,
+            "52:54:00:71:06:01": 125
+          },
+          "verdict": "pass",
+          "highest_window_starts_s": 14.315543,
+          "highest_window_during": "Disconnect the primary access uplink cable"
+        },
+        {
+          "point": "switch2:eth1",
+          "frames": 250,
+          "highest_window": 78,
+          "highest_second": 36,
+          "sources": {
+            "52:54:00:71:05:01": 125,
+            "52:54:00:71:06:01": 125
+          },
+          "verdict": "pass",
+          "highest_window_starts_s": 14.315539,
+          "highest_window_during": "Disconnect the primary access uplink cable"
+        }
+      ],
+      "verdict": "pass"
+    }
+  ]
+}

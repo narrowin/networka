@@ -1,0 +1,27 @@
+{
+  "format": 2,
+  "networka_version": "0.10.1",
+  "devices": {
+    "access-switch": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_bond",
+          "args": [
+            "uplink",
+            "ether3"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]",
+              "output": "[{\".id\":\"*3\",\"active\":false,\"flags\":\"ATGS----\",\"key\":0,\"partner\":true,\"partner-flags\":\"ATG-CD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:71:05:02\",\"partner-sys-priority\":65535,\"port\":\"ether2\"},{\".id\":\"*4\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:71:05:02\",\"partner-sys-priority\":65535,\"port\":\"ether3\"}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T11:44:52.245450+00:00",
+      "finished": "2026-12-29T11:44:52.335472+00:00"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "format": 2,
+  "networka_version": "0.10.1",
+  "devices": {
+    "access-switch": {
+      "device_type": "mikrotik_routeros",
+      "readings": [
+        {
+          "reader": "read_bridge_port",
+          "args": [
+            "bridge",
+            "uplink"
+          ],
+          "replies": {
+            "stats": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/port/print stats as-value]]",
+              "output": "[{\".id\":\"*0\",\".nextid\":\"*1\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x1000.02:00:00:21:01:01\",\"designated-cost\":0,\"designated-port-id\":\"0x80.1025\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"no\",\"edge-port\":false,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"uplink\",\"last-topology-change\":\"00:00:07\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.1\",\"priority\":\"0x80\",\"pvid\":110,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"root-port\",\"root-path-cost\":20000,\"rx-bpdu\":5,\"rx-tc\":2,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":1,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":4,\"tx-tc\":2,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true},{\".id\":\"*1\",\".nextid\":\"*FFFFFFFF\",\"actual-path-cost\":20000,\"auto-isolate\":false,\"bpdu-guard\":false,\"bridge\":\"bridge\",\"broadcast-flood\":true,\"designated-bridge-id\":\"0x8000.02:00:00:21:01:03\",\"designated-cost\":20000,\"designated-port-id\":\"0x80.2\",\"disabled\":false,\"discard-transitions\":0,\"dynamic\":false,\"edge\":\"yes\",\"edge-port\":true,\"edge-port-discovery\":false,\"external-fdb-status\":false,\"fast-leave\":false,\"forward-transitions\":1,\"forwarding\":true,\"frame-types\":\"admit-all\",\"horizon\":0,\"host-moves\":0,\"hw\":true,\"hw-offload\":false,\"inactive\":false,\"ingress-filtering\":true,\"interface\":\"ether4\",\"learn\":\"auto\",\"learning\":true,\"managed\":false,\"multicast-router\":\"temporary-query\",\"mvrp-applicant-state\":\"normal-participant\",\"mvrp-registrar-state\":\"normal\",\"point-to-point\":\"auto\",\"point-to-point-port\":true,\"port-id\":\"0x80.2\",\"priority\":\"0x80\",\"pvid\":110,\"restricted-role\":false,\"restricted-tcn\":false,\"role\":\"designated-port\",\"rx-bpdu\":0,\"rx-tc\":0,\"sending-rstp\":true,\"status\":\"in-bridge\",\"tag-stacking\":false,\"topology-changes\":0,\"trusted\":false,\"trusted-arp\":false,\"trusted-dhcpv6\":false,\"trusted-ipsg\":false,\"trusted-ra\":false,\"tx-bpdu\":0,\"tx-tc\":0,\"unknown-multicast-flood\":true,\"unknown-unicast-flood\":true}]",
+              "error": null
+            },
+            "monitor": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bridge/port/monitor *0 once as-value]]",
+              "output": "{\".id\":\"*0\",\".nextid\":\"*1\",\"actual-path-cost\":20000,\"designated-bridge-id\":\"0x1000.02:00:00:21:01:01\",\"designated-cost\":0,\"designated-max-age\":20,\"designated-message-age\":0,\"designated-port-id\":\"0x80.1025\",\"discard-transitions\":0,\"edge-port\":false,\"edge-port-discovery\":false,\"external-fdb\":false,\"forward-transitions\":1,\"forwarding\":true,\"host-moves\":0,\"interface\":\"uplink\",\"last-topology-change\":\"00:00:07\",\"learning\":true,\"point-to-point-port\":true,\"port-id\":\"0x80.1\",\"role\":\"root-port\",\"root-path-cost\":20000,\"sending-rstp\":true,\"status\":\"in-bridge\",\"topology-changes\":1,\"tx-rx-bpdu\":\"4/5\",\"tx-rx-tc\":\"2/2\"}",
+              "error": null
+            }
+          }
+        },
+        {
+          "reader": "read_bond",
+          "args": [
+            "uplink",
+            "ether3"
+          ],
+          "replies": {
+            ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]": {
+              "command": ":put [:serialize to=json options=json.no-string-conversion [/interface/bonding/monitor-slaves bond=\"uplink\" once=yes as-value]]",
+              "output": "[{\".id\":\"*3\",\"active\":false,\"flags\":\"ATGS----\",\"key\":0,\"partner\":true,\"partner-flags\":\"ATG-CD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:71:05:02\",\"partner-sys-priority\":65535,\"port\":\"ether2\"},{\".id\":\"*4\",\"active\":true,\"flags\":\"ATGSCD--\",\"key\":15,\"partner\":true,\"partner-flags\":\"ATGSCD--\",\"partner-key\":15,\"partner-sys-id\":\"52:54:00:71:05:02\",\"partner-sys-priority\":65535,\"port\":\"ether3\"}]",
+              "error": null
+            }
+          }
+        }
+      ],
+      "started": "2026-12-29T11:45:06.360350+00:00",
+      "finished": "2026-12-29T11:45:06.523380+00:00"
+    }
+  }
+}

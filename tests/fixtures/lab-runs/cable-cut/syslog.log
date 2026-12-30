@@ -1,0 +1,159 @@
+2026-12-29T11:44:35.642878+00:00 access-switch script,info networka access-uplink-loss start
+2026-12-29T11:44:35.690484+00:00 switch1 script,info networka access-uplink-loss start
+2026-12-29T11:44:35.743191+00:00 switch2 script,info networka access-uplink-loss start
+2026-12-29T11:44:36.511904+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:36.513341+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:36.513376+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:38.517456+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:38.518744+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:38.518912+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:40.527404+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:40.528572+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:40.528777+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:42.520768+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:42.522882+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:42.522882+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:44.352527+00:00 switch1 interface,info access-switch link down
+2026-12-29T11:44:44.505957+00:00 switch1 interface,info ether3 link down
+2026-12-29T11:44:44.898796+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:44.900340+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:44.900340+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:45.158653+00:00 access-switch interface,info ether2 link down
+2026-12-29T11:44:45.895461+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:45.896989+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:45.897058+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:47.912997+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:47.915492+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:47.915492+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:49.920380+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:49.923223+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:49.923223+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:51.919136+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:51.921458+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:51.921458+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:52.371878+00:00 switch2 interface,info access-switch link down
+2026-12-29T11:44:52.409296+00:00 access-switch interface,info uplink link down
+2026-12-29T11:44:52.416157+00:00 access-switch bridge,stp,debug ether4:0  role transition DESIGNATED_SYNCED
+2026-12-29T11:44:52.692522+00:00 switch2 interface,info ether3 link down
+2026-12-29T11:44:53.176877+00:00 access-switch interface,info ether3 link down
+2026-12-29T11:44:58.422075+00:00 switch2 interface,info access-switch link up
+2026-12-29T11:44:58.444965+00:00 switch2 bridge,stp access-switch:0  becomes Designated
+2026-12-29T11:44:58.446087+00:00 switch2 bridge,stp,debug access-switch:0  role transition DESIGNATED_PROPOSE
+2026-12-29T11:44:58.446830+00:00 switch2 bridge,stp,debug access-switch:0  role transition DESIGNATED_SYNCED
+2026-12-29T11:44:58.447456+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:58.457181+00:00 access-switch interface,info uplink link up
+2026-12-29T11:44:58.466383+00:00 access-switch bridge,stp uplink:0  becomes Designated
+2026-12-29T11:44:58.475306+00:00 access-switch bridge,stp,debug uplink:0  role transition DESIGNATED_PROPOSE
+2026-12-29T11:44:58.477502+00:00 access-switch bridge,stp,debug uplink:0  role transition DESIGNATED_SYNCED
+2026-12-29T11:44:58.477688+00:00 access-switch bridge,stp,debug uplink tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x8000:020000210103 cistEpc: 0 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:58.699722+00:00 switch2 interface,info ether3 link up (speed 10G, full duplex)
+2026-12-29T11:44:59.182835+00:00 access-switch interface,info ether3 link up (speed 10G, full duplex)
+2026-12-29T11:44:59.929085+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp uplink:0  becomes Root
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug ether4:0  role transition DESIGNATED_SYNCED
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink:0  role transition ROOT_PROPOSED
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug ether4:0  role transition DESIGNATED_SYNCED
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink:0  role transition ROOT_AGREED
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink:0  role transition REROOT
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink:0  role transition ROOT_LEARN
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp uplink:0  learning
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug ether4:0  role transition DESIGNATED_RETIRED
+2026-12-29T11:44:59.932956+00:00 access-switch bridge,stp,debug uplink:0  role transition ROOT_FORWARD
+2026-12-29T11:44:59.934064+00:00 access-switch bridge,stp uplink:0  forwarding
+2026-12-29T11:44:59.934189+00:00 switch2 bridge,stp,debug access-switch rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.934208+00:00 access-switch bridge,stp,debug uplink:0  role transition REROOTED
+2026-12-29T11:44:59.934298+00:00 access-switch bridge,stp,debug uplink:0  TCHANGE start
+2026-12-29T11:44:59.934377+00:00 access-switch bridge,stp,debug uplink tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.934884+00:00 switch2 bridge,stp,debug access-switch:0  rcv info InferiorRootAlternate
+2026-12-29T11:44:59.935287+00:00 switch2 bridge,stp,debug access-switch:0  role transition DESIGNATED_LEARN
+2026-12-29T11:44:59.936554+00:00 switch2 bridge,stp access-switch:0  learning
+2026-12-29T11:44:59.936959+00:00 switch2 bridge,stp,debug access-switch:0  role transition DESIGNATED_FORWARD
+2026-12-29T11:44:59.937865+00:00 switch2 bridge,stp access-switch:0  forwarding
+2026-12-29T11:44:59.938209+00:00 switch2 bridge,stp,debug access-switch:0  TCHANGE start
+2026-12-29T11:44:59.938527+00:00 switch2 bridge,stp,debug ether2:0  TCHANGE start
+2026-12-29T11:44:59.939517+00:00 switch2 bridge,stp,debug ether2:0  fdb flush
+2026-12-29T11:44:59.939535+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.941106+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.941947+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:44:59.955777+00:00 switch1 bridge,stp,debug ether2 rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 22000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:44:59.956538+00:00 switch1 bridge,stp,debug ether2:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:00.137931+00:00 access-switch bridge,stp,debug uplink tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:00.140594+00:00 switch2 bridge,stp,debug access-switch rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:00.141392+00:00 switch2 bridge,stp,debug access-switch:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:00.142075+00:00 switch2 bridge,stp,debug ether2:0  fdb flush
+2026-12-29T11:45:00.145236+00:00 switch1 bridge,stp,debug ether2 rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 22000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:00.145464+00:00 switch1 bridge,stp,debug ether2:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:01.931877+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:01.933400+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:01.933495+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:02.135365+00:00 access-switch bridge,stp,debug uplink:0  TCHANGE over
+2026-12-29T11:45:02.135365+00:00 access-switch bridge,stp,debug uplink tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x78 { LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:02.137120+00:00 switch2 bridge,stp,debug access-switch rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x78 { LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:02.137120+00:00 switch2 bridge,stp,debug access-switch:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:02.139890+00:00 switch1 bridge,stp,debug ether2 rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x78 { LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 22000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:02.139921+00:00 switch1 bridge,stp,debug ether2:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:02.926545+00:00 switch2 bridge,stp,debug ether2:0  TCHANGE over
+2026-12-29T11:45:02.926545+00:00 switch2 bridge,stp,debug access-switch:0  TCHANGE over
+2026-12-29T11:45:03.924062+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:03.925705+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:03.925776+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:05.931741+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:05.933127+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:05.933793+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:07.940121+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:07.942542+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:07.942609+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:09.950612+00:00 switch2 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:09.952043+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:09.952043+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:10.534661+00:00 switch1 interface,info ether3 link up (speed 10G, full duplex)
+2026-12-29T11:45:10.639434+00:00 switch1 interface,info access-switch link up
+2026-12-29T11:45:10.658894+00:00 switch1 bridge,stp access-switch:0  becomes Designated
+2026-12-29T11:45:10.660427+00:00 switch1 bridge,stp,debug access-switch:0  role transition DESIGNATED_PROPOSE
+2026-12-29T11:45:10.660923+00:00 switch1 bridge,stp,debug access-switch:0  role transition DESIGNATED_SYNCED
+2026-12-29T11:45:10.662216+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:10.677709+00:00 switch2 bridge,stp,debug access-switch rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x79 { TC LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:10.679526+00:00 switch2 bridge,stp,debug access-switch:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:10.679748+00:00 switch2 bridge,stp,debug ether2:0  TCHANGE start
+2026-12-29T11:45:10.679766+00:00 switch2 bridge,stp,debug ether2:0  fdb flush
+2026-12-29T11:45:11.242846+00:00 access-switch interface,info ether2 link up (speed 10G, full duplex)
+2026-12-29T11:45:12.545508+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:12.948598+00:00 switch2 bridge,stp,debug ether2:0  TCHANGE over
+2026-12-29T11:45:14.540955+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.542751+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0xe { PROP DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.542751+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:14.542751+00:00 access-switch bridge,stp,debug uplink:0  role transition ROOT_AGREED
+2026-12-29T11:45:14.542751+00:00 access-switch bridge,stp,debug uplink tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x78 { LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.544088+00:00 switch2 bridge,stp,debug access-switch rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x78 { LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.544088+00:00 switch2 bridge,stp,debug access-switch:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:14.545651+00:00 switch1 bridge,stp,debug access-switch rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x78 { LEARN FWD AGREE ROOT } cistRootId: 0x1000:020000210101 cistEpc: 20000 cistRegionalRootId: 0x8000:020000210103 portId: 0x8001 messageAge: 256(1) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.545651+00:00 switch1 bridge,stp,debug access-switch:0  rcv info InferiorRootAlternate
+2026-12-29T11:45:14.545651+00:00 switch1 bridge,stp,debug access-switch:0  role transition DESIGNATED_LEARN
+2026-12-29T11:45:14.545651+00:00 switch1 bridge,stp access-switch:0  learning
+2026-12-29T11:45:14.546639+00:00 switch1 bridge,stp,debug access-switch:0  role transition DESIGNATED_FORWARD
+2026-12-29T11:45:14.548488+00:00 switch1 bridge,stp access-switch:0  forwarding
+2026-12-29T11:45:14.548649+00:00 switch1 bridge,stp,debug access-switch:0  TCHANGE start
+2026-12-29T11:45:14.548793+00:00 switch1 bridge,stp,debug ether2:0  TCHANGE start
+2026-12-29T11:45:14.548930+00:00 switch1 bridge,stp,debug ether2:0  fdb flush
+2026-12-29T11:45:14.548985+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.549015+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:14.549232+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:14.563018+00:00 switch2 bridge,stp,debug access-switch:0  TCHANGE start
+2026-12-29T11:45:14.563407+00:00 switch2 bridge,stp,debug access-switch:0  fdb flush
+2026-12-29T11:45:16.544062+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:16.544722+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3d { TC LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:16.544860+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:16.958406+00:00 switch2 bridge,stp,debug access-switch:0  TCHANGE over
+2026-12-29T11:45:17.543867+00:00 switch1 bridge,stp,debug ether2:0  TCHANGE over
+2026-12-29T11:45:17.544263+00:00 switch1 bridge,stp,debug access-switch:0  TCHANGE over
+2026-12-29T11:45:18.544636+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:18.546382+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:18.546449+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:20.546028+00:00 switch1 bridge,stp,debug access-switch tx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:20.546260+00:00 access-switch bridge,stp,debug uplink rx bpdu protoId: 0x0 protoVer: 0x2 type: 0x2 flags: 0x3c { LEARN FWD DSGN } cistRootId: 0x1000:020000210101 cistEpc: 0 cistRegionalRootId: 0x1000:020000210101 portId: 0x8401 messageAge: 0(0) maxAge: 5120(20) helloTime: 512(2) forwardDelay: 3840(15) version1Length: 0
+2026-12-29T11:45:20.546429+00:00 access-switch bridge,stp,debug uplink:0  rcv info SuperiorDesignated
+2026-12-29T11:45:21.135861+00:00 access-switch script,info networka access-uplink-loss end
+2026-12-29T11:45:21.166536+00:00 switch1 script,info networka access-uplink-loss end
+2026-12-29T11:45:21.203942+00:00 switch2 script,info networka access-uplink-loss end
