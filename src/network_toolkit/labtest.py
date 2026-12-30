@@ -3606,7 +3606,12 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
     if name == "step_start":
         return "step", event["step"]
     if name == "cable_applied":
-        return "cable", f"{event['point']} set {event['state']}"
+        detail = f"{event['point']} set {event['state']}"
+        if event.get("launcher"):
+            detail += (
+                f", containerlab sets guest carrier at {', '.join(event['launcher'])}"
+            )
+        return "cable", detail
     if name == "cable_observed":
         if not event["confirmed"]:
             return "cable", f"{event['point']} is not {event['state']} at the far end"
@@ -3697,7 +3702,17 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
                 "fault",
                 f"removal readback for {event['target']} has unusable counters",
             )
-        drops = sum(lab_faults._drop_count(raw) for raw in counters.values())
+        if len(counters) > 1:
+            readings = []
+            for point, raw in counters.items():
+                try:
+                    sent, drops = lab_faults.queue_counts(point, raw)
+                except lab.LabError as error:
+                    readings.append(str(error))
+                else:
+                    readings.append(f"{point} ({sent} sent, {drops} dropped)")
+            return "fault", "removed the rule at " + ", ".join(readings)
+        drops = lab_faults._drop_count(next(iter(counters.values())))
         return (
             "fault",
             f"removed the rule for {event['target']}, {drops} packets dropped",
