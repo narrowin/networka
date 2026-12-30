@@ -203,6 +203,14 @@ A `cisco_iol` switch needs a `cisco_iosxe` inventory entry and can also be the n
 | `active_member: client3:bond0` with `member: eth2` | Select a member of an active-backup Linux bond. Repeat the action with the original member. Replay uses the bond state and the captures on the switches' TAP interfaces to verify movement. |
 | `silence_host: client3:bond0` with `relearn_s: 1` | Suppress egress from both members of an active-backup Linux bond. Repeat `silence_host` with `clear: true`. Replay checks wire silence, flooding and resumed delivery against the stated relearn deadline. |
 
+#### Verify an impairment
+
+With `direction: both`, send traffic in both directions. Networka checks the queue settings at each end of the cable and compares the packet counters after installation and before removal. The report lists each end separately. A silent end, a missing reading or a counter that went backwards gives the impairment check ERROR.
+
+At `loss_percent: 100`, each selected end must drop at least one packet and send none while the impairment is in place. At lower percentages, a short run can drop no packets. The counters must still show traffic at each selected end.
+
+For a ping-level delay check, add `delay_stream: stream-name` to the action that sets `delay_ms`. Replay compares the median round-trip time in the source capture before, during and after the delay.
+
 #### Pause a guest with carrier up
 
 Use a guest pause to measure forwarding when a RouterOS CHR stops processing packets with carrier still up. Add observe steps with [path checks](#path-check) before and after the pause to identify which streams pass through the guest. Keep an independent stream active to observe forwarding elsewhere in the lab.
@@ -212,8 +220,6 @@ Queued frames can arrive in a burst when the guest resumes. Allow 64 MiB per cap
 The guest pause controller resumes QEMU when the test requests it, when the test process closes its pipe or exits, or when the hold plus 5 seconds expires. The extra time allows Networka to read the local interfaces while the guest is paused. If the controller itself fails, Networka resumes the guest before the test ends, and the report names the failure.
 
 The run saves QEMU's running and paused state, STOP and RESUME events, and RouterOS uptime on both sides of the pause. It saves kernel carrier-change counters at both ends of each data cable and on its QEMU TAP interface. The packet counters must show traffic arriving on the paused guest's data cables, zero packets from its TAP interfaces while paused and packets from them after resume. Replay checks these readings and the recovery state checks. Missing or conflicting action evidence gives ERROR.
-
-Reading the impairment back proves the queue settings. For a ping-level delay check, add `delay_stream: stream-name` to the action that sets `delay_ms`. Replay compares the median round-trip time in the source capture before, during, and after the delay.
 
 Use the test's optional `flood` mapping to add a flood check, which verifies that broadcast and unknown-unicast frames do not return to their sender. It names `from` (the Linux LACP bond), `to` (a receiver point), the IPv4 `broadcast` and `unicast` destinations, and the reserved `unicast_mac`. The source must start with a permanent neighbor for the unicast destination. Networka verifies that each frame sent during the quiet window reaches the receiver once and counts repeats across the source's two physical bond members through the sender cutoff.
 
