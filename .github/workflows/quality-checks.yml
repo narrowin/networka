@@ -60,6 +60,14 @@ jobs:
           uv sync --locked --group dev --extra docs
           uv run python -c "import os, sys; assert sys.version_info[:2] == tuple(map(int, os.environ['UV_PYTHON'].split('.')))"
 
+      # The replay tests decode saved captures with TShark and are skipped without it.
+      # They need TShark 4.4 or newer, which Ubuntu 26.04 ships.
+      - name: Install TShark
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tshark
+          tshark --version | head -1
+
       - name: Run tests with coverage
         env:
           CI: "true"
