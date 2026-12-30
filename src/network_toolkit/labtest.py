@@ -3465,7 +3465,12 @@ def _event_row(event: Mapping[str, Any]) -> tuple[str, str] | None:
     if name == "step_start":
         return "step", event["step"]
     if name == "cable_applied":
-        return "cable", f"{event['point']} set {event['state']}"
+        detail = f"{event['point']} set {event['state']}"
+        if event.get("launcher"):
+            detail += (
+                f", containerlab sets guest carrier at {', '.join(event['launcher'])}"
+            )
+        return "cable", detail
     if name == "cable_observed":
         if not event["confirmed"]:
             return "cable", f"{event['point']} is not {event['state']} at the far end"
