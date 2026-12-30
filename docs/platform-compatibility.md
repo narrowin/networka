@@ -2,7 +2,7 @@
 
 Check here whether Networka runs on your machine, and how to find out what it supports on your devices.
 
-Networka installs `scrapli==2026.12.26` (Scrapli 2.0.5). Its wheels include libscrapli 0.0.10. The table lists the available wheels and the checks recorded across Networka releases.
+Networka on `main` installs `scrapli==2026.12.26` (Scrapli 2.0.5). Its wheels include libscrapli 0.0.10. See the [RouterOS checks and known limitations](development/scrapli-2-0-5.md) before automating imports or restarts. The table lists the available wheels and the checks recorded across Networka releases.
 
 | Your machine | Compatibility and verification |
 | --- | --- |
