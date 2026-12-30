@@ -116,7 +116,37 @@ def platform(device_type: str) -> ModuleType:
     return importlib.import_module(PLATFORMS[device_type])
 
 
+def read_commands(
+    client: NetworkaClient,
+    device: str,
+    commands: tuple[str, ...],
+    run_options: Mapping[str, Any],
+    *,
+    batch: Callable[
+        [NetworkaClient, str, tuple[str, ...], Mapping[str, Any]], dict[str, Reply]
+    ]
+    | None = None,
+) -> dict[str, Reply]:
+    """Fetch only missing commands, even when two batches overlap."""
+    options = dict(run_options)
+    replies: dict[str, Reply] = options.pop("_intent_replies", {})
+    missing = tuple(c for c in dict.fromkeys(commands) if c not in replies)
+    if missing and batch:
+        replies.update(batch(client, device, missing, options))
+    else:
+        for command in missing:
+            replies[command] = run_command(client, device, command, options)
+    return {c: replies[c] for c in commands}
+
+
 def read(
+    client: NetworkaClient, device: str, command: str, run_options: Mapping[str, Any]
+) -> Reply:
+    """Read one command, sharing its reply with other state checks."""
+    return read_commands(client, device, (command,), run_options)[command]
+
+
+def run_command(
     client: NetworkaClient, device: str, command: str, run_options: Mapping[str, Any]
 ) -> Reply:
     """Run one command and keep its output or error instead of raising."""
@@ -1611,10 +1641,9 @@ def run_intent(
     """Collect readings and evaluate them exactly as `replay_intent` does.
 
     Every item is resolved against the inventory before any device is read.
-    Items that need the same reader with the same arguments on one device
-    share one reading. Different devices are read concurrently, up to 32 at a
-    time, unless `parallel` is false; readers on each device remain serial,
-    and interruption cancels native reads.
+    Readers on one device share identical state commands within each try.
+    Unless `parallel` is false, up to 32 devices are read concurrently.
+    Readers on each device remain serial, and interruption cancels native reads.
     A lab can request additional starting readings with capture. Only
     the intent items receive verdicts. A step refers to the resulting
     evidence directory with test_start. A standalone wait repeats the full
@@ -1689,6 +1718,9 @@ def _collect_devices(
 
     def collect(device_name: str, device: dict[str, Any]) -> None:
         module = platform(device["device_type"])
+        # Keep the original reading keys for comparisons and replay. Only the
+        # device I/O is shared, never between tries, watch samples or pings.
+        state_options = {**run_options, "_intent_replies": {}}
         device["started"] = _now()
         unreachable = None
         watch = device.get("watch")
@@ -1742,9 +1774,10 @@ def _collect_devices(
                     reading["complete"] = True
                 reading["count"] = len(samples)
                 continue
+            options = run_options if reading["reader"] == "read_ping" else state_options
             try:
                 reading["replies"] = read_with(
-                    client, device_name, *reading["args"], **run_options
+                    client, device_name, *reading["args"], **options
                 )
             except Exception as failure:  # any reader failure is kept as evidence
                 reading["replies"] = {}
