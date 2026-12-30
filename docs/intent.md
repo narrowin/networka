@@ -124,7 +124,7 @@ evidence the same way live and on replay.
 | Platform-specific checks where no neutral field exists. | Force every property into the neutral model. | RouterOS configuration properties and the Linux active aggregator have no counterpart elsewhere. Keeping them platform-specific avoids fields that mean different things on different platforms. |
 | Every result is `pass`, `fail` or `error`, and `error` is never a pass. | Treat missing evidence as a pass or skip it. | A check that could not see the state has not verified it. nornir-salt has the same three outcomes (PASS, FAIL, ERROR); ANTA (success, failure, error, unset, skipped) and pyATS (passed, failed, errored and four more) also keep an error apart from a failure. |
 | Absence needs positive evidence, and every reply must identify its object. | Read an empty reply as "not there", and trust a reply to be about what was asked. | Before reading a value, a normalizer checks that the reply names the requested object by its key: the bridge print row `name` and the bridge monitor `.id` that matches it, the Ethernet monitor `name`, the bond row `port`, the host row `mac-address` and `bridge`, the port monitor `interface`. It reports `null` or an empty list only from such a reply that shows the object exists, for example a bridge print that contains the bridge. A missing or mismatched key, `{}`, or a failed or missing reply is `error`. |
-| Items on one device share a reading when they use the same reader with identical arguments. | Read once per item. | Those items see the same moment. Two `property` items with different selectors read the menu twice. The [row checks](#count-routeros-rows-and-check-every-match) pass only the menu to the reader, so they share a reading even when their selectors differ. |
+| Within one try, state checks on one device share the reply to each identical command. | Share only when the reader and its arguments match. | Two RouterOS `property` checks with different selectors now see the same menu, including any read error. Each retry and watch sample reads afresh. Saved readings keep their original keys for replay and comparison. |
 | The overall verdict is fail-first: any `fail` makes the run `fail` (exit 1), even when other items are `error`. | Error-first, where one unverifiable item hides a confirmed failure. | A confirmed wrong state is the more urgent result; the `error` items stay listed with their reasons. ANTA and pyATS rank an error above a failure instead. |
 | The intent file states exact expected values. No operators, tags, skip rules or OpenConfig paths. | Expressions such as `is-gt`, tag filtering, or an OpenConfig model. | The checks compare normalized fields for equality, which covers device-state intent and keeps the file readable. Selection and arithmetic belong to the caller. NUTS uses the same plain expected-value form. |
 
@@ -640,18 +640,11 @@ member outside that aggregator gives `error` with reason
 
 Each command runs inside
 `:put [:serialize to=json options=json.no-string-conversion [<command>]]`.
-Names are quoted in the command, and only validated names, MAC addresses and
-menu paths reach it. `read_bridge` reads the bridge print and the bridge
-monitor in one read and the port statistics in another, so a failed
-statistics read leaves MLAG and STP checks usable; `read_host_entry`
-reads the host print and the bridge print in one read; and
-`read_bridge_port` reads the statistics and then the monitor of the
-selected port. `read_replies` can join several commands with `;` into one read
-and splits the output into one reply per command, because each prints one
-JSON line. One read of all state and configuration commands together
-exceeded a 5 s command timeout when it was measured (the default
-`command_timeout` is 60 s), so the items of a device are close in time but
-not one instant.
+Names are quoted in the command, and only validated names, MAC addresses and menu paths reach it.
+
+`read_replies` joins commands with `;` and splits the output at one JSON line per command. It sends only commands still needed. For example, if `read_bridge` already read the bridge print and monitor, `read_host_entry` needs only the host print. `read_bridge_port` can reuse the port statistics but still needs the selected port's monitor.
+
+`read_bridge` reads port statistics separately so a failure there leaves MLAG and STP checks usable. Reading all state and configuration commands together exceeded a 5 s command timeout when measured (the default `command_timeout` is 60 s). Different commands can therefore show different moments.
 
 | Reader | Command | Checked live |
 | --- | --- | --- |

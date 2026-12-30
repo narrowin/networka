@@ -136,10 +136,21 @@ def read_replies(
 
     Each command prints one JSON line, so the output is split by line. A read
     error, or a line count that differs from the command count, becomes the
-    error of every reply. `run_options` are passed to `NetworkaClient.run`,
+    error of every command sent. `run_options` are passed to `NetworkaClient.run`,
     for example `interactive_creds`.
     """
-    joined = intent.read(client, device, ";".join(commands), run_options)
+    return intent.read_commands(
+        client, device, commands, run_options, batch=_read_batch
+    )
+
+
+def _read_batch(
+    client: NetworkaClient,
+    device: str,
+    commands: tuple[str, ...],
+    run_options: Mapping[str, Any],
+) -> dict[str, Reply]:
+    joined = intent.run_command(client, device, ";".join(commands), run_options)
     lines = [line.strip() for line in (joined["output"] or "").splitlines()]
     lines = [line for line in lines if line]
     error = joined["error"]
