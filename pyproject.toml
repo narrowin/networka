@@ -42,7 +42,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "scrapli==2026.11.12",
+    "scrapli==2026.12.26",
     "paramiko>=5.1.0,<6",
     "pydantic>=2.14.4",
     "pyyaml>=6.0",

@@ -2,7 +2,7 @@
 
 Check here whether Networka runs on your machine, and how to find out what it supports on your devices.
 
-Networka uses the native Scrapli 2 driver from the `scrapli==2026.11.12` distribution. The table lists the available wheels and the recorded checks.
+Networka installs `scrapli==2026.12.26` (Scrapli 2.0.5). Its wheels include libscrapli 0.0.10. The table lists the available wheels and the checks recorded across Networka releases.
 
 | Your machine | Compatibility and verification |
 | --- | --- |
@@ -13,7 +13,7 @@ Networka uses the native Scrapli 2 driver from the `scrapli==2026.11.12` distrib
 
 The package requires Python 3.12 or later. Development and CI use Python 3.15, and the release checks also run on Python 3.12. Install OpenSSH to use the system transport and tmux for multi-pane sessions.
 
-[Scrapli 2026.11.12 release files](https://pypi.org/project/scrapli/2026.11.12/#files) · [Transport selection](transport.md) · [Earlier release qualification](development/networka-release-qualification.md) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
+[Scrapli 2026.12.26 release files](https://pypi.org/project/scrapli/2026.12.26/#files) · [Transport selection](transport.md) · [Earlier release qualification](development/networka-release-qualification.md) · [Measured Small lab runs](https://github.com/narrowin/mikrotik-mlag-testsuite/blob/main/docs/walkthrough-networka-tests.md)
 
 ## Inspect connection definitions and capabilities
 

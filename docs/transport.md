@@ -3,7 +3,7 @@
 The default `system` transport connects with your own OpenSSH client and its
 configuration. Read this page to use another backend, to set timeouts or to decide how host keys are checked.
 
-Networka uses Scrapli 2 through the `scrapli==2026.11.12` distribution. This lets the resolver replace the legacy `scrapli` distribution in the same environment. Use a fresh environment if an early preview installed the separate `scrapli2` distribution.
+Networka installs [Scrapli 2 and its native library](platform-compatibility.md) together through the `scrapli` package. Use a fresh environment if an early preview installed the separate `scrapli2` distribution.
 
 Networka connects through Scrapli only
 ([ADR 0017](adr/0017-networka-uses-scrapli-2-and-takes-the-platform-from-the-inventory-without-autodetection.md)).

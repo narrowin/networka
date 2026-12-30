@@ -26,7 +26,6 @@ from scrapli import (
 )
 from scrapli.exceptions import (
     EOFException,
-    FFIException,
     OperationException,
     ScrapliException,
     TransportException,
@@ -116,29 +115,6 @@ def get_scrapli_definition_catalog() -> tuple[set[str], Path | None]:
         if entry.name.endswith(".yaml") and entry.is_file()
     }
     return names, override
-
-
-# Zig error names in libscrapli 0.0.8 that mean the session ended or its socket failed.
-_NATIVE_ERROR_KINDS = {"EOF": "eof", "EndOfStream": "eof", "Transport": "transport"}
-
-
-def _native_error_kind(exc: BaseException) -> str | None:
-    """Classify a libscrapli failure as "eof", "transport" or None.
-
-    A failed native call raises FFIException wrapping the typed exception. A failed
-    operation raises OperationException whose message starts with the Zig error
-    name, because the result API passes the error only as text.
-    """
-    if isinstance(exc, FFIException) and exc.args:
-        exc = exc.args[0] if isinstance(exc.args[0], BaseException) else exc
-    if isinstance(exc, EOFException):
-        return "eof"
-    if isinstance(exc, TransportException):
-        return "transport"
-    if isinstance(exc, OperationException) and exc.args:
-        name = str(exc.args[0]).partition(":")[0].strip()
-        return _NATIVE_ERROR_KINDS.get(name)
-    return None
 
 
 def _transport_options(params: dict[str, Any]) -> Options:
@@ -368,7 +344,7 @@ class ScrapliSyncTransport:
             if open_screen is not None:
                 open_screen.driver = driver
             if enable_password:
-                # libscrapli 0.0.8 logs the resolved enable reply at DEBUG.
+                # Keep the resolved enable reply out of native debug logs.
                 driver.logger.setLevel(logging.WARNING)
             return cls(
                 driver,
@@ -588,9 +564,11 @@ class ScrapliSyncTransport:
                 operation_timeout_ns=int(timeout_ops * _NS_PER_SECOND),
             )
         except (ScrapliException, OSError) as exc:
-            kind = _native_error_kind(exc)
             ssh2 = isinstance(self._driver.transport_options, TransportSsh2Options)
-            if reply_sent and (kind == "eof" or (ssh2 and kind == "transport")):
+            if reply_sent and (
+                isinstance(exc, EOFException)
+                or (ssh2 and isinstance(exc, TransportException))
+            ):
                 self._force_close = True
                 return "Restart confirmation sent and the session ended"
             # The session state is unknown, so do not wait for a clean logout.
