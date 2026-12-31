@@ -91,7 +91,7 @@ On RouterOS, Networka recognizes a rejected command by its message, because Rout
 
 The message counts as the whole last line of the reply, and `failure:` and `Script Error:` also at its start. The last line also finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
 
-The error shows what the device printed before the message. With `--output-mode raw`, it goes to standard error.
+The error includes the reply the device printed before the rejection. See [Output modes](output-modes.md) for where `nw run` prints errors.
 
 The text has two limits:
 

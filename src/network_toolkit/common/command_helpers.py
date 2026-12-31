@@ -36,9 +36,11 @@ class CommandContext:
         *,
         config: NetworkConfig | None = None,
         require_config: bool = False,
+        errors_to_stderr: bool = False,
     ) -> None:
         """Initialize styling and logging using a preloaded or on-disk config."""
         self.verbose = verbose
+        self._errors_to_stderr = errors_to_stderr
         self.config_file = config_file or DEFAULT_CONFIG_PATH
 
         load_error: NetworkToolkitError | None = None
@@ -58,8 +60,12 @@ class CommandContext:
                     pass
 
         active_output_mode = output_mode
-        if active_output_mode is None and config is not None:
-            active_output_mode = get_output_mode_from_config(config.general.output_mode)
+        if active_output_mode is None and (
+            config is not None or load_error is not None
+        ):
+            active_output_mode = get_output_mode_from_config(
+                config.general.output_mode if config is not None else None
+            )
 
         self.output_manager = (
             set_output_mode(active_output_mode)
@@ -103,7 +109,9 @@ class CommandContext:
 
     def print_error(self, message: str, device_name: str | None = None) -> None:
         """Print an error message with proper styling."""
-        self.output_manager.print_error(message, device_name)
+        self.output_manager.print_error(
+            message, device_name, stderr=self._errors_to_stderr
+        )
 
     def print_warning(self, message: str, device_name: str | None = None) -> None:
         """Print a warning message with proper styling."""

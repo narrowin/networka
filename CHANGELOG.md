@@ -8,6 +8,10 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+### Fixed
+
+- **Breaking:** **Fail more commands that RouterOS rejects.** [`nw run`](https://narrowin.github.io/networka/running-commands/#exit-status) now exits with 1 and stops the sequence on that device when it recognizes a RouterOS rejection, even after earlier output. It previously missed many of these rejections and continued the sequence. The matcher was checked against CHR replies from RouterOS 7.20.8, 7.21.5, 7.23.8, 7.24.8, 7.25.3 and 7.26rc4. Successful output that matches a rejection message can also be classified as a failure. `nw run` now writes text errors to standard error. JSON mode includes errors in its standard output stream.
+
 ## [0.11.0] - 2026-12-31
 
 ### Added
@@ -18,7 +22,6 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ### Fixed
 
-- **Breaking:** **Fail more commands that RouterOS rejects.** [`nw run`](https://narrowin.github.io/networka/running-commands/#exit-status) now exits with 1 for the messages that the RouterOS console prints for a rejected command, such as invalid argument values, missing permissions, a refused backup, script errors and a missing import file. It covers RouterOS 6.49.24, each v7 long-term release from 7.20.7 to 7.24.8, 7.25.3 and 7.26rc4. It also reads the last line of the reply, so an import that stops partway and a failure after earlier output count too. These exited with 0 before, and a sequence went on to its next command. Check scripts that relied on the old exit code. A script that handles an error and prints only its message, as in `:put $e`, now exits with 1 too; add your own words, as in `:put "handled: $e"`. A script that stops with `:error` still exits with 0 unless its text reads like such a message, for example `failure: no uplink`. Raw output now prints the error of a failed run on standard error. It printed nothing before.
 - **Avoid a crash when opening a session.** Networka now installs Scrapli 2.0.5 with libscrapli 0.0.10. The previous native driver could [free the same memory twice](https://github.com/scrapli/libscrapli/pull/51) if it ran out of file descriptors during setup. No configuration change is needed.
 - **Breaking:** **Verify impairment traffic at each selected cable end.** [Impairment checks](https://narrowin.github.io/networka/lab-tests/#verify-an-impairment) now require traffic at every selected cable end during the hold. At 100% loss each end must drop packets and send none. Previously one end could prove loss for both. The report shows the counters for each end separately. Replay affected runs with the version that recorded them.
 - **Breaking:** **Stop showing a pass for a cable you cut on purpose.** The row of a step that takes down the last path of an [`outage_after_cable_up`](https://narrowin.github.io/networka/lab-tests/#measure-ping-recovery-after-a-cable-comes-back) stream now says how many pings were lost with carrier down and which step judges the recovery. It said 0 pings lost and pass before, although no ping got through. The verdict of the test does not change. In `result.json` this stream now has `verdict: null`, null outage bounds and the step in `recovery_step`; allow for the null in tooling that reads these fields. Replay of a run saved with 0.10.2 or 0.10.3 that has such a step exits 2 because the row differs; replay it with the build that recorded it.
