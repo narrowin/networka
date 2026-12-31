@@ -17,6 +17,7 @@ from rich.text import Text
 from typer.testing import CliRunner
 
 from network_toolkit.cli import app
+from network_toolkit.exceptions import DeviceExecutionError
 from network_toolkit.sequence_manager import SequenceRecord
 
 
@@ -541,6 +542,26 @@ class TestCLI:
             ],
         )
         assert result.exit_code in [0, 1]
+
+    @patch("network_toolkit.device.DeviceSession")
+    def test_run_raw_failure_keeps_the_reply_on_stderr(
+        self, mock_device_session: MagicMock, config_file: Path
+    ) -> None:
+        """A script reads only replies on stdout and still sees why a run failed."""
+        session = mock_device_session.return_value.__enter__.return_value
+        session.execute_command.side_effect = DeviceExecutionError(
+            "Command failed on test_device1: /x: before\ndivision by zero"
+        )
+        result = CliRunner().invoke(
+            app,
+            ["run", "-c", str(config_file), "test_device1", "/x", "-o", "raw"],
+        )
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert result.stderr == (
+            "device=test_device1 error: Command failed on test_device1: /x:"
+            " before\ndivision by zero\n"
+        )
 
     @patch("network_toolkit.api.run.SequenceManager")
     @patch("network_toolkit.device.DeviceSession")

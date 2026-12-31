@@ -89,12 +89,14 @@ On RouterOS, Networka recognizes a rejected command by its message, because Rout
 | Another part of RouterOS | `failure: already have such address` |
 | A script or import | `Script Error: ...` or `Cannot open import file, file does not exist` |
 
-The message counts at the start of the reply or as its whole last line. The last line finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
+The message counts as the whole last line of the reply, and `failure:` and `Script Error:` also at its start. The last line also finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
+
+The error shows what the device printed before the message. With `--output-mode raw`, it goes to standard error.
 
 The text has two limits:
 
-- A script that stops with `:error "text"` prints only its own text, so `nw run` exits with 0. Start the text with `failure:` to make the command fail, as in `:error "failure: no uplink"`.
-- Output that reads like a rejection, such as `:put "failure: only text"`, exits with 1.
+- A script that stops with `:error "text"` prints only its own text, so `nw run` exits with 0. Start the text with `failure:` and keep it on one line to make the command fail, as in `:error "failure: no uplink"`.
+- Output whose last line reads like a rejection exits with 1, such as `:put "failure: only text"` or a script that handles an error and prints it. Add your own words to the line, as in `:put "handled: $e"`.
 
 ## Upload and download
 

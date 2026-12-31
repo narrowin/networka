@@ -12,7 +12,7 @@ JSON for other programs. Use `--output-mode` on commands that have the option;
 | `light` | Colors for light terminals |
 | `dark` | Colors for dark terminals |
 | `no-color` | Readable output without ANSI colors |
-| `raw` | Minimal decoration for scripts |
+| `raw` | Minimal decoration for scripts. `nw run` prints errors on standard error |
 | `json` | JSONL status and command output records on supported commands |
 
 Output mode selection follows this order.

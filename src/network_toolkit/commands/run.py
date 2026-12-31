@@ -188,7 +188,11 @@ def register(app: typer.Typer) -> None:
                 output_mgr.print_json(
                     {"event": "error", "device": device, "error": message}
                 )
-            elif output_mode != OutputMode.RAW:
+            elif output_mode == OutputMode.RAW:
+                # Standard output holds only replies, so a script can read them.
+                label = f"device={device} error" if device else "error"
+                typer.echo(f"{label}: {message.removeprefix('Error: ')}", err=True)
+            else:
                 output_mgr.print_error(message, device)
 
         try:

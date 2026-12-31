@@ -16,23 +16,9 @@ from __future__ import annotations
 
 import re
 
-# A reply that starts with one of these is a rejected command, whatever follows.
-_PREFIXES = (
-    "syntax error",
-    "bad command name",
-    "bad parameter",
-    "expected end of command",
-    "input does not match any value",
-    "invalid value for argument",
-    "invalid value of",
-    "invalid time value for argument",
-    "invalid or unexpected argument",
-    "failure:",
-    "no such item",
-    "not enough permissions",
-    "Script Error:",
-    "Cannot open import file",
-)
+# A reply that starts with one of these is a rejected command, whatever follows,
+# because their text can have more than one line.
+_PREFIXES = ("failure:", "Script Error:")
 
 # Messages that RouterOS prints on a line of their own. NAME stands for one word,
 # such as an argument, and `...` for any text. Networka compares the whole line,
@@ -40,6 +26,7 @@ _PREFIXES = (
 _MESSAGES = (
     # Any command, script or import
     "failure: ...",
+    "failure:",
     "failure",
     "interrupted",
     "Script Error: ...",
@@ -214,12 +201,12 @@ _NESTED_ERROR = re.compile(r"invalid value for argument \S+:(?:\r?\n {4,}\S.*)+\
 def routeros_rejected(output: str) -> bool:
     """Return whether a RouterOS reply reports a rejected command.
 
-    RouterOS stops at the first rejection, so its message can also be the last
-    line after earlier output, as in an import that stops partway.
+    RouterOS stops at the first rejection, so its message is the last line, also
+    after earlier output, as in an import that stops partway.
     """
     reply = output.strip()
     last_line = reply.rpartition("\n")[2]
     if reply.startswith(_PREFIXES) or _ERROR_LINE.fullmatch(last_line):
         return True
-    nested = reply.rfind("\ninvalid value for argument ")
-    return nested >= 0 and _NESTED_ERROR.match(reply, nested + 1) is not None
+    nested = f"\n{reply}".rfind("\ninvalid value for argument ")
+    return nested >= 0 and _NESTED_ERROR.match(reply, nested) is not None
