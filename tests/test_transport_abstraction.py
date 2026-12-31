@@ -301,6 +301,7 @@ class TestScrapliSyncTransport:
             "failure",
             "internal error",
             "could not run script nightly: not enough permissions",
+            "not enough permissions to run script nightly",
         ],
     )
     def test_routeros_console_message_is_failed(self, reply: str) -> None:

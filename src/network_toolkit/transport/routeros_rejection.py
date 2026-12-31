@@ -130,6 +130,7 @@ _MESSAGES = (
     # Scripts
     "script not found",
     "could not run script ...",
+    "not enough permissions to run script ...",
     "cannot run script ...",
     "maximum execution depth reached in '...' script",
     "conditional is not boolean",
