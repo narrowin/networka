@@ -86,7 +86,6 @@ _MESSAGES = (
     "unexpected route distinguisher value",
     "invalid value of NAME, ...",
     'invalid value of "counter"',
-    "invalid value NAME for NAME, ...",
     "invalid netmask value NAME for NAME",
     "incorrectly formed hexadecimal value of NAME",
     "incorrectly formed value of NAME",
@@ -197,6 +196,14 @@ _ERROR_LINE = re.compile(
 # When every accepted form of a value fails, RouterOS indents the reason for each.
 _NESTED_ERROR = re.compile(r"invalid value for argument \S+:(?:\r?\n {4,}\S.*)+\Z")
 
+# RouterOS repeats a rejected number as typed, so `invalid value 15 x for mtu, an
+# integer required` can have spaces or line breaks in the value, or no value. An
+# import adds the prefix and the location.
+_TYPED_VALUE_START = re.compile(r"^(?:Script Error: )?invalid value ", re.MULTILINE)
+_TYPED_VALUE_END = re.compile(
+    r"(?:.* )?for \S+, an integer required(?: \(/.+; line [0-9]+\))?"
+)
+
 
 def routeros_rejected(output: str) -> bool:
     """Return whether a RouterOS reply reports a rejected command.
@@ -207,6 +214,8 @@ def routeros_rejected(output: str) -> bool:
     reply = output.strip()
     last_line = reply.rpartition("\n")[2]
     if reply.startswith(_PREFIXES) or _ERROR_LINE.fullmatch(last_line):
+        return True
+    if _TYPED_VALUE_END.fullmatch(last_line) and _TYPED_VALUE_START.search(reply):
         return True
     nested = f"\n{reply}".rfind("\ninvalid value for argument ")
     return nested >= 0 and _NESTED_ERROR.match(reply, nested) is not None

@@ -264,6 +264,25 @@ class TestScrapliSyncTransport:
                     "Failed to save system configuration backup"
                 ),
             ),
+            (
+                '/interface/ethernet/set ether1 mtu="15 x"',
+                "invalid value 15 x for mtu, an integer required",
+            ),
+            (
+                '/interface/ethernet/set ether1 mtu=""',
+                "invalid value  for mtu, an integer required",
+            ),
+            (
+                ':put before; /interface/ethernet/set ether1 mtu="15\\nx"',
+                "before\r\ninvalid value 15\r\nx for mtu, an integer required",
+            ),
+            (
+                "/import file-name=nwvalue.rsc",
+                (
+                    "before\r\nScript Error: invalid value 15\r\nx for mtu, an integer"
+                    " required (/interface/ethernet/set (mtu); line 2)"
+                ),
+            ),
             ("/file/edit nwdir contents", '"nwdir" is a directory'),
             ("/file/edit nwbig.txt contents", '"nwbig.txt" is too large for editing'),
             (
@@ -295,6 +314,7 @@ class TestScrapliSyncTransport:
             "no such item in stock",
             "bad parameter names are listed below\nready",
             "handled: division by zero",
+            "a note on what to do for mtu, an integer required",
             'a note\n;;; "flash" is a directory on ether1',
         ],
     )
