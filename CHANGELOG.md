@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-31
+
 ### Added
 
 - **Measure failover and rejoin separately during a reboot.** Use [`max_rejoin_outage_s`](https://narrowin.github.io/networka/lab-tests/#measure-failover-and-rejoin-during-a-reboot) on a reboot with `cables: down` to add limits for ping outages after the last cable comes back. The whole step's limits still apply.
