@@ -76,7 +76,27 @@ Run Summary
 
 `nw run` exits with code 0 when the command or sequence succeeded on every target device. It exits with code 1 when it failed on at least one device. This applies to a single device, a group and a device list. A group run prints the summary for all devices before it exits.
 
-A command fails when Networka cannot connect, the login is rejected or the device rejects the command. On RouterOS, a reply that starts with `syntax error`, `bad command name`, `bad parameter`, `expected end of command`, `input does not match any value`, `failure:` or `no such item` counts as a rejected command. Networka also treats a complete numeric range error such as `value of mlag-priority out of range (0..128)` as a rejection. A sequence stops on a device at its first failed command.
+A command fails when Networka cannot connect, the login is rejected or the device rejects the command. A sequence stops on a device at its first failed command.
+
+On RouterOS, Networka recognizes a rejected command by its message, because RouterOS prints it like any other output. It knows the messages of the RouterOS console, such as:
+
+| Rejected because of | Example message |
+| --- | --- |
+| The command itself | `bad command name prnt (line 1 column 13)` |
+| The value of an argument | `value of mtu out of range (0..65536)` |
+| A missing item | `no such item` |
+| Missing permissions | `not enough permissions (9)` |
+| Another part of RouterOS | `failure: already have such address` |
+| A script or import | `Script Error: ...` or `Cannot open import file, file does not exist` |
+
+The message counts as the whole last line of the reply, and `failure:` and `Script Error:` also at its start. The last line also finds an import that stops partway and a failure after earlier output, such as `:put before; /ip/address/remove 99`.
+
+The error includes the reply the device printed before the rejection. See [Output modes](output-modes.md) for where `nw run` prints errors.
+
+The text has two limits:
+
+- A script that stops with `:error "text"` prints only its own text, so `nw run` exits with 0. Start the text with `failure:` and keep it on one line to make the command fail, as in `:error "failure: no uplink"`.
+- Output whose last line reads like a rejection exits with 1, such as `:put "failure: only text"` or a script that handles an error and prints it. Add your own words to the line, as in `:put "handled: $e"`.
 
 ## Upload and download
 

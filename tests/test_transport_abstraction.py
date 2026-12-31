@@ -120,6 +120,235 @@ class TestScrapliSyncTransport:
         result = self._transport(reply).send_command(command)
         assert result.failed is True
 
+    @pytest.mark.parametrize(
+        ("command", "reply"),
+        [
+            (
+                "/ip/address/add address=999.1.1.1/24 interface=ether1",
+                "invalid value for argument address",
+            ),
+            (
+                "/interface/bridge/add name=b admin-mac=zz:zz",
+                "invalid value of admin-mac, mac address required",
+            ),
+            (
+                "/system/scheduler/add name=s interval=soon",
+                "invalid time value for argument interval",
+            ),
+            (
+                "/queue/simple/add name=q target=1.1.1.1 max-limit=abc/1",
+                "invalid value abc for upload-max-limit, an integer required",
+            ),
+            (
+                "/routing/ospf/instance/add name=o router-id=nope",
+                (
+                    "invalid value for argument router-id:\r\n"
+                    "    invalid value for argument ip\r\n"
+                    "    input does not match any value of id"
+                ),
+            ),
+            ("/ip/dns/set servers=abc", "invalid or unexpected argument base"),
+            (
+                "/ip/pool/add name=p ranges=abc",
+                "value of range expects range of ip addresses",
+            ),
+            ("/system/clock/set date=foo", "invalid date"),
+            ("/system/identity/set name=x", "not enough permissions (9)"),
+            (
+                "/import file-name=nope.rsc",
+                "Cannot open import file, file does not exist",
+            ),
+            (
+                "/import file-name=bad.rsc",
+                (
+                    "first\r\nScript Error: input does not match any value of interface"
+                    " (/ip/address/add (interface); line 2)"
+                ),
+            ),
+            (":put (1 / 0)", "division by zero"),
+            (':if ("x") do={ :put a }', "conditional is not boolean"),
+            (
+                ':put ("a" + 1)',
+                "Script Error: cannot add string to integer number",
+            ),
+            (
+                ":put before; /system/identity/prnt",
+                "before\r\nbad command name prnt (line 1 column 31)",
+            ),
+            (":put before; /ip/address/remove 99", "before\r\nno such item"),
+            (
+                '/tool/fetch url="http://127.0.0.1:9/x" output=none',
+                (
+                    "      status: failed\r\n  downloaded: 0KiB  \r\n"
+                    "failure: Connection refused"
+                ),
+            ),
+            (
+                "/ip/address/print where disabled=maybe",
+                "expected yes or no (line 1 column 34)",
+            ),
+            (":put before; = 1", "before\r\nexpected command name (line 1 column 14)"),
+            (
+                "/interface/bridge/add name=b forward-delay=1s",
+                "value of forward-delay is out of range (00:00:04 .. 00:00:30)",
+            ),
+            (
+                "/system/ssh 1.1.1.1 port=zz",
+                "value of port contains invalid trailing characters",
+            ),
+            (
+                "/ip/firewall/filter/add chain=input src-address=1.1.1.1-",
+                "value of range cannot begin or end with '-'",
+            ),
+            (
+                "/ip/firewall/filter/add chain=input protocol=tcp dst-port=9-1",
+                "start value of range should be less than end value, like 1-9",
+            ),
+            (
+                "/ip/firewall/filter/add chain=input place-before=*FF",
+                "item referred by 'place-before' does not exist (11)",
+            ),
+            (
+                "/interface/print order-by=a,b,c,d",
+                (
+                    "ambiguous value of value-name, more than one possible value"
+                    " matches input"
+                ),
+            ),
+            (
+                "/interface/print follow order-by=name",
+                "follow and order-by cannot be used together",
+            ),
+            ("/interface/get [find] name", "invalid internal item number"),
+            ("/export file=/nosuch/dir/x", "invalid file name"),
+            (':put [:deserialize from=json value="{"]', "invalid json"),
+            (
+                ":put before; /routing/ospf/instance/add name=o router-id=nope",
+                (
+                    "before\r\ninvalid value for argument router-id:\r\n"
+                    "    invalid value for argument ip\r\n"
+                    "    input does not match any value of id"
+                ),
+            ),
+            (
+                "/system/script/run nwloop",
+                "maximum execution depth reached in 'nwloop' script",
+            ),
+            ("/system/script/run nwok", "not enough permissions to run script nwok"),
+            (
+                ":global f do={ :global f; [$f] }; $f",
+                "Console has crashed, attempting to reconnect... success",
+            ),
+            (":local a 5; :set ($a->1) 5", "cannot make shallow copy"),
+            (":put [:serialize to=dsv value={1;2}]", "delimiter not specified"),
+            (
+                ':put [:serialize to=json value={1} delimiter=";"]',
+                "delimiter parameter has no effect in json mode",
+            ),
+            (
+                ':put [:deserialize from=dsv value="\\"a;b" delimiter=";"]',
+                "quote mismatch, line 1",
+            ),
+            (
+                "/interface/print order-by=name,name",
+                'column "name" already used in order-by',
+            ),
+            (
+                "/import file-name=nope.rsc",
+                "cannot open import file, \t\t    file does not exist",
+            ),
+            (
+                "/system/backup/save name=x",
+                (
+                    "Saving system configuration\r\n"
+                    "Failed to save system configuration backup"
+                ),
+            ),
+            (
+                '/interface/ethernet/set ether1 mtu="15 x"',
+                "invalid value 15 x for mtu, an integer required",
+            ),
+            (
+                '/interface/ethernet/set ether1 mtu=""',
+                "invalid value  for mtu, an integer required",
+            ),
+            (
+                ':put before; /interface/ethernet/set ether1 mtu="15\\nx"',
+                "before\r\ninvalid value 15\r\nx for mtu, an integer required",
+            ),
+            (
+                "/import file-name=nwvalue.rsc",
+                (
+                    "before\r\nScript Error: invalid value 15\r\nx for mtu, an integer"
+                    " required (/interface/ethernet/set (mtu); line 2)"
+                ),
+            ),
+            ("/file/edit nwdir contents", '"nwdir" is a directory'),
+            ("/file/edit nwbig.txt contents", '"nwbig.txt" is too large for editing'),
+            (
+                ':for i from=1 to=12 do={/task/add source=":delay 50s"}',
+                "interrupted",
+            ),
+        ],
+    )
+    def test_routeros_chr_rejection_is_failed(self, command: str, reply: str) -> None:
+        """Replies read from CHR 6.49.24 and 7.20.8 to 7.26rc4."""
+        result = self._transport(f"{command}\r\n{reply}\r\n").send_command(command)
+        assert result.failed is True
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "a note\nno such item in stock",
+            "a note\nbad command name prnt",
+            "a note about a failure: Connection refused",
+            " 0 R name=v1 comment=failure: Connection refused",
+            " 0 name=nwbad source=\n      no such item",
+            "a note about the value of mtu out of range",
+            "a note\ninvalid value for argument router-id:\n    see below\nready",
+            "(<%% bad command name nosuch (line 1 column 2) x)",
+            "a note\nerror",
+            "a note\nno internal error",
+            "a note\nthe upgrade was interrupted",
+            "invalid value of temperature may indicate a faulty sensor",
+            "no such item in stock",
+            "bad parameter names are listed below\nready",
+            "handled: division by zero",
+            "a note on what to do for mtu, an integer required",
+            'a note\n;;; "flash" is a directory on ether1',
+        ],
+    )
+    def test_routeros_error_phrase_inside_output_is_not_failed(
+        self, reply: str
+    ) -> None:
+        assert self._transport(reply).send_command("/log/print").failed is False
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "item already exists",
+            "system is busy",
+            "error - contact MikroTik support and send a supout file (2)",
+            (
+                "action timed out - try again, if error continues contact MikroTik"
+                " support and send a supout file (13)"
+            ),
+            "missing value(s) of argument(s) address interface",
+            "while resolving address: name does not exist",
+            "cannot open output file",
+            "error (8)",
+            "failure",
+            "failure:",
+            "failure: no uplink",
+            "internal error",
+            "could not run script nightly: not enough permissions",
+            "not enough permissions to run script nightly",
+        ],
+    )
+    def test_routeros_console_message_is_failed(self, reply: str) -> None:
+        """Messages read from the console program of RouterOS 7.20.8 to 7.26rc4."""
+        assert self._transport(f"before\r\n{reply}\r\n").send_command("/x").failed
+
     def test_routeros_normal_reply_is_not_failed(self) -> None:
         reply = "/ip/address/print\n 0 10.0.0.1/24  10.0.0.0  ether1"
         result = self._transport(reply).send_command("/ip/address/print")

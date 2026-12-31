@@ -10,6 +10,7 @@ import sys
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
+import typer
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -86,7 +87,13 @@ class OutputManager:
             self.print_output(output)
 
     def _print_status(
-        self, label: str, style: StyleName, message: str, context: str | None
+        self,
+        label: str,
+        style: StyleName,
+        message: str,
+        context: str | None,
+        *,
+        stderr: bool = False,
     ) -> None:
         if self.mode == OutputMode.JSON:
             payload: dict[str, Any] = {"type": "success", "message": message}
@@ -102,14 +109,17 @@ class OutputManager:
                 style=self._style_manager.get_style(self._style_name.DEVICE) or "",
             )
             status.append("]")
-        self._console.print(status, Text(message))
+        console = Console(stderr=True) if stderr else self._console
+        console.print(status, Text(message))
 
     def print_success(self, message: str, context: str | None = None) -> None:
         """Print a success message."""
         if self.mode != OutputMode.RAW:
             self._print_status("OK", self._style_name.SUCCESS, message, context)
 
-    def print_error(self, message: str, context: str | None = None) -> None:
+    def print_error(
+        self, message: str, context: str | None = None, *, stderr: bool = False
+    ) -> None:
         """Print an error message."""
         if self.mode == OutputMode.JSON:
             payload: dict[str, Any] = {"type": "error", "message": message}
@@ -117,12 +127,15 @@ class OutputManager:
                 payload["device"] = context
             sys.stdout.write(json.dumps(payload) + "\n")
         elif self.mode == OutputMode.RAW:
-            if context:
-                sys.stdout.write(f"device={context} error: {message}\n")
+            label = f"device={context} error" if context else "error"
+            if stderr:
+                typer.echo(f"{label}: {message.removeprefix('Error: ')}", err=True)
             else:
-                sys.stdout.write(f"error: {message}\n")
+                sys.stdout.write(f"{label}: {message}\n")
         else:
-            self._print_status("FAIL", self._style_name.ERROR, message, context)
+            self._print_status(
+                "FAIL", self._style_name.ERROR, message, context, stderr=stderr
+            )
 
     def print_warning(self, message: str, context: str | None = None) -> None:
         """Print a warning message."""

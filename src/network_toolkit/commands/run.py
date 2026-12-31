@@ -121,11 +121,13 @@ def register(app: typer.Typer) -> None:
             config_file=config_file,
             config=config,
             require_config=True,
+            errors_to_stderr=True,
         )
         config = ctx.config
         assert config is not None
         output_mgr = ctx.output_manager
-        json_mode = output_mgr.mode == OutputMode.JSON
+        output_mode = output_mgr.mode
+        json_mode = output_mode == OutputMode.JSON
         if json_mode:
             output_mode = OutputMode.RAW
             output_mgr = OutputManager(OutputMode.RAW)
@@ -188,8 +190,8 @@ def register(app: typer.Typer) -> None:
                 output_mgr.print_json(
                     {"event": "error", "device": device, "error": message}
                 )
-            elif output_mode != OutputMode.RAW:
-                output_mgr.print_error(message, device)
+            else:
+                ctx.print_error(message, device)
 
         try:
             options = RunOptions(
@@ -251,8 +253,8 @@ def register(app: typer.Typer) -> None:
 
             output_mgr.print_info(f"Device: {device_result.device}")
             if device_result.error:
-                output_mgr.print_error("Failed", device_result.device)
-                output_mgr.print_error(device_result.error, device_result.device)
+                _print_error("Failed", device_result.device)
+                _print_error(device_result.error, device_result.device)
                 output_mgr.print_blank_line()
                 return
 
@@ -291,8 +293,8 @@ def register(app: typer.Typer) -> None:
 
             output_mgr.print_info(f"Device: {device_result.device}")
             if device_result.error:
-                output_mgr.print_error("Failed", device_result.device)
-                output_mgr.print_error(device_result.error, device_result.device)
+                _print_error("Failed", device_result.device)
+                _print_error(device_result.error, device_result.device)
             else:
                 output_mgr.print_success("Success", device_result.device)
                 if device_result.output:

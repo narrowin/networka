@@ -30,7 +30,7 @@ nw info router1 --output-mode raw
 nw run router1 system_info --output-mode json
 ```
 
-In a run, JSON mode emits one JSON object per line for command output, errors,
-summaries, and warnings about skipped targets.
+`nw run` sends text errors to standard error. In raw mode, standard output contains successful replies, including those from commands that completed before a later command failed. In JSON mode, standard output contains one JSON object per line for command output, errors, summaries, and warnings about skipped targets.
+
 Set `general.results_format` to choose the format of
 [stored result files](results.md).

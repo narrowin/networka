@@ -49,6 +49,7 @@ from network_toolkit.transport.recovery_logging import (
     report_native_retries,
     retry_reporter,
 )
+from network_toolkit.transport.routeros_rejection import routeros_rejected
 
 logger = logging.getLogger(__name__)
 _ROUTEROS_SUFFIX = "+ct511w4098h"
@@ -71,21 +72,6 @@ _ROUTEROS_X86_TRIAL_PROMPT = re.compile(
 _ROUTEROS_CLI_PROMPT = re.compile(rb"\][^\r\n\]]{0,16}>\s*$")
 # Drivers whose native open could not be stopped; their callbacks must stay alive.
 _ABANDONED_DRIVERS: list[Cli] = []
-# RouterOS reports a rejected command with one of these at the start of the reply.
-_ROUTEROS_ERROR_PREFIXES = (
-    "syntax error",
-    "bad command name",
-    "bad parameter",
-    "expected end of command",
-    "input does not match any value",
-    "failure:",
-    "no such item",
-)
-
-_ROUTEROS_RANGE_ERROR = re.compile(
-    r"value of [a-zA-Z0-9_-]+ out of range \(-?[0-9]+\.\.-?[0-9]+\)"
-)
-
 # None lets Scrapli select its default and preserves generic connection options.
 SCRAPLI_PLATFORM_ALIASES: dict[str, str | None] = {
     "cisco_ios": "cisco_iosxe",
@@ -454,11 +440,7 @@ class ScrapliSyncTransport:
                 r"\[[^\]\r\n]+\][^>\r\n]*>\s*" + re.escape(command), first
             ):
                 output = remainder
-            failed = (
-                failed
-                or output.lstrip().startswith(_ROUTEROS_ERROR_PREFIXES)
-                or _ROUTEROS_RANGE_ERROR.fullmatch(output.strip()) is not None
-            )
+            failed = failed or routeros_rejected(output)
         return CommandResult(result=output, failed=failed)
 
     def answers(self) -> bool:
