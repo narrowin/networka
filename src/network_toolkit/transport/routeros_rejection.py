@@ -4,7 +4,8 @@
 On a terminal RouterOS prints a rejection like any other output, so its text is
 the only sign. The messages here were read from the RouterOS console program:
 `/nova/bin/parser` in each v7 long-term release from 7.20.7 to 7.24.8, 7.25.3 and
-7.26rc4, and `/nova/bin/console` in 6.49.24.
+7.26rc4, and `/nova/bin/console` in 6.49.24. A few come from `/nova/bin/login` and
+from the command data in `/nova/lib/console`.
 
 When another part of RouterOS reports an error, the console prints its text behind
 `failure: `. An error without text prints as a message with its number, such as
@@ -40,6 +41,7 @@ _MESSAGES = (
     # Any command, script or import
     "failure: ...",
     "failure",
+    "interrupted",
     "Script Error: ...",
     "Cannot open import file, ...",
     "Cannot read import file",
@@ -63,6 +65,7 @@ _MESSAGES = (
     "action cancelled",
     "action cancelled, ...",
     "Console has crashed, ...",
+    "Could not reconnect to the console",
     "this command requires user input",
     "incomplete input: ...",
     "ambiguous input (...)",
@@ -73,7 +76,13 @@ _MESSAGES = (
     "cannot open file",
     "cannot open output file",
     "cannot write file",
+    '"..." is a directory',
+    '"..." is too large for editing',
     "file operation error",
+    "Failed to save system configuration backup",
+    "Failed to restore system configuration",
+    "setup aborted, missing page information",
+    "cannot execute setup in safe mode",
     "Failed to determine file size",
     "failed to write file contents",
     'invalid path "..."',
@@ -89,6 +98,7 @@ _MESSAGES = (
     "unexpected interface value",
     "unexpected route distinguisher value",
     "invalid value of NAME, ...",
+    'invalid value of "counter"',
     "invalid value NAME for NAME, ...",
     "invalid netmask value NAME for NAME",
     "incorrectly formed hexadecimal value of NAME",
@@ -116,6 +126,7 @@ _MESSAGES = (
     "invalid filename",
     "invalid log topic",
     "invalid regex pattern",
+    "incorrect usage, a comma-separated list is expected",
     # Options of print and import
     "NAME and NAME cannot be used together",
     "config and default-config flags cannot be used together",
@@ -139,6 +150,11 @@ _MESSAGES = (
     "shift count is negative",
     "shift count out of range",
     "shift count too big",
+    ":break is not in a loop",
+    ":continue is not in a loop",
+    "invalid variable",
+    "invalid variable count",
+    "invalid variable type",
     "step value of ':for' loop can't be zero",
     "invalid array index",
     "invalid assignment target",
@@ -152,6 +168,7 @@ _MESSAGES = (
     "NAME parameter has no effect in json mode",
     "unsupported options",
     "invalid options",
+    "unsupported mode",
     "quote mismatch, line NAME",
     "column/value count mismatch, line NAME",
     "column name not a string",

@@ -257,6 +257,19 @@ class TestScrapliSyncTransport:
                 "/import file-name=nope.rsc",
                 "cannot open import file, \t\t    file does not exist",
             ),
+            (
+                "/system/backup/save name=x",
+                (
+                    "Saving system configuration\r\n"
+                    "Failed to save system configuration backup"
+                ),
+            ),
+            ("/file/edit nwdir contents", '"nwdir" is a directory'),
+            ("/file/edit nwbig.txt contents", '"nwbig.txt" is too large for editing'),
+            (
+                ':for i from=1 to=12 do={/task/add source=":delay 50s"}',
+                "interrupted",
+            ),
         ],
     )
     def test_routeros_chr_rejection_is_failed(self, command: str, reply: str) -> None:
@@ -277,6 +290,8 @@ class TestScrapliSyncTransport:
             "(<%% bad command name nosuch (line 1 column 2) x)",
             "a note\nerror",
             "a note\nno internal error",
+            "a note\nthe upgrade was interrupted",
+            'a note\n;;; "flash" is a directory on ether1',
         ],
     )
     def test_routeros_error_phrase_inside_output_is_not_failed(
