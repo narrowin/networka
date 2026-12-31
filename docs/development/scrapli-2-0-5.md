@@ -1,6 +1,6 @@
 # RouterOS checks with Scrapli 2.0.5
 
-[Networka commit 5c2eec7](https://github.com/narrowin/networka/commit/5c2eec7eb704e27d21e322a22bcc83aa749bafd4) upgrades Scrapli from 2.0.4 to 2.0.5 and its bundled libscrapli from 0.0.8 to 0.0.10. Networka 0.10.3 on PyPI still installs Scrapli 2.0.4. The checks below cover the development build on 30 December 2026.
+Networka 0.11.0 ships the [upgrade from Scrapli 2.0.4 to 2.0.5](https://github.com/narrowin/networka/commit/5c2eec7eb704e27d21e322a22bcc83aa749bafd4) and updates the bundled libscrapli from 0.0.8 to 0.0.10. Networka 0.10.3 installs Scrapli 2.0.4. The checks below cover the development build on 30 December 2026.
 
 ## What changed
 
