@@ -230,10 +230,37 @@ class TestScrapliSyncTransport:
                     "    input does not match any value of id"
                 ),
             ),
+            (
+                "/system/script/run nwloop",
+                "maximum execution depth reached in 'nwloop' script",
+            ),
+            ("/system/script/run nwok", "not enough permissions to run script nwok"),
+            (
+                ":global f do={ :global f; [$f] }; $f",
+                "Console has crashed, attempting to reconnect... success",
+            ),
+            (":local a 5; :set ($a->1) 5", "cannot make shallow copy"),
+            (":put [:serialize to=dsv value={1;2}]", "delimiter not specified"),
+            (
+                ':put [:serialize to=json value={1} delimiter=";"]',
+                "delimiter parameter has no effect in json mode",
+            ),
+            (
+                ':put [:deserialize from=dsv value="\\"a;b" delimiter=";"]',
+                "quote mismatch, line 1",
+            ),
+            (
+                "/interface/print order-by=name,name",
+                'column "name" already used in order-by',
+            ),
+            (
+                "/import file-name=nope.rsc",
+                "cannot open import file, \t\t    file does not exist",
+            ),
         ],
     )
     def test_routeros_chr_rejection_is_failed(self, command: str, reply: str) -> None:
-        """Replies read from CHR 7.24.8, 7.25.3 and 7.26rc4."""
+        """Replies read from CHR 6.49.24 and 7.20.8 to 7.26rc4."""
         result = self._transport(f"{command}\r\n{reply}\r\n").send_command(command)
         assert result.failed is True
 
@@ -248,6 +275,8 @@ class TestScrapliSyncTransport:
             "a note about the value of mtu out of range",
             "a note\ninvalid value for argument router-id:\n    see below\nready",
             "(<%% bad command name nosuch (line 1 column 2) x)",
+            "a note\nerror",
+            "a note\nno internal error",
         ],
     )
     def test_routeros_error_phrase_inside_output_is_not_failed(
@@ -268,10 +297,14 @@ class TestScrapliSyncTransport:
             "missing value(s) of argument(s) address interface",
             "while resolving address: name does not exist",
             "cannot open output file",
+            "error (8)",
+            "failure",
+            "internal error",
+            "could not run script nightly: not enough permissions",
         ],
     )
     def test_routeros_console_message_is_failed(self, reply: str) -> None:
-        """Messages read from the console program of RouterOS 7.25.3 and 7.26rc4."""
+        """Messages read from the console program of RouterOS 7.20.8 to 7.26rc4."""
         assert self._transport(f"before\r\n{reply}\r\n").send_command("/x").failed
 
     def test_routeros_normal_reply_is_not_failed(self) -> None:

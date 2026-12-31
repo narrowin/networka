@@ -2,9 +2,13 @@
 """Recognize a command that RouterOS rejected from the text of its reply.
 
 On a terminal RouterOS prints a rejection like any other output, so its text is
-the only sign. The messages here were read from the RouterOS console program,
-`/nova/bin/parser`, of 7.25.3 and 7.26rc4. What another part of RouterOS reports
-usually arrives behind `failure: `.
+the only sign. The messages here were read from the RouterOS console program:
+`/nova/bin/parser` in each v7 long-term release from 7.20.7 to 7.24.8, 7.25.3 and
+7.26rc4, and `/nova/bin/console` in 6.49.24.
+
+When another part of RouterOS reports an error, the console prints its text behind
+`failure: `. An error without text prints as a message with its number, such as
+`no such item (4)`, or as `error (8)` when the console has no message for it.
 """
 
 from __future__ import annotations
@@ -35,10 +39,12 @@ _PREFIXES = (
 _MESSAGES = (
     # Any command, script or import
     "failure: ...",
+    "failure",
     "Script Error: ...",
     "Cannot open import file, ...",
     "Cannot read import file",
     "Cannot read import file, ...",
+    "cannot open import file, ...",
     "no such item",
     "item already exists",
     "item with this name already exists",
@@ -51,10 +57,26 @@ _MESSAGES = (
     "action timed out - try again, ...",
     "request timed out",
     "system is busy",
+    "internal error",
+    "out of memory",
+    "runtime limit exceeded",
+    "action cancelled",
+    "action cancelled, ...",
+    "Console has crashed, ...",
+    "this command requires user input",
+    "incomplete input: ...",
+    "ambiguous input (...)",
+    "no such command or directory (...)",
+    "unknown parameter",
+    "unknown parameter NAME",
     "error - contact MikroTik support and send a supout file",
     "cannot open file",
     "cannot open output file",
     "cannot write file",
+    "file operation error",
+    "Failed to determine file size",
+    "failed to write file contents",
+    'invalid path "..."',
     "cannot set NAME",
     # The value of an argument
     "input does not match any value of NAME",
@@ -70,6 +92,7 @@ _MESSAGES = (
     "invalid value NAME for NAME, ...",
     "invalid netmask value NAME for NAME",
     "incorrectly formed hexadecimal value of NAME",
+    "incorrectly formed value of NAME",
     "separator character should not be last in the value of NAME",
     "NAME must be an even number",
     "value of NAME out of range",
@@ -81,7 +104,7 @@ _MESSAGES = (
     "value of NAME cannot ...",
     "value of NAME must ...",
     "value of NAME should ...",
-    "start value of NAME should be less than end value, like ...",
+    "start value of NAME should be less ...",
     "while resolving NAME: could not get answer from dns server",
     "while resolving NAME: name does not exist",
     "missing value of argument NAME",
@@ -93,16 +116,24 @@ _MESSAGES = (
     "invalid filename",
     "invalid log topic",
     "invalid regex pattern",
-    # Options of print and import that exclude each other
+    # Options of print and import
     "NAME and NAME cannot be used together",
     "config and default-config flags cannot be used together",
     "group-by is to be used with count-only or show-ids",
     "order-by can be used with up to three columns",
+    'column "NAME" already used in order-by',
+    '"about" already used in order-by',
+    "unknown column name NAME",
     "maximum of 3 arguments can be used in group-by",
     "cannot use both as-value and filename parameters",
     "dry-run parameter cannot be used in non-verbose mode",
     # Scripts
+    "script not found",
+    "could not run script ...",
+    "cannot run script ...",
+    "maximum execution depth reached in '...' script",
     "conditional is not boolean",
+    "conditional not boolean",
     "division by zero",
     "shift count is negative",
     "shift count out of range",
@@ -113,12 +144,37 @@ _MESSAGES = (
     "invalid json",
     "invalid json options",
     "invalid script",
+    "invalid delimiter",
+    "invalid delimiter specified",
     "invalid delimiter value",
+    "delimiter not specified",
+    "NAME parameter has no effect in json mode",
+    "unsupported options",
+    "invalid options",
+    "quote mismatch, line NAME",
+    "column/value count mismatch, line NAME",
+    "column name not a string",
+    "order is not an array",
+    "input not an array",
+    "input is not a string",
+    "not an array",
+    "array size mismatch",
+    "cannot make shallow copy",
+    "cannot dereference unique destrination",
+    "afraid to create strings larger than 64kB",
+    "not enough random values left on device",
     "size of the ranged array is too large (max ...)",
     "value out of range",
     "too many parallel jobs",
     "not allowed to change script owner",
     "user's policy does not allow ...",
+    # Serial ports and containers
+    "could not start NAME on this port",
+    "NAME already running on this port",
+    "NAME not in use on this port",
+    "port not open in NAME mode",
+    "failed to release port, ...",
+    "container not running",
 )
 
 # The command parser ends each of its messages with the position.
@@ -131,7 +187,7 @@ def _pattern(message: str) -> str:
 
 # Some messages carry the number of the RouterOS error, as in `no such item (4)`.
 _ERROR_LINE = re.compile(
-    rf"{_PARSER}|(?:{'|'.join(map(_pattern, _MESSAGES))})(?: \([0-9]+\))?"
+    rf"{_PARSER}|error \([0-9]+\)|(?:{'|'.join(map(_pattern, _MESSAGES))})(?: \([0-9]+\))?"
 )
 # When every accepted form of a value fails, RouterOS indents the reason for each.
 _NESTED_ERROR = re.compile(r"invalid value for argument \S+:(?:\r?\n {4,}\S.*)+\Z")
