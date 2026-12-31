@@ -107,6 +107,8 @@ For the listed streams, the down step's outage limit applies to pings sent befor
 
 The report gives the interval from confirmed carrier down to the start of the up action, and it counts pings sent and delivered during that interval. Missing carrier confirmation, no captured pings during the confirmed interruption, delivery during that interval or unsound measurements give ERROR for the affected streams. Duplicate limits still apply. Replay uses the saved cable events and captures.
 
+In Networka 0.11.0, a deliberate interruption row in `result.json` has `verdict: null`, null outage bounds and the recovery step in `recovery_step`. Allow for the nulls when reading results. Replay affected runs saved with 0.10.2 or 0.10.3 with the version that recorded them.
+
 ### Measure failover and rejoin during a reboot
 
 Add `max_rejoin_outage_s` to a reboot step with `cables: down` to catch a shorter outage when the rebooted switch rejoins the lab. Map one or more ping streams to their rejoin limits in seconds. Keep `max_outage_s` for the whole step.
@@ -233,11 +235,29 @@ For a ping-level delay check, add `delay_stream: stream-name` to the action that
 
 Use a guest pause to measure forwarding when a RouterOS CHR stops processing packets with carrier still up. Add observe steps with [path checks](#path-check) before and after the pause to identify which streams pass through the guest. Keep an independent stream active to observe forwarding elsewhere in the lab.
 
+Add these consecutive steps to a test. Give `max_outage_s` a limit for every stream in your lab.
+
+```yaml
+- name: Pause the MLAG primary
+  action: {pause_guest: switch-a1}
+  hold_s: 20
+  max_outage_s: {host1-to-host2: 5}
+  expected: The surviving peer carries the stream while switch-a1 is paused.
+- name: Resume the same guest
+  action: {resume_guest: switch-a1}
+  recovery_deadline_s: 90
+  hold_s: 16
+  max_outage_s: {host1-to-host2: 5}
+  expected: The guest resumes without rebooting and the state checks pass.
+```
+
 Queued frames can arrive in a burst when the guest resumes. Allow 64 MiB per capture point for a test with a guest pause. Networka still rejects path evidence from a capture that dropped packets.
 
-The guest pause controller resumes QEMU when the test requests it, when the test process closes its pipe or exits, or when the hold plus 5 seconds expires. The extra time allows Networka to read the local interfaces while the guest is paused. If the controller itself fails, Networka resumes the guest before the test ends, and the report names the failure.
+The guest pause controller resumes QEMU when the test requests it, when the test process closes its pipe or exits, or when the hold plus 5 seconds expires. The extra time allows Networka to read the local interfaces while the guest is paused. If the controller fails, Networka tries to resume the guest before the test ends. The report names the failure and says if the guest may still be paused.
 
 The run saves QEMU's running and paused state, STOP and RESUME events, and RouterOS uptime on both sides of the pause. It saves kernel carrier-change counters at both ends of each data cable and on its QEMU TAP interface. The packet counters must show traffic arriving on the paused guest's data cables, zero packets from its TAP interfaces while paused and packets from them after resume. Replay checks these readings and the recovery state checks. Missing or conflicting action evidence gives ERROR.
+
+### Check flood delivery
 
 Use the test's optional `flood` mapping to add a flood check, which verifies that broadcast and unknown-unicast frames do not return to their sender. It names `from` (the Linux LACP bond), `to` (a receiver point), the IPv4 `broadcast` and `unicast` destinations, and the reserved `unicast_mac`. The source must start with a permanent neighbor for the unicast destination. Networka verifies that each frame sent during the quiet window reaches the receiver once and counts repeats across the source's two physical bond members through the sender cutoff.
 
@@ -248,6 +268,8 @@ Set `measure_delivery: true` in the test's existing `flood` mapping. Run the tes
 For each reboot step the report counts sender returns and receiver duplicates by when a copy arrived. It counts frames with no delivery observed by when the sender sent them, using the receiver capture through 500 ms after sender cutoff. A receiver can miss some frames and receive extra copies of others in the same step. The result gives each frame's sequence and times. A missing, incomplete or dropped capture makes the measurement ERROR and leaves the counts that the remaining captures can show. The flood check still judges sender returns and the quiet window.
 
 The report aligns capture times with reboot dispatch, QEMU's reset and guest port start records, and any confirmed carrier return. Carrier stays up in a reboot without `cables: down`. With a switch log, the report times `peer rebooted` when the collector receives it. Add `watch_mlag_state` for the peers to see the interval from a reading that saw a non-connected state to a subsequent connected reading. If the watch only reads connected, the report shows when it read that state and leaves the rejoin time open.
+
+### Watch device state during a test
 
 The optional `watch_host_entries` mapping names an `interval_s`, RouterOS `bridge`, `devices` and `macs`. Networka samples those bridge entries during the steps and reports the measured sampling interval. Each step needs an in-window sample and each watched entry must remain present in every sample used to judge that step.
 
