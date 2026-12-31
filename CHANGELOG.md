@@ -8,6 +8,8 @@ as [ADR 0030](docs/adr/0030-the-operator-decides-when-to-release-and-the-changel
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-31
+
 ### Fixed
 
 - **Breaking:** **Fail more commands that RouterOS rejects.** [`nw run`](https://narrowin.github.io/networka/running-commands/#exit-status) now exits with 1 and stops the sequence on that device when it recognizes a RouterOS rejection, even after earlier output. It previously missed many of these rejections and continued the sequence. The matcher was checked against CHR replies from RouterOS 7.20.8, 7.21.5, 7.23.8, 7.24.8, 7.25.3 and 7.26rc4. Successful output that matches a rejection message can also be classified as a failure. `nw run` now writes text errors to standard error. JSON mode includes errors in its standard output stream.
