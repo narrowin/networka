@@ -7,6 +7,13 @@ the only sign. The messages here were read from the RouterOS console program:
 7.26rc4, and `/nova/bin/console` in 6.49.24. A few come from `/nova/bin/login` and
 from the command data in `/nova/lib/console`.
 
+Pinned m2ir console-error catalog:
+https://github.com/tikoci/m2ir/blob/e84bc7445491d573e9babe25da8bf97e44d40cbb/profiles/winbox-ipc/console-errors.yaml
+
+For a new RouterOS release, compare its console messages with the catalog.
+Check new or changed patterns against live terminal replies, then update the
+patterns and the catalog pin together.
+
 When another part of RouterOS reports an error, the console prints its text behind
 `failure: `. An error without text prints as a message with its number, such as
 `no such item (4)`, or as `error (8)` when the console has no message for it.
