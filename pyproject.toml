@@ -247,7 +247,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     # Type checking - pinned exactly for consistency (FastAPI approach)
     "mypy==2.4.1",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
     # Type stubs for mypy
     "types-PyYAML>=6.0.0",
     "types-paramiko>=3.0.0",
